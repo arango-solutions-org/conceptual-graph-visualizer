@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-This project is pre-1.0. Fixes are made on `master` only; there are no maintenance branches.
+This project is pre-1.0. Fixes are made on `main` only; there are no maintenance branches.
 
 ## Reporting a vulnerability
 
