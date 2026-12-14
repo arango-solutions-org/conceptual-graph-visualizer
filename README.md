@@ -9,16 +9,17 @@ graph and the ontology, and this draws them.
 
 ## Why
 
-ArangoDB has no fixed graph schema. A collection is a storage and sharding decision, and the
-same domain can be laid out as one collection per class, as one collection with a type field,
-or with relationships that are not edges at all. Styling by collection is therefore styling by
-a storage artifact, and two graphs over the same domain come out as incomparable pictures.
+It exists because viewing contextual graphs and contextual layers needs an ontology-driven
+visualizer. It is being wired first into
+[arango-sparql-py](https://github.com/arango-solutions-org/arango-sparql-py), which runs SPARQL
+queries over ArangoDB: the results are entities whose classes come from an ontology, and they
+should be drawn from that ontology, without styling written by hand for each query.
 
-Resolving the look from the conceptual model makes a display spec portable: every class gets a
-colour and a shape from its place in the class tree, a subclass looks related to its parent,
-an entity of several classes is drawn as its most specific one, and an entity whose class the
-ontology lacks is drawn grey and counted, never guessed at. The same ontology gives the same
-picture for every query and every store.
+Ontology-driven means the look is resolved from the classes: every class gets a colour and a
+shape from its place in the class tree, a subclass looks related to its parent, an entity of
+several classes is drawn as its most specific one, and an entity whose class the ontology
+lacks is drawn grey and counted, never guessed at. The same ontology gives the same picture
+for every query.
 
 ## What is here
 
