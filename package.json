@@ -1,0 +1,18 @@
+{
+  "name": "conceptual-graph-visualizer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Conceptual-model graph visualizer: a Rust contract core, its TypeScript and Python faces, and a React canvas.",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  }
+}

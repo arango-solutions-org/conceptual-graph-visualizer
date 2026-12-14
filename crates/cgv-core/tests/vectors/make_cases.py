@@ -1,0 +1,435 @@
+"""Writes cases.json, next to this file: the inputs every binding of the core must answer identically.
+
+Each case is {name, op, input, expect?}. `expect` holds hand-written facts about the answer
+(JSON Pointer -> value), so the recorded answers in expected.json are not the only check.
+
+    python3 crates/cgv-core/tests/vectors/make_cases.py
+"""
+import copy
+import json
+import random
+from pathlib import Path
+
+ONTOLOGY = {
+    "ref": {"system": "aoe", "ontology_id": "account-taxonomy", "version": "v1.0.0"},
+    "classes": [
+        {"iri": "Account", "label": "Account", "labelProperty": "name"},
+        {"iri": "CustomerAccount", "label": "Customer Account"},
+        {"iri": "VendorAccount", "label": "Vendor Account"},
+        {"iri": "TierOneCustomer", "label": "Tier One Customer"},
+    ],
+    "subClassEdges": [
+        {"subClass": "CustomerAccount", "superClass": "Account", "confidence": 1.0},
+        {"subClass": "VendorAccount", "superClass": "Account", "confidence": 1.0},
+        {"subClass": "TierOneCustomer", "superClass": "CustomerAccount", "confidence": 1.0},
+    ],
+    "properties": [
+        {"iri": "riskScore", "label": "Risk Score", "kind": "datatype",
+         "domain": ["Account"], "range": ["number"], "nullable": True},
+        {"iri": "tier", "label": "Customer Tier", "kind": "datatype",
+         "domain": ["CustomerAccount"], "range": ["string"], "nullable": False},
+        {"iri": "transfersTo", "label": "Transfers To", "kind": "object",
+         "domain": ["Account"], "range": ["Account"]},
+    ],
+}
+
+BASE = {
+    "specVersion": "1.0",
+    "id": "spec-account-risk",
+    "label": "Account Risk View",
+    "ontologyRef": {"system": "aoe", "ontology_id": "account-taxonomy", "version": "v1.0.0"},
+    "palette": {"mode": "treeColors", "theme": "dark", "seed": 42},
+    "styles": {
+        "classes": {
+            "Account": {"color": "#4e79a7", "shape": "circle", "icon": "user"},
+            "CustomerAccount": {"shape": "square", "labelAttribute": "name"},
+        },
+        "relationships": {"transfersTo": {"color": "#9aa0a6", "width": 2, "lineStyle": "solid"}},
+        "rules": [
+            {
+                "id": "high-risk",
+                "label": "High Risk Account",
+                "scope": "node",
+                "class": "Account",
+                "when": {"property": "riskScore", "op": ">=", "value": 0.8,
+                         "missing": {"policy": "notEvaluated"}},
+                "apply": {"mode": "modulate",
+                          "modulate": {"mix": "semantic.bad", "amount": 0.5},
+                          "borderColor": "semantic.bad"},
+            }
+        ],
+    },
+    "layout": {"algorithm": "forceAtlas2", "seed": 42},
+}
+
+
+def mutate(fn):
+    spec = copy.deepcopy(BASE)
+    fn(spec)
+    return spec
+
+
+def rule(s):
+    return s["styles"]["rules"][0]
+
+
+def dup_rule(s):
+    s["styles"]["rules"].append(copy.deepcopy(rule(s)))
+
+
+def second_rule(**fields):
+    def fn(s):
+        s["styles"]["rules"].append({"id": "r2", "label": "Second", "scope": "node", "apply": {"color": "#fff"}, **fields})
+    return fn
+
+
+# (name, spec, valid?) — the first twenty are the specs the two existing validators were compared on.
+SPECS = [
+    ("valid base spec", BASE, True),
+    ("top-level key 'collections'", mutate(lambda s: s.update(collections=["accounts"])), False),
+    ("ontologyRef.system = 'cdf'", mutate(lambda s: s["ontologyRef"].update(system="cdf")), True),
+    ("id removed", mutate(lambda s: s.pop("id")), False),
+    ("duplicate rule id", mutate(dup_rule), False),
+    ("rule op '=='", mutate(lambda s: rule(s)["when"].update(op="==")), False),
+    ("class shape 'star'", mutate(lambda s: s["styles"]["classes"]["Account"].update(shape="star")), False),
+    ("unknown class 'Acount'", mutate(lambda s: s["styles"]["classes"].update(Acount={"shape": "circle"})), False),
+    ("unknown top-level key 'foo'", mutate(lambda s: s.update(foo=1)), False),
+    ("class size = 'big' (wrong type)", mutate(lambda s: s["styles"]["classes"]["Account"].update(size="big")), False),
+    ("rule on unknown property", mutate(lambda s: rule(s)["when"].update(property="riskScor")), False),
+    ("palette.mode = 'rainbow'", mutate(lambda s: s["palette"].update(mode="rainbow")), False),
+    ("layout.seed = 'abc' (wrong type)", mutate(lambda s: s["layout"].update(seed="abc")), False),
+    ("specVersion '1.1'", mutate(lambda s: s.update(specVersion="1.1")), False),
+    ("label = 5 (wrong type)", mutate(lambda s: s.update(label=5)), False),
+    ("relationship width = -1", mutate(lambda s: s["styles"]["relationships"]["transfersTo"].update(width=-1)), False),
+    ("rule missing-policy removed (nullable property)", mutate(lambda s: rule(s)["when"].pop("missing")), False),
+    ("rule apply.mode = 'replace'", mutate(lambda s: rule(s)["apply"].update(mode="replace")), False),
+    ("class color = 'not-a-colour'", mutate(lambda s: s["styles"]["classes"]["Account"].update(color="not-a-colour")), True),
+    ("rule label removed", mutate(lambda s: rule(s).pop("label")), False),
+    # Checks that only one of the two existing validators has, or that neither test suite pins.
+    ("control reference written as $ref", mutate(lambda s: rule(s)["when"].update(value={"$ref": "#/controls/t"})), False),
+    ("icon with fa6-solid: prefix", mutate(lambda s: s["styles"]["classes"]["Account"].update(icon="fa6-solid:user")), False),
+    ("class key with collection prefix", mutate(lambda s: s["styles"]["classes"].update({"accounts:Account": {"shape": "circle"}})), False),
+    ("cross-scope rule property", mutate(second_rule(when={"property": "source.riskScore", "op": ">", "value": 1})), False),
+    ("rule class outside property domain", mutate(second_rule(**{"class": "VendorAccount", "when": {"property": "tier", "op": "=", "value": "gold"}})), False),
+    ("rule on unknown class", mutate(lambda s: rule(s).update({"class": "Acount"})), False),
+    ("binding where uses collection: and ==", mutate(lambda s: s.update(bindings=[{"id": "b", "label": "B", "select": {"scope": "node", "where": "collection:accounts AND tier == 'gold'"}, "effect": {"tier": "paint"}}])), False),
+    ("working ontology version (warning only)", mutate(lambda s: s["ontologyRef"].update(version="working")), True),
+    ("colour without shape or icon (warning only)", mutate(lambda s: s["styles"]["classes"].update(VendorAccount={"color": "#e15759"})), True),
+    ("seed 42.0 is an integer", mutate(lambda s: s["layout"].update(seed=42.0)), True),
+    ("seed 42.5 is not", mutate(lambda s: s["layout"].update(seed=42.5)), False),
+    ("spec is an array", [], False),
+]
+
+cases = []
+for name, spec, valid in SPECS:
+    cases.append({"name": f"validate: {name}", "op": "validateSpec",
+                  "input": {"spec": spec, "ontology": ONTOLOGY}, "expect": {"/ok/valid": valid}})
+cases.append({"name": "validate: unknown class passes when no ontology is given", "op": "validateSpec",
+              "input": {"spec": SPECS[7][1]}, "expect": {"/ok/valid": True}})
+
+# --- canonical order -------------------------------------------------------------------
+def order_case(name, ids, edges, expect):
+    cases.append({"name": f"order: {name}", "op": "canonicalOrder",
+                  "input": {"nodes": ids, "edges": edges}, "expect": expect})
+
+mixed = ["a", "B", "Z", "_1", "é", "10", "9"]
+order_case("digits, capitals, underscore, lower case, accents", mixed, [],
+           {"/ok/nodeOrder": [mixed.index(x) for x in ["10", "9", "B", "Z", "_1", "a", "é"]]})
+# U+E000 < U+FF5E < U+1F600 by code point; UTF-16 code units would put U+1F600 first.
+order_case("character outside the basic plane sorts last", ["x～", "x\U0001f600", "x"], [],
+           {"/ok/nodeOrder": [2, 0, 1]})
+order_case("edges sort by id, then source, then target; dangling edges drop",
+           ["n2", "n1", "n3"],
+           [["e2", "n1", "n2"], ["e1", "n2", "n3"], ["e1", "n1", "n3"], ["e0", "n1", "missing"], ["e1", "n1", "n2"]],
+           {"/ok/nodeOrder": [1, 0, 2], "/ok/edgeOrder": [4, 2, 1, 0], "/ok/droppedEdges": 1})
+order_case("empty graph", [], [], {"/ok/nodeOrder": [], "/ok/edgeOrder": [], "/ok/droppedEdges": 0})
+
+# --- identity --------------------------------------------------------------------------
+def mint(name, expect, **inp):
+    cases.append({"name": f"identity: {name}", "op": "mintConceptualId", "input": inp, "expect": expect})
+
+canonical = lambda i: {"/ok/id": i, "/ok/identityKind": "canonical"}
+mint("composite key, reserved characters encoded",
+     canonical("urn:cgv:Account:region=us%2Fwest&accountNo=A%26B%3D1"),
+     rootClass="Account", identityKeys=["region", "accountNo"], attributes={"region": "us/west", "accountNo": "A&B=1"})
+mint("tenant scope", canonical("urn:cgv:Account:tenant=tenant-a:accountNo=42"),
+     rootClass="Account", identityKeys=["accountNo"], attributes={"accountNo": "42"}, tenantId="tenant-a")
+mint("integer key", canonical("urn:cgv:Account:accountNo=42"),
+     rootClass="Account", identityKeys=["accountNo"], attributes={"accountNo": 42})
+mint("whole-number float key equals the integer", canonical("urn:cgv:Account:accountNo=42"),
+     rootClass="Account", identityKeys=["accountNo"], attributes={"accountNo": 42.0})
+mint("boolean key", canonical("urn:cgv:Flag:on=true"),
+     rootClass="Flag", identityKeys=["on"], attributes={"on": True})
+mint("non-ASCII key value and class IRI", canonical("urn:cgv:http%3A%2F%2Fex.org%2FKonto:name=Caf%C3%A9%20%F0%9F%98%80"),
+     rootClass="http://ex.org/Konto", identityKeys=["name"], attributes={"name": "Café 😀"})
+mint("null key value is ephemeral", {"/ok/identityKind": "ephemeral"},
+     rootClass="Account", identityKeys=["region", "accountNo"], attributes={"region": "us", "accountNo": None})
+mint("empty key value is ephemeral", {"/ok/identityKind": "ephemeral"},
+     rootClass="Account", identityKeys=["accountNo"], attributes={"accountNo": ""})
+mint("no declared keys is ephemeral", {"/ok/identityKind": "ephemeral"},
+     rootClass="Account", identityKeys=[], attributes={"b": 1, "a": "x"})
+mint("no declared keys, attributes in another order (same id as previous)", {"/ok/identityKind": "ephemeral"},
+     rootClass="Account", identityKeys=[], attributes={"a": "x", "b": 1.0})
+mint("ephemeral from an explicit seed", {"/ok/identityKind": "ephemeral"},
+     rootClass="Account", identityKeys=[], attributes={}, ephemeralSeed="row-17")
+
+def root(name, cls, edges, expect):
+    cases.append({"name": f"identity: root class, {name}", "op": "findRootClass",
+                  "input": {"classIri": cls, "subClassEdges": [{"subClass": a, "superClass": b} for a, b in edges]},
+                  "expect": {"/ok": expect}})
+
+tax = [("CustomerAccount", "Account"), ("TierOneCustomer", "CustomerAccount")]
+root("two levels down", "TierOneCustomer", tax, "Account")
+root("already a root", "Account", tax, "Account")
+root("two roots, smallest wins", "Hybrid", [("Hybrid", "Vendor"), ("Hybrid", "Customer")], "Customer")
+root("cycle", "A", [("A", "B"), ("B", "A")], "A")
+
+cases.append({"name": "identity: edge id", "op": "mintConceptualEdgeId",
+              "input": {"propertyIri": "transfersTo", "sourceId": "urn:cgv:Account:id=1", "targetId": "urn:cgv:Account:id=2"},
+              "expect": {"/ok": "urn:cgv:edge:transfersTo:urn:cgv:Account:id=1->urn:cgv:Account:id=2"}})
+cases.append({"name": "identity: edge id with discriminator", "op": "mintConceptualEdgeId",
+              "input": {"propertyIri": "http://ex.org/p", "sourceId": "s", "targetId": "t", "discriminator": "2026/01"},
+              "expect": {"/ok": "urn:cgv:edge:http%3A%2F%2Fex.org%2Fp:s->t#2026%2F01"}})
+
+# --- layout ----------------------------------------------------------------------------
+def layout(name, ids, edges, algorithm, seed, expect=None):
+    cases.append({"name": f"layout: {name}", "op": "layout",
+                  "input": {"nodes": ids, "edges": edges, "algorithm": algorithm, "seed": seed},
+                  **({"expect": expect} if expect else {})})
+
+five = ["n3", "n1", "n5", "n2", "n4"]
+five_edges = [["e1", "n1", "n2"], ["e2", "n2", "n3"], ["e3", "n3", "n1"], ["e4", "n4", "n5"]]
+layout("grid, five nodes", five, five_edges, "grid", 42,
+       {"/ok/ids": ["n1", "n2", "n3", "n4", "n5"], "/ok/xy": [0, 0, 100, 0, 200, 0, 0, 100, 100, 100]})
+layout("circular, five nodes", five, five_edges, "circular", 42)
+layout("force, five nodes, seed 42", five, five_edges, "forceAtlas2", 42)
+layout("force, five nodes, seed 7", five, five_edges, "forceAtlas2", 7)
+layout("force, same graph given in another order (same answer as seed 42)",
+       list(reversed(five)), list(reversed(five_edges)), "forceAtlas2", 42)
+layout("single node", ["only"], [], "forceAtlas2", 42, {"/ok/xy": [0, 0]})
+
+rng = random.Random(20261211)
+ids = [f"urn:cgv:Account:id={i}" for i in range(300)]
+rng.shuffle(ids)
+edges = [[f"e{i}", rng.choice(ids), rng.choice(ids)] for i in range(600)]
+layout("force, 300 nodes and 600 edges", ids, edges, "forceAtlas2", 42)
+layout("circular, 300 nodes", ids, [], "circular", 1)
+
+# --- class precedence, palette, resolver --------------------------------------------------
+# The fixture and the expectations are those of packages/core/test/conformance.test.ts.
+TAXONOMY = {
+    "ref": {"system": "aoe", "ontology_id": "account-taxonomy", "version": "v1.0.0"},
+    "classes": [
+        {"iri": "Account", "label": "Account", "labelProperty": "name"},
+        {"iri": "CustomerAccount", "label": "Customer Account"},
+        {"iri": "VendorAccount", "label": "Vendor Account"},
+        {"iri": "TierOneCustomer", "label": "Tier One Customer"},
+        {"iri": "HybridAccount", "label": "Hybrid Account"},
+    ],
+    "subClassEdges": [
+        {"subClass": "CustomerAccount", "superClass": "Account", "confidence": 1.0},
+        {"subClass": "VendorAccount", "superClass": "Account", "confidence": 1.0},
+        {"subClass": "TierOneCustomer", "superClass": "CustomerAccount", "confidence": 0.72, "proposed": True},
+        {"subClass": "HybridAccount", "superClass": "CustomerAccount", "confidence": 1.0},
+        {"subClass": "HybridAccount", "superClass": "VendorAccount", "confidence": 1.0},
+    ],
+    "properties": [
+        {"iri": "riskScore", "label": "Risk Score", "kind": "datatype", "domain": ["Account"], "range": ["number"], "nullable": True},
+        {"iri": "transfersTo", "label": "Transfers To", "kind": "object", "domain": ["Account"], "range": ["Account"]},
+    ],
+}
+GOLDEN_SPEC = {
+    "specVersion": "1.0",
+    "id": "golden-account-spec",
+    "label": "Golden Account Spec",
+    "ontologyRef": {"system": "aoe", "ontology_id": "account-taxonomy", "version": "v1.0.0"},
+    "palette": {"mode": "treeColors", "theme": "dark", "seed": 7},
+    "styles": {
+        "classes": {
+            "Account": {"shape": "circle", "icon": "bank", "size": 12},
+            "CustomerAccount": {"color": "#4e79a7", "shape": "square"},
+            "VendorAccount": {"color": "#f28e2b", "shape": "diamond"},
+        },
+        "relationships": {"transfersTo": {"color": "#80cbc4", "width": 2.5, "lineStyle": "solid"}},
+        "rules": [{
+            "id": "high-risk-modulate", "label": "High Risk Modulation", "scope": "node", "class": "Account", "priority": 10,
+            "when": {"property": "riskScore", "op": ">=", "value": 0.8, "missing": {"policy": "notEvaluated"}},
+            "apply": {"mode": "modulate", "modulate": {"mix": "semantic.bad", "amount": 0.5}, "borderColor": "semantic.bad"},
+        }],
+    },
+    "layout": {"algorithm": "forceAtlas2", "seed": 7},
+}
+A = "urn:cgv:Account:tenant=acme:id="
+GOLDEN_VIEW = {
+    "nodes": [
+        {"id": A + "A1", "label": "A1 fallback", "class": "TierOneCustomer",
+         "classes": ["Account", "CustomerAccount", "TierOneCustomer"], "identityKind": "canonical",
+         "attributes": {"name": "Acme Corp", "riskScore": 0.92}, "attributeState": {"name": "present", "riskScore": "present"}},
+        {"id": A + "A2", "label": "A2 Null Risk", "class": "VendorAccount", "classes": ["VendorAccount"],
+         "identityKind": "canonical", "attributes": {"riskScore": None}, "attributeState": {"riskScore": "null"}},
+        {"id": A + "A3", "label": "A3 Partial", "class": "CustomerAccount", "classes": ["CustomerAccount"],
+         "identityKind": "canonical", "attributes": {}, "attributeState": {"riskScore": "partial"}},
+        {"id": "urn:cgv:Unknown:id=U1", "label": "Unclassed Node", "class": "MysteryClass", "classes": ["MysteryClass"],
+         "identityKind": "ephemeral", "attributes": {}},
+        {"id": A + "H1", "label": "Hybrid Multi-Label", "classes": ["VendorAccount", "CustomerAccount"],
+         "identityKind": "canonical", "attributes": {"name": "Hybrid Co", "riskScore": 0.1}},
+    ],
+    "edges": [
+        {"id": "urn:cgv:edge:transfersTo:A1->A2", "source": A + "A1", "target": A + "A2", "property": "transfersTo", "label": "transfers"},
+        {"id": "urn:cgv:edge:dangling", "source": A + "A1", "target": "urn:cgv:Account:missing", "property": "transfersTo"},
+    ],
+    "meta": {"seedless": False, "abstractionLevel": "instance"},
+}
+N = "/ok/nodes/"
+GOLDEN_EXPECT = {
+    N + A + "A1/resolvedClass": "TierOneCustomer",   # most specific asserted class
+    N + A + "A1/shape": "square",                     # inherited from CustomerAccount
+    N + A + "A1/icon": "bank",                        # inherited from Account
+    N + A + "A1/size": 12,
+    N + A + "A1/label": "Acme Corp",                  # Account.labelProperty
+    N + A + "A1/isProposed": True,
+    N + A + "A1/confidence": 0.72,
+    N + A + "A1/opacity": 0.72,                       # proposed class drawn fainter
+    N + A + "A1/borderColor": "#f87171",              # semantic.bad, dark theme
+    N + A + "A1/status": "evaluated",
+    N + A + "A2/resolvedClass": "VendorAccount",
+    N + A + "A2/shape": "diamond",
+    N + A + "A2/status": "not-evaluated",             # null value, policy notEvaluated
+    N + A + "A3/status": "partial",                   # not loaded is not false
+    N + A + "A3/opacity": 0.7,
+    N + "urn:cgv:Unknown:id=U1/resolvedClass": None,
+    N + "urn:cgv:Unknown:id=U1/status": "not-evaluated",
+    N + A + "H1/resolvedClass": "CustomerAccount",    # tie between two classes: smaller IRI
+    "/ok/diagnostics/ambiguousPrecedenceNodeCount": 1,
+    "/ok/diagnostics/unknownClassNodeCount": 1,
+    "/ok/edges/urn:cgv:edge:transfersTo:A1->A2/color": "#80cbc4",
+    "/ok/edges/urn:cgv:edge:transfersTo:A1->A2/width": 2.5,
+    "/ok/edges/urn:cgv:edge:dangling": None,          # dropped
+    "/ok/theme": "dark",
+}
+
+def resolve(name, expect, spec=GOLDEN_SPEC, view=GOLDEN_VIEW, **options):
+    cases.append({"name": f"resolve: {name}", "op": "resolveVisualState",
+                  "input": {"spec": spec, "view": view, "ontology": TAXONOMY, **options}, "expect": expect})
+
+resolve("conformance fixture, dark theme", GOLDEN_EXPECT)
+resolve("same fixture, nodes and edges reversed (same answer as previous)", GOLDEN_EXPECT,
+        view={**GOLDEN_VIEW, "nodes": GOLDEN_VIEW["nodes"][::-1], "edges": GOLDEN_VIEW["edges"][::-1]})
+resolve("light theme with frozen positions",
+        {"/ok/theme": "light", N + A + "A1/borderColor": "#dc2626", N + A + "A1/x": 12.5, N + A + "A1/y": -3,
+         N + A + "A2/x": 0, N + A + "A2/y": 0},
+        theme="light", frozenPositions={A + "A1": {"x": 12.5, "y": -3}})
+resolve("class summary level, grid layout, numeric caption",
+        {"/ok/abstractionLevel": "classSummary", "/ok/nodes/c2/size": 18, "/ok/nodes/c1/label": "1e+21",
+         "/ok/nodes/c2/label": "0.1", "/ok/nodes/c3/label": "42", "/ok/nodes/c1/x": 0, "/ok/nodes/c2/x": 100},
+        spec={"specVersion": "1.0", "id": "summary", "ontologyRef": GOLDEN_SPEC["ontologyRef"],
+              "styles": {"classes": {"Account": {"labelAttribute": "count"}}}, "layout": {"algorithm": "grid"}},
+        view={"nodes": [{"id": "c2", "label": "B", "class": "Account", "attributes": {"count": 0.1}},
+                        {"id": "c1", "label": "A", "class": "Account", "attributes": {"count": 1e21}},
+                        {"id": "c3", "label": "C", "class": "Account", "attributes": {"count": 42.0}}],
+              "edges": [], "meta": {"abstractionLevel": "classSummary"}})
+resolve("unknown theme is an error", {"/error": "unknown theme \"sepia\""}, theme="sepia")
+
+# The legend: what is on screen, with each class's and relationship's look before any rule.
+resolve("legend of the conformance fixture",
+        {"/ok/legend/classes/0/class": "CustomerAccount", "/ok/legend/classes/0/count": 2,
+         "/ok/legend/classes/0/color": "#4e79a7", "/ok/legend/classes/0/shape": "square",
+         "/ok/legend/classes/1/class": "TierOneCustomer", "/ok/legend/classes/1/isProposed": True,
+         "/ok/legend/classes/1/opacity": 0.72, "/ok/legend/classes/2/class": "VendorAccount",
+         "/ok/legend/unknownClass/count": 1, "/ok/legend/unknownClass/classes": ["MysteryClass"],
+         "/ok/legend/noClass/count": 0, "/ok/legend/relationships/0/property": "transfersTo",
+         "/ok/legend/relationships/0/width": 2.5, "/ok/legend/rules/0/id": "high-risk-modulate",
+         "/ok/legend/rules/0/count": 1},
+        theme="light")
+LEGEND_SPEC = copy.deepcopy(GOLDEN_SPEC)
+LEGEND_SPEC["id"] = "legend"
+LEGEND_SPEC["styles"]["rules"] = [
+    {"id": "hide-unscored", "label": "Scored accounts", "scope": "node", "class": "Account",
+     "when": {"property": "riskScore", "op": ">=", "value": 0, "missing": {"policy": "hide"}},
+     "apply": {"borderColor": "#000000"}},
+    {"id": "large-transfer", "label": "Large transfer", "scope": "edge", "class": "transfersTo",
+     "when": {"property": "amount", "op": ">", "value": 1000}, "apply": {"color": "#ff0000", "width": 4}},
+    {"id": "never", "label": "Never true", "scope": "node",
+     "when": {"property": "riskScore", "op": ">", "value": 99}, "apply": {"color": "#00ff00"}},
+]
+resolve("legend counts hidden nodes and edges, unclassed nodes, edges without a property, and only rules that applied",
+        {"/ok/legend/classes/0/class": "CustomerAccount", "/ok/legend/classes/0/count": 1,
+         "/ok/legend/classes/0/hiddenCount": 1, "/ok/legend/classes/1": None,
+         "/ok/legend/noClass/count": 1, "/ok/legend/unknownClass/count": 1,
+         "/ok/legend/unknownClass/classes": ["Mystery"],
+         "/ok/legend/relationships/0/property": None, "/ok/legend/relationships/0/count": 1,
+         "/ok/legend/relationships/1/property": "transfersTo", "/ok/legend/relationships/1/count": 1,
+         "/ok/legend/relationships/1/hiddenCount": 1, "/ok/legend/relationships/1/color": "#80cbc4",
+         "/ok/legend/rules/0/id": "hide-unscored", "/ok/legend/rules/0/count": 1, "/ok/legend/rules/0/color": None,
+         "/ok/legend/rules/1/id": "large-transfer", "/ok/legend/rules/1/count": 1,
+         "/ok/legend/rules/1/color": "#ff0000", "/ok/legend/rules/1/scope": "edge", "/ok/legend/rules/2": None,
+         "/ok/nodes/n2/hidden": True, "/ok/edges/e2/hidden": True},
+        spec=LEGEND_SPEC,
+        view={"nodes": [{"id": "n1", "label": "Scored", "class": "CustomerAccount", "attributes": {"riskScore": 0.9}},
+                        {"id": "n2", "label": "Unscored", "class": "CustomerAccount", "attributes": {}},
+                        {"id": "n3", "label": "No class"},
+                        {"id": "n4", "label": "Unknown class", "class": "Mystery"}],
+              "edges": [{"id": "e1", "source": "n1", "target": "n3", "property": "transfersTo", "attributes": {"amount": 5000}},
+                        {"id": "e2", "source": "n1", "target": "n2", "property": "transfersTo", "attributes": {"amount": 10}},
+                        {"id": "e3", "source": "n3", "target": "n4"}]})
+
+# The same answer as columns. Canonical order of the fixture's nodes is A1, A2, A3, H1, U1,
+# which is input positions 0, 1, 2, 4, 3.
+cases.append({"name": "columns: conformance fixture", "op": "resolveColumns",
+              "input": {"spec": GOLDEN_SPEC, "view": GOLDEN_VIEW, "ontology": TAXONOMY},
+              "expect": {"/ok/nodeOrder": [0, 1, 2, 4, 3], "/ok/edgeOrder": [0], "/ok/droppedEdges": 1,
+                         "/ok/nodes/size": [12, 12, 12, 12, 10], "/ok/nodes/opacity": [0.72, 1, 0.7, 1, 1],
+                         "/ok/nodes/hidden": [0, 0, 0, 0, 0], "/ok/nodes/isProposed": [1, 0, 0, 0, 0],
+                         "/ok/nodes/icon/4": -1, "/ok/nodes/resolvedClass/4": -1,   # the unclassed node
+                         "/ok/nodes/hoverInfo": None,                                 # nothing to show, so left out
+                         "/ok/edges/width": [2.5], "/ok/edges/hidden": [0]}})
+cases.append({"name": "columns: frozen positions and hover information", "op": "resolveColumns",
+              "input": {"spec": {**GOLDEN_SPEC, "styles": {**GOLDEN_SPEC["styles"], "classes": {
+                            **GOLDEN_SPEC["styles"]["classes"], "Account": {"hoverInfoAttributes": ["name", "riskScore"]}}}},
+                        "view": GOLDEN_VIEW, "ontology": TAXONOMY, "theme": "light",
+                        "frozenPositions": {A + "A1": {"x": 12.5, "y": -3}}},
+              "expect": {"/ok/theme": "light", "/ok/nodes/x": [12.5, 0, 0, 0, 0], "/ok/nodes/y": [-3, 0, 0, 0, 0],
+                         "/ok/nodes/hoverInfo/0": {"name": "Acme Corp", "riskScore": 0.92},
+                         "/ok/nodes/hoverInfo/2": {}, "/ok/nodes/hoverInfo/4": {}}})
+cases.append({"name": "session: repaint on a handle that is not open is an error", "op": "resolveGraph",
+              "input": {"handle": 4000000000, "spec": GOLDEN_SPEC},
+              "expect": {"/error": "no open graph with handle 4000000000"}})
+
+cases.append({"name": "precedence: two unrelated classes, smaller IRI wins and is flagged", "op": "resolveEffectiveClass",
+              "input": {"ontology": TAXONOMY, "assertedClasses": ["VendorAccount", "CustomerAccount"]},
+              "expect": {"/ok/primaryClass": "CustomerAccount", "/ok/ambiguous": True, "/ok/chain": ["CustomerAccount", "Account"]}})
+cases.append({"name": "precedence: proposed edge lowers confidence", "op": "resolveEffectiveClass",
+              "input": {"ontology": TAXONOMY, "assertedClasses": ["Account", "TierOneCustomer"]},
+              "expect": {"/ok/primaryClass": "TierOneCustomer", "/ok/minConfidence": 0.72, "/ok/isProposed": True,
+                         "/ok/chain": ["TierOneCustomer", "CustomerAccount", "Account"]}})
+cases.append({"name": "precedence: no known class", "op": "resolveEffectiveClass",
+              "input": {"ontology": TAXONOMY, "assertedClasses": ["MysteryClass"]},
+              "expect": {"/ok/primaryClass": None, "/ok/chain": []}})
+
+def subclass(name, candidate, ancestor, expect, ontology=TAXONOMY):
+    cases.append({"name": f"subclass: {name}", "op": "isSubclassOf",
+                  "input": {"ontology": ontology, "candidateClass": candidate, "ancestorClass": ancestor},
+                  "expect": {"/ok": expect}})
+
+LOOP = {"ref": TAXONOMY["ref"], "classes": [{"iri": "A"}, {"iri": "B"}, {"iri": "C"}],
+        "subClassEdges": [{"subClass": "A", "superClass": "B"}, {"subClass": "B", "superClass": "A"}], "properties": []}
+subclass("a class is a subclass of itself", "HybridAccount", "HybridAccount", True)
+subclass("two levels up", "TierOneCustomer", "Account", True)
+subclass("through the second parent", "HybridAccount", "VendorAccount", True)
+subclass("an ancestor is not a subclass of its descendant", "Account", "CustomerAccount", False)
+subclass("siblings", "CustomerAccount", "VendorAccount", False)
+subclass("a class the ontology does not know", "MysteryClass", "Account", False)
+subclass("around a cycle", "A", "B", True, LOOP)
+subclass("a cycle ends without an answer of true", "A", "C", False, LOOP)
+
+for theme in ("dark", "light"):
+    cases.append({"name": f"palette: account taxonomy, {theme}", "op": "treeColorsPalette",
+                  "input": {"ontology": TAXONOMY, "theme": theme},
+                  "expect": {"/ok/Account/depth": 0, "/ok/Account/shape": "circle", "/ok/TierOneCustomer/depth": 2}})
+
+cases.append({"name": "unknown operation is an error, not a crash", "op": "nope", "input": {},
+              "expect": {"/error": "unknown operation \"nope\""}})
+
+out = Path(__file__).with_name("cases.json")
+out.write_text(json.dumps(cases, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+print(f"{len(cases)} cases -> {out}")

@@ -1,0 +1,35 @@
+{
+  "name": "@cgv/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Renderer-agnostic conceptual graph visualizer core: GraphView and spec types, and typed calls into the Rust contract core (validator, identity, layout, class precedence, HCL Tree Colors, effect resolver) built to WebAssembly.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "node": "./dist/node.js",
+      "default": "./dist/index.js"
+    },
+    "./cgv_core.wasm": "./dist/cgv_core.wasm",
+    "./schema/spec-1.0.json": "./schema/spec-1.0.schema.json"
+  },
+  "files": [
+    "dist",
+    "schema"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/build-wasm.mjs dist",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "test": "tsc -p tsconfig.test.json && node scripts/build-wasm.mjs dist-test/src && node --test 'dist-test/test/*.test.js'"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.15",
+    "typescript": "^5.9.3"
+  }
+}

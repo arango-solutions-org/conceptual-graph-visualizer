@@ -1,0 +1,18 @@
+[package]
+name = "cgv-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip: without it serde_json can read a long decimal one bit off from JavaScript and Python.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+regex-lite = "0.1"
+sha2 = { version = "0.10", default-features = false }
+libm = "0.2"
+
+[dev-dependencies]
+# Reference implementation, used only by tests to check src/schema.rs.
+jsonschema = { version = "0.65", default-features = false }

@@ -1,0 +1,6 @@
+# One compiler for everyone and for CI, so the core's answers and the lints do not move with
+# whatever "stable" happens to be on a machine.
+[toolchain]
+channel = "1.96.0"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]

@@ -1,0 +1,18 @@
+// Colours as sigma needs them. Sigma blends with premultiplied alpha, so a colour that is
+// partly transparent has to arrive with its red, green and blue already multiplied by the
+// opacity, or it is drawn brighter than it should be.
+
+const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+/**
+ * A resolved colour at a resolved opacity, ready for sigma. Fully opaque colours pass through
+ * unchanged. A colour that is not `#rgb` or `#rrggbb` cannot be premultiplied here and is
+ * passed through as it is, at full opacity.
+ */
+export function paintColor(color: string, opacity: number): string {
+  if (opacity >= 1 || !HEX.test(color)) return color;
+  const hex = color.length === 4 ? [...color.slice(1)].map((c) => c + c).join("") : color.slice(1);
+  const a = Math.max(0, opacity);
+  const channel = (at: number) => Math.round(parseInt(hex.slice(at, at + 2), 16) * a);
+  return `rgba(${channel(0)},${channel(2)},${channel(4)},${a})`;
+}

@@ -1,0 +1,45 @@
+[project]
+name = "cgv-backend"
+version = "0.1.0"
+description = "Source-neutral conceptual graph visualizer FastAPI backend (ConceptualBackend + ArangoDB adapter)"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = [
+    "fastapi>=0.115.0",
+    "pydantic>=2.9.0",
+    "uvicorn[standard]>=0.32.0",
+    "cgv-core-rs",
+]
+
+[project.optional-dependencies]
+dev = [
+    "httpx>=0.27.0",
+    "pytest>=8.3.0",
+    "ruff>=0.8.0",
+    "mypy>=1.13.0",
+]
+
+# The Rust contract core as a Python extension. Installing it builds it, which needs cargo;
+# the compiler version comes from rust-toolchain.toml at the repository root.
+[tool.uv.sources]
+cgv-core-rs = { path = "../../crates/cgv-py" }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cgv_backend"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"

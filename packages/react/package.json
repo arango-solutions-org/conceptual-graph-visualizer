@@ -1,0 +1,54 @@
+{
+  "name": "@cgv/react",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The conceptual graph canvas: React components over sigma.js and graphology that paint what @cgv/core resolves, with a legend.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "prebuild": "npm run build --prefix ../core",
+    "build": "tsc -p tsconfig.json",
+    "pretypecheck": "npm run build --prefix ../core",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "pretest": "npm run build --prefix ../core",
+    "test": "tsc -p tsconfig.test.json && node --test 'dist-test/test/*.test.js'",
+    "preharness": "npm run build --prefix ../core",
+    "harness": "vite --config harness/vite.config.ts",
+    "preharness:build": "npm run build --prefix ../core",
+    "harness:build": "vite build --config harness/vite.config.ts"
+  },
+  "peerDependencies": {
+    "react": "^18 || ^19"
+  },
+  "dependencies": {
+    "@cgv/core": "0.1.0",
+    "graphology": "0.26.0",
+    "sigma": "3.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "graphology-types": "0.24.8",
+    "playwright": "1.65.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.2"
+  }
+}

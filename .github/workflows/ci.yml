@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+# Nothing here writes to the repository, and pull requests from forks run this too.
+permissions:
+  contents: read
+
+jobs:
+  ts-packages:
+    name: TypeScript packages (@cgv/core)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      # @cgv/core is a wrapper over the Rust core, so building and testing it compiles the core
+      # to WebAssembly. @cgv/react is the canvas that paints what it resolves. The compiler version and the wasm32 target are named in rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target/wasm32-unknown-unknown
+          key: rust-wasm-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+
+  python-backend:
+    name: Python backend (cgv-backend)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - run: uv python install 3.12
+      # The backend depends on the Rust core as a Python extension, so syncing builds it. The
+      # compiler version is named in rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-python-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+      - run: uv sync --locked --extra dev
+      - run: uv run ruff check src tests
+      - run: uv run mypy src
+      - run: uv run pytest -v
+
+  rust-core:
+    name: Rust contract core (cgv-core)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - uses: astral-sh/setup-uv@v4
+      - run: uv python install 3.12
+      # The compiler version, clippy, rustfmt and the WebAssembly target are named in rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target/debug
+            target/release
+            target/wasm32-unknown-unknown
+          key: rust-core-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+      - run: npm ci
+      # Lint, native tests, the three builds, the shared cases through each binding, and the
+      # @cgv/core and backend suites, which both run on the core.
+      - run: crates/check.sh

@@ -1,0 +1,273 @@
+//! The contract core: the rules every surface must agree on, as one Rust crate.
+//!
+//! `call` is the whole foreign interface: an operation name and a JSON document in, a JSON
+//! document out. The WebAssembly, Python and command-line wrappers are each a few lines
+//! around it, so all three run exactly this code.
+
+pub mod identity;
+pub mod ontology;
+pub mod order;
+pub mod palette;
+pub mod resolve;
+pub mod schema;
+pub mod session;
+pub mod validate;
+
+use std::borrow::Cow;
+
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[derive(Deserialize)]
+struct ValidateIn {
+    spec: Value,
+    #[serde(default)]
+    ontology: Option<ontology::Ontology>,
+}
+
+/// Ids are borrowed from the input text where they need no unescaping.
+#[derive(Deserialize)]
+struct GraphIn<'a> {
+    #[serde(borrow)]
+    nodes: Vec<Cow<'a, str>>,
+    #[serde(borrow, default)]
+    edges: Vec<(Cow<'a, str>, Cow<'a, str>, Cow<'a, str>)>,
+    #[serde(default)]
+    algorithm: Option<String>,
+    #[serde(default)]
+    seed: Option<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RootIn {
+    sub_class_edges: Vec<ontology::SubClassEdge>,
+    class_iri: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MintIn {
+    root_class: String,
+    #[serde(default)]
+    identity_keys: Vec<String>,
+    #[serde(default)]
+    attributes: Map<String, Value>,
+    #[serde(default)]
+    tenant_id: Option<String>,
+    #[serde(default)]
+    ephemeral_seed: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EdgeIdIn {
+    property_iri: String,
+    source_id: String,
+    target_id: String,
+    #[serde(default)]
+    discriminator: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ResolveIn {
+    spec: resolve::Spec,
+    view: resolve::View,
+    ontology: ontology::Ontology,
+    #[serde(default)]
+    theme: Option<String>,
+    #[serde(default)]
+    frozen_positions: Option<std::collections::BTreeMap<String, resolve::Point>>,
+}
+
+#[derive(Deserialize)]
+struct OpenIn {
+    view: resolve::View,
+    ontology: ontology::Ontology,
+}
+
+#[derive(Deserialize)]
+struct HandleIn {
+    handle: u32,
+}
+
+#[derive(Deserialize)]
+struct PositionsIn {
+    handle: u32,
+    #[serde(default)]
+    positions: Option<std::collections::BTreeMap<String, resolve::Point>>,
+}
+
+#[derive(Deserialize)]
+struct RepaintIn {
+    handle: u32,
+    spec: resolve::Spec,
+    #[serde(default)]
+    theme: Option<String>,
+    /// "columns" (the default) or "objects".
+    #[serde(default)]
+    shape: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct PaletteIn {
+    ontology: ontology::Ontology,
+    #[serde(default)]
+    theme: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EffectiveClassIn {
+    ontology: ontology::Ontology,
+    asserted_classes: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SubclassIn {
+    ontology: ontology::Ontology,
+    candidate_class: String,
+    ancestor_class: String,
+}
+
+fn parse<'a, T: Deserialize<'a>>(input: &'a str) -> Result<T, String> {
+    serde_json::from_str(input).map_err(|e| format!("bad input: {e}"))
+}
+
+fn edge_refs<'b>(edges: &'b [(Cow<'_, str>, Cow<'_, str>, Cow<'_, str>)]) -> Vec<(&'b str, &'b str, &'b str)> {
+    edges.iter().map(|(i, s, t)| (i.as_ref(), s.as_ref(), t.as_ref())).collect()
+}
+
+/// Writes a result straight to JSON text, without building an intermediate tree.
+fn text<T: serde::Serialize>(value: &T) -> Result<String, String> {
+    serde_json::to_string(value).map_err(|e| e.to_string())
+}
+
+fn dispatch(op: &str, input: &str) -> Result<String, String> {
+    match op {
+        "version" => text(&VERSION),
+        "specSchema" => Ok(validate::SPEC_SCHEMA_JSON.to_string()),
+        "validateSpec" => {
+            let v: ValidateIn = parse(input)?;
+            let result = validate::validate_spec(&v.spec, v.ontology.as_ref());
+            text(&result)
+        }
+        "canonicalOrder" => {
+            let g: GraphIn = parse(input)?;
+            let nodes: Vec<&str> = g.nodes.iter().map(AsRef::as_ref).collect();
+            let o = order::canonical_order(&nodes, &edge_refs(&g.edges));
+            text(&json!({ "nodeOrder": o.node_order, "edgeOrder": o.edge_order, "droppedEdges": o.dropped_edges }))
+        }
+        "layout" => {
+            let g: GraphIn = parse(input)?;
+            let name = g.algorithm.as_deref().unwrap_or("forceAtlas2");
+            let algorithm =
+                order::Algorithm::parse(name).ok_or_else(|| format!("unknown layout algorithm \"{name}\""))?;
+            let nodes: Vec<&str> = g.nodes.iter().map(AsRef::as_ref).collect();
+            let placed = order::layout(&nodes, &edge_refs(&g.edges), algorithm, g.seed.unwrap_or(42) as u32);
+            let ids: Vec<&str> = placed.iter().map(|(id, _, _)| id.as_str()).collect();
+            let xy: Vec<f64> = placed.iter().flat_map(|(_, x, y)| [*x, *y]).collect();
+            text(&json!({ "ids": ids, "xy": xy }))
+        }
+        "findRootClass" => {
+            let r: RootIn = parse(input)?;
+            let edges: Vec<(String, String)> =
+                r.sub_class_edges.into_iter().map(|e| (e.sub_class, e.super_class)).collect();
+            text(&identity::find_root_class(&edges, &r.class_iri))
+        }
+        "mintConceptualId" => {
+            let m: MintIn = parse(input)?;
+            let (id, kind) = identity::mint_conceptual_id(
+                &m.root_class,
+                &m.identity_keys,
+                &m.attributes,
+                m.tenant_id.as_deref(),
+                m.ephemeral_seed.as_deref(),
+            );
+            text(&json!({ "id": id, "identityKind": kind }))
+        }
+        "mintConceptualEdgeId" => {
+            let e: EdgeIdIn = parse(input)?;
+            text(&identity::mint_conceptual_edge_id(
+                &e.property_iri,
+                &e.source_id,
+                &e.target_id,
+                e.discriminator.as_deref(),
+            ))
+        }
+        "resolveVisualState" => {
+            let r: ResolveIn = parse(input)?;
+            let options = resolve::Options { theme: r.theme, frozen_positions: r.frozen_positions };
+            let state = resolve::resolve_visual_state(&r.spec, &r.view, &r.ontology, &options)?;
+            text(&state)
+        }
+        "resolveColumns" => {
+            let r: ResolveIn = parse(input)?;
+            let options = resolve::Options { theme: r.theme, frozen_positions: r.frozen_positions };
+            let (rows, prepared) = resolve::resolve_once(&r.spec, &r.view, &r.ontology, &options)?;
+            text(&rows.into_columns(Some(&prepared)))
+        }
+        "openGraph" => {
+            let o: OpenIn = parse(input)?;
+            let opened = session::open(o.view, o.ontology);
+            text(&json!({
+                "handle": opened.handle,
+                "nodeOrder": opened.node_order,
+                "edgeOrder": opened.edge_order,
+                "droppedEdges": opened.dropped_edges,
+            }))
+        }
+        "setPositions" => {
+            let p: PositionsIn = parse(input)?;
+            session::set_positions(p.handle, p.positions.as_ref())?;
+            text(&true)
+        }
+        "resolveGraph" => {
+            let r: RepaintIn = parse(input)?;
+            match r.shape.as_deref().unwrap_or("columns") {
+                "columns" => session::resolve(r.handle, &r.spec, r.theme.as_deref(), |rows, _, _| {
+                    text(&rows.into_columns(None))
+                })?,
+                "objects" => session::resolve(r.handle, &r.spec, r.theme.as_deref(), |rows, view, prepared| {
+                    text(&rows.into_state(view, prepared))
+                })?,
+                other => Err(format!("unknown answer shape \"{other}\"")),
+            }
+        }
+        "closeGraph" => {
+            let h: HandleIn = parse(input)?;
+            text(&session::close(h.handle))
+        }
+        "treeColorsPalette" => {
+            let p: PaletteIn = parse(input)?;
+            let name = p.theme.as_deref().unwrap_or("dark");
+            let theme = palette::Theme::parse(name).ok_or_else(|| format!("unknown theme \"{name}\""))?;
+            let index = ontology::OntologyIndex::new(&p.ontology);
+            text(&palette::tree_colors_palette(&index, theme))
+        }
+        "resolveEffectiveClass" => {
+            let c: EffectiveClassIn = parse(input)?;
+            let index = ontology::OntologyIndex::new(&c.ontology);
+            let asserted: Vec<&str> = c.asserted_classes.iter().map(String::as_str).collect();
+            text(&index.resolve_effective_class(&asserted))
+        }
+        "isSubclassOf" => {
+            let s: SubclassIn = parse(input)?;
+            let index = ontology::OntologyIndex::new(&s.ontology);
+            text(&index.is_subclass_of(&s.candidate_class, &s.ancestor_class))
+        }
+        other => Err(format!("unknown operation \"{other}\"")),
+    }
+}
+
+/// Runs one operation. Always returns JSON: `{"ok": <result>}` or `{"error": "<message>"}`.
+pub fn call(op: &str, input: &str) -> String {
+    match dispatch(op, input) {
+        Ok(result) => format!("{{\"ok\":{result}}}"),
+        Err(message) => json!({ "error": message }).to_string(),
+    }
+}

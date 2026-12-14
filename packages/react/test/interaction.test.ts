@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { fitState, focusState, FOCUS_RATIO } from "../src/camera.js";
+import { buildGraph } from "../src/graph.js";
+import { bindInteractions, type NodeEventSource } from "../src/interaction.js";
+import { conformance, ID, resolve, withHidden } from "./fixtures.js";
+
+/** A stand-in for Sigma that captures the handlers, so events are fired by hand without WebGL. */
+function fakeRenderer() {
+  const handlers = new Map<string, (e?: { node: string }) => void>();
+  let refreshes = 0;
+  const renderer = {
+    on(event: string, handler: (e?: { node: string }) => void) {
+      handlers.set(event, handler);
+      return renderer;
+    },
+    refresh() {
+      refreshes++;
+    },
+  } as NodeEventSource;
+  return { renderer, fire: (event: string, node?: string) => handlers.get(event)!(node ? { node } : undefined), refreshes: () => refreshes };
+}
+
+function conformanceGraph() {
+  const { resolved, session } = resolve(conformance);
+  session.close();
+  return buildGraph(resolved);
+}
+
+test("clicking a node calls onSelect with the view's own id", () => {
+  const { renderer, fire } = fakeRenderer();
+  const selected: string[] = [];
+  bindInteractions(renderer, conformanceGraph(), () => ({ onSelect: (id) => selected.push(id) }));
+  fire("clickNode", ID.A2);
+  fire("clickNode", ID.H1);
+  assert.deepEqual(selected, [ID.A2, ID.H1]);
+});
+
+test("clicking the stage clears the selection", () => {
+  const { renderer, fire } = fakeRenderer();
+  let cleared = 0;
+  bindInteractions(renderer, conformanceGraph(), () => ({ onClearSelection: () => cleared++ }));
+  fire("clickStage");
+  assert.equal(cleared, 1);
+});
+
+test("hover highlights the node, redraws, and reports the id; leaving undoes it", () => {
+  const graph = conformanceGraph();
+  const { renderer, fire, refreshes } = fakeRenderer();
+  const hovered: Array<string | null> = [];
+  bindInteractions(renderer, graph, () => ({ onHover: (id) => hovered.push(id) }));
+  fire("enterNode", ID.A1);
+  assert.equal(graph.getNodeAttribute(ID.A1, "highlighted"), true);
+  fire("leaveNode", ID.A1);
+  assert.equal(graph.getNodeAttribute(ID.A1, "highlighted"), false);
+  assert.deepEqual(hovered, [ID.A1, null]);
+  assert.equal(refreshes(), 2);
+});
+
+test("the callbacks in force at the time of the event are the ones called", () => {
+  const { renderer, fire } = fakeRenderer();
+  const seen: string[] = [];
+  let current = { onSelect: (id: string) => seen.push(`first:${id}`) };
+  bindInteractions(renderer, conformanceGraph(), () => current);
+  fire("clickNode", ID.U1);
+  current = { onSelect: (id: string) => seen.push(`second:${id}`) };
+  fire("clickNode", ID.U1);
+  assert.deepEqual(seen, [`first:${ID.U1}`, `second:${ID.U1}`]);
+});
+
+test("fitting shows the whole graph; focusing centres on a node in the graph's bounding box", () => {
+  assert.deepEqual(fitState(), { x: 0.5, y: 0.5, ratio: 1, angle: 0 });
+  const graph = conformanceGraph();
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  graph.forEachNode((_id, a) => {
+    minX = Math.min(minX, a.x); maxX = Math.max(maxX, a.x);
+    minY = Math.min(minY, a.y); maxY = Math.max(maxY, a.y);
+  });
+  const { x, y } = graph.getNodeAttributes(ID.A2);
+  assert.deepEqual(focusState(graph, ID.A2), {
+    x: (x - minX) / (maxX - minX),
+    y: (y - minY) / (maxY - minY),
+    ratio: FOCUS_RATIO,
+    angle: 0,
+  });
+  assert.equal(focusState(graph, "no-such-node"), null);
+});
+
+test("a hidden node cannot be focused", () => {
+  const { resolved, session } = resolve(withHidden);
+  session.close();
+  const graph = buildGraph(resolved);
+  assert.equal(focusState(graph, "n2"), null);
+  assert.notEqual(focusState(graph, "n1"), null);
+});

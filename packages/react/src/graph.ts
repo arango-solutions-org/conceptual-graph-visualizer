@@ -1,0 +1,129 @@
+// The resolved graph as a graphology graph for sigma. Ids are kept as the graph's keys, so what the renderer reports back (a hovered or
+// clicked node) is the host's own id, and nothing is invented.
+//
+// Every visual attribute here is copied from the column answer of @cgv/core. Nothing about
+// how a node should look is decided in this file.
+
+import { type CanonicalOrder, type GraphView, type LineStyle, type ResolvedColumns } from "@cgv/core";
+import { MultiDirectedGraph } from "graphology";
+
+import { paintColor } from "./color.js";
+
+/** The shapes the resolver can name, in the order the node program numbers them. */
+export const SHAPES = ["circle", "square", "diamond", "hexagon", "triangle"] as const;
+
+export interface NodeAttributes {
+  label: string | null;
+  x: number;
+  y: number;
+  size: number;
+  color: string;
+  borderColor: string;
+  /** Index into `SHAPES`. */
+  shape: number;
+  type: "shape";
+  hidden: boolean;
+  /** Set while the pointer is over the node. */
+  highlighted?: boolean;
+  resolvedClass: string | null;
+  status: string;
+}
+
+export interface EdgeAttributes {
+  label: string | null;
+  color: string;
+  size: number;
+  hidden: boolean;
+  type: "arrow";
+  lineStyle: LineStyle;
+}
+
+export type CanvasGraph = MultiDirectedGraph<NodeAttributes, EdgeAttributes>;
+
+/** A view, the canonical order of its nodes and edges, and what the core resolved for them. */
+export interface ResolvedGraph {
+  view: GraphView;
+  /** `nodeOrder[i]` is the index in `view.nodes` of the node at column position i; edges likewise. */
+  order: CanonicalOrder;
+  columns: ResolvedColumns;
+}
+
+function nodeAttributes(columns: ResolvedColumns, i: number, highlighted: boolean | undefined): NodeAttributes {
+  const { strings, nodes: n } = columns;
+  const opacity = n.opacity[i]!;
+  const resolvedClass = n.resolvedClass[i]!;
+  const shape = SHAPES.indexOf(strings[n.shape[i]!] as (typeof SHAPES)[number]);
+  return {
+    label: strings[n.label[i]!] || null,
+    x: n.x[i]!,
+    y: n.y[i]!,
+    size: n.size[i]!,
+    color: paintColor(strings[n.color[i]!]!, opacity),
+    borderColor: paintColor(strings[n.borderColor[i]!]!, opacity),
+    shape: shape < 0 ? 0 : shape,
+    type: "shape",
+    hidden: n.hidden[i] === 1,
+    ...(highlighted ? { highlighted } : {}),
+    resolvedClass: resolvedClass >= 0 ? strings[resolvedClass]! : null,
+    status: strings[n.status[i]!]!,
+  };
+}
+
+function edgeAttributes(columns: ResolvedColumns, i: number): EdgeAttributes {
+  const { strings, edges: e } = columns;
+  return {
+    label: strings[e.label[i]!] || null,
+    color: paintColor(strings[e.color[i]!]!, e.opacity[i]!),
+    size: e.width[i]!,
+    hidden: e.hidden[i] === 1,
+    type: "arrow",
+    lineStyle: strings[e.lineStyle[i]!] as LineStyle,
+  };
+}
+
+function checkAligned(resolved: ResolvedGraph): void {
+  const { order, columns } = resolved;
+  if (order.nodeOrder.length !== columns.nodes.x.length || order.edgeOrder.length !== columns.edges.width.length) {
+    throw new Error("@cgv/react: the resolved columns do not belong to this view");
+  }
+}
+
+/**
+ * Builds the graph sigma draws: nodes and edges in canonical order, keyed by the view's own
+ * ids, with their resolved look. Edges the core dropped (an endpoint is not in the view) are
+ * left out.
+ */
+export function buildGraph(resolved: ResolvedGraph): CanvasGraph {
+  checkAligned(resolved);
+  const { view, order, columns } = resolved;
+  const graph: CanvasGraph = new MultiDirectedGraph({ allowSelfLoops: true });
+  order.nodeOrder.forEach((inputIndex, i) => {
+    const id = view.nodes[inputIndex]!.id;
+    if (graph.hasNode(id)) throw new Error(`@cgv/react: duplicate node id in graph view: ${id}`);
+    graph.addNode(id, nodeAttributes(columns, i, undefined));
+  });
+  order.edgeOrder.forEach((inputIndex, i) => {
+    const edge = view.edges[inputIndex]!;
+    if (graph.hasEdge(edge.id)) throw new Error(`@cgv/react: duplicate edge id in graph view: ${edge.id}`);
+    graph.addDirectedEdgeWithKey(edge.id, edge.source, edge.target, edgeAttributes(columns, i));
+  });
+  return graph;
+}
+
+/**
+ * Repaints a graph built from the same view with a new answer from the core: every node and
+ * edge keeps its key, and takes its look and its position from the columns. The set of nodes
+ * and edges never changes here, so a change of style or theme cannot disturb the layout; a
+ * node moves only if the core says so.
+ */
+export function paintGraph(graph: CanvasGraph, resolved: ResolvedGraph): void {
+  checkAligned(resolved);
+  const { columns } = resolved;
+  if (graph.order !== columns.nodes.x.length || graph.size !== columns.edges.width.length) {
+    throw new Error("@cgv/react: the graph was built from a different view");
+  }
+  let n = 0;
+  graph.updateEachNodeAttributes((_id, attributes) => nodeAttributes(columns, n++, attributes.highlighted));
+  let e = 0;
+  graph.updateEachEdgeAttributes(() => edgeAttributes(columns, e++));
+}

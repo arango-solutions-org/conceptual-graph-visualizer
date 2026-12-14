@@ -1,0 +1,26 @@
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[project]
+name = "cgv-core-rs"
+version = "0.0.1"
+requires-python = ">=3.12"
+license = "MIT"
+
+[tool.maturin]
+module-name = "cgv_core_rs"
+
+# uv reuses a built copy of a local package until one of these files changes. The extension
+# is compiled from this crate and from cgv-core, so name the Rust sources of both.
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "cgv_core_rs.pyi" },
+    { file = "src/**/*.rs" },
+    { file = "../cgv-core/Cargo.toml" },
+    { file = "../cgv-core/src/**/*.rs" },
+    { file = "../../Cargo.lock" },
+    { file = "../../packages/core/schema/spec-1.0.schema.json" },
+]

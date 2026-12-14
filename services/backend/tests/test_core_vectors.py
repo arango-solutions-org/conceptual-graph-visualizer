@@ -1,0 +1,121 @@
+"""The backend's typed calls into the Rust core, held to the shared cases.
+
+`crates/cgv-core/tests/vectors` holds the inputs every build of the core must answer the same
+way and the answers recorded from the native build. These tests send each case through the
+functions the backend actually uses, so the pydantic models on the way in and out are covered too.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from cgv_backend._core import call, core_version
+from cgv_backend.identity import (
+    canonicalize_graph_view,
+    find_root_class,
+    mint_conceptual_edge_id,
+    mint_conceptual_id,
+)
+from cgv_backend.protocol import GraphEdge, GraphNode, GraphView, OntologyModel
+from cgv_backend.validator import load_spec_schema, validate_spec
+
+REPO = Path(__file__).resolve().parents[3]
+VECTORS = REPO / "crates" / "cgv-core" / "tests" / "vectors"
+CASES: list[dict[str, Any]] = json.loads((VECTORS / "cases.json").read_text(encoding="utf-8"))
+EXPECTED: list[dict[str, str]] = json.loads((VECTORS / "expected.json").read_text(encoding="utf-8"))
+REF = {"system": "external", "ontology_id": "o", "version": "1"}
+
+
+def _recorded(op: str) -> list[Any]:
+    found = [
+        pytest.param(case["input"], json.loads(want["answer"])["ok"], id=case["name"])
+        for case, want in zip(CASES, EXPECTED, strict=True)
+        if case["op"] == op
+    ]
+    assert found, f"no shared case for {op}"
+    return found
+
+
+def test_the_extension_is_the_core_this_repository_builds() -> None:
+    assert core_version().count(".") == 2
+
+
+def test_the_schema_served_is_the_one_in_packages_core() -> None:
+    on_disk = json.loads(
+        (REPO / "packages" / "core" / "schema" / "spec-1.0.schema.json").read_text(encoding="utf-8")
+    )
+    assert load_spec_schema() == on_disk
+
+
+@pytest.mark.parametrize(("given", "want"), _recorded("validateSpec"))
+def test_validate_spec(given: dict[str, Any], want: dict[str, Any]) -> None:
+    ontology = OntologyModel.model_validate(given["ontology"]) if "ontology" in given else None
+    assert validate_spec(given["spec"], ontology).model_dump(exclude_none=True) == want
+
+
+@pytest.mark.parametrize(("given", "want"), _recorded("mintConceptualId"))
+def test_mint_conceptual_id(given: dict[str, Any], want: dict[str, Any]) -> None:
+    minted = mint_conceptual_id(
+        given["rootClass"],
+        given["identityKeys"],
+        given["attributes"],
+        tenant_id=given.get("tenantId"),
+        ephemeral_seed=given.get("ephemeralSeed"),
+    )
+    assert minted == (want["id"], want["identityKind"])
+
+
+@pytest.mark.parametrize(("given", "want"), _recorded("mintConceptualEdgeId"))
+def test_mint_conceptual_edge_id(given: dict[str, Any], want: str) -> None:
+    minted = mint_conceptual_edge_id(
+        given["propertyIri"], given["sourceId"], given["targetId"], given.get("discriminator")
+    )
+    assert minted == want
+
+
+@pytest.mark.parametrize(("given", "want"), _recorded("findRootClass"))
+def test_find_root_class(given: dict[str, Any], want: str) -> None:
+    ontology = OntologyModel.model_validate(
+        {
+            "ref": REF,
+            "classes": [],
+            "subClassEdges": [{**edge, "confidence": 1.0} for edge in given["subClassEdges"]],
+            "properties": [],
+        }
+    )
+    assert find_root_class(ontology, given["classIri"]) == want
+
+
+@pytest.mark.parametrize(("given", "want"), _recorded("canonicalOrder"))
+def test_canonicalize_graph_view(given: dict[str, Any], want: dict[str, Any]) -> None:
+    view = GraphView(
+        nodes=[GraphNode(id=node_id, label=str(position)) for position, node_id in enumerate(given["nodes"])],
+        edges=[
+            GraphEdge(id=edge_id, source=source, target=target, label=str(position))
+            for position, (edge_id, source, target) in enumerate(given["edges"])
+        ],
+    )
+    ordered = canonicalize_graph_view(view)
+    # Labels carry each element's input position, so this checks which object landed where.
+    assert [int(node.label) for node in ordered.nodes] == want["nodeOrder"]
+    assert [int(edge.label or -1) for edge in ordered.edges] == want["edgeOrder"]
+    assert len(view.edges) - len(ordered.edges) == want["droppedEdges"]
+
+
+def test_nan_and_infinities_reach_the_core_as_null_as_they_do_from_a_browser() -> None:
+    spec = next(c["input"]["spec"] for c in CASES if c["name"] == "validate: valid base spec")
+    for not_json in (float("nan"), float("inf"), float("-inf")):
+        broken = {**spec, "label": not_json}
+        assert validate_spec(broken) == validate_spec({**spec, "label": None})
+        minted = mint_conceptual_id("Account", ["k"], {"k": not_json})
+        assert minted == mint_conceptual_id("Account", ["k"], {"k": None})
+        assert minted[1] == "ephemeral"
+
+
+def test_an_error_from_the_core_is_raised() -> None:
+    with pytest.raises(ValueError, match="unknown operation"):
+        call("nope", {})

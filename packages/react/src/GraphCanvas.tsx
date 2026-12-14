@@ -1,0 +1,182 @@
+// The canvas: draws a resolved graph with sigma.js over graphology. It sets up the renderer,
+// fits the camera once the container has a size, and handles hover, click to select, and the
+// fitAll/focusNode view API.
+//
+// It paints what @cgv/core resolved and nothing else: colour, border, shape, size, opacity,
+// line style, label, visibility and position all come from the columns.
+
+import type { ThemeMode } from "@cgv/core";
+import { forwardRef, useEffect, useImperativeHandle, useRef, type CSSProperties } from "react";
+import Sigma from "sigma";
+import { drawDiscNodeLabel } from "sigma/rendering";
+
+import { fitState, focusState } from "./camera.js";
+import { EdgeStyledArrowProgram } from "./edgeProgram.js";
+import { buildGraph, paintGraph, type CanvasGraph, type EdgeAttributes, type NodeAttributes, type ResolvedGraph } from "./graph.js";
+import { CHROME } from "./chrome.js";
+import { drawNodeHover } from "./hover.js";
+import { bindInteractions, type InteractionCallbacks } from "./interaction.js";
+import { NodeShapeProgram } from "./shapeProgram.js";
+
+export interface GraphCanvasProps extends InteractionCallbacks {
+  /** From `useConceptualGraph`. Null draws nothing yet. */
+  graph: ResolvedGraph | null;
+  /** The selected node's id; drawn highlighted. */
+  selected?: string | null;
+  /** Shown instead of the canvas when the view has no nodes. */
+  emptyMessage?: string;
+  className?: string;
+  style?: CSSProperties;
+}
+
+export interface GraphCanvasHandle {
+  /** Show the whole graph. */
+  fitAll: () => void;
+  /** Animate the camera to centre on a node; ignores an id the view does not hold or does not show. */
+  focusNode: (id: string) => void;
+  /** Where every node is drawn, by id. For checks that a repaint moved nothing. */
+  positions: () => Map<string, { x: number; y: number }>;
+}
+
+/** Stop waiting for a sized container after 30 tries 100 ms apart. */
+const MAX_SIZE_RETRIES = 30;
+
+type Renderer = Sigma<NodeAttributes, EdgeAttributes>;
+
+function applyTheme(renderer: Renderer, theme: ThemeMode): void {
+  renderer.setSetting("labelColor", { color: CHROME[theme].label });
+  renderer.setSetting("edgeLabelColor", { color: CHROME[theme].edgeLabel });
+  renderer.setSetting("defaultDrawNodeHover", drawNodeHover(theme));
+}
+
+export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function GraphCanvas(
+  { graph: resolved, selected = null, emptyMessage = "Nothing to draw.", className, style, onSelect, onClearSelection, onHover },
+  ref,
+) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const sigmaRef = useRef<Renderer | null>(null);
+  const graphRef = useRef<CanvasGraph | null>(null);
+  const paintedRef = useRef<ResolvedGraph | null>(null);
+  const callbacksRef = useRef<InteractionCallbacks>({});
+  callbacksRef.current = { onSelect, onClearSelection, onHover };
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  const resolvedRef = useRef(resolved);
+  resolvedRef.current = resolved;
+
+  // One renderer per opened graph. `order` is the session, which changes exactly when the view
+  // or the ontology does; a new spec or theme keeps it and only repaints (below).
+  const topology = resolved?.order ?? null;
+  const nodeCount = resolved?.order.nodeOrder.length ?? 0;
+
+  useEffect(() => {
+    const container = containerRef.current;
+    const current = resolvedRef.current;
+    if (!container || !current || nodeCount === 0) return;
+    const graph = buildGraph(current);
+    graphRef.current = graph;
+    paintedRef.current = current;
+    const renderer: Renderer = new Sigma<NodeAttributes, EdgeAttributes>(graph, container, {
+      renderEdgeLabels: true,
+      labelFont: "Inter, system-ui, sans-serif",
+      labelSize: 13,
+      edgeLabelSize: 10,
+      defaultNodeType: "shape",
+      nodeProgramClasses: { shape: NodeShapeProgram },
+      defaultEdgeType: "arrow",
+      edgeProgramClasses: { arrow: EdgeStyledArrowProgram },
+      stagePadding: 40,
+      zIndex: true,
+      // The shapes reach a little past a circle of the node's size; keep the label clear of them.
+      defaultDrawNodeLabel: (context, data, settings) =>
+        drawDiscNodeLabel(context, { ...data, size: data.size * 1.3 }, settings),
+      nodeReducer: (node, data) => (node === selectedRef.current ? { ...data, highlighted: true, zIndex: 1 } : data),
+    });
+    applyTheme(renderer, current.columns.theme);
+    sigmaRef.current = renderer;
+    bindInteractions(renderer, graph, () => callbacksRef.current);
+
+    // Fit once the container has a size: a canvas mounted in a hidden tab has none yet.
+    let killed = false;
+    let retries = 0;
+    const fit = () => {
+      if (killed) return;
+      renderer.resize();
+      const { width, height } = renderer.getDimensions();
+      if (width === 0 || height === 0) {
+        if (++retries < MAX_SIZE_RETRIES) setTimeout(fit, 100);
+        return;
+      }
+      renderer.getCamera().setState(fitState());
+      renderer.refresh();
+    };
+    requestAnimationFrame(() => requestAnimationFrame(fit));
+
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            if (killed || container.offsetWidth === 0 || container.offsetHeight === 0) return;
+            renderer.resize();
+            renderer.refresh();
+          })
+        : null;
+    resizeObserver?.observe(container);
+
+    return () => {
+      killed = true;
+      resizeObserver?.disconnect();
+      renderer.kill();
+      sigmaRef.current = null;
+      graphRef.current = null;
+      paintedRef.current = null;
+    };
+  }, [topology, nodeCount]);
+
+  // A new answer for the same graph: repaint in place. Nothing is rebuilt and nothing is laid out.
+  useEffect(() => {
+    const renderer = sigmaRef.current;
+    const graph = graphRef.current;
+    if (!renderer || !graph || !resolved || paintedRef.current === resolved) return;
+    if (paintedRef.current?.order !== resolved.order) return; // the effect above is about to rebuild
+    const themeChanged = paintedRef.current.columns.theme !== resolved.columns.theme;
+    paintGraph(graph, resolved);
+    paintedRef.current = resolved;
+    if (themeChanged) applyTheme(renderer, resolved.columns.theme);
+    renderer.refresh();
+  }, [resolved]);
+
+  useEffect(() => {
+    sigmaRef.current?.refresh();
+  }, [selected]);
+
+  useImperativeHandle(ref, () => ({
+    fitAll: () => {
+      const s = sigmaRef.current;
+      if (!s) return;
+      s.resize();
+      s.getCamera().setState(fitState());
+      s.refresh();
+    },
+    focusNode: (id: string) => {
+      const s = sigmaRef.current;
+      const g = graphRef.current;
+      if (!s || !g) return;
+      const target = focusState(g, id);
+      if (target) s.getCamera().animate(target, { duration: 300 });
+    },
+    positions: () => {
+      const at = new Map<string, { x: number; y: number }>();
+      graphRef.current?.forEachNode((id, a) => at.set(id, { x: a.x, y: a.y }));
+      return at;
+    },
+  }), []);
+
+  if (resolved && nodeCount === 0) {
+    return (
+      <div className={className} style={style} role="status">
+        {emptyMessage}
+      </div>
+    );
+  }
+  return <div ref={containerRef} className={className} style={{ width: "100%", height: "100%", ...style }} />;
+});

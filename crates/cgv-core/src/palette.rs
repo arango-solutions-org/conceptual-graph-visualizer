@@ -1,0 +1,202 @@
+//! Tree Colors palette (Tennekes & de Jonge 2014) and colour mixing.
+//! Port of `packages/core/src/palette.ts`.
+//!
+//! `cos`, `sin` and `pow` go through the `libm` crate so a colour comes out the same in the
+//! browser build and the native build.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::Serialize;
+
+use crate::ontology::OntologyIndex;
+
+pub const SHAPES: [&str; 5] = ["circle", "square", "diamond", "hexagon", "triangle"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Theme {
+    Light,
+    Dark,
+}
+
+impl Theme {
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "light" => Some(Self::Light),
+            "dark" => Some(Self::Dark),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+}
+
+/// The built-in semantic colours for a theme, as (role, hex) pairs.
+pub fn default_semantic(theme: Theme) -> [(&'static str, &'static str); 6] {
+    match theme {
+        Theme::Dark => [
+            ("good", "#34d399"),
+            ("warn", "#fbbf24"),
+            ("bad", "#f87171"),
+            ("neutral", "#94a3b8"),
+            ("notEvaluated", "#64748b"),
+            ("edge", "#64748b"),
+        ],
+        Theme::Light => [
+            ("good", "#059669"),
+            ("warn", "#d97706"),
+            ("bad", "#dc2626"),
+            ("neutral", "#64748b"),
+            ("notEvaluated", "#94a3b8"),
+            ("edge", "#94a3b8"),
+        ],
+    }
+}
+
+/// JavaScript `Math.round`: halves go up.
+pub fn round_half_up(v: f64) -> f64 {
+    (v + 0.5).floor()
+}
+
+fn hex2(v: f64) -> String {
+    format!("{:02x}", v as u8)
+}
+
+/// Hue (degrees), chroma and luminance to a clamped sRGB `#rrggbb`.
+pub fn hcl_to_hex(h_deg: f64, c: f64, l: f64) -> String {
+    let h_rad = (((h_deg % 360.0) + 360.0) % 360.0) * (core::f64::consts::PI / 180.0);
+    let a = libm::cos(h_rad) * c;
+    let b = libm::sin(h_rad) * c;
+
+    // CIE Lab -> XYZ (D65)
+    let fy = (l + 16.0) / 116.0;
+    let fx = fy + a / 500.0;
+    let fz = fy - b / 200.0;
+    let inv = |t: f64| if t > 6.0 / 29.0 { t * t * t } else { 3.0 * (6.0 / 29.0) * (6.0 / 29.0) * (t - 4.0 / 29.0) };
+    let x = 0.95047 * inv(fx);
+    let y = 1.0 * inv(fy);
+    let z = 1.08883 * inv(fz);
+
+    // XYZ -> linear sRGB
+    let rl = 3.2404542 * x - 1.5371385 * y - 0.4985314 * z;
+    let gl = -0.969266 * x + 1.8760108 * y + 0.041556 * z;
+    let bl = 0.0556434 * x - 0.2040259 * y + 1.0572252 * z;
+
+    let gamma = |u: f64| {
+        let clamped = u.clamp(0.0, 1.0);
+        let srgb = if clamped <= 0.0031308 { 12.92 * clamped } else { 1.055 * libm::pow(clamped, 1.0 / 2.4) - 0.055 };
+        round_half_up((srgb * 255.0).clamp(0.0, 255.0))
+    };
+    format!("#{}{}{}", hex2(gamma(rl)), hex2(gamma(gl)), hex2(gamma(bl)))
+}
+
+fn parse_hex(hex: &str) -> [f64; 3] {
+    let clean = hex.strip_prefix('#').unwrap_or(hex);
+    let channel = |i: usize| clean.get(i..i + 2).and_then(|s| u8::from_str_radix(s, 16).ok());
+    match (clean.len(), channel(0), channel(2), channel(4)) {
+        (6, Some(r), Some(g), Some(b)) => [f64::from(r), f64::from(g), f64::from(b)],
+        // Not a six-digit hex colour: mix from neutral grey instead of failing.
+        _ => [148.0, 163.0, 184.0],
+    }
+}
+
+/// Mixes two `#rrggbb` colours; `amount` 0 is all `base`, 1 is all `target`.
+pub fn mix_hex(base: &str, target: &str, amount: f64) -> String {
+    let (from, to) = (parse_hex(base), parse_hex(target));
+    let t = amount.clamp(0.0, 1.0);
+    let lerp = |i: usize| hex2(round_half_up(from[i] + (to[i] - from[i]) * t));
+    format!("#{}{}{}", lerp(0), lerp(1), lerp(2))
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassAppearance {
+    pub color: String,
+    pub border_color: String,
+    pub shape: &'static str,
+    pub hue: f64,
+    pub depth: i64,
+}
+
+/// Gives every class a colour and a shape from its place in the class tree: each subtree gets
+/// its own slice of the hue circle, and depth shifts chroma and luminance for the theme.
+/// A class with several parents hangs under the deepest, then most confident, then smallest.
+pub fn tree_colors_palette(index: &OntologyIndex, theme: Theme) -> BTreeMap<String, ClassAppearance> {
+    let class_set: BTreeSet<&str> = index.ontology.classes.iter().map(|c| c.iri.as_str()).collect();
+
+    let mut children: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    let mut roots: Vec<&str> = Vec::new();
+    // BTreeSet iteration is code-point order, so roots and child lists come out sorted.
+    for iri in &class_set {
+        let parent = index
+            .parent_edges(iri)
+            .iter()
+            .filter(|e| class_set.contains(e.super_class.as_str()) && e.super_class != *iri)
+            .min_by(|a, b| {
+                index
+                    .depth(&b.super_class)
+                    .cmp(&index.depth(&a.super_class))
+                    .then_with(|| b.confidence.partial_cmp(&a.confidence).unwrap_or(std::cmp::Ordering::Equal))
+                    .then_with(|| a.super_class.cmp(&b.super_class))
+            })
+            .map(|e| e.super_class.as_str());
+        match parent {
+            Some(p) => children.entry(p).or_default().push(iri),
+            None => roots.push(iri),
+        }
+    }
+
+    struct Walk<'a> {
+        children: BTreeMap<&'a str, Vec<&'a str>>,
+        theme: Theme,
+        out: BTreeMap<String, ClassAppearance>,
+    }
+    impl Walk<'_> {
+        fn assign(&mut self, nodes: &[&str], h_start: f64, h_end: f64, depth: i64, offset: usize) {
+            const GAP: f64 = 0.16;
+            if nodes.is_empty() {
+                return;
+            }
+            let step = (h_end - h_start) / nodes.len() as f64;
+            let d = depth as f64;
+            for (idx, iri) in nodes.iter().enumerate() {
+                let sub_start = h_start + idx as f64 * step + step * (GAP / 2.0);
+                let sub_end = h_start + (idx as f64 + 1.0) * step - step * (GAP / 2.0);
+                let mid = (sub_start + sub_end) / 2.0;
+
+                let chroma = (58.0 - d * 8.0).max(24.0);
+                let (luminance, border_luminance) = match self.theme {
+                    Theme::Dark => {
+                        let l = (58.0 + d * 6.0).min(82.0);
+                        (l, (l + 14.0).min(92.0))
+                    }
+                    Theme::Light => {
+                        let l = (56.0 - d * 6.0).max(32.0);
+                        (l, (l - 14.0).max(20.0))
+                    }
+                };
+                self.out.insert(
+                    (*iri).to_string(),
+                    ClassAppearance {
+                        color: hcl_to_hex(mid, chroma, luminance),
+                        border_color: hcl_to_hex(mid, (chroma + 8.0).min(70.0), border_luminance),
+                        shape: SHAPES[(offset + idx + depth as usize) % SHAPES.len()],
+                        hue: round_half_up(mid * 100.0) / 100.0,
+                        depth,
+                    },
+                );
+                if let Some(kids) = self.children.get(iri).cloned() {
+                    self.assign(&kids, sub_start, sub_end, depth + 1, offset + idx);
+                }
+            }
+        }
+    }
+
+    let mut walk = Walk { children, theme, out: BTreeMap::new() };
+    walk.assign(&roots, 15.0, 375.0, 0, 0);
+    walk.out
+}

@@ -1,0 +1,287 @@
+"""Source-neutral ConceptualBackend Protocol and canonical Pydantic v2 models.
+
+Hard boundary invariant (enforced by tests/test_boundary.py):
+NO imports from `arango`, `python-arango`, `arango_sparql`, or `arango_semantic_analyzer`
+are allowed in this module or anywhere outside `cgv_backend/adapters/arangodb/`.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Literal, Protocol, runtime_checkable
+
+from pydantic import BaseModel, Field
+
+# Resource and latency budgets.
+PERFORMANCE_BUDGETS: dict[str, int] = {
+    "target_interactive_nodes": 5_000,
+    "target_interactive_edges": 15_000,
+    "admission_refusal_nodes": 50_000,
+    "admission_refusal_edges": 150_000,
+    "default_expand_limit": 200,
+    "max_expand_limit": 2_000,
+    "default_query_timeout_ms": 15_000,
+    "max_query_timeout_ms": 60_000,
+    "max_concurrent_queries_per_session": 4,
+    "max_payload_bytes": 15 * 1024 * 1024,
+}
+
+
+class OntologyRef(BaseModel):
+    """Identifies an ontology release: the system that holds it, its id there, and a version."""
+
+    system: Literal["aoe", "asa", "cdf", "external"]
+    ontology_id: str = Field(min_length=1)
+    version: str = Field(min_length=1)
+
+
+class SourceRef(BaseModel):
+    backend_kind: str = Field(alias="backendKind")
+    source_id: str = Field(alias="sourceId")
+    display_name: str = Field(alias="displayName")
+    ontology_ref: OntologyRef = Field(alias="ontologyRef")
+    tenant_id: str | None = Field(default=None, alias="tenantId")
+
+    model_config = {"populate_by_name": True}
+
+
+class ClassDef(BaseModel):
+    iri: str
+    label: str
+    abstract: bool | None = None
+    synthesized: bool | None = None
+    confidence: float | None = None
+    disjoint: bool | None = None
+    complete: bool | None = None
+    uncovered_fraction: float | None = Field(default=None, alias="uncoveredFraction")
+    label_property: str | None = Field(default=None, alias="labelProperty")
+    key_fields: list[str] | None = Field(default=None, alias="keyFields")
+    instance_count: int | None = Field(default=None, alias="instanceCount")
+
+    model_config = {"populate_by_name": True}
+
+
+class SubClassEdge(BaseModel):
+    sub_class: str = Field(alias="subClass")
+    super_class: str = Field(alias="superClass")
+    confidence: float = 1.0
+    proposed: bool | None = None
+    mechanism: str | None = None
+
+    model_config = {"populate_by_name": True}
+
+
+class PropertyDef(BaseModel):
+    iri: str
+    label: str
+    kind: Literal["datatype", "object"]
+    domain: list[str]
+    range: list[str]
+    inverse_of: str | None = Field(default=None, alias="inverseOf")
+    functional: bool | None = None
+    inverse_functional: bool | None = Field(default=None, alias="inverseFunctional")
+    nullable: bool | None = None
+    semantic_type: Literal["temporal", "number", "categorical", "boolean", "freeText"] | None = (
+        Field(default=None, alias="semanticType")
+    )
+    unsupported_in_mvp: bool | None = Field(default=None, alias="unsupportedInMvp")
+    unsupported_reason: str | None = Field(default=None, alias="unsupportedReason")
+
+    model_config = {"populate_by_name": True}
+
+
+class OntologyModel(BaseModel):
+    ref: OntologyRef
+    classes: list[ClassDef]
+    sub_class_edges: list[SubClassEdge] = Field(default_factory=list, alias="subClassEdges")
+    properties: list[PropertyDef] = Field(default_factory=list)
+
+    model_config = {"populate_by_name": True}
+
+
+AttributeState = Literal["present", "null", "partial"]
+IdentityKind = Literal["canonical", "ephemeral"]
+
+
+class ProvenanceInfo(BaseModel):
+    source: str | None = None
+    citations: list[dict[str, Any]] | None = None
+
+
+class GraphNode(BaseModel):
+    id: str
+    label: str
+    primary_class: str | None = Field(default=None, alias="class")
+    classes: list[str] | None = None
+    review: str | None = None
+    check: Literal["passed", "failed", "not-evaluated"] | None = None
+    attributes: dict[str, Any] | None = None
+    attribute_state: dict[str, AttributeState] | None = Field(default=None, alias="attributeState")
+    provenance: ProvenanceInfo | None = None
+    identity_kind: IdentityKind | None = Field(default="canonical", alias="identityKind")
+
+    model_config = {"populate_by_name": True}
+
+
+class GraphEdge(BaseModel):
+    id: str
+    source: str
+    target: str
+    label: str | None = None
+    property: str | None = None
+    classes: list[str] | None = None
+    synthetic: bool | None = None
+    attributes: dict[str, Any] | None = None
+    attribute_state: dict[str, AttributeState] | None = Field(default=None, alias="attributeState")
+
+    model_config = {"populate_by_name": True}
+
+
+class TruncationInfo(BaseModel):
+    shown: int
+    total: int
+    reason: str
+
+
+class AdmissionRefusalInfo(BaseModel):
+    code: str
+    message: str
+
+
+class GraphViewMeta(BaseModel):
+    abstraction_level: Literal["classSummary", "instance"] = Field(
+        default="instance", alias="abstractionLevel"
+    )
+    partial: bool | None = None
+    failed_sources: list[str] | None = Field(default=None, alias="failedSources")
+    truncated: TruncationInfo | None = None
+    admission_refusal: AdmissionRefusalInfo | None = Field(default=None, alias="admissionRefusal")
+    seedless: bool | None = None
+
+    model_config = {"populate_by_name": True}
+
+
+class GraphView(BaseModel):
+    nodes: list[GraphNode] = Field(default_factory=list)
+    edges: list[GraphEdge] = Field(default_factory=list)
+    meta: GraphViewMeta | None = None
+
+
+class LoadRequest(BaseModel):
+    class_iris: list[str] | None = Field(default=None, alias="classIris")
+    limit: int = Field(default=200, ge=1, le=PERFORMANCE_BUDGETS["admission_refusal_nodes"])
+    abstraction_level: Literal["classSummary", "instance"] = Field(
+        default="instance", alias="abstractionLevel"
+    )
+    timeout_ms: int = Field(
+        default=PERFORMANCE_BUDGETS["default_query_timeout_ms"],
+        alias="timeoutMs",
+        ge=100,
+        le=PERFORMANCE_BUDGETS["max_query_timeout_ms"],
+    )
+
+    model_config = {"populate_by_name": True}
+
+
+class ExpandRequest(BaseModel):
+    seed_ids: list[str] = Field(alias="seedIds", min_length=1)
+    property_iris: list[str] | None = Field(default=None, alias="propertyIris")
+    direction: Literal["out", "in", "both"] = "both"
+    hops: int = Field(default=1, ge=1, le=3)
+    limit: int = Field(
+        default=PERFORMANCE_BUDGETS["default_expand_limit"],
+        ge=1,
+        le=PERFORMANCE_BUDGETS["max_expand_limit"],
+    )
+    order_by: str | None = Field(default=None, alias="orderBy")
+    timeout_ms: int = Field(
+        default=PERFORMANCE_BUDGETS["default_query_timeout_ms"],
+        alias="timeoutMs",
+        ge=100,
+        le=PERFORMANCE_BUDGETS["max_query_timeout_ms"],
+    )
+
+    model_config = {"populate_by_name": True}
+
+
+QueryLanguage = Literal["sparql", "cypher", "aql"]
+
+
+class ActionQueryDef(BaseModel):
+    language: QueryLanguage
+    template: str
+
+
+class ActionLimits(BaseModel):
+    max_elements: int | None = Field(default=None, alias="maxElements")
+    timeout_ms: int | None = Field(default=None, alias="timeoutMs")
+
+    model_config = {"populate_by_name": True}
+
+
+class ConceptualActionDef(BaseModel):
+    id: str
+    label: str
+    description: str | None = None
+    target: Literal["node", "edge", "canvas", "selection"]
+    applicable_types: list[str] = Field(default_factory=list, alias="applicableTypes")
+    query: ActionQueryDef
+    limits: ActionLimits | None = None
+    read_only: Literal[True] = Field(default=True, alias="readOnly")
+    database_local: bool | None = Field(default=None, alias="databaseLocal")
+    parameters: list[dict[str, Any]] | None = None
+    permission_ref: str | None = Field(default=None, alias="permissionRef")
+    audit_tag: str | None = Field(default=None, alias="auditTag")
+
+    model_config = {"populate_by_name": True}
+
+
+class ValidationDiagnostic(BaseModel):
+    path: str
+    code: str
+    message: str
+    suggestion: str | None = None
+
+
+class ValidationResult(BaseModel):
+    valid: bool
+    errors: list[ValidationDiagnostic] = Field(default_factory=list)
+    warnings: list[ValidationDiagnostic] = Field(default_factory=list)
+
+
+@runtime_checkable
+class ConceptualBackend(Protocol):
+    """Source-neutral conceptual backend protocol.
+
+    A backend loads a conceptual graph from one kind of store. Nothing implements it yet.
+    """
+
+    def supported_query_languages(self) -> list[QueryLanguage]: ...
+
+    def list_sources(self) -> list[SourceRef]: ...
+
+    def get_ontology(self, source: SourceRef) -> OntologyModel: ...
+
+    def load_subgraph(self, source: SourceRef, request: LoadRequest) -> GraphView: ...
+
+    def expand_nodes(self, source: SourceRef, request: ExpandRequest) -> GraphView: ...
+
+    def execute_query(
+        self,
+        source: SourceRef,
+        language: QueryLanguage,
+        query: str,
+        params: dict[str, Any],
+        *,
+        limit: int = 200,
+        timeout_ms: int = 15_000,
+    ) -> GraphView: ...
+
+    def list_actions(self, source: SourceRef) -> list[ConceptualActionDef]: ...
+
+    def execute_action(
+        self,
+        source: SourceRef,
+        action_id: str,
+        selection: list[str],
+        params: dict[str, Any] | None = None,
+    ) -> GraphView: ...

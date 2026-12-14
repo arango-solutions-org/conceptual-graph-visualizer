@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { resolveVisualState, type DisplaySpec } from "@cgv/core";
+
+import { paintColor } from "../src/color.js";
+import { buildGraph, paintGraph, SHAPES, type CanvasGraph } from "../src/graph.js";
+import { conformance, ID, resolve, withHidden } from "./fixtures.js";
+
+const positions = (graph: CanvasGraph) => graph.mapNodes((id, a) => [id, a.x, a.y]);
+
+test("the graph holds the view's own ids in canonical order, and no edge to a missing node", () => {
+  const { resolved, session } = resolve(conformance);
+  const graph = buildGraph(resolved);
+  const ids = graph.nodes();
+  assert.deepEqual(ids, [...conformance.view.nodes.map((n) => n.id)].sort());
+  assert.equal(graph.size, conformance.view.edges.length - session.droppedEdges);
+  assert.equal(session.droppedEdges, 1);
+  for (const edge of graph.edges()) assert.ok(ids.includes(graph.source(edge)) && ids.includes(graph.target(edge)));
+  session.close();
+});
+
+test("every node and edge is drawn exactly as the core resolved it", () => {
+  for (const fixture of [conformance, withHidden]) {
+    const { resolved, session } = resolve(fixture);
+    const graph = buildGraph(resolved);
+    const state = resolveVisualState(fixture.spec, fixture.view, fixture.ontology);
+    assert.equal(graph.order, Object.keys(state.nodes).length);
+    for (const [id, want] of Object.entries(state.nodes)) {
+      const got = graph.getNodeAttributes(id);
+      assert.deepEqual(
+        { label: got.label, x: got.x, y: got.y, size: got.size, shape: SHAPES[got.shape], hidden: got.hidden, resolvedClass: got.resolvedClass, status: got.status },
+        { label: want.label || null, x: want.x, y: want.y, size: want.size, shape: want.shape, hidden: want.hidden, resolvedClass: want.resolvedClass, status: want.status },
+        id,
+      );
+      assert.equal(got.color, paintColor(want.color, want.opacity), id);
+      assert.equal(got.borderColor, paintColor(want.borderColor, want.opacity), id);
+      assert.equal(got.type, "shape");
+    }
+    assert.equal(graph.size, Object.keys(state.edges).length);
+    for (const [id, want] of Object.entries(state.edges)) {
+      const got = graph.getEdgeAttributes(id);
+      assert.deepEqual(
+        { source: graph.source(id), target: graph.target(id), label: got.label, size: got.size, hidden: got.hidden, lineStyle: got.lineStyle },
+        { source: want.source, target: want.target, label: want.label || null, size: want.width, hidden: want.hidden, lineStyle: want.lineStyle },
+        id,
+      );
+      assert.equal(got.color, paintColor(want.color, want.opacity), id);
+    }
+    session.close();
+  }
+});
+
+test("a node a rule hid is hidden, and so is an edge that touches it", () => {
+  const { resolved, session } = resolve(withHidden);
+  const graph = buildGraph(resolved);
+  assert.equal(graph.getNodeAttribute("n2", "hidden"), true);
+  assert.equal(graph.getNodeAttribute("n1", "hidden"), false);
+  assert.equal(graph.getEdgeAttribute("e2", "hidden"), true);
+  assert.equal(graph.getEdgeAttribute("e1", "hidden"), false);
+  session.close();
+});
+
+test("paint never relayouts: a new style or theme keeps every key and every position", () => {
+  const { resolved, session } = resolve(conformance);
+  const graph = buildGraph(resolved);
+  const before = { nodes: graph.nodes(), edges: graph.edges(), at: positions(graph), colors: graph.mapNodes((_id, a) => a.color) };
+
+  const restyled: DisplaySpec = structuredClone(conformance.spec);
+  restyled.styles!.classes!.CustomerAccount = { color: "#112233", shape: "hexagon", size: 20 };
+  restyled.styles!.rules = [];
+  for (const [spec, theme] of [[restyled, undefined], [restyled, "light"], [conformance.spec, "light"]] as const) {
+    paintGraph(graph, { ...resolved, columns: session.resolveColumns(spec, { theme }) });
+    assert.deepEqual(graph.nodes(), before.nodes);
+    assert.deepEqual(graph.edges(), before.edges);
+    assert.deepEqual(positions(graph), before.at);
+  }
+  // ...and the repaint did happen.
+  paintGraph(graph, { ...resolved, columns: session.resolveColumns(restyled) });
+  assert.notDeepEqual(graph.mapNodes((_id, a) => a.color), before.colors);
+  assert.equal(SHAPES[graph.getNodeAttribute(ID.A3, "shape")], "hexagon");
+  assert.equal(graph.getNodeAttribute(ID.A3, "size"), 20);
+  session.close();
+});
+
+test("a node moves only when the spec's own layout changes", () => {
+  const { resolved, session } = resolve(conformance);
+  const graph = buildGraph(resolved);
+  const before = positions(graph);
+  const relaid: DisplaySpec = { ...conformance.spec, layout: { ...conformance.spec.layout, algorithm: "circular" } };
+  paintGraph(graph, { ...resolved, columns: session.resolveColumns(relaid) });
+  assert.notDeepEqual(positions(graph), before);
+  paintGraph(graph, { ...resolved, columns: session.resolveColumns(conformance.spec) });
+  assert.deepEqual(positions(graph), before);
+  session.close();
+});
+
+test("a repaint keeps the hover highlight", () => {
+  const { resolved, session } = resolve(conformance);
+  const graph = buildGraph(resolved);
+  graph.setNodeAttribute(ID.A1, "highlighted", true);
+  paintGraph(graph, { ...resolved, columns: session.resolveColumns(conformance.spec, { theme: "light" }) });
+  assert.equal(graph.getNodeAttribute(ID.A1, "highlighted"), true);
+  assert.equal(graph.getNodeAttribute(ID.A2, "highlighted"), undefined);
+  session.close();
+});
+
+test("columns resolved for another view are refused", () => {
+  const a = resolve(conformance);
+  const b = resolve(withHidden);
+  const graph = buildGraph(a.resolved);
+  assert.throws(() => paintGraph(graph, b.resolved), /different view/);
+  assert.throws(() => buildGraph({ ...a.resolved, columns: b.resolved.columns }), /do not belong/);
+  a.session.close();
+  b.session.close();
+});
+
+test("a duplicate node id is an error, not a silent merge", () => {
+  const view = { ...conformance.view, nodes: [...conformance.view.nodes, conformance.view.nodes[0]!] };
+  const { resolved, session } = resolve({ ...conformance, view });
+  assert.throws(() => buildGraph(resolved), /duplicate node id/);
+  session.close();
+});
+
+test("a part-transparent colour is premultiplied for sigma, and others pass through", () => {
+  assert.equal(paintColor("#4e79a7", 1), "#4e79a7");
+  assert.equal(paintColor("#ff8000", 0.5), "rgba(128,64,0,0.5)");
+  assert.equal(paintColor("#f80", 0.5), "rgba(128,68,0,0.5)");
+  assert.equal(paintColor("#ffffff", 0), "rgba(0,0,0,0)");
+  assert.equal(paintColor("rebeccapurple", 0.5), "rebeccapurple");
+});
