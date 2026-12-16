@@ -1,6 +1,6 @@
 // The canvas: draws a resolved graph with sigma.js over graphology. It sets up the renderer,
-// fits the camera once the container has a size, and handles hover, click to select, and the
-// fitAll/focusNode view API.
+// fits the camera once the container has a size, and handles hover, click to select, dragging
+// a node, and the fitAll/focusNode view API.
 //
 // It paints what @cgv/core resolved and nothing else: colour, border, shape, size, opacity,
 // line style, label, visibility and position all come from the columns.
@@ -15,7 +15,7 @@ import { EdgeStyledArrowProgram } from "./edgeProgram.js";
 import { buildGraph, paintGraph, type CanvasGraph, type EdgeAttributes, type NodeAttributes, type ResolvedGraph } from "./graph.js";
 import { CHROME } from "./chrome.js";
 import { drawNodeHover } from "./hover.js";
-import { bindInteractions, type InteractionCallbacks } from "./interaction.js";
+import { bindInteractions, bindNodeDrag, type InteractionCallbacks } from "./interaction.js";
 import { NodeShapeProgram } from "./shapeProgram.js";
 
 export interface GraphCanvasProps extends InteractionCallbacks {
@@ -95,6 +95,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     applyTheme(renderer, current.columns.theme);
     sigmaRef.current = renderer;
     bindInteractions(renderer, graph, () => callbacksRef.current);
+    bindNodeDrag(renderer, graph);
 
     // Fit once the container has a size: a canvas mounted in a hidden tab has none yet.
     let killed = false;

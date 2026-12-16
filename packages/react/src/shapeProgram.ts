@@ -87,7 +87,9 @@ void main(void) {
   float dist = edgeDistance(v_diffVector, v_radius);
 
   #ifdef PICKING_MODE
-  if (dist > 0.0)
+  // The drawn shape is dist <= 0. The triangle around it is larger, and a node of the
+  // default size is a small target, so a click a little outside the shape still hits it.
+  if (dist > v_radius)
     gl_FragColor = transparent;
   else
     gl_FragColor = v_color;

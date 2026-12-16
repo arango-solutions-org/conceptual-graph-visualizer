@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { fitState, focusState, FOCUS_RATIO } from "../src/camera.js";
 import { buildGraph } from "../src/graph.js";
-import { bindInteractions, type NodeEventSource } from "../src/interaction.js";
+import { bindInteractions, bindNodeDrag, type NodeDragSource, type NodeEventSource } from "../src/interaction.js";
 import { conformance, ID, resolve, withHidden } from "./fixtures.js";
 
 /** A stand-in for Sigma that captures the handlers, so events are fired by hand without WebGL. */
@@ -56,6 +56,42 @@ test("hover highlights the node, redraws, and reports the id; leaving undoes it"
   assert.equal(graph.getNodeAttribute(ID.A1, "highlighted"), false);
   assert.deepEqual(hovered, [ID.A1, null]);
   assert.equal(refreshes(), 2);
+});
+
+test("dragging a node moves it and keeps the camera from panning", () => {
+  const graph = conformanceGraph();
+  const handlers = new Map<string, (e?: unknown) => void>();
+  let prevented = 0;
+  const renderer = {
+    on(event: string, handler: (e?: unknown) => void) {
+      handlers.set(event, handler);
+      return renderer;
+    },
+    refresh() {},
+    getContainer: () => ({ style: { cursor: "" } }),
+    viewportToGraph: (point: { x: number; y: number }) => point,
+  };
+  bindNodeDrag(renderer as NodeDragSource, graph);
+  const { x, y } = graph.getNodeAttributes(ID.A1);
+  handlers.get("downNode")!({ node: ID.A1 });
+  handlers.get("moveBody")!({
+    event: {
+      x: x + 3,
+      y: y - 2,
+      preventSigmaDefault: () => {
+        prevented += 1;
+      },
+    },
+  });
+  assert.equal(graph.getNodeAttribute(ID.A1, "x"), x + 3);
+  assert.equal(graph.getNodeAttribute(ID.A1, "y"), y - 2);
+  assert.equal(prevented, 1);
+  handlers.get("upStage")!();
+  handlers.get("moveBody")!({
+    event: { x: 0, y: 0, preventSigmaDefault: () => { prevented += 1; } },
+  });
+  assert.equal(graph.getNodeAttribute(ID.A1, "x"), x + 3);
+  assert.equal(prevented, 1);
 });
 
 test("the callbacks in force at the time of the event are the ones called", () => {
