@@ -84,7 +84,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "algorithm": { "type": "string", "enum": ["forceAtlas2", "circular", "grid"], "default": "forceAtlas2" },
+        "algorithm": { "type": "string", "enum": ["forceAtlas2", "circular", "grid", "barnesHut", "linLog", "radial", "layeredDag"], "default": "forceAtlas2" },
         "seed": { "type": "integer", "default": 42 },
         "policy": { "type": "string", "enum": ["frozen", "reflow"], "default": "frozen" }
       }

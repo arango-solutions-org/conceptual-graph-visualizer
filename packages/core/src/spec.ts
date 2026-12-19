@@ -3,6 +3,7 @@
  * and normative three-valued null / partial-hydration predicate semantics.
  */
 
+import { type LayoutAlgorithm } from "./layout.js";
 import { type OntologyRef } from "./ontology.js";
 import { type NodeShape, type ThemeMode } from "./palette.js";
 import { type AttributeState } from "./view.js";
@@ -101,7 +102,7 @@ export interface DisplaySpec {
     };
   };
   layout?: {
-    algorithm?: "forceAtlas2" | "circular" | "grid";
+    algorithm?: LayoutAlgorithm;
     seed?: number;
     policy?: "frozen" | "reflow";
   };

@@ -7,4 +7,5 @@ export * from "./layout.js";
 export * from "./resolve.js";
 export * from "./identity.js";
 export * from "./actions.js";
-export { init, initSync, isReady, coreVersion, type WasmBytes } from "./wasm.js";
+export * from "./arena.js";
+export { init, initSync, isReady, coreVersion, readArenaColumns, type ArenaColumnBuffers, type WasmBytes } from "./wasm.js";

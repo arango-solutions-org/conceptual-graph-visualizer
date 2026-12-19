@@ -24,7 +24,20 @@ interface CoreExports {
   memory: { buffer: ArrayBuffer };
   cgv_alloc(length: number): number;
   cgv_free(pointer: number, length: number): void;
+  cgv_free_aligned(pointer: number, length: number): void;
   cgv_call(opPointer: number, opLength: number, inputPointer: number, inputLength: number): bigint;
+  cgv_arena_columns(handle: number, kind: number): bigint;
+}
+
+/** Flat columns of one arena, copied out of wasm memory. */
+export interface ArenaColumnBuffers {
+  x: Float32Array;
+  y: Float32Array;
+  size: Float32Array;
+  color: Uint32Array;
+  index: Uint32Array;
+  shape: Uint8Array;
+  flags: Uint8Array;
 }
 
 let wasm: CoreExports | null = null;
@@ -94,4 +107,76 @@ export function call<T>(op: string, input: unknown): T {
 /** Version of the Rust core inside the loaded module. */
 export function coreVersion(): string {
   return call("version", {});
+}
+
+/** Set in the low word of a `cgv_arena_columns` result when it carries an error message. */
+const COLUMN_ERROR = 0x8000_0000;
+
+/**
+ * One column's place in wasm memory, or null when the column is empty (an arena without edges
+ * has no edge indices). Throws the core's message when the column cannot be read.
+ */
+function columnSpan(handle: number, kind: number): { pointer: number; length: number } | null {
+  if (!wasm || typeof wasm.cgv_arena_columns !== "function") {
+    throw new Error("@cgv/core: this module has no arena column exports; rebuild cgv_core.wasm");
+  }
+  // The export returns an i64, which arrives signed; read it as the u64 the core wrote.
+  const packed = BigInt.asUintN(64, wasm.cgv_arena_columns(handle, kind));
+  if (packed === 0n) return null;
+  const pointer = Number(packed >> 32n);
+  const low = Number(packed & 0xffffffffn);
+  if (low >= COLUMN_ERROR) {
+    const length = low - COLUMN_ERROR;
+    const message = decoder.decode(new Uint8Array(wasm.memory.buffer, pointer, length));
+    wasm.cgv_free(pointer, length);
+    throw new Error(`@cgv/core readArenaColumns: ${message}`);
+  }
+  return { pointer, length: low };
+}
+
+function copyF32(handle: number, kind: number): Float32Array {
+  const span = columnSpan(handle, kind);
+  if (!span || !wasm) return new Float32Array(0);
+  const copy = new Float32Array(span.length / 4);
+  copy.set(new Float32Array(wasm.memory.buffer, span.pointer, copy.length));
+  wasm.cgv_free_aligned(span.pointer, span.length);
+  return copy;
+}
+
+function copyU32(handle: number, kind: number): Uint32Array {
+  const span = columnSpan(handle, kind);
+  if (!span || !wasm) return new Uint32Array(0);
+  const copy = new Uint32Array(span.length / 4);
+  copy.set(new Uint32Array(wasm.memory.buffer, span.pointer, copy.length));
+  wasm.cgv_free_aligned(span.pointer, span.length);
+  return copy;
+}
+
+function copyU8(handle: number, kind: number): Uint8Array {
+  const span = columnSpan(handle, kind);
+  if (!span || !wasm) return new Uint8Array(0);
+  const copy = new Uint8Array(span.length);
+  copy.set(new Uint8Array(wasm.memory.buffer, span.pointer, copy.length));
+  wasm.cgv_free_aligned(span.pointer, span.length);
+  return copy;
+}
+
+/**
+ * Copies the arena's flat columns out of wasm memory.
+ * `x`, `y`, and `size` are float32; `color` and `index` are uint32; `shape` and `flags` are uint8.
+ * Call this after `resolveArena` or `stepLayout`. The copy is independent of later arena updates.
+ * Throws when the handle is not an open arena, or when the arena has no columns yet: before
+ * its first `resolveArena`, or after a delta changed its node set and before the next resolve,
+ * step, or pin. A step or pin repaints with the spec and theme of the last `resolveArena`.
+ */
+export function readArenaColumns(handle: number): ArenaColumnBuffers {
+  return {
+    x: copyF32(handle, 0),
+    y: copyF32(handle, 1),
+    size: copyF32(handle, 2),
+    color: copyU32(handle, 3),
+    index: copyU32(handle, 4),
+    shape: copyU8(handle, 5),
+    flags: copyU8(handle, 6),
+  };
 }

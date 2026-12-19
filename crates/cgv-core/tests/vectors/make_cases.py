@@ -206,6 +206,18 @@ layout("force, five nodes, seed 42", five, five_edges, "forceAtlas2", 42)
 layout("force, five nodes, seed 7", five, five_edges, "forceAtlas2", 7)
 layout("force, same graph given in another order (same answer as seed 42)",
        list(reversed(five)), list(reversed(five_edges)), "forceAtlas2", 42)
+layout("barnes-hut, five nodes, seed 42", five, five_edges, "barnesHut", 42,
+       {"/ok/ids": ["n1", "n2", "n3", "n4", "n5"]})
+layout("barnes-hut, five nodes, seed 7", five, five_edges, "barnesHut", 7)
+layout("barnes-hut, nodes shuffled", list(reversed(five)), list(reversed(five_edges)), "barnesHut", 42)
+layout("linlog, five nodes, seed 42", five, five_edges, "linLog", 42,
+       {"/ok/ids": ["n1", "n2", "n3", "n4", "n5"]})
+layout("radial, five nodes, seed 42", five, five_edges, "radial", 42, {"/ok/ids": ["n1", "n2", "n3", "n4", "n5"]})
+layout("radial, five nodes, seed 7", five, five_edges, "radial", 7)
+layout("layered dag, chain", ["c", "a", "b"], [["e2", "b", "c"], ["e1", "a", "b"]], "layeredDag", 1,
+       {"/ok/ids": ["a", "b", "c"], "/ok/xy": [0, 0, 0, 100, 0, 200]})
+layout("layered dag, two roots", ["b", "a", "c"], [["e", "a", "c"], ["f", "b", "c"]], "layeredDag", 4,
+       {"/ok/ids": ["a", "b", "c"], "/ok/xy": [0, 0, 100, 0, 0, 100]})
 layout("single node", ["only"], [], "forceAtlas2", 42, {"/ok/xy": [0, 0]})
 
 rng = random.Random(20261211)

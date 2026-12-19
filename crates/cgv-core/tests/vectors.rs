@@ -44,6 +44,10 @@ fn every_case_meets_its_expectations_and_matches_the_recording() {
     assert_eq!(by_name("force, five nodes, seed 42"), by_name("same graph given in another order"));
     assert_eq!(by_name("no declared keys is ephemeral"), by_name("attributes in another order"));
     assert_ne!(by_name("force, five nodes, seed 42"), by_name("force, five nodes, seed 7"));
+    assert_eq!(by_name("barnes-hut, five nodes, seed 42"), by_name("barnes-hut, nodes shuffled"));
+    assert_ne!(by_name("barnes-hut, five nodes, seed 42"), by_name("barnes-hut, five nodes, seed 7"));
+    assert_ne!(by_name("barnes-hut, five nodes, seed 42"), by_name("linlog, five nodes, seed 42"));
+    assert_ne!(by_name("radial, five nodes, seed 42"), by_name("radial, five nodes, seed 7"));
     assert_eq!(by_name("conformance fixture, dark theme"), by_name("nodes and edges reversed"));
 
     let path = vectors_dir().join("expected.json");
