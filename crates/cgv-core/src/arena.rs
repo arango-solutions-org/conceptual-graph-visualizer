@@ -936,6 +936,7 @@ fn step_force(
         if changed && sim.schedule.heat_at(sim.tick) < layout::WARM_HEAT {
             sim.schedule = Schedule::warm();
             sim.tick = 0;
+            sim.working.restart_speed();
             // Nodes held while newcomers were placed are free again; only pins stay put.
             let pinned: BTreeSet<&str> = pins.iter().map(|(id, _, _)| id.as_str()).collect();
             for (slot, id) in sim.working.ids.iter().enumerate() {
@@ -976,6 +977,8 @@ fn prune(sim: &mut Sim, ids: &[String]) {
     };
     retain(&mut working.x);
     retain(&mut working.y);
+    retain(&mut working.prev_fx);
+    retain(&mut working.prev_fy);
     working.fixed =
         working.fixed.iter().enumerate().filter(|(slot, _)| slot_of[*slot].is_some()).map(|(_, f)| *f).collect();
     working.pairs = working.pairs.iter().filter_map(|&(u, v)| Some((slot_of[u]?, slot_of[v]?))).collect();

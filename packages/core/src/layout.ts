@@ -41,8 +41,12 @@ export function canonicalizeGraphView(view: GraphView): {
 }
 
 /**
- * Computes deterministic 2D coordinates keyed on canonically sorted conceptual node ids and
- * a declared integer seed. The Map iterates in canonical order.
+ * - `forceAtlas2`, `circular`, `grid`: the seeded Phase 0 layouts. `forceAtlas2` here is the
+ *   pairwise seeded force layout whose recorded answers are pinned.
+ * - `barnesHut`: ForceAtlas2 with a Barnes-Hut quadtree.
+ * - `linLog`: the same in LinLog mode, with hub dissuasion. `linLog` and `dissuadeHubs` switch
+ *   either mode on or off for `barnesHut` and `linLog`.
+ * - `radial`, `layeredDag`: anchored rings and longest-path layers.
  */
 export type LayoutAlgorithm =
   | "forceAtlas2"
@@ -53,6 +57,10 @@ export type LayoutAlgorithm =
   | "radial"
   | "layeredDag";
 
+/**
+ * Computes deterministic 2D coordinates keyed on canonically sorted conceptual node ids and
+ * a declared integer seed. The Map iterates in canonical order.
+ */
 export function computeDeterministicLayout(
   view: GraphView,
   options: { algorithm?: LayoutAlgorithm; seed?: number; linLog?: boolean; dissuadeHubs?: boolean } = {}
