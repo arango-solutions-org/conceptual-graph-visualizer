@@ -4,6 +4,9 @@
 //!
 //! Above [`NODE_LIMIT`] nodes or [`EDGE_LIMIT`] edges a delta is refused and the arena is
 //! left unchanged. Nothing here panics on that ceiling.
+//!
+//! Deltas, collapses, pins, and unpins can be undone and redone, up to [`HISTORY_LIMIT`]
+//! changes back. Layout steps and repaints are not changes to the graph and are not undone.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
@@ -18,6 +21,8 @@ use crate::resolve::{self, Options, Point, Prepared, Spec, View};
 
 pub const NODE_LIMIT: usize = 50_000;
 pub const EDGE_LIMIT: usize = 150_000;
+/// How many changes an arena remembers for undo. The oldest is forgotten first.
+pub const HISTORY_LIMIT: usize = 100;
 
 const COL_X: u32 = 0;
 const COL_Y: u32 = 1;
@@ -27,6 +32,7 @@ const COL_INDEX: u32 = 4;
 const COL_SHAPE: u32 = 5;
 const COL_FLAGS: u32 = 6;
 
+#[derive(Clone)]
 struct ArenaNode {
     id: String,
     label: String,
@@ -42,6 +48,7 @@ struct ArenaNode {
     pinned: bool,
 }
 
+#[derive(Clone)]
 struct ArenaEdge {
     id: String,
     source: String,
@@ -108,6 +115,47 @@ struct Arena {
     /// The spec and theme of the last `resolveArena`. When a step or pin finds the node set
     /// changed, the columns are repainted with them, so no row is left unstyled.
     paint: Option<Paint>,
+    /// Changes to put back, newest last.
+    undo: Vec<Change>,
+    /// Changes undone since the last new change, most recently undone last.
+    redo: Vec<Change>,
+}
+
+/// What one change to the arena overwrote: for each node and edge it touched, the state before
+/// (`None` when it did not exist), and the anchors and meta if it changed them. Restoring a
+/// change returns another `Change` holding what the restore overwrote, so the same record
+/// serves undo and redo.
+struct Change {
+    nodes: BTreeMap<String, Option<ArenaNode>>,
+    edges: BTreeMap<String, Option<ArenaEdge>>,
+    anchors: Option<Vec<String>>,
+    meta: Option<Option<Value>>,
+    /// A pin or unpin: restoring it puts the nodes back where they were. Any other change
+    /// leaves a node that survives the restore where the layout has since moved it.
+    moves: bool,
+}
+
+impl Change {
+    fn new(moves: bool) -> Self {
+        Self { nodes: BTreeMap::new(), edges: BTreeMap::new(), anchors: None, meta: None, moves }
+    }
+
+    /// Records a node's state before the change. Only the first call for an id counts.
+    fn keep_node(&mut self, arena: &Arena, id: &str) {
+        if !self.nodes.contains_key(id) {
+            self.nodes.insert(id.to_string(), arena.nodes.get(id).cloned());
+        }
+    }
+
+    fn keep_edge(&mut self, arena: &Arena, id: &str) {
+        if !self.edges.contains_key(id) {
+            self.edges.insert(id.to_string(), arena.edges.get(id).cloned());
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.nodes.is_empty() && self.edges.is_empty() && self.anchors.is_none() && self.meta.is_none()
+    }
 }
 
 struct Paint {
@@ -389,6 +437,8 @@ pub fn open(input: &str) -> Result<Value, String> {
             columns: None,
             sim: None,
             paint: None,
+            undo: Vec::new(),
+            redo: Vec::new(),
         },
     );
     Ok(json!({ "handle": handle, "nodeCount": 0, "edgeCount": 0 }))
@@ -453,14 +503,42 @@ pub fn apply_delta(input: &str) -> Result<Value, String> {
         }));
     }
 
+    let mut change = Change::new(false);
+    let removed: BTreeSet<&str> = delta.remove_node_ids.iter().map(String::as_str).collect();
+    for id in &removed {
+        change.keep_node(arena, id);
+    }
+    for id in &delta.remove_edge_ids {
+        change.keep_edge(arena, id);
+    }
+    for (id, edge) in &arena.edges {
+        if removed.contains(edge.source.as_str()) || removed.contains(edge.target.as_str()) {
+            change.keep_edge(arena, id);
+        }
+    }
+    for node in &delta.upsert_nodes {
+        change.keep_node(arena, &node.id);
+    }
+    for edge in &delta.upsert_edges {
+        change.keep_edge(arena, &edge.id);
+    }
+    let anchors_before = arena.anchors.clone();
+    if delta.meta.is_some() {
+        change.meta = Some(arena.meta.clone());
+    }
+
     let nodes_before: Vec<String> = arena.nodes.keys().cloned().collect();
     for id in &delta.remove_edge_ids {
         arena.edges.remove(id);
     }
-    for id in &delta.remove_node_ids {
-        arena.nodes.remove(id);
-        arena.edges.retain(|_, edge| edge.source != *id && edge.target != *id);
-        arena.anchors.retain(|anchor| anchor != id);
+    if !removed.is_empty() {
+        for id in &removed {
+            arena.nodes.remove(*id);
+        }
+        arena
+            .edges
+            .retain(|_, edge| !removed.contains(edge.source.as_str()) && !removed.contains(edge.target.as_str()));
+        arena.anchors.retain(|anchor| !removed.contains(anchor.as_str()));
     }
     let mut upserted = Vec::new();
     for node in &delta.upsert_nodes {
@@ -482,6 +560,10 @@ pub fn apply_delta(input: &str) -> Result<Value, String> {
     if delta.meta.is_some() {
         arena.meta = delta.meta;
     }
+    if arena.anchors != anchors_before {
+        change.anchors = Some(anchors_before);
+    }
+    remember(arena, change);
     let nodes_after: Vec<String> = arena.nodes.keys().cloned().collect();
     if nodes_before != nodes_after {
         // The simulation stays: the next step sees the new node set and rebuilds from the
@@ -506,6 +588,11 @@ pub fn pin_positions(input: &str) -> Result<Value, String> {
             return Err(format!("no node {id} in the arena"));
         }
     }
+    let mut change = Change::new(true);
+    for id in parsed.positions.keys() {
+        change.keep_node(arena, id);
+    }
+    remember(arena, change);
     let mut pinned = Vec::new();
     for (id, point) in &parsed.positions {
         let node = arena.nodes.get_mut(id).expect("checked");
@@ -537,6 +624,11 @@ pub fn unpin_nodes(input: &str) -> Result<Value, String> {
             return Err(format!("no node {id} in the arena"));
         }
     }
+    let mut change = Change::new(true);
+    for id in &parsed.node_ids {
+        change.keep_node(arena, id);
+    }
+    remember(arena, change);
     for id in &parsed.node_ids {
         let node = arena.nodes.get_mut(id).expect("checked");
         node.pinned = false;
@@ -581,6 +673,16 @@ pub fn collapse_neighborhood(input: &str) -> Result<Value, String> {
         }
     }
     removed_nodes.sort();
+    let mut change = Change::new(false);
+    for id in &removed_nodes {
+        change.keep_node(arena, id);
+    }
+    for (edge_id, edge) in &arena.edges {
+        if removed_nodes.contains(&edge.source) || removed_nodes.contains(&edge.target) {
+            change.keep_edge(arena, edge_id);
+        }
+    }
+    let anchors_before = arena.anchors.clone();
     let mut removed_edges = Vec::new();
     for id in &removed_nodes {
         let edge_ids: Vec<String> = arena
@@ -597,6 +699,10 @@ pub fn collapse_neighborhood(input: &str) -> Result<Value, String> {
     }
     removed_edges.sort();
     arena.anchors.retain(|id| arena.nodes.contains_key(id));
+    if arena.anchors != anchors_before {
+        change.anchors = Some(anchors_before);
+    }
+    remember(arena, change);
     arena.columns = None;
     let node_ids: Vec<&str> = arena.nodes.keys().map(String::as_str).collect();
     let edge_ids: Vec<&str> = arena.edges.keys().map(String::as_str).collect();
@@ -613,19 +719,7 @@ pub fn describe(input: &str) -> Result<Value, String> {
     let registry = registry();
     let arena = registry.open.get(&parsed.handle).ok_or_else(|| missing(parsed.handle))?;
     let nodes: Vec<Value> = arena.nodes.values().map(node_snapshot).collect();
-    let edges: Vec<Value> = arena
-        .edges
-        .values()
-        .map(|edge| {
-            json!({
-                "id": edge.id,
-                "source": edge.source,
-                "target": edge.target,
-                "label": edge.label,
-                "property": edge.property,
-            })
-        })
-        .collect();
+    let edges: Vec<Value> = arena.edges.values().map(edge_snapshot).collect();
     Ok(json!({
         "handle": parsed.handle,
         "nodeCount": arena.nodes.len(),
@@ -634,7 +728,185 @@ pub fn describe(input: &str) -> Result<Value, String> {
         "meta": arena.meta,
         "nodes": nodes,
         "edges": edges,
+        "canUndo": !arena.undo.is_empty(),
+        "canRedo": !arena.redo.is_empty(),
     }))
+}
+
+fn edge_snapshot(edge: &ArenaEdge) -> Value {
+    json!({
+        "id": edge.id,
+        "source": edge.source,
+        "target": edge.target,
+        "label": edge.label,
+        "property": edge.property,
+    })
+}
+
+/// Keeps a change for undo. A new change ends any redo.
+fn remember(arena: &mut Arena, change: Change) {
+    if change.is_empty() {
+        return;
+    }
+    arena.redo.clear();
+    arena.undo.push(change);
+    if arena.undo.len() > HISTORY_LIMIT {
+        arena.undo.remove(0);
+    }
+}
+
+pub fn undo(input: &str) -> Result<Value, String> {
+    travel(input, true)
+}
+
+pub fn redo(input: &str) -> Result<Value, String> {
+    travel(input, false)
+}
+
+/// Undoes or redoes the latest change. The result says what the arena did, as a delta:
+/// `upsertNodes` and `upsertEdges` hold the restored records, `removeNodeIds` and
+/// `removeEdgeIds` what the restore took away. With nothing to undo or redo, `delta` is null
+/// and the arena is unchanged.
+fn travel(input: &str, back: bool) -> Result<Value, String> {
+    let parsed: HandleIn = parse(input)?;
+    let mut registry = registry();
+    let arena = registry.open.get_mut(&parsed.handle).ok_or_else(|| missing(parsed.handle))?;
+    let taken = if back { arena.undo.pop() } else { arena.redo.pop() };
+    if let Some(change) = &taken {
+        if let Err(message) = check(arena, change) {
+            let stack = if back { &mut arena.undo } else { &mut arena.redo };
+            stack.push(taken.expect("checked"));
+            return Err(message);
+        }
+    }
+    let mut repaint = false;
+    let delta = match taken {
+        Some(change) => {
+            let (inverse, delta) = restore(arena, change);
+            repaint = inverse.moves;
+            if back {
+                arena.redo.push(inverse);
+            } else {
+                arena.undo.push(inverse);
+            }
+            delta
+        }
+        None => Value::Null,
+    };
+    // A pin or unpin put back: refresh the columns as a pin does. Last, so the history is
+    // already in step if the repaint fails.
+    if repaint {
+        write_position_columns(arena)?;
+    }
+    Ok(json!({
+        "delta": delta,
+        "nodeCount": arena.nodes.len(),
+        "edgeCount": arena.edges.len(),
+        "canUndo": !arena.undo.is_empty(),
+        "canRedo": !arena.redo.is_empty(),
+    }))
+}
+
+/// Every edge a restore brings back must have both ends once the nodes are restored. Undo and
+/// redo run strictly in order over every change to the graph, so this holds unless the history
+/// is out of step with the arena.
+fn check(arena: &Arena, change: &Change) -> Result<(), String> {
+    let present = |id: &String| match change.nodes.get(id) {
+        Some(prior) => prior.is_some(),
+        None => arena.nodes.contains_key(id),
+    };
+    for (id, prior) in &change.edges {
+        if let Some(edge) = prior {
+            if !present(&edge.source) || !present(&edge.target) {
+                return Err(format!("undo history is out of step: edge {id} would have no endpoint"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Puts back what `change` recorded and returns the change that would undo this, with the
+/// delta that was applied. Edges go first when they are removed and last when they come back,
+/// so no edge is ever left without its ends.
+fn restore(arena: &mut Arena, change: Change) -> (Change, Value) {
+    let Change { nodes, edges, anchors, meta, moves } = change;
+    let mut inverse = Change::new(moves);
+    let mut upsert_nodes = Vec::new();
+    let mut remove_nodes = Vec::new();
+    let mut upsert_edges = Vec::new();
+    let mut remove_edges = Vec::new();
+    let nodes_before: Vec<String> = arena.nodes.keys().cloned().collect();
+
+    let (returning, leaving): (Vec<_>, Vec<_>) = edges.into_iter().partition(|(_, prior)| prior.is_some());
+    for (id, _) in leaving {
+        let current = arena.edges.remove(&id);
+        if current.is_some() {
+            remove_edges.push(id.clone());
+        }
+        inverse.edges.insert(id, current);
+    }
+    for (id, prior) in nodes {
+        let current = arena.nodes.remove(&id);
+        match prior {
+            Some(mut node) => {
+                if let (false, Some(now)) = (moves, &current) {
+                    node.x = now.x;
+                    node.y = now.y;
+                    node.placed = now.placed;
+                    node.pinned = now.pinned;
+                }
+                upsert_nodes.push(node_snapshot(&node));
+                arena.nodes.insert(id.clone(), node);
+            }
+            None => {
+                if current.is_some() {
+                    remove_nodes.push(id.clone());
+                }
+            }
+        }
+        inverse.nodes.insert(id, current);
+    }
+    for (id, prior) in returning {
+        let edge = prior.expect("partitioned");
+        upsert_edges.push(edge_snapshot(&edge));
+        inverse.edges.insert(id.clone(), arena.edges.insert(id, edge));
+    }
+    let mut delta = json!({
+        "upsertNodes": upsert_nodes,
+        "upsertEdges": upsert_edges,
+        "removeNodeIds": remove_nodes,
+        "removeEdgeIds": remove_edges,
+    });
+    if let Some(anchors) = anchors {
+        delta["anchorSeedIds"] = json!(anchors);
+        inverse.anchors = Some(std::mem::replace(&mut arena.anchors, anchors));
+    }
+    if let Some(meta) = meta {
+        delta["meta"] = meta.clone().unwrap_or(Value::Null);
+        inverse.meta = Some(std::mem::replace(&mut arena.meta, meta));
+    }
+
+    let nodes_after: Vec<String> = arena.nodes.keys().cloned().collect();
+    if nodes_before != nodes_after {
+        // As after a delta: the next step sees the new node set and the next resolve, step, or
+        // pin rebuilds the columns.
+        arena.columns = None;
+    } else if moves {
+        if let Some(sim) = &mut arena.sim {
+            for id in inverse.nodes.keys() {
+                let (Some(node), Some(slot)) =
+                    (arena.nodes.get(id), sim.working.ids.iter().position(|candidate| candidate == id))
+                else {
+                    continue;
+                };
+                sim.working.x[slot] = node.x;
+                sim.working.y[slot] = node.y;
+                sim.working.fixed[slot] = node.pinned;
+            }
+            sim.dirty = true;
+        }
+    }
+    (inverse, delta)
 }
 
 pub fn resolve_arena(input: &str) -> Result<Value, String> {

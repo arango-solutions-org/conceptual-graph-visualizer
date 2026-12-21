@@ -278,6 +278,8 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
         "describeArena" => text(&arena::describe(input)?),
         "arenaColumns" => text(&arena::columns_json(input)?),
         "closeArena" => text(&arena::close(input)?),
+        "undoArena" => text(&arena::undo(input)?),
+        "redoArena" => text(&arena::redo(input)?),
         "treeColorsPalette" => {
             let p: PaletteIn = parse(input)?;
             let name = p.theme.as_deref().unwrap_or("dark");
