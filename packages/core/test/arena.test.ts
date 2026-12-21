@@ -73,6 +73,18 @@ describe("GraphWorkerClient", () => {
 
     const collapsed = await client.collapseNeighborhood(handle, "a");
     assert.deepEqual(collapsed.removedNodeIds, ["b"]);
+
+    const undone = await client.undo(handle);
+    assert.deepEqual(
+      undone.delta?.upsertNodes.map((node) => node["id"]),
+      ["b"],
+    );
+    assert.deepEqual(undone.delta?.upsertEdges.map((edge) => edge["id"]), ["e"]);
+    assert.equal(undone.nodeCount, 2);
+    assert.equal(undone.canRedo, true);
+    const redone = await client.redo(handle);
+    assert.deepEqual(redone.delta?.removeNodeIds, ["b"]);
+    assert.equal(redone.canRedo, false);
     assert.equal(await client.close(handle), true);
     client.dispose();
   });

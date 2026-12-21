@@ -67,6 +67,27 @@ export interface ArenaFrame extends ArenaColumnBuffers {
   settled?: boolean;
 }
 
+/**
+ * What an undo or redo did, as a delta. `upsertNodes` and `upsertEdges` hold the restored
+ * records as `describeArena` reports them; `removeNodeIds` and `removeEdgeIds` what it took
+ * away. `anchorSeedIds` and `meta` are present only when they changed. `delta` is null when
+ * there was nothing to undo or redo.
+ */
+export interface UndoReceipt {
+  delta: {
+    upsertNodes: Array<Record<string, unknown>>;
+    upsertEdges: Array<Record<string, unknown>>;
+    removeNodeIds: string[];
+    removeEdgeIds: string[];
+    anchorSeedIds?: string[];
+    meta?: Record<string, unknown> | null;
+  } | null;
+  nodeCount: number;
+  edgeCount: number;
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
 interface WorkerLike {
   postMessage(message: unknown, transfer?: ArrayBuffer[]): void;
   terminate(): void;
@@ -249,6 +270,21 @@ export class GraphWorkerClient {
     const { ok, columns } = await this.raw("stepLayout", { handle, ...options }, true);
     const body = ok as { ids: string[]; tick: number; settled: boolean };
     return { ids: body.ids, edgeIds: [], tick: body.tick, settled: body.settled, ...(columns as ArenaColumnBuffers) };
+  }
+
+  /**
+   * Undoes the latest delta, collapse, pin, or unpin. Layout steps and repaints are not undone:
+   * a node that survives keeps the position the layout gave it, except that undoing a pin or
+   * unpin puts the node back where it was. Up to 100 changes are kept. As after a delta that
+   * changes the node set, columns are rebuilt by the next resolve, step, or pin.
+   */
+  async undo(handle: number): Promise<UndoReceipt> {
+    return (await this.raw("undoArena", { handle }, false)).ok as UndoReceipt;
+  }
+
+  /** Redoes the latest undo. Any new change since then ends redo. */
+  async redo(handle: number): Promise<UndoReceipt> {
+    return (await this.raw("redoArena", { handle }, false)).ok as UndoReceipt;
   }
 
   async close(handle: number): Promise<boolean> {

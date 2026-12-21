@@ -512,3 +512,205 @@ fn a_step_on_an_arena_never_resolved_still_has_position_columns() {
     assert_eq!(columns["size"][0], 0.0);
     close(handle);
 }
+
+/// The arena's graph without its history flags, for comparing states.
+fn graph(handle: u64) -> Value {
+    let mut described = ok(&call("describeArena", &json!({ "handle": handle }))).clone();
+    let body = described.as_object_mut().unwrap();
+    body.remove("canUndo");
+    body.remove("canRedo");
+    described
+}
+
+fn undo(handle: u64) -> Value {
+    ok(&call("undoArena", &json!({ "handle": handle }))).clone()
+}
+
+fn redo(handle: u64) -> Value {
+    ok(&call("redoArena", &json!({ "handle": handle }))).clone()
+}
+
+#[test]
+fn undo_reverses_a_delta_and_redo_puts_it_back() {
+    let handle = open();
+    call(
+        "applyDelta",
+        &json!({
+            "handle": handle,
+            "upsertNodes": [{ "id": "a", "label": "A", "x": 1.0, "y": 2.0 }, { "id": "b", "label": "B", "x": 3.0, "y": 4.0 }],
+            "upsertEdges": [{ "id": "ab", "source": "a", "target": "b" }]
+        }),
+    );
+    let before = graph(handle);
+    call(
+        "applyDelta",
+        &json!({
+            "handle": handle,
+            "upsertNodes": [{ "id": "a", "label": "renamed", "attributes": { "k": 1 } }, { "id": "c", "label": "C" }],
+            "upsertEdges": [{ "id": "bc", "source": "b", "target": "c" }],
+            "removeEdgeIds": ["ab"],
+            "anchorSeedIds": ["c"],
+            "meta": { "query": "second" }
+        }),
+    );
+    let after = graph(handle);
+    assert_ne!(before, after);
+
+    let undone = undo(handle);
+    assert_eq!(graph(handle), before);
+    assert_eq!(undone["canUndo"], true);
+    assert_eq!(undone["canRedo"], true);
+    let delta = &undone["delta"];
+    assert_eq!(delta["removeNodeIds"], json!(["c"]));
+    assert_eq!(delta["removeEdgeIds"], json!(["bc"]));
+    assert_eq!(delta["upsertEdges"][0]["id"], "ab");
+    assert_eq!(delta["upsertNodes"][0]["label"], "A");
+    assert_eq!(delta["anchorSeedIds"], json!([]));
+    assert_eq!(delta["meta"], Value::Null);
+
+    let redone = redo(handle);
+    assert_eq!(graph(handle), after);
+    assert_eq!(redone["delta"]["removeEdgeIds"], json!(["ab"]));
+    assert_eq!(redone["canRedo"], false);
+
+    // Back to the very start, and no further.
+    undo(handle);
+    undo(handle);
+    assert_eq!(ok(&call("describeArena", &json!({ "handle": handle })))["nodeCount"], 0);
+    let nothing = undo(handle);
+    assert_eq!(nothing["delta"], Value::Null);
+    assert_eq!(nothing["canUndo"], false);
+    close(handle);
+}
+
+#[test]
+fn a_new_change_after_undo_ends_redo() {
+    let handle = open();
+    call("applyDelta", &json!({ "handle": handle, "upsertNodes": [{ "id": "a", "label": "A" }] }));
+    call("applyDelta", &json!({ "handle": handle, "upsertNodes": [{ "id": "b", "label": "B" }] }));
+    assert_eq!(undo(handle)["canRedo"], true);
+    call("applyDelta", &json!({ "handle": handle, "upsertNodes": [{ "id": "c", "label": "C" }] }));
+    let nothing = redo(handle);
+    assert_eq!(nothing["delta"], Value::Null);
+    assert!(graph(handle)["nodes"].as_array().unwrap().iter().all(|node| node["id"] != "b"));
+    close(handle);
+}
+
+#[test]
+fn a_refused_delta_is_not_remembered() {
+    let handle = open();
+    let nodes: Vec<Value> = (0..50_001).map(|i| json!({ "id": format!("n{i}"), "label": "n" })).collect();
+    let refused = call("applyDelta", &json!({ "handle": handle, "upsertNodes": nodes }));
+    assert_eq!(ok(&refused)["refused"]["code"], "ADMISSION_REFUSED");
+    assert_eq!(ok(&call("describeArena", &json!({ "handle": handle })))["canUndo"], false);
+    close(handle);
+}
+
+#[test]
+fn undoing_a_removal_brings_the_node_back_where_it_was() {
+    let (handle, ids) = settled_tree();
+    let (settled, _) = step(handle, 0);
+    let before = graph(handle);
+    call("applyDelta", &json!({ "handle": handle, "removeNodeIds": [ids[1]] }));
+    let undone = undo(handle);
+    assert_eq!(graph(handle), before);
+    // n001 links to n000, n003, and n004.
+    let edges: Vec<&str> =
+        undone["delta"]["upsertEdges"].as_array().unwrap().iter().map(|edge| edge["id"].as_str().unwrap()).collect();
+    assert_eq!(edges, ["e001", "e003", "e004"]);
+    // The layout takes the node back without scattering the rest.
+    let (after, body) = step(handle, 100);
+    assert!(largest_move(&settled, &after) <= 99.0 + 1e-9);
+    assert_eq!(body["settled"], true);
+    close(handle);
+}
+
+#[test]
+fn undoing_a_collapse_restores_the_neighbourhood() {
+    let (handle, ids) = settled_tree();
+    let before = graph(handle);
+    let collapsed = call("collapseNeighborhood", &json!({ "handle": handle, "seedId": ids[19] }));
+    assert_eq!(ok(&collapsed)["removedNodeIds"], json!([ids[39]]));
+    undo(handle);
+    assert_eq!(graph(handle), before);
+    redo(handle);
+    assert!(graph(handle)["nodes"].as_array().unwrap().iter().all(|node| node["id"] != ids[39].as_str()));
+    close(handle);
+}
+
+#[test]
+fn undoing_a_pin_moves_the_node_back_and_frees_it() {
+    let (handle, ids) = settled_tree();
+    let before = graph(handle);
+    let was = node(handle, &ids[1]);
+    call("pinPositions", &json!({ "handle": handle, "positions": { ids[1].clone(): { "x": 3000.0, "y": 3000.0 } } }));
+    undo(handle);
+    assert_eq!(graph(handle), before);
+    let now = node(handle, &ids[1]);
+    assert_eq!(
+        (now["x"].clone(), now["y"].clone(), now["pinned"].clone()),
+        (was["x"].clone(), was["y"].clone(), json!(false))
+    );
+    // The simulation sees the node free and back in place: a step does not drag it to the pin.
+    let (after, _) = step(handle, 10);
+    let (x, y) = after[&ids[1]];
+    assert!(((x - 3000.0).powi(2) + (y - 3000.0).powi(2)).sqrt() > 1000.0);
+    redo(handle);
+    let pinned = node(handle, &ids[1]);
+    assert_eq!(
+        (pinned["x"].clone(), pinned["y"].clone(), pinned["pinned"].clone()),
+        (json!(3000.0), json!(3000.0), json!(true))
+    );
+    let columns = ok(&call("arenaColumns", &json!({ "handle": handle }))).clone();
+    assert!(columns.get("ids").is_some());
+    close(handle);
+}
+
+#[test]
+fn undoing_an_unpin_pins_the_node_again() {
+    let handle = open();
+    call("applyDelta", &json!({ "handle": handle, "upsertNodes": [{ "id": "a", "label": "A" }] }));
+    call("pinPositions", &json!({ "handle": handle, "positions": { "a": { "x": 5.0, "y": 6.0 } } }));
+    call("unpinNodes", &json!({ "handle": handle, "nodeIds": ["a"] }));
+    assert_eq!(node(handle, "a")["pinned"], false);
+    undo(handle);
+    assert_eq!(node(handle, "a")["pinned"], true);
+    assert_eq!(node(handle, "a")["x"], 5.0);
+    close(handle);
+}
+
+#[test]
+fn undoing_a_relabel_keeps_where_the_layout_moved_the_node() {
+    let (handle, ids) = settled_tree();
+    call(
+        "applyDelta",
+        &json!({
+            "handle": handle,
+            "upsertNodes": [{ "id": ids[20], "label": "renamed" }],
+            "upsertEdges": [{ "id": "far", "source": ids[20], "target": ids[39] }]
+        }),
+    );
+    let (moved, _) = step(handle, 10);
+    undo(handle);
+    let now = node(handle, &ids[20]);
+    assert_eq!(now["label"], ids[20].as_str());
+    // Layout is not undone: the node stays where the steps since put it.
+    assert_eq!((now["x"].as_f64().unwrap(), now["y"].as_f64().unwrap()), moved[&ids[20]]);
+    assert!(graph(handle)["edges"].as_array().unwrap().iter().all(|edge| edge["id"] != "far"));
+    close(handle);
+}
+
+#[test]
+fn history_keeps_the_last_hundred_changes() {
+    let handle = open();
+    for i in 0..101 {
+        call("applyDelta", &json!({ "handle": handle, "upsertNodes": [{ "id": format!("n{i:03}"), "label": "n" }] }));
+    }
+    for _ in 0..100 {
+        assert!(!undo(handle)["delta"].is_null());
+    }
+    assert!(undo(handle)["delta"].is_null());
+    // The first change is past the limit, so its node stays.
+    assert_eq!(ok(&call("describeArena", &json!({ "handle": handle })))["nodeCount"], 1);
+    close(handle);
+}
