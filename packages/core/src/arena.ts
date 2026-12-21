@@ -1,0 +1,296 @@
+/**
+ * Mutable graph arena. The rules live in the Rust core. When `Worker` exists, layout and
+ * repaints run on that thread and columns come back as transferable buffers. Node and other
+ * hosts without `Worker` call the already loaded module on this thread.
+ */
+
+import { type DisplaySpec } from "./spec.js";
+import { type OntologyModel } from "./ontology.js";
+import { call, readArenaColumns, type ArenaColumnBuffers, type WasmBytes } from "./wasm.js";
+
+export interface ArenaNodeDelta {
+  id: string;
+  label?: string;
+  class?: string;
+  classes?: string[];
+  attributes?: Record<string, unknown>;
+  attributeState?: Record<string, "present" | "null" | "partial">;
+  provenance?: { source?: string; citations?: Array<Record<string, unknown>> };
+  x?: number;
+  y?: number;
+}
+
+export interface ArenaEdgeDelta {
+  id: string;
+  source: string;
+  target: string;
+  label?: string;
+  property?: string;
+  synthetic?: boolean;
+}
+
+export interface GraphDelta {
+  upsertNodes?: ArenaNodeDelta[];
+  upsertEdges?: ArenaEdgeDelta[];
+  removeNodeIds?: string[];
+  removeEdgeIds?: string[];
+  anchorSeedIds?: string[];
+  meta?: Record<string, unknown>;
+}
+
+export interface AdmissionRefusal {
+  code: "ADMISSION_REFUSED";
+  message: string;
+  nodes: number;
+  nodeLimit: number;
+  edges: number;
+  edgeLimit: number;
+}
+
+export interface DeltaReceipt {
+  nodeCount?: number;
+  edgeCount?: number;
+  upserted?: Array<Record<string, unknown>>;
+  refused?: AdmissionRefusal;
+}
+
+export interface ArenaFrame extends ArenaColumnBuffers {
+  ids: string[];
+  edgeIds: string[];
+  theme?: string;
+  /**
+   * Tick within the current force run. An edge change, pin, or unpin after the run has
+   * cooled starts a short warm run, so this goes back to 0. Removing nodes does not.
+   */
+  tick?: number;
+  /** The current run has cooled: further steps move nothing until the graph changes. */
+  settled?: boolean;
+}
+
+interface WorkerLike {
+  postMessage(message: unknown, transfer?: ArrayBuffer[]): void;
+  terminate(): void;
+  onmessage: ((event: { data: unknown }) => void) | null;
+  onerror: ((event: { message?: string }) => void) | null;
+}
+
+interface WorkerReply {
+  id: number;
+  ok?: unknown;
+  error?: string;
+  columns?: ArenaColumnBuffers;
+}
+
+const WORKER_SOURCE = `
+let wasm = null;
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+function put(text) {
+  const bytes = encoder.encode(text);
+  const pointer = wasm.cgv_alloc(bytes.length);
+  new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
+  return [pointer, bytes.length];
+}
+function call(op, input) {
+  const [opPointer, opLength] = put(op);
+  const [inputPointer, inputLength] = put(JSON.stringify(input));
+  const packed = wasm.cgv_call(opPointer, opLength, inputPointer, inputLength);
+  wasm.cgv_free(opPointer, opLength);
+  wasm.cgv_free(inputPointer, inputLength);
+  const pointer = Number(packed >> 32n);
+  const length = Number(packed & 0xffffffffn);
+  const answer = decoder.decode(new Uint8Array(wasm.memory.buffer, pointer, length));
+  wasm.cgv_free(pointer, length);
+  const parsed = JSON.parse(answer);
+  if (parsed.error) throw new Error(typeof parsed.error === "string" ? parsed.error : JSON.stringify(parsed.error));
+  return parsed.ok;
+}
+function take(handle, kind, Ctor, bytes) {
+  // Same reading as columnSpan in wasm.ts: 0 is an empty column, the 0x80000000 bit an error.
+  const packed = BigInt.asUintN(64, wasm.cgv_arena_columns(handle, kind));
+  if (packed === 0n) return new Ctor(0);
+  const pointer = Number(packed >> 32n);
+  const low = Number(packed & 0xffffffffn);
+  if (low >= 0x80000000) {
+    const messageLength = low - 0x80000000;
+    const message = decoder.decode(new Uint8Array(wasm.memory.buffer, pointer, messageLength));
+    wasm.cgv_free(pointer, messageLength);
+    throw new Error("readArenaColumns: " + message);
+  }
+  const length = low;
+  const copy = new Ctor(length / bytes);
+  copy.set(new Ctor(wasm.memory.buffer, pointer, copy.length));
+  wasm.cgv_free_aligned(pointer, length);
+  return copy;
+}
+function columnsOf(handle) {
+  return {
+    x: take(handle, 0, Float32Array, 4),
+    y: take(handle, 1, Float32Array, 4),
+    size: take(handle, 2, Float32Array, 4),
+    color: take(handle, 3, Uint32Array, 4),
+    index: take(handle, 4, Uint32Array, 4),
+    shape: take(handle, 5, Uint8Array, 1),
+    flags: take(handle, 6, Uint8Array, 1),
+  };
+}
+self.onmessage = async (event) => {
+  const message = event.data;
+  try {
+    if (message.type === "init") {
+      const instantiated = await WebAssembly.instantiate(message.wasm);
+      wasm = instantiated.instance.exports;
+      self.postMessage({ id: message.id, ok: true });
+      return;
+    }
+    const ok = call(message.op, message.input);
+    if (ok && typeof ok === "object") delete ok.xy;
+    if (message.columns) {
+      const columns = columnsOf(message.handle);
+      const transfer = [columns.x.buffer, columns.y.buffer, columns.size.buffer, columns.color.buffer, columns.index.buffer, columns.shape.buffer, columns.flags.buffer];
+      self.postMessage({ id: message.id, ok, columns }, transfer);
+      return;
+    }
+    self.postMessage({ id: message.id, ok });
+  } catch (error) {
+    self.postMessage({ id: message.id, error: error instanceof Error ? error.message : String(error) });
+  }
+};
+`;
+
+function wasmBuffer(bytes: WasmBytes): ArrayBuffer {
+  const view = bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const copy = new Uint8Array(view.byteLength);
+  copy.set(view);
+  return copy.buffer as ArrayBuffer;
+}
+
+/**
+ * One arena, either on a worker thread or, where `Worker` is missing, on this thread.
+ * Close it when the graph is replaced: the core keeps the arena until then.
+ */
+export class GraphWorkerClient {
+  readonly usingWorker: boolean;
+  private worker: WorkerLike | null = null;
+  private seq = 0;
+  private pending = new Map<number, { resolve: (value: WorkerReply) => void; reject: (error: Error) => void }>();
+
+  private constructor(usingWorker: boolean) {
+    this.usingWorker = usingWorker;
+  }
+
+  /** `wasmBytes` starts the worker. Hosts that already called `init` can pass the same bytes. */
+  static async create(wasmBytes: WasmBytes): Promise<GraphWorkerClient> {
+    const scope = globalThis as {
+      Worker?: new (url: string) => WorkerLike;
+      Blob?: new (parts: string[], options: { type: string }) => unknown;
+      URL?: { createObjectURL(blob: unknown): string; revokeObjectURL(url: string): void };
+    };
+    if (scope.Worker && scope.Blob && scope.URL) {
+      try {
+        const client = new GraphWorkerClient(true);
+        const blob = new scope.Blob([WORKER_SOURCE], { type: "text/javascript" });
+        const url = scope.URL.createObjectURL(blob);
+        const worker = new scope.Worker(url);
+        scope.URL.revokeObjectURL(url);
+        client.worker = worker;
+        worker.onmessage = (event) => client.onMessage(event.data);
+        worker.onerror = (event) => client.failAll(event.message ?? "graph worker failed");
+        const wasm = wasmBuffer(wasmBytes);
+        await client.rpc({ type: "init", wasm }, [wasm]);
+        return client;
+      } catch {
+        // The direct module on this thread answers the same calls.
+      }
+    }
+    return new GraphWorkerClient(false);
+  }
+
+  async open(ontology: OntologyModel): Promise<number> {
+    const opened = (await this.raw("openArena", { ontology }, false)).ok as { handle: number };
+    return opened.handle;
+  }
+
+  async applyDelta(handle: number, delta: GraphDelta): Promise<DeltaReceipt> {
+    return (await this.raw("applyDelta", { handle, ...delta }, false)).ok as DeltaReceipt;
+  }
+
+  async pinPositions(handle: number, positionsById: Record<string, { x: number; y: number }>): Promise<void> {
+    await this.raw("pinPositions", { handle, positions: positionsById }, false);
+  }
+
+  async unpinNodes(handle: number, nodeIds: string[]): Promise<void> {
+    await this.raw("unpinNodes", { handle, nodeIds }, false);
+  }
+
+  async collapseNeighborhood(handle: number, seedId: string): Promise<{ removedNodeIds: string[]; nodeIds: string[] }> {
+    return (await this.raw("collapseNeighborhood", { handle, seedId }, false)).ok as {
+      removedNodeIds: string[];
+      nodeIds: string[];
+    };
+  }
+
+  async resolve(handle: number, spec: DisplaySpec, theme?: string): Promise<ArenaFrame> {
+    const { ok, columns } = await this.raw("resolveArena", { handle, spec, theme }, true);
+    const body = ok as { ids: string[]; edgeIds: string[]; theme: string };
+    return { ids: body.ids, edgeIds: body.edgeIds, theme: body.theme, ...(columns as ArenaColumnBuffers) };
+  }
+
+  async stepLayout(
+    handle: number,
+    options: {
+      ticks?: number;
+      algorithm?: "barnesHut" | "linLog" | "radial" | "layeredDag";
+      seed?: number;
+      linLog?: boolean;
+      dissuadeHubs?: boolean;
+    } = {},
+  ): Promise<ArenaFrame> {
+    const { ok, columns } = await this.raw("stepLayout", { handle, ...options }, true);
+    const body = ok as { ids: string[]; tick: number; settled: boolean };
+    return { ids: body.ids, edgeIds: [], tick: body.tick, settled: body.settled, ...(columns as ArenaColumnBuffers) };
+  }
+
+  async close(handle: number): Promise<boolean> {
+    return (await this.raw("closeArena", { handle }, false)).ok as boolean;
+  }
+
+  dispose(): void {
+    this.failAll("graph worker disposed");
+    this.worker?.terminate();
+    this.worker = null;
+  }
+
+  private async raw(op: string, input: object, withColumns: boolean): Promise<{ ok: unknown; columns?: ArenaColumnBuffers }> {
+    const handle = "handle" in input ? Number((input as { handle: number }).handle) : undefined;
+    if (this.worker) {
+      const reply = await this.rpc({ type: "op", op, input, columns: withColumns, handle });
+      if (reply.error) throw new Error(`@cgv/core ${op}: ${reply.error}`);
+      return { ok: reply.ok, columns: reply.columns };
+    }
+    const ok = call(op, input);
+    if (!withColumns || handle === undefined) return { ok };
+    return { ok, columns: readArenaColumns(handle) };
+  }
+
+  private rpc(message: Record<string, unknown>, transfer?: ArrayBuffer[]): Promise<WorkerReply> {
+    const id = ++this.seq;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.worker?.postMessage({ ...message, id }, transfer);
+    });
+  }
+
+  private onMessage(data: unknown): void {
+    const message = data as WorkerReply;
+    const pending = this.pending.get(message.id);
+    if (!pending) return;
+    this.pending.delete(message.id);
+    pending.resolve(message);
+  }
+
+  private failAll(message: string): void {
+    for (const pending of this.pending.values()) pending.reject(new Error(message));
+    this.pending.clear();
+  }
+}

@@ -39,6 +39,14 @@ pub enum Algorithm {
     Force,
     Circular,
     Grid,
+    /// O(N log N) ForceAtlas2. Distinct from `Force`, whose pairwise answers are recorded.
+    BarnesHut,
+    /// Barnes-Hut with LinLog attraction and hub dissuasion.
+    LinLog,
+    /// Places unplaced neighbors on a ring around anchor seeds.
+    Radial,
+    /// Longest-path layers for a hierarchy.
+    LayeredDag,
 }
 
 impl Algorithm {
@@ -47,6 +55,10 @@ impl Algorithm {
             "forceAtlas2" => Some(Self::Force),
             "circular" => Some(Self::Circular),
             "grid" => Some(Self::Grid),
+            "barnesHut" => Some(Self::BarnesHut),
+            "linLog" => Some(Self::LinLog),
+            "radial" => Some(Self::Radial),
+            "layeredDag" => Some(Self::LayeredDag),
             _ => None,
         }
     }
@@ -83,6 +95,11 @@ fn length(dx: f64, dy: f64) -> f64 {
 /// agree with each other. Square root, floor and ceil are exact everywhere, so those use the
 /// hardware instruction.
 pub fn layout(ids: &[&str], edges: &[(&str, &str, &str)], algorithm: Algorithm, seed: u32) -> Vec<(String, f64, f64)> {
+    // Pairwise force, circular, and grid stay in this function so their recorded answers do not move.
+    // Barnes-Hut, LinLog, radial, and layeredDag are dispatched beside them.
+    if let Some(placed) = crate::layout::dispatch(ids, edges, algorithm, seed) {
+        return placed;
+    }
     let order = canonical_order(ids, edges);
     let sorted: Vec<&str> = order.node_order.iter().map(|i| ids[*i as usize]).collect();
     let n = sorted.len();

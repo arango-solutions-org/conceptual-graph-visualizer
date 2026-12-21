@@ -4,7 +4,9 @@
 //! document out. The WebAssembly, Python and command-line wrappers are each a few lines
 //! around it, so all three run exactly this code.
 
+pub mod arena;
 pub mod identity;
+mod layout;
 pub mod ontology;
 pub mod order;
 pub mod palette;
@@ -38,6 +40,13 @@ struct GraphIn<'a> {
     algorithm: Option<String>,
     #[serde(default)]
     seed: Option<i64>,
+    /// Optional Barnes-Hut switches. Ignored by pairwise `forceAtlas2`, circular, and grid.
+    #[serde(default, rename = "linLog")]
+    lin_log: Option<bool>,
+    #[serde(default, rename = "dissuadeHubs")]
+    dissuade_hubs: Option<bool>,
+    #[serde(default)]
+    theta: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -168,7 +177,24 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
             let algorithm =
                 order::Algorithm::parse(name).ok_or_else(|| format!("unknown layout algorithm \"{name}\""))?;
             let nodes: Vec<&str> = g.nodes.iter().map(AsRef::as_ref).collect();
-            let placed = order::layout(&nodes, &edge_refs(&g.edges), algorithm, g.seed.unwrap_or(42) as u32);
+            let edges = edge_refs(&g.edges);
+            let seed = g.seed.unwrap_or(42) as u32;
+            let placed = if matches!(algorithm, order::Algorithm::BarnesHut | order::Algorithm::LinLog)
+                && (g.lin_log.is_some() || g.dissuade_hubs.is_some() || g.theta.is_some())
+            {
+                let lin_log = g.lin_log.unwrap_or(algorithm == order::Algorithm::LinLog);
+                let dissuade_hubs = g.dissuade_hubs.unwrap_or(algorithm == order::Algorithm::LinLog);
+                let theta = g.theta.filter(|t| *t > 0.0).unwrap_or(layout::THETA);
+                layout::barnes_hut(
+                    &nodes,
+                    &edges,
+                    seed,
+                    layout::ForceOptions { lin_log, dissuade_hubs, theta, iterations: layout::FORCE_ITERATIONS },
+                    None,
+                )
+            } else {
+                order::layout(&nodes, &edges, algorithm, seed)
+            };
             let ids: Vec<&str> = placed.iter().map(|(id, _, _)| id.as_str()).collect();
             let xy: Vec<f64> = placed.iter().flat_map(|(_, x, y)| [*x, *y]).collect();
             text(&json!({ "ids": ids, "xy": xy }))
@@ -242,6 +268,16 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
             let h: HandleIn = parse(input)?;
             text(&session::close(h.handle))
         }
+        "openArena" => text(&arena::open(input)?),
+        "applyDelta" => text(&arena::apply_delta(input)?),
+        "pinPositions" => text(&arena::pin_positions(input)?),
+        "unpinNodes" => text(&arena::unpin_nodes(input)?),
+        "collapseNeighborhood" => text(&arena::collapse_neighborhood(input)?),
+        "resolveArena" => text(&arena::resolve_arena(input)?),
+        "stepLayout" => text(&arena::step_layout(input)?),
+        "describeArena" => text(&arena::describe(input)?),
+        "arenaColumns" => text(&arena::columns_json(input)?),
+        "closeArena" => text(&arena::close(input)?),
         "treeColorsPalette" => {
             let p: PaletteIn = parse(input)?;
             let name = p.theme.as_deref().unwrap_or("dark");

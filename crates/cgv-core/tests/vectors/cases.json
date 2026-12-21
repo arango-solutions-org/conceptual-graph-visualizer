@@ -5554,6 +5554,335 @@
   }
  },
  {
+  "name": "layout: barnes-hut, five nodes, seed 42",
+  "op": "layout",
+  "input": {
+   "nodes": [
+    "n3",
+    "n1",
+    "n5",
+    "n2",
+    "n4"
+   ],
+   "edges": [
+    [
+     "e1",
+     "n1",
+     "n2"
+    ],
+    [
+     "e2",
+     "n2",
+     "n3"
+    ],
+    [
+     "e3",
+     "n3",
+     "n1"
+    ],
+    [
+     "e4",
+     "n4",
+     "n5"
+    ]
+   ],
+   "algorithm": "barnesHut",
+   "seed": 42
+  },
+  "expect": {
+   "/ok/ids": [
+    "n1",
+    "n2",
+    "n3",
+    "n4",
+    "n5"
+   ]
+  }
+ },
+ {
+  "name": "layout: barnes-hut, five nodes, seed 7",
+  "op": "layout",
+  "input": {
+   "nodes": [
+    "n3",
+    "n1",
+    "n5",
+    "n2",
+    "n4"
+   ],
+   "edges": [
+    [
+     "e1",
+     "n1",
+     "n2"
+    ],
+    [
+     "e2",
+     "n2",
+     "n3"
+    ],
+    [
+     "e3",
+     "n3",
+     "n1"
+    ],
+    [
+     "e4",
+     "n4",
+     "n5"
+    ]
+   ],
+   "algorithm": "barnesHut",
+   "seed": 7
+  }
+ },
+ {
+  "name": "layout: barnes-hut, nodes shuffled",
+  "op": "layout",
+  "input": {
+   "nodes": [
+    "n4",
+    "n2",
+    "n5",
+    "n1",
+    "n3"
+   ],
+   "edges": [
+    [
+     "e4",
+     "n4",
+     "n5"
+    ],
+    [
+     "e3",
+     "n3",
+     "n1"
+    ],
+    [
+     "e2",
+     "n2",
+     "n3"
+    ],
+    [
+     "e1",
+     "n1",
+     "n2"
+    ]
+   ],
+   "algorithm": "barnesHut",
+   "seed": 42
+  }
+ },
+ {
+  "name": "layout: linlog, five nodes, seed 42",
+  "op": "layout",
+  "input": {
+   "nodes": [
+    "n3",
+    "n1",
+    "n5",
+    "n2",
+    "n4"
+   ],
+   "edges": [
+    [
+     "e1",
+     "n1",
+     "n2"
+    ],
+    [
+     "e2",
+     "n2",
+     "n3"
+    ],
+    [
+     "e3",
+     "n3",
+     "n1"
+    ],
+    [
+     "e4",
+     "n4",
+     "n5"
+    ]
+   ],
+   "algorithm": "linLog",
+   "seed": 42
+  },
+  "expect": {
+   "/ok/ids": [
+    "n1",
+    "n2",
+    "n3",
+    "n4",
+    "n5"
+   ]
+  }
+ },
+ {
+  "name": "layout: radial, five nodes, seed 42",
+  "op": "layout",
+  "input": {
+   "nodes": [
+    "n3",
+    "n1",
+    "n5",
+    "n2",
+    "n4"
+   ],
+   "edges": [
+    [
+     "e1",
+     "n1",
+     "n2"
+    ],
+    [
+     "e2",
+     "n2",
+     "n3"
+    ],
+    [
+     "e3",
+     "n3",
+     "n1"
+    ],
+    [
+     "e4",
+     "n4",
+     "n5"
+    ]
+   ],
+   "algorithm": "radial",
+   "seed": 42
+  },
+  "expect": {
+   "/ok/ids": [
+    "n1",
+    "n2",
+    "n3",
+    "n4",
+    "n5"
+   ]
+  }
+ },
+ {
+  "name": "layout: radial, five nodes, seed 7",
+  "op": "layout",
+  "input": {
+   "nodes": [
+    "n3",
+    "n1",
+    "n5",
+    "n2",
+    "n4"
+   ],
+   "edges": [
+    [
+     "e1",
+     "n1",
+     "n2"
+    ],
+    [
+     "e2",
+     "n2",
+     "n3"
+    ],
+    [
+     "e3",
+     "n3",
+     "n1"
+    ],
+    [
+     "e4",
+     "n4",
+     "n5"
+    ]
+   ],
+   "algorithm": "radial",
+   "seed": 7
+  }
+ },
+ {
+  "name": "layout: layered dag, chain",
+  "op": "layout",
+  "input": {
+   "nodes": [
+    "c",
+    "a",
+    "b"
+   ],
+   "edges": [
+    [
+     "e2",
+     "b",
+     "c"
+    ],
+    [
+     "e1",
+     "a",
+     "b"
+    ]
+   ],
+   "algorithm": "layeredDag",
+   "seed": 1
+  },
+  "expect": {
+   "/ok/ids": [
+    "a",
+    "b",
+    "c"
+   ],
+   "/ok/xy": [
+    0,
+    0,
+    0,
+    100,
+    0,
+    200
+   ]
+  }
+ },
+ {
+  "name": "layout: layered dag, two roots",
+  "op": "layout",
+  "input": {
+   "nodes": [
+    "b",
+    "a",
+    "c"
+   ],
+   "edges": [
+    [
+     "e",
+     "a",
+     "c"
+    ],
+    [
+     "f",
+     "b",
+     "c"
+    ]
+   ],
+   "algorithm": "layeredDag",
+   "seed": 4
+  },
+  "expect": {
+   "/ok/ids": [
+    "a",
+    "b",
+    "c"
+   ],
+   "/ok/xy": [
+    0,
+    0,
+    100,
+    0,
+    0,
+    100
+   ]
+  }
+ },
+ {
   "name": "layout: single node",
   "op": "layout",
   "input": {

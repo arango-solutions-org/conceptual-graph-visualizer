@@ -44,14 +44,25 @@ export function canonicalizeGraphView(view: GraphView): {
  * Computes deterministic 2D coordinates keyed on canonically sorted conceptual node ids and
  * a declared integer seed. The Map iterates in canonical order.
  */
+export type LayoutAlgorithm =
+  | "forceAtlas2"
+  | "circular"
+  | "grid"
+  | "barnesHut"
+  | "linLog"
+  | "radial"
+  | "layeredDag";
+
 export function computeDeterministicLayout(
   view: GraphView,
-  options: { algorithm?: "forceAtlas2" | "circular" | "grid"; seed?: number } = {}
+  options: { algorithm?: LayoutAlgorithm; seed?: number; linLog?: boolean; dissuadeHubs?: boolean } = {}
 ): Map<string, Point2D> {
   const placed = call<{ ids: string[]; xy: number[] }>("layout", {
     ...idsOf(view),
     algorithm: options.algorithm,
     seed: options.seed,
+    linLog: options.linLog,
+    dissuadeHubs: options.dissuadeHubs,
   });
   return new Map(placed.ids.map((id, i) => [id, { x: placed.xy[2 * i]!, y: placed.xy[2 * i + 1]! }]));
 }
