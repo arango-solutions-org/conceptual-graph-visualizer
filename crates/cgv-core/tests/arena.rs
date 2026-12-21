@@ -269,7 +269,7 @@ fn step_layout_matches_one_shot_barnes_hut_and_pins_stay() {
             call("pinPositions", &json!({ "handle": handle, "positions": { "a": { "x": 5.0, "y": 6.0 } } }));
         }
         let stepped =
-            call("stepLayout", &json!({ "handle": handle, "ticks": 25, "algorithm": "barnesHut", "seed": 11 }));
+            call("stepLayout", &json!({ "handle": handle, "ticks": 100, "algorithm": "barnesHut", "seed": 11 }));
         let xy = ok(&stepped)["xy"].clone();
         let settled = ok(&stepped)["settled"].as_bool().unwrap();
         close(handle);
@@ -320,7 +320,7 @@ fn settled_tree() -> (u64, Vec<String>) {
         .map(|i| json!({ "id": format!("e{i:03}"), "source": ids[(i - 1) / 2], "target": ids[i] }))
         .collect();
     call("applyDelta", &json!({ "handle": handle, "upsertNodes": nodes, "upsertEdges": edges }));
-    let stepped = call("stepLayout", &json!({ "handle": handle, "ticks": 25 }));
+    let stepped = call("stepLayout", &json!({ "handle": handle, "ticks": 100 }));
     assert_eq!(ok(&stepped)["settled"], true);
     (handle, ids)
 }

@@ -39,9 +39,10 @@ pub enum Algorithm {
     Force,
     Circular,
     Grid,
-    /// O(N log N) ForceAtlas2. Distinct from `Force`, whose pairwise answers are recorded.
+    /// ForceAtlas2 with a Barnes-Hut quadtree, O(N log N) a tick. Distinct from `Force`, the
+    /// pairwise seeded layout whose recorded answers stay as they are.
     BarnesHut,
-    /// Barnes-Hut with LinLog attraction and hub dissuasion.
+    /// ForceAtlas2 in LinLog mode, with hub dissuasion.
     LinLog,
     /// Places unplaced neighbors on a ring around anchor seeds.
     Radial,

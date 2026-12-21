@@ -1,17 +1,30 @@
 //! Scalable layouts. Pairwise `forceAtlas2`, circular, and grid stay in `order.rs` so their
-//! recorded answers do not move. This module adds Barnes-Hut ForceAtlas2 (optional LinLog and
-//! hub dissuasion), anchored radial expansion, and a layered hierarchy.
+//! recorded answers do not move. This module adds ForceAtlas2 with a Barnes-Hut quadtree
+//! (`barnesHut`, and `linLog` for its LinLog mode with hub dissuasion), anchored radial
+//! expansion, and a layered hierarchy.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::order::{self, Algorithm};
 
-pub(crate) const FORCE_ITERATIONS: u32 = 25;
+/// Ticks in a cold run. ForceAtlas2 sets its own speed and starts slowly, so it needs more
+/// ticks than a cooling layout: below about 100, graphs of a few hundred nodes have not pulled
+/// together yet, and past that the shape improves little.
+pub(crate) const FORCE_ITERATIONS: u32 = 100;
 pub(crate) const THETA: f64 = 1.2;
 /// A warm run, for a layout that is already on screen: a tenth of the cold starting
 /// temperature, cooling to zero over this many ticks.
 pub(crate) const WARM_TICKS: u32 = 10;
 pub(crate) const WARM_HEAT: f64 = 0.1;
+/// ForceAtlas2 settings, as Gephi ships them for graphs under 100 nodes: repulsion `kr`,
+/// gravity toward the origin, and how much swinging the adaptive speed tolerates.
+const SCALING_RATIO: f64 = 2.0;
+const GRAVITY: f64 = 1.0;
+const JITTER_TOLERANCE: f64 = 1.0;
+/// Canvas units per ForceAtlas2 unit. ForceAtlas2 settles an edge between two leaves at about
+/// three of its own units; this brings that near the ring spacing radial expansion uses. A power
+/// of two, so converting to and from ForceAtlas2 units is exact.
+const UNIT: f64 = 32.0;
 const RING: f64 = 64.0;
 const OUTER_RING: f64 = 128.0;
 
@@ -41,8 +54,10 @@ impl ForceOptions {
     }
 }
 
-/// How hot a simulation runs and for how long. The step limit at tick `t` is
-/// `radius / 4 * heat * (1 - t / span)`; at `t >= span` nothing moves.
+/// How long a simulation runs and how far a node may move in one tick. The limit at tick `t`
+/// is `radius / 4 * heat * (1 - t / span)`; at `t >= span` nothing moves. On a cold run the
+/// limit hardly binds, since ForceAtlas2's own speed is lower; on a warm run it keeps the
+/// layout from jumping.
 #[derive(Clone, Copy)]
 pub(crate) struct Schedule {
     pub span: u32,
@@ -50,8 +65,7 @@ pub(crate) struct Schedule {
 }
 
 impl Schedule {
-    /// The full run that a fresh layout gets. `heat` is 1, so the arithmetic is the same as
-    /// before schedules existed and recorded answers do not move.
+    /// The full run that a fresh layout gets.
     pub(crate) fn cold(span: u32) -> Self {
         Self { span: span.max(1), heat: 1.0 }
     }
@@ -77,6 +91,24 @@ pub(crate) struct Working {
     pub pairs: Vec<(usize, usize)>,
     pub degrees: Vec<u32>,
     pub radius: f64,
+    /// Each node's force on the previous tick, in ForceAtlas2 units. Swinging is measured
+    /// against it.
+    pub prev_fx: Vec<f64>,
+    pub prev_fy: Vec<f64>,
+    /// ForceAtlas2's global speed and how far it trusts the speed to rise.
+    pub speed: f64,
+    pub efficiency: f64,
+}
+
+impl Working {
+    /// Starts the adaptive speed over, as a new ForceAtlas2 run does.
+    pub(crate) fn restart_speed(&mut self) {
+        let n = self.x.len();
+        self.prev_fx = vec![0.0; n];
+        self.prev_fy = vec![0.0; n];
+        self.speed = 1.0;
+        self.efficiency = 1.0;
+    }
 }
 
 struct Mulberry32(u32);
@@ -121,6 +153,10 @@ fn length(dx: f64, dy: f64) -> f64 {
     (dx * dx + dy * dy).sqrt().max(0.01)
 }
 
+fn length_or_zero(dx: f64, dy: f64) -> f64 {
+    (dx * dx + dy * dy).sqrt()
+}
+
 /// `None` for the three Phase 0 algorithms, which `order::layout` still runs itself.
 pub(crate) fn dispatch(
     ids: &[&str],
@@ -149,8 +185,22 @@ pub(crate) fn barnes_hut(
     publish(&working)
 }
 
-/// Advances a simulation by up to `ticks` iterations starting at `from_tick` (0-based) of
-/// `schedule`. Ticks past the end of the schedule would move nothing, so they are not run.
+/// Advances a ForceAtlas2 simulation by up to `ticks` iterations, starting at `from_tick`
+/// (0-based) of `schedule`.
+///
+/// The forces and the adaptive speed follow ForceAtlas2 (Jacomy et al., 2014) as Gephi
+/// implements it:
+/// - Each node has mass `degree + 1`.
+/// - Repulsion is `kr * m1 * m2 / d`, approximated with a Barnes-Hut quadtree.
+/// - Gravity is `g * m` toward the origin.
+/// - Attraction along an edge is `d`, or `log(1 + d)` in LinLog mode. With hub dissuasion,
+///   both ends of an edge are pulled by the source's share, divided by the source's mass.
+/// - Each tick, the global speed rises or falls with how much the nodes swing. A node that
+///   swings moves less.
+///
+/// The arena needs a run that ends, so the schedule adds one thing ForceAtlas2 does not have:
+/// a node never moves further in one tick than `radius / 4 * heat`, and that limit cools to
+/// zero at the end of the schedule. Ticks past the end would move nothing, so they are not run.
 pub(crate) fn force_ticks(
     working: &mut Working,
     from_tick: u32,
@@ -162,47 +212,112 @@ pub(crate) fn force_ticks(
     if n < 2 || ticks == 0 {
         return;
     }
-    let nf = n as f64;
-    let area = (working.radius * 2.0) * (working.radius * 2.0);
-    let k = (area / nf).sqrt();
-    let mut dx_acc = vec![0.0f64; n];
-    let mut dy_acc = vec![0.0f64; n];
+    let mass: Vec<f64> = working.degrees.iter().map(|d| f64::from(*d) + 1.0).collect();
+    // Hub dissuasion keeps the total attraction the same by scaling it by the mean mass.
+    let compensation = if options.dissuade_hubs { mass.iter().sum::<f64>() / n as f64 } else { 1.0 };
+    let mut x: Vec<f64> = working.x.iter().map(|v| v / UNIT).collect();
+    let mut y: Vec<f64> = working.y.iter().map(|v| v / UNIT).collect();
+    let mut fx = vec![0.0f64; n];
+    let mut fy = vec![0.0f64; n];
     for step in 0..ticks {
         let tick = from_tick.saturating_add(step);
         if tick >= schedule.span {
             break;
         }
-        let temp = (working.radius * 0.25) * schedule.heat_at(tick);
-        dx_acc.fill(0.0);
-        dy_acc.fill(0.0);
-        repel(working, k, options.theta, &mut dx_acc, &mut dy_acc);
-        for &(u, v) in &working.pairs {
-            let dx = working.x[u] - working.x[v];
-            let dy = working.y[u] - working.y[v];
-            let dist = length(dx, dy);
-            let base = if options.lin_log { libm::log(1.0 + dist) } else { (dist * dist) / k };
-            let fx = (dx / dist) * base;
-            let fy = (dy / dist) * base;
-            let du = if options.dissuade_hubs { f64::from(working.degrees[u]).max(1.0) } else { 1.0 };
-            let dv = if options.dissuade_hubs { f64::from(working.degrees[v]).max(1.0) } else { 1.0 };
-            dx_acc[u] -= fx / du;
-            dy_acc[u] -= fy / du;
-            dx_acc[v] += fx / dv;
-            dy_acc[v] += fy / dv;
-        }
-        if temp == 0.0 {
-            continue;
-        }
+        let limit = (working.radius * 0.25) * schedule.heat_at(tick) / UNIT;
+        fx.fill(0.0);
+        fy.fill(0.0);
+        repel(&x, &y, &mass, options.theta, &mut fx, &mut fy);
         for i in 0..n {
-            if working.fixed[i] {
-                continue;
+            let d = length(x[i], y[i]);
+            let pull = GRAVITY * mass[i] / d;
+            fx[i] -= x[i] * pull;
+            fy[i] -= y[i] * pull;
+        }
+        for &(u, v) in &working.pairs {
+            let dx = x[u] - x[v];
+            let dy = y[u] - y[v];
+            let mut factor = if options.lin_log {
+                let d = length(dx, dy);
+                libm::log(1.0 + d) / d
+            } else {
+                1.0
+            };
+            factor *= compensation;
+            if options.dissuade_hubs {
+                factor /= mass[u];
             }
-            let dist = length(dx_acc[i], dy_acc[i]);
-            let step_len = dist.min(temp);
-            working.x[i] += (dx_acc[i] / dist) * step_len;
-            working.y[i] += (dy_acc[i] / dist) * step_len;
+            fx[u] -= dx * factor;
+            fy[u] -= dy * factor;
+            fx[v] += dx * factor;
+            fy[v] += dy * factor;
+        }
+        adjust_speed(working, &mass, &fx, &fy);
+        if limit > 0.0 {
+            for i in 0..n {
+                if working.fixed[i] {
+                    continue;
+                }
+                let swing = mass[i] * length_or_zero(working.prev_fx[i] - fx[i], working.prev_fy[i] - fy[i]);
+                let factor = working.speed / (1.0 + (working.speed * swing).sqrt());
+                let mut mx = fx[i] * factor;
+                let mut my = fy[i] * factor;
+                let moved = length_or_zero(mx, my);
+                if moved > limit {
+                    mx *= limit / moved;
+                    my *= limit / moved;
+                }
+                x[i] += mx;
+                y[i] += my;
+            }
+        }
+        working.prev_fx.copy_from_slice(&fx);
+        working.prev_fy.copy_from_slice(&fy);
+    }
+    for i in 0..n {
+        if !working.fixed[i] {
+            working.x[i] = x[i] * UNIT;
+            working.y[i] = y[i] * UNIT;
         }
     }
+}
+
+/// ForceAtlas2's global speed: raise it while the nodes move together (traction), lower it when
+/// they oscillate (swinging). Fixed nodes do not count.
+fn adjust_speed(working: &mut Working, mass: &[f64], fx: &[f64], fy: &[f64]) {
+    let n = fx.len();
+    let mut swinging = 0.0;
+    let mut traction = 0.0;
+    for i in 0..n {
+        if working.fixed[i] {
+            continue;
+        }
+        let (px, py) = (working.prev_fx[i], working.prev_fy[i]);
+        swinging += mass[i] * length_or_zero(px - fx[i], py - fy[i]);
+        traction += 0.5 * mass[i] * length_or_zero(px + fx[i], py + fy[i]);
+    }
+    if swinging <= 0.0 || traction <= 0.0 {
+        return;
+    }
+    let nf = n as f64;
+    let estimated = 0.05 * nf.sqrt();
+    let jitter_floor = estimated.sqrt();
+    let mut jitter = JITTER_TOLERANCE * jitter_floor.max((estimated * traction / (nf * nf)).min(10.0));
+    if swinging / traction > 2.0 {
+        if working.efficiency > 0.05 {
+            working.efficiency *= 0.5;
+        }
+        jitter = jitter.max(JITTER_TOLERANCE);
+    }
+    let target = jitter * working.efficiency * traction / swinging;
+    if swinging > jitter * traction {
+        if working.efficiency > 0.05 {
+            working.efficiency *= 0.7;
+        }
+    } else if working.speed < 1000.0 {
+        working.efficiency *= 1.3;
+    }
+    working.speed += (target - working.speed).min(0.5 * working.speed);
 }
 
 pub(crate) fn publish(working: &Working) -> Vec<(String, f64, f64)> {
@@ -248,6 +363,10 @@ pub(crate) fn working_layout(
             pairs: Vec::new(),
             degrees: vec![0],
             radius,
+            prev_fx: vec![0.0],
+            prev_fy: vec![0.0],
+            speed: 1.0,
+            efficiency: 1.0,
         };
     }
     if n > 1 {
@@ -280,7 +399,19 @@ pub(crate) fn working_layout(
         degrees[u] += 1;
         degrees[v] += 1;
     }
-    Working { ids: sorted.into_iter().map(str::to_string).collect(), x, y, fixed: held, pairs, degrees, radius }
+    Working {
+        ids: sorted.into_iter().map(str::to_string).collect(),
+        x,
+        y,
+        fixed: held,
+        pairs,
+        degrees,
+        radius,
+        prev_fx: vec![0.0; n],
+        prev_fy: vec![0.0; n],
+        speed: 1.0,
+        efficiency: 1.0,
+    }
 }
 
 /// Places nodes that are absent from `fixed` on rings around `anchors`.
@@ -470,17 +601,17 @@ impl Cell {
         self.mass == 0.0 && self.body.is_none() && self.children.is_none()
     }
 
-    fn set_body(&mut self, body: usize, x: f64, y: f64) {
+    fn set_body(&mut self, body: usize, x: f64, y: f64, mass: f64) {
         self.body = Some(body);
-        self.mass = 1.0;
+        self.mass = mass;
         self.com_x = x;
         self.com_y = y;
     }
 
-    fn add_mass(&mut self, x: f64, y: f64) {
-        let next = self.mass + 1.0;
-        self.com_x = (self.com_x * self.mass + x) / next;
-        self.com_y = (self.com_y * self.mass + y) / next;
+    fn add_mass(&mut self, x: f64, y: f64, mass: f64) {
+        let next = self.mass + mass;
+        self.com_x = (self.com_x * self.mass + x * mass) / next;
+        self.com_y = (self.com_y * self.mass + y * mass) / next;
         self.mass = next;
     }
 }
@@ -505,14 +636,18 @@ fn quadrant_offset(child: usize, half: f64) -> (f64, f64) {
     }
 }
 
-fn insert(cells: &mut Vec<Cell>, idx: usize, body: usize, pos: &[(f64, f64)]) {
+/// A body: its position and mass.
+type Body = (f64, f64, f64);
+
+fn insert(cells: &mut Vec<Cell>, idx: usize, body: usize, bodies: &[Body]) {
+    let (bx, by, bm) = bodies[body];
     if cells[idx].is_empty() {
-        cells[idx].set_body(body, pos[body].0, pos[body].1);
+        cells[idx].set_body(body, bx, by, bm);
         return;
     }
     if cells[idx].children.is_none() {
         if cells[idx].half < 1.0e-3 {
-            cells[idx].add_mass(pos[body].0, pos[body].1);
+            cells[idx].add_mass(bx, by, bm);
             return;
         }
         let existing = cells[idx].body.take();
@@ -525,66 +660,64 @@ fn insert(cells: &mut Vec<Cell>, idx: usize, body: usize, pos: &[(f64, f64)]) {
         }
         cells[idx].children = Some(kids);
         if let Some(existing) = existing {
-            let k = quadrant(cx, cy, pos[existing].0, pos[existing].1);
-            insert(cells, kids[k], existing, pos);
+            let k = quadrant(cx, cy, bodies[existing].0, bodies[existing].1);
+            insert(cells, kids[k], existing, bodies);
         }
     }
     let (cx, cy) = (cells[idx].cx, cells[idx].cy);
-    cells[idx].add_mass(pos[body].0, pos[body].1);
-    let child = cells[idx].children.expect("split")[quadrant(cx, cy, pos[body].0, pos[body].1)];
-    insert(cells, child, body, pos);
+    cells[idx].add_mass(bx, by, bm);
+    let child = cells[idx].children.expect("split")[quadrant(cx, cy, bx, by)];
+    insert(cells, child, body, bodies);
 }
 
-fn repel(working: &Working, k: f64, theta: f64, dx_acc: &mut [f64], dy_acc: &mut [f64]) {
-    let n = working.x.len();
+/// Adds ForceAtlas2 repulsion, `kr * m1 * m2 / d`, to `fx` and `fy`. A cell that is small and
+/// far enough away (`width / d < theta`) acts as one body at its centre of mass.
+fn repel(x: &[f64], y: &[f64], mass: &[f64], theta: f64, fx: &mut [f64], fy: &mut [f64]) {
+    let n = x.len();
     if n == 0 {
         return;
     }
-    let mut min_x = working.x[0];
-    let mut max_x = working.x[0];
-    let mut min_y = working.y[0];
-    let mut max_y = working.y[0];
+    let mut min_x = x[0];
+    let mut max_x = x[0];
+    let mut min_y = y[0];
+    let mut max_y = y[0];
     for i in 1..n {
-        min_x = min_x.min(working.x[i]);
-        max_x = max_x.max(working.x[i]);
-        min_y = min_y.min(working.y[i]);
-        max_y = max_y.max(working.y[i]);
+        min_x = min_x.min(x[i]);
+        max_x = max_x.max(x[i]);
+        min_y = min_y.min(y[i]);
+        max_y = max_y.max(y[i]);
     }
     let cx = (min_x + max_x) / 2.0;
     let cy = (min_y + max_y) / 2.0;
     let half = ((max_x - min_x).max(max_y - min_y) / 2.0 + 1.0).max(1.0);
     let mut cells = vec![Cell::new(cx, cy, half)];
-    let pos: Vec<(f64, f64)> = (0..n).map(|i| (working.x[i], working.y[i])).collect();
+    let bodies: Vec<Body> = (0..n).map(|i| (x[i], y[i], mass[i])).collect();
     for body in 0..n {
-        insert(&mut cells, 0, body, &pos);
+        insert(&mut cells, 0, body, &bodies);
     }
     for i in 0..n {
-        walk(&cells, 0, i, (working.x[i], working.y[i]), (theta, k), (&mut dx_acc[i], &mut dy_acc[i]));
+        walk(&cells, 0, i, bodies[i], theta, (&mut fx[i], &mut fy[i]));
     }
 }
 
-fn walk(cells: &[Cell], idx: usize, body: usize, at: (f64, f64), scale: (f64, f64), force: (&mut f64, &mut f64)) {
-    let (x, y) = at;
-    let (theta, k) = scale;
-    let (mass0, occupant, com_x, com_y, half, cx, cy, children) = {
-        let cell = &cells[idx];
-        (cell.mass, cell.body, cell.com_x, cell.com_y, cell.half, cell.cx, cell.cy, cell.children)
-    };
-    if mass0 <= 0.0 {
+fn walk(cells: &[Cell], idx: usize, body: usize, at: Body, theta: f64, force: (&mut f64, &mut f64)) {
+    let (x, y, own) = at;
+    let cell = &cells[idx];
+    if cell.mass <= 0.0 {
         return;
     }
-    let mut mass = mass0;
-    if occupant == Some(body) {
-        mass -= 1.0;
+    let mut mass = cell.mass;
+    if cell.body == Some(body) {
+        mass -= own;
     }
-    let dx = x - com_x;
-    let dy = y - com_y;
+    let dx = x - cell.com_x;
+    let dy = y - cell.com_y;
     let dist = length(dx, dy);
-    let inside = (x - cx).abs() <= half && (y - cy).abs() <= half;
-    if let Some(kids) = children {
-        if inside || (half * 2.0) / dist >= theta {
+    let inside = (x - cell.cx).abs() <= cell.half && (y - cell.cy).abs() <= cell.half;
+    if let Some(kids) = cell.children {
+        if inside || (cell.half * 2.0) / dist >= theta {
             for child in kids {
-                walk(cells, child, body, at, scale, (&mut *force.0, &mut *force.1));
+                walk(cells, child, body, at, theta, (&mut *force.0, &mut *force.1));
             }
             return;
         }
@@ -592,14 +725,69 @@ fn walk(cells: &[Cell], idx: usize, body: usize, at: (f64, f64), scale: (f64, f6
     if mass <= 0.0 {
         return;
     }
-    let magnitude = (k * k) * mass / dist;
-    *force.0 += (dx / dist) * magnitude;
-    *force.1 += (dy / dist) * magnitude;
+    // The force is `kr * m1 * m2 / d` along the unit vector `(dx, dy) / d`.
+    let factor = SCALING_RATIO * own * mass / (dist * dist);
+    *force.0 += dx * factor;
+    *force.1 += dy * factor;
 }
 
 #[cfg(test)]
 mod tests {
-    use super::longest_path_depths;
+    use super::{force_ticks, longest_path_depths, repel, working_layout, ForceOptions, Schedule, SCALING_RATIO, UNIT};
+
+    /// Two linked leaves, run long enough to come to rest. Returns their distance in
+    /// ForceAtlas2 units.
+    fn pair_distance(options: ForceOptions) -> f64 {
+        let mut working = working_layout(&["a", "b"], &[("e", "a", "b")], 42, None);
+        force_ticks(&mut working, 0, 2_000, &options, Schedule::cold(2_000));
+        let dx = working.x[0] - working.x[1];
+        let dy = working.y[0] - working.y[1];
+        (dx * dx + dy * dy).sqrt() / UNIT
+    }
+
+    #[test]
+    fn two_leaves_settle_where_forceatlas2_forces_balance() {
+        // Each leaf has mass 2 and sits d / 2 from the origin. Outward: repulsion
+        // 2 * 2 * 2 / d. Inward: attraction d and gravity 2. They balance at d = 2.
+        let linear = pair_distance(ForceOptions::barnes_hut());
+        assert!((linear - 2.0).abs() < 1e-3, "{linear}");
+        // LinLog attraction is log(1 + d): 8 / d = log(1 + d) + 2.
+        let lin_log = pair_distance(ForceOptions::lin_log());
+        let balance = 8.0 / lin_log - libm::log(1.0 + lin_log) - 2.0;
+        assert!(balance.abs() < 1e-3, "{lin_log}: {balance}");
+    }
+
+    #[test]
+    fn barnes_hut_repulsion_with_a_tiny_theta_is_the_pairwise_sum() {
+        let mut seed = 0x1234_5678_u32;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            f64::from(seed % 10_000) / 100.0
+        };
+        let n = 60;
+        let x: Vec<f64> = (0..n).map(|_| next()).collect();
+        let y: Vec<f64> = (0..n).map(|_| next()).collect();
+        let mass: Vec<f64> = (0..n).map(|_| 1.0 + (next() as u32 % 5) as f64).collect();
+        let mut fx = vec![0.0; n];
+        let mut fy = vec![0.0; n];
+        repel(&x, &y, &mass, 1e-9, &mut fx, &mut fy);
+        for i in 0..n {
+            let (mut ex, mut ey) = (0.0, 0.0);
+            for j in 0..n {
+                if i == j {
+                    continue;
+                }
+                let (dx, dy) = (x[i] - x[j], y[i] - y[j]);
+                let d2 = dx * dx + dy * dy;
+                ex += dx * SCALING_RATIO * mass[i] * mass[j] / d2;
+                ey += dy * SCALING_RATIO * mass[i] * mass[j] / d2;
+            }
+            assert!((fx[i] - ex).abs() < 1e-9 * ex.abs().max(1.0), "{i}: {} vs {ex}", fx[i]);
+            assert!((fy[i] - ey).abs() < 1e-9 * ey.abs().max(1.0), "{i}: {} vs {ey}", fy[i]);
+        }
+    }
 
     /// The recursive walk `layered_dag` used before; kept here as the reference.
     fn recursive(preds: &[Vec<usize>]) -> Vec<i32> {
