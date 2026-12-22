@@ -339,6 +339,17 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     renderer.on("leaveStage", () => {
       (renderer as unknown as { hoveredNode: string | null }).hoveredNode = null;
     });
+    // Nor does it say that a hover is over when a finger is lifted. This runs after "upNode".
+    renderer.getTouchCaptor().on("touchup", () => {
+      const node = hoveredRef.current;
+      if (node === null) return;
+      (renderer as unknown as { hoveredNode: string | null }).hoveredNode = null;
+      hoveredRef.current = null;
+      hoverRef.current = null;
+      if (graph.hasNode(node)) graph.setNodeAttribute(node, "highlighted", false);
+      renderer.refresh();
+      callbacksRef.current.onHover?.(null);
+    });
     renderer.on("upNode", released);
     renderer.on("upStage", released);
     renderer.setCustomBBox(targetBox(renderer, graph, nodeScale));

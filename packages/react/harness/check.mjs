@@ -57,7 +57,7 @@ const check = (ok, what) => {
 };
 
 async function open(which, path = "") {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const page = await browser.newPage({ hasTouch: true, viewport: { width: 1280, height: 800 } });
   // Sigma's WebGL layers do not keep what they drew once the frame is shown. Ask them to, in
   // this check only, so the drawn pixels can be counted afterwards.
   await page.addInitScript(() => {
@@ -219,6 +219,15 @@ for (const which of ["worker", "allowed"]) {
   console.log(`info  ${where}: after the expand, nodes already shown moved at most ${Math.max(...shift).toFixed(1)} (median ${shift.sort((a, b) => a - b)[Math.floor(shift.length / 2)].toFixed(1)}); the layout spans ${span.toFixed(0)}`);
   check(expanded.canUndo && !expanded.canRedo, `${where}: the expand can be undone`);
   await shot(page, `7-arena-${which}-expanded`);
+
+  // A tap on a node fades the rest only while the finger is down.
+  const canvasShot = async () => (await page.locator("main").screenshot()).toString("base64");
+  await page.waitForTimeout(500);
+  const untouched = await canvasShot();
+  const finger = await page.evaluate((id) => window.__cgvArena.screen(id), target);
+  await page.touchscreen.tap(finger.x, finger.y);
+  await page.waitForTimeout(500);
+  check((await canvasShot()) === untouched, `${where}: a tap on the selected node leaves nothing faded`);
 
   // Light and dark mode repaint and move nothing.
   await page.getByRole("button", { name: /^Switch to (light|dark) mode$/ }).click();

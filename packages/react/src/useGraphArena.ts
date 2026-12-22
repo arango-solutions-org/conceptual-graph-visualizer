@@ -44,7 +44,8 @@ export interface GraphArenaInput {
   strongGravity?: boolean;
   /**
    * Keeps nodes from overlapping at the sizes the spec gives them. Sizes count as layout units,
-   * so draw the graph with `GraphCanvas`'s `nodeScale="graph"`. Default true.
+   * so draw the graph with `GraphCanvas`'s `nodeScale="graph"`. A new spec moves no node, so one
+   * with larger nodes can leave some overlapping until the layout next runs. Default true.
    */
   preventOverlap?: boolean;
 }

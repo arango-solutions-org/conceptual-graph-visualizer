@@ -309,7 +309,8 @@ export class GraphWorkerClient {
        * Moves nodes apart until none overlaps another at the sizes they were last resolved at.
        * Sizes count as canvas units, the units of the positions. Applies to `barnesHut` and
        * `linLog`. Nodes already placed hold still while new ones find room, and give way at the
-       * end of the run if they still overlap. Pinned nodes never move. A change restarts the run.
+       * end of the run if they still overlap. Pinned nodes never move. A change restarts the run,
+       * but a resolve with other sizes does not.
        */
       preventOverlap?: boolean;
     } = {},
