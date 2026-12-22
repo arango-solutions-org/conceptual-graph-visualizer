@@ -98,14 +98,19 @@ pub(crate) fn arrange(
     };
     let (mut x, mut y): (Vec<f64>, Vec<f64>) = at.into_iter().unzip();
     let pinned: Vec<bool> = sorted.iter().map(|item| item.pin.is_some()).collect();
+    let mut vacant = Vec::new();
     for (i, item) in sorted.iter().enumerate() {
         if let Some((px, py)) = item.pin {
+            vacant.push((x[i], y[i]));
             (x[i], y[i]) = (px, py);
         }
     }
-    // Makes way for pinned nodes, and thins out a random scatter. Otherwise nothing overlaps.
-    spread(&mut x, &mut y, &room, &pinned);
-    free_the_squeezed(&mut x, &mut y, &room, &pinned);
+    // Only a random scatter has nodes to push apart. In the others nodes may touch, and pushing
+    // one off a pin would push on through the rest.
+    if how == Arrangement::Random {
+        spread(&mut x, &mut y, &room, &pinned);
+    }
+    make_way(&mut x, &mut y, &room, &pinned, &vacant);
     sorted
         .iter()
         .enumerate()
@@ -116,9 +121,10 @@ pub(crate) fn arrange(
         .collect()
 }
 
-/// Pushing a node away from one pin can push it under another, and back. Moves every free node
-/// that still overlaps to the nearest open spot, looking in widening circles.
-fn free_the_squeezed(x: &mut [f64], y: &mut [f64], room: &[f64], pinned: &[bool]) {
+/// Moves each free node that overlaps another, because a pin was put on it, to the nearest open
+/// spot: one of the `vacant` slots of the pinned nodes, or the first found in widening circles.
+/// No other node moves.
+fn make_way(x: &mut [f64], y: &mut [f64], room: &[f64], pinned: &[bool], vacant: &[(f64, f64)]) {
     /// Less than this is rounding.
     const SLACK: f64 = 0.001;
     const FURTHEST: usize = 1000;
@@ -130,27 +136,33 @@ fn free_the_squeezed(x: &mut [f64], y: &mut [f64], room: &[f64], pinned: &[bool]
         cells.entry(cell(x[i], y[i])).or_default().push(i);
     }
     for i in (0..x.len()).filter(|&i| !pinned[i]) {
-        let open = |px: f64, py: f64, slack: f64| {
+        let open = |px: f64, py: f64| {
             let (cx, cy) = cell(px, py);
             (cx - 1..=cx + 1).all(|gx| {
                 (cy - 1..=cy + 1).all(|gy| {
                     cells.get(&(gx, gy)).into_iter().flatten().all(|&j| {
                         let (dx, dy) = (x[j] - px, y[j] - py);
-                        j == i || (dx * dx + dy * dy).sqrt() >= room[i] + room[j] - slack
+                        j == i || (dx * dx + dy * dy).sqrt() >= room[i] + room[j] - SLACK
                     })
                 })
             })
         };
-        if open(x[i], y[i], SLACK) {
+        if open(x[i], y[i]) {
             continue;
         }
-        let spot = (1..=FURTHEST).find_map(|ring| {
-            (0..8 * ring).find_map(|step| {
-                let (dx, dy) = clock(TAU * step as f64 / (8 * ring) as f64, room[i] / 2.0 * ring as f64);
-                let at = (x[i] + dx, y[i] + dy);
-                open(at.0, at.1, 0.0).then_some(at)
+        let away = |at: &(f64, f64)| ((at.0 - x[i]).powi(2) + (at.1 - y[i]).powi(2)).sqrt();
+        let slot = vacant.iter().copied().filter(|at| open(at.0, at.1)).min_by(|a, b| away(a).total_cmp(&away(b)));
+        let step = room[i] / 2.0;
+        let rings = slot.map_or(FURTHEST, |at| ((away(&at) / step) as usize).min(FURTHEST));
+        let spot = (1..=rings)
+            .find_map(|ring| {
+                (0..8 * ring).find_map(|turn| {
+                    let (dx, dy) = clock(TAU * turn as f64 / (8 * ring) as f64, step * ring as f64);
+                    let at = (x[i] + dx, y[i] + dy);
+                    open(at.0, at.1).then_some(at)
+                })
             })
-        });
+            .or(slot);
         if let Some(spot) = spot {
             let from = cell(x[i], y[i]);
             cells.entry(from).or_default().retain(|&j| j != i);
@@ -565,9 +577,9 @@ mod tests {
             let after = run(&graph, how, 42);
             assert_eq!(after[20], before[30]);
             assert_eq!(overlaps(&graph, &after), vec![]);
-            // Only nodes around the pin move.
+            // Only the nodes under the pin move.
             let moved = (0..200).filter(|&i| i != 20 && after[i] != before[i]).count();
-            assert!(moved > 0 && moved < 60, "{moved}");
+            assert!(moved > 0 && (moved < 4 || how == Arrangement::Random), "{moved}");
         }
     }
 
@@ -603,6 +615,26 @@ mod tests {
                 let (without, with) = (reach(leaves, 0), reach(leaves, behind));
                 assert!(with < 1.6 * without + 200.0, "{leaves} leaves, {behind} behind one: {without} to {with}");
             }
+        }
+    }
+
+    #[test]
+    fn a_pin_in_a_packed_grid_of_thousands_moves_only_what_it_covers() {
+        let mut graph = Graph {
+            ids: (0..5000).map(|i| format!("n{i:04}")).collect(),
+            room: vec![18.0; 5000],
+            edges: (1..5000).map(|i| (format!("e{i:04}"), i, i / 40)).collect(),
+            pins: BTreeMap::new(),
+        };
+        for how in [Arrangement::Grid, Arrangement::Layered] {
+            graph.pins.clear();
+            let before = run(&graph, how, 42);
+            for (pin, on) in [(20, 2500), (21, 2530), (22, 1000)] {
+                graph.pins.insert(pin, (before[on].0 + 9.0, before[on].1 + 5.0));
+            }
+            let after = run(&graph, how, 42);
+            let moved = (0..5000).filter(|i| !graph.pins.contains_key(i) && after[*i] != before[*i]).count();
+            assert!(moved > 0 && moved <= 12, "{moved}");
         }
     }
 

@@ -362,6 +362,19 @@ fn separate(x: &mut [f64], y: &mut [f64], room: &[f64], fixed: &[bool]) -> bool 
     moved
 }
 
+/// Moves every free node a little, so that none are exactly in line.
+pub(crate) fn nudge(working: &mut Working, seed: u32) {
+    const REACH: f64 = 10.0;
+    let mut rand = Mulberry32(seed);
+    for i in 0..working.x.len() {
+        let (dx, dy) = (rand.next() - 0.5, rand.next() - 0.5);
+        if !working.fixed[i] {
+            working.x[i] += dx * 2.0 * REACH;
+            working.y[i] += dy * 2.0 * REACH;
+        }
+    }
+}
+
 /// `separate`, in canvas units, until no node overlaps another or it has tried enough.
 pub(crate) fn spread(x: &mut [f64], y: &mut [f64], room: &[f64], fixed: &[bool]) {
     let scale = |values: &mut [f64], by: f64| values.iter_mut().for_each(|v| *v *= by);

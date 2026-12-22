@@ -1304,6 +1304,10 @@ fn step_force(arena: &mut Arena, params: SimParams, ticks: u32) -> Result<(u32, 
                 working.y[slot] = node.y;
             }
         }
+        // An arrangement can put nodes exactly on a line, and no force acts across it.
+        if arena.arranged {
+            layout::nudge(&mut working, seed);
+        }
         arena.arranged = false;
         arena.sim = Some(Sim { params: params.clone(), tick: 0, schedule, ids, working, dirty: false });
     }
