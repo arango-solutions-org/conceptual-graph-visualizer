@@ -220,6 +220,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       labelGridCellSize: 60,
       labelRenderedSizeThreshold: 5,
       itemSizesReference: nodeScale === "graph" ? "positions" : "screen",
+      // Sigma's own rule shrinks nodes by the root of the zoom, slower than the space between them.
+      ...(nodeScale === "graph" ? { zoomToSizeRatioFunction: (ratio: number) => ratio } : {}),
       defaultNodeType: "shape",
       nodeProgramClasses: { shape: NodeShapeProgram },
       defaultEdgeType: "arrow",
@@ -322,6 +324,23 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       const still = box && step && [0, 1].every((i) => box.x[i] === step.box.x[i] && box.y[i] === step.box.y[i]);
       if (step && !still) drawRef.current();
     };
+    // Hovering and the view box wait while a node is pressed. Registered after the drag, which
+    // has let go of the node by now.
+    const released = () => {
+      const hovered = hoveredRef.current;
+      if ((hoverRef.current?.node ?? null) !== hovered) {
+        hoverRef.current = focusOn(graph, hovered);
+        drawRef.current();
+      }
+      easeRef.current();
+    };
+    // When the pointer leaves the canvas from a node, sigma says so but goes on treating the node
+    // as hovered: its tag stays, and coming back to it is not reported.
+    renderer.on("leaveStage", () => {
+      (renderer as unknown as { hoveredNode: string | null }).hoveredNode = null;
+    });
+    renderer.on("upNode", released);
+    renderer.on("upStage", released);
     renderer.setCustomBBox(targetBox(renderer, graph, nodeScale));
     const fit = () => {
       if (killed) return;
@@ -341,8 +360,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       typeof ResizeObserver !== "undefined"
         ? new ResizeObserver(() => {
             if (killed || container.offsetWidth === 0 || container.offsetHeight === 0) return;
+            // Resizing clears the canvas, so draw now and not on the next frame.
             renderer.resize();
-            drawRef.current();
+            renderer.refresh();
+            easeRef.current();
           })
         : null;
     resizeObserver?.observe(container);

@@ -98,6 +98,9 @@ pub(crate) struct Working {
     pub degrees: Vec<u32>,
     /// How much room each node needs, as a radius in canvas units. Empty lets nodes overlap.
     pub room: Vec<f64>,
+    /// Which nodes stay put even when they overlap at the end of a run. The other `fixed` ones
+    /// are only held while newcomers are placed. Empty means every fixed node stays put.
+    pub pinned: Vec<bool>,
     pub radius: f64,
     /// Each node's force on the previous tick, in ForceAtlas2 units. Swinging is measured
     /// against it.
@@ -280,11 +283,14 @@ pub(crate) fn force_ticks(
         }
         if !working.room.is_empty() {
             // One pass a tick spreads nodes as the layout forms. The last tick finishes the job.
-            let passes = if tick + 1 >= schedule.span { LAST_SEPARATIONS } else { 1 };
-            for _ in 0..passes {
-                if !separate(&mut x, &mut y, &working.room, &working.fixed) {
-                    break;
-                }
+            let last = tick + 1 >= schedule.span;
+            let passes = if last { LAST_SEPARATIONS } else { 1 };
+            let mut part = |fixed: &[bool]| (0..passes).all(|_| separate(&mut x, &mut y, &working.room, fixed));
+            part(&working.fixed);
+            // Held nodes can overlap too: one of them may have grown, or newcomers may have found
+            // no room between them. Those that still do give way, and the others stay.
+            if last && working.pinned.len() == n {
+                part(&working.pinned);
             }
         }
         working.prev_fx.copy_from_slice(&fx);
@@ -294,6 +300,10 @@ pub(crate) fn force_ticks(
         if !working.fixed[i] {
             working.x[i] = x[i] * UNIT;
             working.y[i] = y[i] * UNIT;
+        } else if x[i] != working.x[i] / UNIT || y[i] != working.y[i] / UNIT {
+            // A held node that gave way. Published as it is, so rounded here.
+            working.x[i] = round4(x[i] * UNIT);
+            working.y[i] = round4(y[i] * UNIT);
         }
     }
 }
@@ -433,6 +443,7 @@ pub(crate) fn working_layout(
             pairs: Vec::new(),
             degrees: vec![0],
             room: Vec::new(),
+            pinned: Vec::new(),
             radius,
             prev_fx: vec![0.0],
             prev_fy: vec![0.0],
@@ -478,6 +489,7 @@ pub(crate) fn working_layout(
         pairs,
         degrees,
         room: Vec::new(),
+        pinned: Vec::new(),
         radius,
         prev_fx: vec![0.0; n],
         prev_fy: vec![0.0; n],

@@ -871,3 +871,85 @@ fn undo_and_redo_in_the_middle_of_a_run_end_in_a_full_layout() {
     assert!(ids.iter().all(|id| after[id] == settled[id]), "what had settled holds still");
     close(handle);
 }
+
+/// A star around `h`, resolved with nodes of `size` that grow with their degree.
+fn sized_star(leaves: usize, size: u32, by_degree: bool) -> (u64, Value) {
+    let handle = open();
+    let mut spec = spec("circular", "arango");
+    spec["styles"]["defaults"]["nodeSize"] = json!(size);
+    if by_degree {
+        spec["styles"]["defaults"]["nodeSizeByDegree"] = json!({ "factor": 0.5, "max": 200 });
+    }
+    grow(handle, "a", "h", leaves);
+    ok(&call("resolveArena", &json!({ "handle": handle, "spec": spec })));
+    (handle, spec)
+}
+
+/// Adds `count` neighbours of `from`, which is added too if it is new.
+fn grow(handle: u64, prefix: &str, from: &str, count: usize) {
+    let mut nodes = vec![json!({ "id": from, "label": from })];
+    nodes.extend((0..count).map(|i| json!({ "id": format!("{prefix}{i:02}"), "label": "" })));
+    let edges: Vec<Value> = (0..count)
+        .map(|i| json!({ "id": format!("e{prefix}{i:02}"), "source": from, "target": format!("{prefix}{i:02}") }))
+        .collect();
+    ok(&call("applyDelta", &json!({ "handle": handle, "upsertNodes": nodes, "upsertEdges": edges })));
+}
+
+fn apart(handle: u64, ticks: u32) -> BTreeMap<String, (f64, f64)> {
+    let last =
+        call("stepLayout", &json!({ "handle": handle, "ticks": ticks, "strongGravity": true, "preventOverlap": true }));
+    let body = ok(&last);
+    let ids = body["ids"].as_array().unwrap();
+    let xy: Vec<f64> = body["xy"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
+    ids.iter().enumerate().map(|(i, id)| (id.as_str().unwrap().to_string(), (xy[2 * i], xy[2 * i + 1]))).collect()
+}
+
+/// The pairs whose circles, at the sizes last resolved, overlap.
+fn overlapping(handle: u64, at: &BTreeMap<String, (f64, f64)>) -> Vec<(String, String)> {
+    let columns = call("arenaColumns", &json!({ "handle": handle }));
+    let columns = ok(&columns);
+    let size: BTreeMap<&str, f64> = columns["ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(columns["size"].as_array().unwrap())
+        .map(|(id, size)| (id.as_str().unwrap(), size.as_f64().unwrap()))
+        .collect();
+    let all: Vec<(&String, &(f64, f64))> = at.iter().collect();
+    let mut found = Vec::new();
+    for (i, (a, p)) in all.iter().enumerate() {
+        for (b, q) in &all[i + 1..] {
+            if ((p.0 - q.0).powi(2) + (p.1 - q.1).powi(2)).sqrt() < size[a.as_str()] + size[b.as_str()] {
+                found.push((a.to_string(), b.to_string()));
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn a_settled_node_that_grows_pushes_its_settled_neighbours_away() {
+    let (handle, spec) = sized_star(30, 40, true);
+    let before = apart(handle, 1000);
+    assert!(overlapping(handle, &before).is_empty());
+    // One neighbour is pinned and may not give way.
+    let (pin, at) = before.iter().find(|(id, _)| id.as_str() == "a01").unwrap();
+    ok(&call("pinPositions", &json!({ "handle": handle, "positions": { pin: { "x": at.0, "y": at.1 } } })));
+    apart(handle, 1000);
+    grow(handle, "b", "a00", 25);
+    ok(&call("resolveArena", &json!({ "handle": handle, "spec": spec })));
+    let after = apart(handle, 1000);
+    assert_eq!(overlapping(handle, &after), vec![]);
+    assert_eq!(after[pin], *at);
+    close(handle);
+}
+
+#[test]
+fn prevent_overlap_knows_the_size_of_nodes_added_since_the_last_resolve() {
+    let (handle, _) = sized_star(30, 80, false);
+    apart(handle, 1000);
+    grow(handle, "b", "h", 20);
+    let after = apart(handle, 1000);
+    assert_eq!(overlapping(handle, &after), vec![]);
+    close(handle);
+}
