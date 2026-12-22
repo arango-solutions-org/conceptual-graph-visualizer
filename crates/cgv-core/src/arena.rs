@@ -48,6 +48,9 @@ struct ArenaNode {
     /// Placed by a resolve so it can be drawn, not by a layout or the host. The next force
     /// run still treats it as new: a cold run from where it is drawn.
     provisional: bool,
+    /// A cold run is still finding this node's place. It is not settled: a new run leaves it
+    /// free, and if it was away while its run ended, it needs a cold run of its own.
+    arranging: bool,
     pinned: bool,
 }
 
@@ -353,6 +356,7 @@ fn blank_node(id: &str) -> ArenaNode {
         y: 0.0,
         placed: false,
         provisional: false,
+        arranging: false,
         pinned: false,
     }
 }
@@ -624,6 +628,7 @@ pub fn pin_positions(input: &str) -> Result<Value, String> {
         node.y = point.y;
         node.placed = true;
         node.provisional = false;
+        node.arranging = false;
         node.pinned = true;
         if let Some(sim) = &mut arena.sim {
             if let Some(index) = sim.working.ids.iter().position(|candidate| candidate == id) {
@@ -885,6 +890,7 @@ fn restore(arena: &mut Arena, change: Change) -> (Change, Value) {
                     node.y = now.y;
                     node.placed = now.placed;
                     node.provisional = now.provisional;
+                    node.arranging = now.arranging;
                     node.pinned = now.pinned;
                 }
                 upsert_nodes.push(node_snapshot(&node));
@@ -1162,8 +1168,12 @@ fn step_force(arena: &mut Arena, params: SimParams, ticks: u32) -> Result<(u32, 
     let seed = params.seed;
     let ids: Vec<String> = arena.nodes.keys().cloned().collect();
     // A node with no position, or only the provisional one a resolve gave it to be drawn, is
-    // new to the layout.
-    let any_unplaced = arena.nodes.values().any(|node| !node.placed || node.provisional);
+    // new to the layout. So is one that an undo took out of a run half way and a redo brought back.
+    let running: BTreeSet<&str> = arena.sim.iter().flat_map(|sim| sim.ids.iter().map(String::as_str)).collect();
+    let any_unplaced = arena
+        .nodes
+        .values()
+        .any(|node| !node.placed || node.provisional || (node.arranging && !running.contains(node.id.as_str())));
     let same_params = arena.sim.as_ref().is_some_and(|sim| sim.params.matches(&params));
     // Removing nodes (a removal delta or a collapse) adds nothing for the layout to resolve:
     // the run goes on without them, at the same tick, and the rest of the layout stays put.
@@ -1185,11 +1195,13 @@ fn step_force(arena: &mut Arena, params: SimParams, ticks: u32) -> Result<(u32, 
         // - Placed nodes joined under the same settings (they arrived with coordinates):
         //   start every node where it is and run warm.
         // - First run, or new settings: start every node where it is and run cold.
+        // A node that a cold run was still placing is not settled, so it stays free in the next.
         let schedule =
             if any_unplaced || !same_params { Schedule::cold(layout::FORCE_ITERATIONS) } else { Schedule::warm() };
         let mut held = BTreeMap::new();
         for node in arena.nodes.values() {
-            let keep = if any_unplaced { (node.placed && !node.provisional) || node.pinned } else { node.pinned };
+            let settled = node.placed && !node.provisional && !node.arranging;
+            let keep = node.pinned || (any_unplaced && settled);
             if keep {
                 held.insert(node.id.clone(), (node.x, node.y));
             }
@@ -1229,7 +1241,7 @@ fn step_force(arena: &mut Arena, params: SimParams, ticks: u32) -> Result<(u32, 
         arena.nodes.values().filter(|node| node.pinned).map(|node| (node.id.clone(), node.x, node.y)).collect();
     let edge_owned = edge_records(arena);
     let room = if params.prevent_overlap { node_room(arena) } else { Vec::new() };
-    let (published, tick, settled) = {
+    let (published, free, tick, settled) = {
         let sim = arena.sim.as_mut().expect("sim");
         for (id, x, y) in &pins {
             if let Some(index) = sim.working.ids.iter().position(|candidate| candidate == id) {
@@ -1258,14 +1270,19 @@ fn step_force(arena: &mut Arena, params: SimParams, ticks: u32) -> Result<(u32, 
         sim.working.room = room;
         layout::force_ticks(&mut sim.working, sim.tick, ticks, &options, sim.schedule);
         sim.tick = sim.tick.saturating_add(ticks).min(sim.schedule.span);
-        (layout::publish(&sim.working), sim.tick, sim.tick >= sim.schedule.span)
+        let settled = sim.tick >= sim.schedule.span;
+        // Which nodes a cold run is still placing.
+        let cold = sim.schedule.heat >= 1.0 && !settled;
+        let free: Vec<bool> = sim.working.fixed.iter().map(|fixed| cold && !fixed).collect();
+        (layout::publish(&sim.working), free, sim.tick, settled)
     };
-    for (id, x, y) in published {
+    for ((id, x, y), arranging) in published.into_iter().zip(free) {
         if let Some(node) = arena.nodes.get_mut(&id) {
             node.x = x;
             node.y = y;
             node.placed = true;
             node.provisional = false;
+            node.arranging = arranging;
         }
     }
     Ok((tick, settled))

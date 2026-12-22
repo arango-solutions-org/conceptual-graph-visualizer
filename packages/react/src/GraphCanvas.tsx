@@ -7,6 +7,7 @@
 // what the pointer is on, what is selected, what is pinned, and which labels have room.
 
 import type { ThemeMode } from "@cgv/core";
+import { MultiDirectedGraph } from "graphology";
 import { forwardRef, useEffect, useImperativeHandle, useRef, type CSSProperties } from "react";
 import Sigma from "sigma";
 
@@ -19,7 +20,7 @@ import { FADED_EDGE, FADED_NODE, focusOn, type Focus } from "./focus.js";
 import { drawNodeHover } from "./hover.js";
 import { bindInteractions, bindNodeDrag, type InteractionCallbacks, type NodeDrag } from "./interaction.js";
 import { createLabelLayer } from "./labels.js";
-import type { PositionStream } from "./positions.js";
+import type { PositionFrame, PositionStream } from "./positions.js";
 import { NodeShapeProgram } from "./shapeProgram.js";
 import { approach, atLeast, extentOf, type ViewBox } from "./viewBox.js";
 
@@ -48,8 +49,11 @@ export interface GraphCanvasProps extends InteractionCallbacks {
   incremental?: boolean;
   /** Positions to follow between answers, such as a layout running in steps. */
   positions?: PositionStream | null;
-  /** A node was dragged and let go here. */
-  onNodeDrop?: (id: string, at: { x: number; y: number }) => void;
+  /**
+   * A node was dragged and let go here. If this returns a promise, the node stays where it was
+   * dropped until that settles, whatever positions arrive meanwhile.
+   */
+  onNodeDrop?: (id: string, at: { x: number; y: number }) => void | Promise<void>;
 }
 
 export interface GraphCanvasHandle {
@@ -88,6 +92,31 @@ const isFitted = ({ x, y, ratio, angle }: { x: number; y: number; ratio: number;
 const reducedMotion = (): boolean =>
   typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** Moves every node a frame knows, except those in `held`. */
+function follow(graph: CanvasGraph, frame: PositionFrame, held: ReadonlyMap<string, unknown>): void {
+  const row = new Map<string, number>();
+  frame.ids.forEach((id, i) => row.set(id, i));
+  graph.updateEachNodeAttributes(
+    (id, attributes) => {
+      const i = row.get(id);
+      if (i === undefined || held.has(id)) return attributes;
+      attributes.x = frame.x[i]!;
+      attributes.y = frame.y[i]!;
+      return attributes;
+    },
+    { attributes: ["x", "y"] },
+  );
+}
+
+/** Runs `drop` with sigma looking at an empty graph, so it reads the real one once afterwards. */
+function dropUnseen(renderer: Renderer, graph: CanvasGraph, drop: () => void): void {
+  const blank: CanvasGraph = new MultiDirectedGraph();
+  renderer.setGraph(blank);
+  blank.clear(); // Has sigma forget the nodes it knew.
+  drop();
+  renderer.setGraph(graph);
+}
+
 function applyTheme(renderer: Renderer, theme: ThemeMode): void {
   // In one call: sigma indexes the whole graph again for each.
   renderer.setSettings({ labelColor: { color: CHROME[theme].label }, defaultDrawNodeHover: drawNodeHover(theme) });
@@ -116,6 +145,21 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   const graphRef = useRef<CanvasGraph | null>(null);
   const paintedRef = useRef<ResolvedGraph | null>(null);
   const dragRef = useRef<NodeDrag | null>(null);
+  /** Nodes let go but not yet settled by the host: where each was dropped. */
+  const droppedRef = useRef(new Map<string, { x: number; y: number }>());
+  const hoveredRef = useRef<string | null>(null);
+  const positionsRef = useRef(positions);
+  positionsRef.current = positions;
+  /** The nodes under the pointer or just dropped, and where they are to stay. */
+  const heldNodes = (graph: CanvasGraph): Map<string, { x: number; y: number }> => {
+    const held = new Map(droppedRef.current);
+    const dragging = dragRef.current?.holding() ?? null;
+    if (dragging !== null && graph.hasNode(dragging)) {
+      const { x, y } = graph.getNodeAttributes(dragging);
+      held.set(dragging, { x, y });
+    }
+    return held;
+  };
   const callbacksRef = useRef<InteractionCallbacks>({});
   callbacksRef.current = { onSelect, onClearSelection, onHover };
   const dropRef = useRef(onNodeDrop);
@@ -147,6 +191,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     const current = resolvedRef.current;
     if (!container || !current || nodeCount === 0) return;
     const graph = buildGraph(current);
+    // The layout may have moved on since this answer was made.
+    const newest = positionsRef.current?.latest();
+    if (newest) follow(graph, newest, new Map());
     graphRef.current = graph;
     paintedRef.current = current;
     hoverRef.current = null;
@@ -162,6 +209,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       },
     }));
     const renderer: Renderer = new Sigma<NodeAttributes, EdgeAttributes>(graph, container, {
+      // A canvas can be hidden while its graph changes. Sigma would otherwise throw.
+      allowInvalidContainer: true,
       // Edge labels are drawn by the label layer, which has its own rule for which.
       renderEdgeLabels: false,
       labelFont: 'Inter, "Inter Variable", system-ui, sans-serif',
@@ -212,11 +261,38 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     renderer.on("leaveNode", () => {
       if (!dragRef.current?.dragging()) hoverRef.current = null;
     });
+    let killed = false;
     bindInteractions(renderer, graph, () => callbacksRef.current);
-    dragRef.current = bindNodeDrag(renderer, graph, () => dropRef.current);
+    /** Puts nodes that were held through a layout frame where that frame has them. */
+    const catchUp = () => {
+      const frame = positionsRef.current?.latest();
+      if (killed || !frame) return;
+      follow(graph, frame, heldNodes(graph));
+      drawRef.current();
+    };
+    renderer.on("enterNode", ({ node }) => {
+      hoveredRef.current = node;
+    });
+    renderer.on("leaveNode", () => {
+      hoveredRef.current = null;
+    });
+    dragRef.current = bindNodeDrag(renderer, graph, () => (id, at) => {
+      const answer = dropRef.current?.(id, at);
+      if (!answer) return;
+      droppedRef.current.set(id, at);
+      const release = () => {
+        // Dropped again since: the later drop holds it.
+        if (droppedRef.current.get(id) !== at) return;
+        droppedRef.current.delete(id);
+        catchUp();
+      };
+      answer.then(release, release);
+    }, (held) => {
+      // The view box stays as it is while a node is held: see nextBox.
+      if (!held) catchUp();
+    });
 
     // Fit once the container has a size: a canvas mounted in a hidden tab has none yet.
-    let killed = false;
     let retries = 0;
     let frame = 0;
     /** Where the view box goes next, or null if it should stay. */
@@ -229,7 +305,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       const next = box ? approach(box, target, reducedMotion() ? 1 : EASE) : target;
       return { box: next, arrived: next === target };
     };
-    const follow = () => {
+    const tick = () => {
       frame = 0;
       if (killed) return;
       const step = nextBox();
@@ -238,7 +314,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       if (step && !step.arrived) drawRef.current();
     };
     drawRef.current = () => {
-      if (!killed && frame === 0) frame = requestAnimationFrame(follow);
+      if (!killed && frame === 0) frame = requestAnimationFrame(tick);
     };
     easeRef.current = () => {
       const box = renderer.getCustomBBox() as ViewBox | null;
@@ -282,6 +358,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       graphRef.current = null;
       paintedRef.current = null;
       dragRef.current = null;
+      droppedRef.current.clear();
+      if (hoveredRef.current !== null) callbacksRef.current.onHover?.(null);
+      hoveredRef.current = null;
     };
   }, [topology, rebuild, nodeScale]);
 
@@ -293,9 +372,30 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     const sameGraph = paintedRef.current?.order === resolved.order;
     if (!sameGraph && !incremental) return; // the effect above is about to rebuild
     const themeChanged = paintedRef.current?.columns.theme !== resolved.columns.theme;
+    const held = heldNodes(graph);
+    let unseen = false;
     if (sameGraph) paintGraph(graph, resolved);
-    else syncGraph(graph, resolved);
+    else {
+      syncGraph(graph, resolved, (drop) => {
+        unseen = true;
+        dropUnseen(renderer, graph, drop);
+      });
+    }
     paintedRef.current = resolved;
+    // Layout frames may have arrived since this answer was made.
+    const frame = positionsRef.current?.latest();
+    if (frame) follow(graph, frame, held);
+    held.forEach((at, id) => {
+      if (graph.hasNode(id)) graph.mergeNodeAttributes(id, at);
+    });
+    // Sigma forgets a hovered node that goes, without saying so.
+    const hovered = hoveredRef.current;
+    if (hovered !== null && (unseen || !graph.hasNode(hovered))) {
+      hoveredRef.current = null;
+      hoverRef.current = null;
+      if (graph.hasNode(hovered)) graph.setNodeAttribute(hovered, "highlighted", false);
+      callbacksRef.current.onHover?.(null);
+    }
     if (themeChanged) applyTheme(renderer, resolved.columns.theme);
     // The neighbours may have changed, and the node itself may be gone.
     hoverRef.current = focusOn(graph, hoverRef.current?.node ?? null);
@@ -313,19 +413,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       const renderer = sigmaRef.current;
       const graph = graphRef.current;
       if (!renderer || !graph) return;
-      const row = new Map<string, number>();
-      frame.ids.forEach((id, i) => row.set(id, i));
-      const held = dragRef.current?.dragging() ?? null;
-      graph.updateEachNodeAttributes(
-        (id, attributes) => {
-          const i = row.get(id);
-          if (i === undefined || id === held) return attributes;
-          attributes.x = frame.x[i]!;
-          attributes.y = frame.y[i]!;
-          return attributes;
-        },
-        { attributes: ["x", "y"] },
-      );
+      follow(graph, frame, heldNodes(graph));
       drawRef.current();
     });
   }, [positions]);
@@ -367,10 +455,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
   if (resolved && nodeCount === 0) {
     return (
-      <div className={className} style={style} role="status">
+      // Its own key: sigma empties the element it drew in, after React has reused it.
+      <div key="empty" className={className} style={style} role="status">
         {emptyMessage}
       </div>
     );
   }
-  return <div ref={containerRef} className={className} style={{ width: "100%", height: "100%", ...style }} />;
+  return <div key="canvas" ref={containerRef} className={className} style={{ width: "100%", height: "100%", ...style }} />;
 });

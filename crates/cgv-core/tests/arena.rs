@@ -821,3 +821,53 @@ fn prevent_overlap_spreads_nodes_by_the_size_they_were_drawn_at() {
     // Two radii of 60, stretched to the corners of the widest shape, and a gap for each.
     assert!(nearest(true) > 165.0, "{}", nearest(true));
 }
+
+#[test]
+fn a_second_expansion_does_not_freeze_the_first_half_laid_out() {
+    let (handle, ids) = settled_tree();
+    let (settled, _) = step(handle, 0);
+    let expand = |prefix: &str, from: &str| {
+        let nodes: Vec<Value> = (0..12).map(|i| json!({ "id": format!("{prefix}{i:02}"), "label": "" })).collect();
+        let edges: Vec<Value> = (0..12)
+            .map(|i| json!({ "id": format!("e{prefix}{i:02}"), "source": from, "target": format!("{prefix}{i:02}") }))
+            .collect();
+        call(
+            "applyDelta",
+            &json!({ "handle": handle, "upsertNodes": nodes, "upsertEdges": edges, "anchorSeedIds": [from] }),
+        );
+        call("resolveArena", &json!({ "handle": handle, "spec": spec("circular", "dark") }));
+    };
+    expand("x", &ids[0]);
+    let (early, body) = step(handle, 10);
+    assert_eq!(body["settled"], false);
+    expand("y", &ids[1]);
+    let (late, body) = step(handle, 100);
+    assert_eq!(body["settled"], true);
+    let moved = |id: &str| ((late[id].0 - early[id].0).powi(2) + (late[id].1 - early[id].1).powi(2)).sqrt();
+    let furthest = (0..12).map(|i| moved(&format!("x{i:02}"))).fold(0.0, f64::max);
+    assert!(furthest > 1.0, "{furthest}");
+    // What had come to rest before either still holds.
+    assert!(ids.iter().all(|id| late[id] == settled[id]));
+    close(handle);
+}
+
+#[test]
+fn undo_and_redo_in_the_middle_of_a_run_end_in_a_full_layout() {
+    let (handle, ids) = settled_tree();
+    let (settled, _) = step(handle, 0);
+    let nodes: Vec<Value> = (0..20).map(|i| json!({ "id": format!("x{i:02}"), "label": "" })).collect();
+    let edges: Vec<Value> =
+        (0..20).map(|i| json!({ "id": format!("ex{i:02}"), "source": ids[i], "target": format!("x{i:02}") })).collect();
+    call("applyDelta", &json!({ "handle": handle, "upsertNodes": nodes, "upsertEdges": edges }));
+    call("resolveArena", &json!({ "handle": handle, "spec": spec("circular", "dark") }));
+    step(handle, 2);
+    ok(&call("undoArena", &json!({ "handle": handle })));
+    step(handle, 1);
+    ok(&call("redoArena", &json!({ "handle": handle })));
+    let (_, body) = step(handle, 10);
+    assert_eq!(body["settled"], false, "a cold run, not a short warm one");
+    let (after, body) = step(handle, 100);
+    assert_eq!(body["settled"], true);
+    assert!(ids.iter().all(|id| after[id] == settled[id]), "what had settled holds still");
+    close(handle);
+}

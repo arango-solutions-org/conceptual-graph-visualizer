@@ -287,7 +287,7 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
           emptyMessage=""
           onSelect={setSelected}
           onClearSelection={() => setSelected(null)}
-          onNodeDrop={(id, at) => void arena.pin(id, at)}
+          onNodeDrop={arena.pin}
         />
         {arena.error ? <Failure text={`The graph stopped: ${arena.error.message}`} /> : empty && (
           <div className="message">
