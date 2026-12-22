@@ -37,6 +37,40 @@ function Graph({ view, ontology, spec, theme }) {
 
 `GraphCanvas` takes a ref with `fitAll()`, `focusNode(id)` and `positions()`.
 
+For a graph that grows and shrinks in place, `useGraphArena` keeps it in an arena in the core
+and lays it out in steps:
+
+```tsx
+const arena = useGraphArena({ wasm, ontology, spec, theme });
+
+<GraphCanvas
+  graph={arena.graph}
+  positions={arena.positions}
+  pinned={arena.pinned}
+  incremental
+  nodeScale="graph"
+  onNodeDrop={arena.pin}
+/>
+```
+
+`nodeScale="graph"` measures node sizes in layout units, as the layout does when it keeps nodes
+from overlapping (`preventOverlap`, on by default).
+
+## The state of the view
+
+The canvas adds these to what the core resolved. None of them moves a node.
+
+- With the pointer on a node, everything but the node and its neighbours fades.
+- The selected node has a ring. A pinned node has a dot in its middle.
+- Labels never overlap. The node in focus is labelled first, then its neighbours, then larger
+  nodes. Small nodes get theirs when zoomed in.
+- Edge labels are drawn for the node in focus, if it has 12 edges with room for a label or
+  fewer, and for every edge when zoomed in.
+- The view follows a running layout smoothly, and holds still once someone pans or zooms.
+
+The themes are `light`, `dark`, `arango` and `arangoDark`. `CHROME[theme].background` is the page
+colour each is made for.
+
 ## Paint never relayouts
 
 A change of spec or theme sends only the spec to the core and repaints the existing graph.
@@ -57,7 +91,7 @@ same wherever the same graph is drawn.
 
 Not drawn yet: icons (`icon` is resolved but there is no icon set), and hover information.
 
-Not built yet: dragging nodes, selecting several, context menus, and a ready-built browser
+Not built yet: selecting several nodes, context menus, and a ready-built browser
 file for hosts without a build step.
 
 ## The harness

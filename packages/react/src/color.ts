@@ -3,6 +3,7 @@
 // opacity, or it is drawn brighter than it should be.
 
 const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+const PREMULTIPLIED = /^rgba\((\d+),(\d+),(\d+),([\d.e-]+)\)$/;
 
 /**
  * A resolved colour at a resolved opacity, ready for sigma. Fully opaque colours pass through
@@ -15,4 +16,12 @@ export function paintColor(color: string, opacity: number): string {
   const a = Math.max(0, opacity);
   const channel = (at: number) => Math.round(parseInt(hex.slice(at, at + 2), 16) * a);
   return `rgba(${channel(0)},${channel(2)},${channel(4)},${a})`;
+}
+
+/** A colour from `paintColor`, at a fraction of the opacity it already has. */
+export function fadeColor(painted: string, amount: number): string {
+  const parts = PREMULTIPLIED.exec(painted);
+  if (!parts) return paintColor(painted, amount);
+  const [r, g, b] = [parts[1], parts[2], parts[3]].map((c) => Math.round(Number(c) * amount));
+  return `rgba(${r},${g},${b},${Number(parts[4]) * amount})`;
 }

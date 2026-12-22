@@ -1,0 +1,240 @@
+/*
+ * Arango design tokens. arango-design 1.6.0 (2026-10-28). Keep this line when you copy the file.
+ * Source: Arango Core Library (Figma file sT6JYxyN5ZaSMnLtieK8LH), Style + Mode collections.
+ * Names follow shadcn/ui, so this file drops into any shadcn project as the theme.
+ *
+ * Two styles:
+ *   default                      -> "Platform UI" mode. Internal apps and anything that ships.
+ *   [data-style="prototype"]     -> "Prototype" mode. Prototypes, mockups, demos, POCs.
+ * Two color schemes:
+ *   default                      -> Light
+ *   .dark                        -> Dark
+ *
+ * Do not add colors here. If you need one that is missing, ask the design team.
+ */
+
+:root {
+  /* Type. Mapped to Tailwind font-sans / font-mono in shadcn-theme.css */
+  --font-family-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-family-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Radius. 8px for controls and surfaces in both styles.
+     --radius is for surfaces (cards, panels), --radius-inner for things nested in them. */
+  --radius: 8px;
+  --radius-inner: 8px;
+
+  /* Elevation */
+  /* Shadows only on raised surfaces (popovers, menus, tooltips, dialogs, sheets, drawers, toasts).
+     Controls and cards have none: shadow-xs and shadow-sm render nothing. */
+  --elevation-control: 0 0 #0000;
+  --elevation-surface: 0 0 #0000;
+  --elevation-popover: 0 4px 6px -1px rgb(0 0 0 / 0.10), 0 2px 4px -2px rgb(0 0 0 / 0.10);
+  --elevation-sheet: 0 10px 15px -3px rgb(0 0 0 / 0.10), 0 4px 6px -4px rgb(0 0 0 / 0.10);
+  --elevation-tooltip: 0 20px 25px -5px rgb(0 0 0 / 0.10), 0 8px 10px -6px rgb(0 0 0 / 0.10);
+
+  /* Brand anchors. Reference only, components use the semantic tokens below. */
+  --brand-navy: #002e3b;
+  --brand-lime: #befe99;
+
+  /* Light, Platform UI */
+  --background: #ffffff;
+  --foreground: #1d293d;
+  --card: #f8fafc;
+  --card-foreground: #020618;
+  --popover: #ffffff;
+  --popover-foreground: #020618;
+  --primary: #00576e;
+  --primary-foreground: #f8fafc;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #0f172b;
+  --primary-hover: #014654;              /* Figma component/button/primary-bg-hover: teal 900. Hovers are one step darker, never transparent */
+  --secondary-hover: #cad5e2;            /* slate 300, same as --button-secondary-hover */
+  --button-secondary: #e2e8f0;           /* Figma component/button/secondary-bg: slate 200 */
+  --button-secondary-hover: #cad5e2;     /* slate 300 */
+  --badge-primary: #06838a;              /* Figma component/badge/primary-bg: teal 600 */
+  --badge-primary-hover: #00576e;        /* teal 700 */
+  --switch-track: #cad5e2;               /* Figma component/switch/track/off-bg */
+  --muted: #f1f5f9;
+  --muted-foreground: #62748e;
+  --accent: #eefbd5;
+  --accent-foreground: #1d293d;
+  --destructive: #fb2c36;                /* Figma red 500. Tints (bg-destructive/10) in Figma still use red 600 #e7000b */
+  --destructive-foreground: #f8fafc;
+  --success: #00a63e;
+  --success-foreground: #ecfdf5;
+  --warning: #ca3500;                    /* orange 700 */
+  --warning-foreground: #fff7ed;
+  --info: #0069a8;
+  --info-foreground: #f0f9ff;
+  --border: #e2e8f0;
+  --popover-ring: rgb(2 6 24 / 0.10);    /* Figma component/popover/ring: popover, dialog, select borders */
+  --card-border: rgb(2 6 24 / 0.10);     /* Figma component/card/border */
+  --overlay: rgb(0 0 0 / 0.10);          /* Figma sheet and drawer overlay */
+  --muted-subtle: rgb(241 245 249 / 0.5);/* Figma custom/bg-muted-50: Item muted, table footer */
+  --success-subtle: #dcfce7;             /* Figma badge success bg */
+  --success-ring: #a4f4cf;
+  --warning-subtle: #ffedd4;             /* Figma badge warning bg, orange 100 */
+  --warning-ring: #ffd6a7;
+  --warning-text: #ca3500;               /* Figma badge warning text, 4.56:1 on warning-subtle */
+  --warning-subtle-hover: rgb(255 237 212 / 0.6); /* Figma badge warning bg-hover: orange 100 at 60% */
+  --info-ring: #45556c;                  /* Figma alert info border (slate 600) */
+  --input: #e2e8f0;
+  --ring: #014654;
+  --ring-focus: rgb(52 162 159 / 0.5);
+
+  --chart-1: #26bdae;
+  --chart-2: #9ae600;
+  --chart-3: #00d3f2;
+  --chart-4: #7290fa;
+  --chart-5: #0089a0;
+
+  /* Code block (Figma component/code-block/*) */
+  --code-ring: rgb(29 41 61 / 0.05);
+  --code-line-highlight: rgb(29 41 61 / 0.05);
+  --code-destructive-bg: rgb(231 0 11 / 0.05);
+  --code-destructive-ring: rgb(231 0 11 / 0.15);
+  --syntax-keyword: #e7000b;
+  --syntax-string: #00598a;
+  --syntax-function: #7f22fe;
+  --syntax-constant: #155dfc;
+  --syntax-comment: #62748e;
+
+  /* The sidebar is dark teal in light mode too, like the Arango Platform. Same values as .dark. */
+  --sidebar: #014654;
+  --sidebar-foreground: #f8fafc;
+  --sidebar-primary: #befe99;
+  --sidebar-primary-foreground: #014654;
+  --sidebar-accent: #befe99;
+  --sidebar-accent-foreground: #014654;
+  --sidebar-hover: #06838a;              /* Figma sidebar/hover (teal 600). Menu item hover; text stays sidebar-foreground */
+  --sidebar-border: rgb(255 255 255 / 0.10);
+  --sidebar-ring: rgb(190 254 153 / 0.64);
+  --sidebar-gradient-from: #014654;      /* Figma sidebar/gradient-from, top */
+  --sidebar-gradient-to: #012d3a;        /* Figma sidebar/gradient-to (teal 950), bottom */
+}
+
+.dark {
+  --background: #020618;
+  --foreground: #f8fafc;
+  --card: #0f172b;
+  --card-foreground: #f8fafc;
+  --popover: #0f172b;
+  --popover-foreground: #f8fafc;
+  --primary: #befe99;
+  --primary-foreground: #014654;
+  --secondary: #1d293d;
+  --secondary-foreground: #f8fafc;
+  --primary-hover: #b0eb8f;              /* lime 200 */
+  --secondary-hover: #45556c;            /* slate 600 */
+  --button-secondary: #314158;           /* slate 700 */
+  --button-secondary-hover: #45556c;
+  --badge-primary: #befe99;
+  --badge-primary-hover: #b0eb8f;
+  --switch-track: rgb(255 255 255 / 0.12);
+  --muted: #1d293d;
+  --muted-foreground: #90a1b9;
+  --accent: #befe99;
+  --accent-foreground: #1b4b54;
+  --destructive: #ff6467;
+  --destructive-foreground: #f8fafc;
+  --success: #05df72;
+  --success-foreground: #002c22;
+  --warning: #ff8904;                    /* orange 400, same pattern as destructive red 400 */
+  --warning-foreground: #441306;
+  --info: #74d4ff;
+  --info-foreground: #052f4a;
+  --border: rgb(255 255 255 / 0.10);
+  --popover-ring: rgb(248 250 252 / 0.10);
+  --card-border: rgb(248 250 252 / 0.10);
+  --overlay: rgb(0 0 0 / 0.10);
+  --muted-subtle: rgb(29 41 61 / 0.5);
+  --success-subtle: #032e15;
+  --success-ring: #006045;
+  --warning-subtle: rgb(255 137 4 / 0.10); /* orange 400 at 10%, like the destructive badge */
+  --warning-ring: rgb(255 137 4 / 0.30);
+  --warning-text: #ff8904;
+  --warning-subtle-hover: rgb(255 137 4 / 0.20);
+  --info-ring: #90a1b9;                  /* not in Figma, which has no dark value */
+  --input: rgb(255 255 255 / 0.15);
+  --ring: #befe99;
+  --ring-focus: rgb(190 254 153 / 0.5);
+
+  --chart-1: #00a99d;
+  --chart-2: #bbf451;
+  --chart-3: #53eafd;
+  --chart-4: #607fff;
+  --chart-5: #078ca3;
+
+  --code-ring: rgb(248 250 252 / 0.10);
+  --code-line-highlight: rgb(248 250 252 / 0.05);
+  --code-destructive-bg: rgb(255 100 103 / 0.10);
+  --code-destructive-ring: rgb(255 100 103 / 0.20);
+  --syntax-keyword: #ff6467;
+  --syntax-string: #74d4ff;
+  --syntax-function: #c4b4ff;
+  --syntax-constant: #8ec5ff;
+  --syntax-comment: #90a1b9;
+
+  --sidebar: #014654;
+  --sidebar-foreground: #f8fafc;
+  --sidebar-primary: #befe99;
+  --sidebar-primary-foreground: #014654;
+  --sidebar-accent: #befe99;
+  --sidebar-accent-foreground: #014654;
+  --sidebar-hover: #06838a;              /* Figma sidebar/hover (teal 600). Menu item hover; text stays sidebar-foreground */
+  --sidebar-border: rgb(255 255 255 / 0.10);
+  --sidebar-ring: rgb(190 254 153 / 0.64);
+  --sidebar-gradient-from: #014654;      /* Figma sidebar/gradient-from, top */
+  --sidebar-gradient-to: #012d3a;        /* Figma sidebar/gradient-to (teal 950), bottom */
+}
+
+/* Prototype style. Only the values that differ from Platform UI.
+   Radius stays on the 8px ramp. Figma's Prototype mode still has 14/10 there by mistake. */
+[data-style="prototype"] {
+  --primary: #9810fa;
+  --primary-hover: #8200db;              /* not in Figma, which keeps teal here. Purple 700 */
+  --accent: #9810fa;
+  --accent-foreground: #020618;
+}
+[data-style="prototype"].dark,
+.dark [data-style="prototype"],
+[data-style="prototype"] .dark {
+  --primary: #ad46ff;
+  --primary-hover: #c27aff;              /* not in Figma. Purple 400 */
+  --accent: #1d293d;
+  --accent-foreground: #f8fafc;
+}
+
+/* Sidebar gradient from Figma (sidebar/gradient-from -> gradient-to), top to bottom.
+   Works with shadcn's Sidebar and with <aside class="dark" data-slot="sidebar"> in plain HTML. */
+[data-sidebar="sidebar"],
+aside[data-slot="sidebar"] {
+  background-image: linear-gradient(to bottom, var(--sidebar-gradient-from), var(--sidebar-gradient-to));
+}
+
+/*
+ * Contrast patch. These pairs fail WCAG AA as defined in Figma today
+ * (see DESIGN.md, "Known issues"). Remove each line once Figma is fixed.
+ */
+:root {
+  --success-text: #008236;               /* use for success text on light; --success is 3.22:1 on white */
+  --muted-foreground-on-card: #45556c;   /* --muted-foreground is 4.35:1 on --muted and --secondary (4.55:1 on --card since it became #f8fafc) */
+  --destructive-text: #9f0712;           /* all destructive text: --destructive #fb2c36 is 3.81:1 on white, 3.20:1 on its 10% tint */
+}
+.dark {
+  --success-text: #05df72;               /* same as Figma --success in dark */
+  --muted-foreground-on-card: #90a1b9;
+  --destructive-text: #ffa2a2;           /* #ff6467 is 3.18:1 on a hovered destructive menu item */
+}
+[data-slot="sidebar"],
+[data-sidebar="sidebar"] {
+  --muted-foreground: #cad5e2;           /* dark --muted-foreground is 3.98:1 on the teal sidebar */
+}
+[data-style="prototype"] {
+  --accent-foreground: #ffffff;          /* #020618 on purple is 3.64:1 */
+}
+[data-style="prototype"].dark,
+.dark [data-style="prototype"],
+[data-style="prototype"] .dark {
+  --primary-foreground: #020618;         /* #014654 on #ad46ff is 2.54:1 */
+}

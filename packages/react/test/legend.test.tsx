@@ -50,8 +50,9 @@ test("the component renders those rows, and nothing before there is a graph", ()
   const { resolved, session } = resolve(conformance);
   session.close();
   const html = renderToStaticMarkup(<GraphLegend graph={resolved} ontology={conformance.ontology} />);
-  for (const text of ["Customer Account · 2", "Tier One Customer · 1", "proposed, 72%", "Vendor Account · 1", "Unknown class · 1", "Transfers To · 1", "High Risk Modulation · 1"]) {
-    assert.ok(html.includes(text), `legend should say "${text}"\n${html}`);
+  const said = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  for (const text of ["Customer Account 2", "Tier One Customer (proposed, 72%) 1", "Vendor Account 1", "Unknown class 1", "Transfers To 1", "High Risk Modulation 1"]) {
+    assert.ok(said.includes(text), `legend should say "${text}"\n${said}`);
   }
   assert.ok(!html.includes("No class"));
   assert.ok(html.includes('fill="#f28e2b"'));

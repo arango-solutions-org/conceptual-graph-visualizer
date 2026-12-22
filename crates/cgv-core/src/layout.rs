@@ -25,6 +25,9 @@ const JITTER_TOLERANCE: f64 = 1.0;
 /// three of its own units; this brings that near the ring spacing radial expansion uses. A power
 /// of two, so converting to and from ForceAtlas2 units is exact.
 const UNIT: f64 = 32.0;
+/// Separation passes on the last tick of a run, at most. Crowded nodes push each other into
+/// their neighbours, so one pass is not enough.
+const LAST_SEPARATIONS: u32 = 200;
 const RING: f64 = 64.0;
 const OUTER_RING: f64 = 128.0;
 
@@ -93,6 +96,11 @@ pub(crate) struct Working {
     pub fixed: Vec<bool>,
     pub pairs: Vec<(usize, usize)>,
     pub degrees: Vec<u32>,
+    /// How much room each node needs, as a radius in canvas units. Empty lets nodes overlap.
+    pub room: Vec<f64>,
+    /// Which nodes stay put even when they overlap at the end of a run. The other `fixed` ones
+    /// are only held while newcomers are placed. Empty means every fixed node stays put.
+    pub pinned: Vec<bool>,
     pub radius: f64,
     /// Each node's force on the previous tick, in ForceAtlas2 units. Swinging is measured
     /// against it.
@@ -273,6 +281,18 @@ pub(crate) fn force_ticks(
                 y[i] += my;
             }
         }
+        if !working.room.is_empty() {
+            // One pass a tick spreads nodes as the layout forms. The last tick finishes the job.
+            let last = tick + 1 >= schedule.span;
+            let passes = if last { LAST_SEPARATIONS } else { 1 };
+            let mut part = |fixed: &[bool]| (0..passes).all(|_| separate(&mut x, &mut y, &working.room, fixed));
+            part(&working.fixed);
+            // Held nodes can overlap too: one of them may have grown, or newcomers may have found
+            // no room between them. Those that still do give way, and the others stay.
+            if last && working.pinned.len() == n {
+                part(&working.pinned);
+            }
+        }
         working.prev_fx.copy_from_slice(&fx);
         working.prev_fy.copy_from_slice(&fy);
     }
@@ -280,8 +300,66 @@ pub(crate) fn force_ticks(
         if !working.fixed[i] {
             working.x[i] = x[i] * UNIT;
             working.y[i] = y[i] * UNIT;
+        } else if x[i] != working.x[i] / UNIT || y[i] != working.y[i] / UNIT {
+            // A held node that gave way. Published as it is, so rounded here.
+            working.x[i] = round4(x[i] * UNIT);
+            working.y[i] = round4(y[i] * UNIT);
         }
     }
+}
+
+/// Moves nodes that overlap apart until they touch, and says whether any did. `x` and `y` are
+/// in ForceAtlas2 units and `room` in canvas units. A fixed node stays put and the other one
+/// makes all the way. Pairs are visited in index order, so the result is always the same.
+///
+/// Gephi prevents overlap by changing the forces instead. That needs a long run to come out
+/// clean, and a run here ends after a set number of ticks.
+fn separate(x: &mut [f64], y: &mut [f64], room: &[f64], fixed: &[bool]) -> bool {
+    let widest = room.iter().fold(0.0f64, |a, b| a.max(*b)) / UNIT;
+    if widest <= 0.0 {
+        return false;
+    }
+    // Two nodes that overlap are in the same or neighbouring cells of a grid this coarse.
+    let cell = 2.0 * widest;
+    let at = |x: f64, y: f64| ((x / cell).floor() as i64, (y / cell).floor() as i64);
+    let mut grid: BTreeMap<(i64, i64), Vec<usize>> = BTreeMap::new();
+    for i in 0..x.len() {
+        grid.entry(at(x[i], y[i])).or_default().push(i);
+    }
+    let mut moved = false;
+    for i in 0..x.len() {
+        let (cx, cy) = at(x[i], y[i]);
+        for gx in cx - 1..=cx + 1 {
+            for gy in cy - 1..=cy + 1 {
+                for &j in grid.get(&(gx, gy)).map_or(&[][..], Vec::as_slice) {
+                    if j <= i || (fixed[i] && fixed[j]) {
+                        continue;
+                    }
+                    let need = (room[i] + room[j]) / UNIT;
+                    let (dx, dy) = (x[j] - x[i], y[j] - y[i]);
+                    let d = length_or_zero(dx, dy);
+                    // A gap this small is rounding, and chasing it would never end.
+                    if d >= need - 1e-6 {
+                        continue;
+                    }
+                    // Two nodes in the same place part along the x axis.
+                    let (ux, uy) = if d > 1e-9 { (dx / d, dy / d) } else { (1.0, 0.0) };
+                    let push = need - d;
+                    let (a, b) = match (fixed[i], fixed[j]) {
+                        (true, _) => (0.0, push),
+                        (_, true) => (push, 0.0),
+                        _ => (push / 2.0, push / 2.0),
+                    };
+                    x[i] -= ux * a;
+                    y[i] -= uy * a;
+                    x[j] += ux * b;
+                    y[j] += uy * b;
+                    moved = true;
+                }
+            }
+        }
+    }
+    moved
 }
 
 /// ForceAtlas2's global speed: raise it while the nodes move together (traction), lower it when
@@ -364,6 +442,8 @@ pub(crate) fn working_layout(
             fixed: held,
             pairs: Vec::new(),
             degrees: vec![0],
+            room: Vec::new(),
+            pinned: Vec::new(),
             radius,
             prev_fx: vec![0.0],
             prev_fy: vec![0.0],
@@ -408,6 +488,8 @@ pub(crate) fn working_layout(
         fixed: held,
         pairs,
         degrees,
+        room: Vec::new(),
+        pinned: Vec::new(),
         radius,
         prev_fx: vec![0.0; n],
         prev_fy: vec![0.0; n],
@@ -792,6 +874,51 @@ mod tests {
         let strong = reach(true);
         assert!(plain > 3.0, "{plain}");
         assert!(strong < 2.0, "{strong}");
+    }
+
+    /// A hub with `leaves` neighbours, each node needing `room` canvas units around it.
+    fn crowded_star(leaves: usize, room: f64) -> super::Working {
+        let ids: Vec<String> = (0..=leaves).map(|i| format!("n{i:03}")).collect();
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let names: Vec<String> = (1..=leaves).map(|i| format!("e{i:03}")).collect();
+        let edges: Vec<(&str, &str, &str)> = (1..=leaves).map(|i| (names[i - 1].as_str(), refs[0], refs[i])).collect();
+        let mut working = working_layout(&refs, &edges, 42, None);
+        if room > 0.0 {
+            working.room = vec![room; leaves + 1];
+        }
+        working
+    }
+
+    fn overlaps(working: &super::Working, room: f64) -> usize {
+        let n = working.ids.len();
+        let near = |i: usize, j: usize| {
+            let (dx, dy) = (working.x[i] - working.x[j], working.y[i] - working.y[j]);
+            (dx * dx + dy * dy).sqrt() < 2.0 * room - 0.01
+        };
+        (0..n).map(|i| (i + 1..n).filter(|j| near(i, *j)).count()).sum()
+    }
+
+    #[test]
+    fn nodes_with_room_end_a_run_without_overlapping() {
+        let options = ForceOptions { strong_gravity: true, ..ForceOptions::barnes_hut() };
+        let run = |room: f64| {
+            let mut working = crowded_star(120, room);
+            force_ticks(&mut working, 0, 100, &options, Schedule::cold(100));
+            overlaps(&working, 60.0)
+        };
+        assert!(run(0.0) > 0, "the plain layout should overlap, or this shows nothing");
+        assert_eq!(run(60.0), 0);
+    }
+
+    #[test]
+    fn separating_moves_a_fixed_node_not_at_all_and_parts_nodes_in_one_place() {
+        let mut working = crowded_star(2, 20.0);
+        working.x = vec![7.0; 3];
+        working.y = vec![3.0; 3];
+        working.fixed[1] = true;
+        force_ticks(&mut working, 0, 10, &ForceOptions::barnes_hut(), Schedule::warm());
+        assert_eq!((working.x[1], working.y[1]), (7.0, 3.0));
+        assert_eq!(overlaps(&working, 20.0), 0);
     }
 
     #[test]

@@ -385,6 +385,24 @@ resolve("legend counts hidden nodes and edges, unclassed nodes, edges without a 
                         {"id": "e2", "source": "n1", "target": "n2", "property": "transfersTo", "attributes": {"amount": 10}},
                         {"id": "e3", "source": "n3", "target": "n4"}]})
 
+# Size by degree: n1 has two edges, n2 and n3 one each, and n4 none. n2's own class size is
+# scaled like the default is, and n1 stops at `max`.
+cases.append({"name": "resolve: nodes sized by degree, in the Arango theme", "op": "resolveVisualState",
+              "input": {"spec": {"specVersion": "1.0", "id": "degree", "label": "By degree", "ontologyRef": TAXONOMY["ref"],
+                                 "palette": {"theme": "arango"}, "layout": {"algorithm": "grid"},
+                                 "styles": {"classes": {"VendorAccount": {"size": 20}},
+                                            "defaults": {"nodeSize": 10, "nodeSizeByDegree": {"factor": 0.5, "max": 1.6}}}},
+                        "ontology": TAXONOMY,
+                        "view": {"nodes": [{"id": "n1", "label": "Hub", "class": "Account"},
+                                           {"id": "n2", "label": "Vendor", "class": "VendorAccount"},
+                                           {"id": "n3", "label": "Unclassed"},
+                                           {"id": "n4", "label": "Alone", "class": "Account"}],
+                                 "edges": [{"id": "e1", "source": "n1", "target": "n2"},
+                                           {"id": "e2", "source": "n3", "target": "n1"},
+                                           {"id": "e3", "source": "n4", "target": "not-in-view"}]}},
+              "expect": {"/ok/theme": "arango", "/ok/nodes/n1/size": 16, "/ok/nodes/n2/size": 30,
+                         "/ok/nodes/n3/size": 15, "/ok/nodes/n4/size": 10, "/ok/nodes/n3/color": "#90a1b9"}})
+
 # The same answer as columns. Canonical order of the fixture's nodes is A1, A2, A3, H1, U1,
 # which is input positions 0, 1, 2, 4, 3.
 cases.append({"name": "columns: conformance fixture", "op": "resolveColumns",
@@ -434,7 +452,7 @@ subclass("a class the ontology does not know", "MysteryClass", "Account", False)
 subclass("around a cycle", "A", "B", True, LOOP)
 subclass("a cycle ends without an answer of true", "A", "C", False, LOOP)
 
-for theme in ("dark", "light"):
+for theme in ("dark", "light", "arango", "arangoDark"):
     cases.append({"name": f"palette: account taxonomy, {theme}", "op": "treeColorsPalette",
                   "input": {"ontology": TAXONOMY, "theme": theme},
                   "expect": {"/ok/Account/depth": 0, "/ok/Account/shape": "circle", "/ok/TierOneCustomer/depth": 2}})

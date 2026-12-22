@@ -31,7 +31,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "theme": { "type": "string", "enum": ["light", "dark"], "default": "dark" },
+        "theme": { "type": "string", "enum": ["light", "dark", "arango", "arangoDark"], "default": "dark" },
         "mode": { "type": "string", "enum": ["treeColors", "categorical"], "default": "treeColors" },
         "seed": { "type": "integer", "default": 42 },
         "semantic": {
@@ -72,6 +72,15 @@
           "properties": {
             "nodeColor": { "type": "string" },
             "nodeSize": { "type": "number", "exclusiveMinimum": 0 },
+            "nodeSizeByDegree": {
+              "type": "object",
+              "description": "Draws a node larger the more edges it has: its size times 1 + factor * sqrt(degree), and at most times max.",
+              "additionalProperties": false,
+              "properties": {
+                "factor": { "type": "number", "minimum": 0, "default": 0.25 },
+                "max": { "type": "number", "minimum": 1, "default": 3 }
+              }
+            },
             "edgeColor": { "type": "string" },
             "edgeWidth": { "type": "number", "exclusiveMinimum": 0 },
             "unknownClassColor": { "type": "string" },

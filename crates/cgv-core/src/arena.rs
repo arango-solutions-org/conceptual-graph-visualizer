@@ -86,6 +86,7 @@ struct SimParams {
     lin_log: bool,
     dissuade: bool,
     strong_gravity: bool,
+    prevent_overlap: bool,
     theta_bits: u64,
 }
 
@@ -329,6 +330,8 @@ struct StepIn {
     dissuade_hubs: Option<bool>,
     #[serde(default, rename = "strongGravity")]
     strong_gravity: Option<bool>,
+    #[serde(default, rename = "preventOverlap")]
+    prevent_overlap: Option<bool>,
     #[serde(default)]
     theta: Option<f64>,
 }
@@ -979,6 +982,26 @@ fn repaint(arena: &mut Arena, spec: &Spec, theme: Option<String>) -> Result<reso
     Ok(columns)
 }
 
+/// Repaints with the last spec and theme if nodes came or went since. Does nothing to an arena
+/// that was never resolved.
+fn repaint_stale(arena: &mut Arena) -> Result<(), String> {
+    let ids: Vec<String> = arena.nodes.keys().cloned().collect();
+    let stale = arena.columns.as_ref().is_none_or(|columns| columns.ids != ids);
+    if stale {
+        let restored = match &arena.paint {
+            Some(paint) => Some((
+                Spec::deserialize(&paint.spec).map_err(|err| format!("stored spec no longer parses: {err}"))?,
+                paint.theme.clone(),
+            )),
+            None => None,
+        };
+        if let Some((spec, theme)) = restored {
+            repaint(arena, &spec, theme)?;
+        }
+    }
+    Ok(())
+}
+
 pub fn step_layout(input: &str) -> Result<Value, String> {
     let parsed: StepIn = parse(input)?;
     let ticks = parsed.ticks.unwrap_or(1);
@@ -1005,6 +1028,7 @@ pub fn step_layout(input: &str) -> Result<Value, String> {
                 lin_log: parsed.lin_log.unwrap_or(name == "linLog"),
                 dissuade: parsed.dissuade_hubs.unwrap_or(name == "linLog"),
                 strong_gravity: parsed.strong_gravity.unwrap_or(false),
+                prevent_overlap: parsed.prevent_overlap.unwrap_or(false),
                 theta_bits: parsed.theta.filter(|value| *value > 0.0).unwrap_or(layout::THETA).to_bits(),
             };
             step_force(arena, params, ticks)?
@@ -1231,11 +1255,18 @@ fn step_force(arena: &mut Arena, params: SimParams, ticks: u32) -> Result<(u32, 
                 working.y[slot] = node.y;
             }
         }
-        arena.sim = Some(Sim { params, tick: 0, schedule, ids, working, dirty: false });
+        arena.sim = Some(Sim { params: params.clone(), tick: 0, schedule, ids, working, dirty: false });
     }
     let pins: Vec<(String, f64, f64)> =
         arena.nodes.values().filter(|node| node.pinned).map(|node| (node.id.clone(), node.x, node.y)).collect();
     let edge_owned = edge_records(arena);
+    let room = if params.prevent_overlap {
+        // Nodes that came since the last resolve have a size too.
+        repaint_stale(arena)?;
+        node_room(arena)
+    } else {
+        Vec::new()
+    };
     let (published, free, tick, settled) = {
         let sim = arena.sim.as_mut().expect("sim");
         for (id, x, y) in &pins {
@@ -1262,6 +1293,9 @@ fn step_force(arena: &mut Arena, params: SimParams, ticks: u32) -> Result<(u32, 
             }
         }
         let options = sim.params.options();
+        sim.working.room = room;
+        let pinned: BTreeSet<&str> = pins.iter().map(|(id, _, _)| id.as_str()).collect();
+        sim.working.pinned = sim.working.ids.iter().map(|id| pinned.contains(id.as_str())).collect();
         layout::force_ticks(&mut sim.working, sim.tick, ticks, &options, sim.schedule);
         sim.tick = sim.tick.saturating_add(ticks).min(sim.schedule.span);
         let settled = sim.tick >= sim.schedule.span;
@@ -1280,6 +1314,22 @@ fn step_force(arena: &mut Arena, params: SimParams, ticks: u32) -> Result<(u32, 
         }
     }
     Ok((tick, settled))
+}
+
+/// The room each node needs around its centre, in the arena's node order: the size it was last
+/// drawn at, stretched to the corners of its shape, and a gap. A node not drawn yet counts as
+/// one of the default size.
+fn node_room(arena: &Arena) -> Vec<f64> {
+    const CORNER: f64 = 1.3;
+    const GAP: f64 = 5.0;
+    let drawn: BTreeMap<&str, f32> = arena
+        .columns
+        .iter()
+        // An arena that was never resolved has columns without sizes.
+        .filter(|_| arena.paint.is_some())
+        .flat_map(|packed| packed.ids.iter().map(String::as_str).zip(packed.size.iter().copied()))
+        .collect();
+    arena.nodes.keys().map(|id| f64::from(drawn.get(id.as_str()).copied().unwrap_or(10.0)) * CORNER + GAP).collect()
 }
 
 /// Drops the nodes that are no longer in the arena from a running simulation. `ids` is the
@@ -1434,20 +1484,8 @@ fn pack(arena: &Arena, view: &View, prepared: &Prepared, columns: &resolve::Colu
 /// theme, so the new rows are styled and the old rows keep their style. Only an arena that
 /// was never resolved gets position-only columns, with style fields left at zero.
 fn write_position_columns(arena: &mut Arena) -> Result<(), String> {
+    repaint_stale(arena)?;
     let ids: Vec<String> = arena.nodes.keys().cloned().collect();
-    let stale = arena.columns.as_ref().is_none_or(|columns| columns.ids != ids);
-    if stale {
-        let restored = match &arena.paint {
-            Some(paint) => Some((
-                Spec::deserialize(&paint.spec).map_err(|err| format!("stored spec no longer parses: {err}"))?,
-                paint.theme.clone(),
-            )),
-            None => None,
-        };
-        if let Some((spec, theme)) = restored {
-            repaint(arena, &spec, theme)?;
-        }
-    }
     let same = arena.columns.as_ref().is_some_and(|columns| columns.ids == ids);
     if !same {
         arena.columns = Some(Packed {
