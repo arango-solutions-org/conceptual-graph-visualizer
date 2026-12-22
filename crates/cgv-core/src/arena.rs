@@ -45,6 +45,12 @@ struct ArenaNode {
     x: f64,
     y: f64,
     placed: bool,
+    /// Placed by a resolve so it can be drawn, not by a layout or the host. The next force
+    /// run still treats it as new: a cold run from where it is drawn.
+    provisional: bool,
+    /// A cold run is still finding this node's place. It is not settled: a new run leaves it
+    /// free, and if it was away while its run ended, it needs a cold run of its own.
+    arranging: bool,
     pinned: bool,
 }
 
@@ -72,21 +78,30 @@ struct Packed {
     flags: Vec<u8>,
 }
 
+/// The settings a force run was started with. A step with other settings starts a new run.
+#[derive(Clone, PartialEq)]
 struct SimParams {
     algorithm: String,
     seed: u32,
     lin_log: bool,
     dissuade: bool,
+    strong_gravity: bool,
     theta_bits: u64,
 }
 
 impl SimParams {
     fn matches(&self, other: &Self) -> bool {
-        self.algorithm == other.algorithm
-            && self.seed == other.seed
-            && self.lin_log == other.lin_log
-            && self.dissuade == other.dissuade
-            && self.theta_bits == other.theta_bits
+        self == other
+    }
+
+    fn options(&self) -> ForceOptions {
+        ForceOptions {
+            lin_log: self.lin_log,
+            dissuade_hubs: self.dissuade,
+            strong_gravity: self.strong_gravity,
+            theta: f64::from_bits(self.theta_bits),
+            iterations: layout::FORCE_ITERATIONS,
+        }
     }
 }
 
@@ -284,6 +299,10 @@ struct ResolveIn {
     spec: Spec,
     #[serde(default)]
     theme: Option<String>,
+    /// Also return the full answer as columns, the same shape `resolveGraph` gives, in the
+    /// order of `ids` and `edgeIds`: everything a canvas needs to draw the graph.
+    #[serde(default)]
+    resolved: bool,
 }
 
 /// The same input as `ResolveIn`, with the spec kept as JSON for later repaints.
@@ -308,6 +327,8 @@ struct StepIn {
     lin_log: Option<bool>,
     #[serde(default, rename = "dissuadeHubs")]
     dissuade_hubs: Option<bool>,
+    #[serde(default, rename = "strongGravity")]
+    strong_gravity: Option<bool>,
     #[serde(default)]
     theta: Option<f64>,
 }
@@ -331,6 +352,8 @@ fn blank_node(id: &str) -> ArenaNode {
         x: 0.0,
         y: 0.0,
         placed: false,
+        provisional: false,
+        arranging: false,
         pinned: false,
     }
 }
@@ -576,6 +599,8 @@ pub fn apply_delta(input: &str) -> Result<Value, String> {
         "nodeCount": node_count,
         "edgeCount": edge_count,
         "upserted": upserted,
+        "canUndo": !arena.undo.is_empty(),
+        "canRedo": !arena.redo.is_empty(),
     }))
 }
 
@@ -599,6 +624,8 @@ pub fn pin_positions(input: &str) -> Result<Value, String> {
         node.x = point.x;
         node.y = point.y;
         node.placed = true;
+        node.provisional = false;
+        node.arranging = false;
         node.pinned = true;
         if let Some(sim) = &mut arena.sim {
             if let Some(index) = sim.working.ids.iter().position(|candidate| candidate == id) {
@@ -612,7 +639,7 @@ pub fn pin_positions(input: &str) -> Result<Value, String> {
     }
     pinned.sort();
     write_position_columns(arena)?;
-    Ok(json!({ "pinned": pinned }))
+    Ok(json!({ "pinned": pinned, "canUndo": !arena.undo.is_empty(), "canRedo": !arena.redo.is_empty() }))
 }
 
 pub fn unpin_nodes(input: &str) -> Result<Value, String> {
@@ -640,7 +667,11 @@ pub fn unpin_nodes(input: &str) -> Result<Value, String> {
         }
     }
     write_position_columns(arena)?;
-    Ok(json!({ "unpinned": parsed.node_ids }))
+    Ok(json!({
+        "unpinned": parsed.node_ids,
+        "canUndo": !arena.undo.is_empty(),
+        "canRedo": !arena.redo.is_empty(),
+    }))
 }
 
 pub fn collapse_neighborhood(input: &str) -> Result<Value, String> {
@@ -711,6 +742,8 @@ pub fn collapse_neighborhood(input: &str) -> Result<Value, String> {
         "removedEdgeIds": removed_edges,
         "nodeIds": node_ids,
         "edgeIds": edge_ids,
+        "canUndo": !arena.undo.is_empty(),
+        "canRedo": !arena.redo.is_empty(),
     }))
 }
 
@@ -853,6 +886,8 @@ fn restore(arena: &mut Arena, change: Change) -> (Change, Value) {
                     node.x = now.x;
                     node.y = now.y;
                     node.placed = now.placed;
+                    node.provisional = now.provisional;
+                    node.arranging = now.arranging;
                     node.pinned = now.pinned;
                 }
                 upsert_nodes.push(node_snapshot(&node));
@@ -915,31 +950,33 @@ pub fn resolve_arena(input: &str) -> Result<Value, String> {
     let mut registry = registry();
     let arena = registry.open.get_mut(&parsed.handle).ok_or_else(|| missing(parsed.handle))?;
     place_unplaced(arena, &parsed.spec)?;
-    let (theme, spec_id) = repaint(arena, &parsed.spec, parsed.theme)?;
+    let columns = repaint(arena, &parsed.spec, parsed.theme)?;
     arena.paint = Some(Paint { spec: kept.spec, theme: kept.theme });
     let packed = arena.columns.as_ref().expect("just packed");
-    Ok(json!({
+    let mut answer = json!({
         "ids": packed.ids,
         "edgeIds": packed.edge_ids,
         "nodeCount": packed.ids.len(),
         "edgeCount": packed.edge_ids.len(),
-        "theme": theme,
-        "specId": spec_id,
-    }))
+        "theme": columns.theme,
+        "specId": columns.spec_id,
+    });
+    if parsed.resolved {
+        answer["resolved"] = json!(columns);
+    }
+    Ok(answer)
 }
 
 /// Resolves `spec` at the nodes' current positions and packs the columns. Places nothing:
 /// a node without a position is drawn where it is until a layout places it.
-fn repaint(arena: &mut Arena, spec: &Spec, theme: Option<String>) -> Result<(Value, Value), String> {
+fn repaint(arena: &mut Arena, spec: &Spec, theme: Option<String>) -> Result<resolve::Columns, String> {
     let view = view_of(arena);
     let frozen = arena.nodes.values().map(|node| (node.id.clone(), Point { x: node.x, y: node.y })).collect();
     let options = Options { theme, frozen_positions: Some(frozen) };
     let (rows, prepared) = resolve::resolve_once(spec, &view, &arena.ontology, &options)?;
     let columns = rows.into_columns(Some(&prepared));
-    let theme = json!(columns.theme);
-    let spec_id = json!(columns.spec_id);
     arena.columns = Some(pack(arena, &view, &prepared, &columns));
-    Ok((theme, spec_id))
+    Ok(columns)
 }
 
 pub fn step_layout(input: &str) -> Result<Value, String> {
@@ -962,10 +999,15 @@ pub fn step_layout(input: &str) -> Result<Value, String> {
             (1, true)
         }
         "barnesHut" | "linLog" => {
-            let lin_log = parsed.lin_log.unwrap_or(name == "linLog");
-            let dissuade = parsed.dissuade_hubs.unwrap_or(name == "linLog");
-            let theta = parsed.theta.filter(|value| *value > 0.0).unwrap_or(layout::THETA);
-            step_force(arena, name, seed, lin_log, dissuade, theta, ticks)?
+            let params = SimParams {
+                algorithm: name.to_string(),
+                seed,
+                lin_log: parsed.lin_log.unwrap_or(name == "linLog"),
+                dissuade: parsed.dissuade_hubs.unwrap_or(name == "linLog"),
+                strong_gravity: parsed.strong_gravity.unwrap_or(false),
+                theta_bits: parsed.theta.filter(|value| *value > 0.0).unwrap_or(layout::THETA).to_bits(),
+            };
+            step_force(arena, params, ticks)?
         }
         "forceAtlas2" | "circular" | "grid" => {
             return Err(format!("stepLayout does not run \"{name}\"; use barnesHut, linLog, radial, or layeredDag"));
@@ -980,7 +1022,8 @@ pub fn step_layout(input: &str) -> Result<Value, String> {
         xy.push(node.x);
         xy.push(node.y);
     }
-    Ok(json!({ "tick": tick, "settled": settled, "ids": ids, "xy": xy }))
+    let edge_ids = &arena.columns.as_ref().expect("written").edge_ids;
+    Ok(json!({ "tick": tick, "settled": settled, "ids": ids, "edgeIds": edge_ids, "xy": xy }))
 }
 
 pub fn columns_json(input: &str) -> Result<Value, String> {
@@ -1049,13 +1092,16 @@ fn fixed_map(arena: &Arena) -> BTreeMap<String, (f64, f64)> {
     arena.nodes.values().filter(|node| node.placed).map(|node| (node.id.clone(), (node.x, node.y))).collect()
 }
 
-fn write_unplaced(arena: &mut Arena, placed: Vec<(String, f64, f64)>) {
+/// Gives nodes without a position the one in `placed`. `provisional` marks a position given
+/// only so the node can be drawn, which a force run replaces.
+fn write_unplaced(arena: &mut Arena, placed: Vec<(String, f64, f64)>, provisional: bool) {
     for (id, x, y) in placed {
         if let Some(node) = arena.nodes.get_mut(&id) {
             if !node.placed {
                 node.x = x;
                 node.y = y;
                 node.placed = true;
+                node.provisional = provisional;
             }
         }
     }
@@ -1076,7 +1122,7 @@ fn place_specific(arena: &mut Arena, algorithm: Algorithm, seed: u32) -> Result<
         _ => order::layout(&ids, &refs, algorithm, seed),
     };
     // `ids` and `refs` borrow the arena, so the layout result is owned before we write it back.
-    write_unplaced(arena, placed);
+    write_unplaced(arena, placed, false);
     Ok(())
 }
 
@@ -1110,22 +1156,20 @@ fn place_unplaced(arena: &mut Arena, spec: &Spec) -> Result<(), String> {
         }
         laid
     };
-    write_unplaced(arena, placed);
+    write_unplaced(arena, placed, true);
     Ok(())
 }
 
-fn step_force(
-    arena: &mut Arena,
-    name: &str,
-    seed: u32,
-    lin_log: bool,
-    dissuade: bool,
-    theta: f64,
-    ticks: u32,
-) -> Result<(u32, bool), String> {
+fn step_force(arena: &mut Arena, params: SimParams, ticks: u32) -> Result<(u32, bool), String> {
+    let seed = params.seed;
     let ids: Vec<String> = arena.nodes.keys().cloned().collect();
-    let params = SimParams { algorithm: name.to_string(), seed, lin_log, dissuade, theta_bits: theta.to_bits() };
-    let any_unplaced = arena.nodes.values().any(|node| !node.placed);
+    // A node with no position, or only the provisional one a resolve gave it to be drawn, is
+    // new to the layout. So is one that an undo took out of a run half way and a redo brought back.
+    let running: BTreeSet<&str> = arena.sim.iter().flat_map(|sim| sim.ids.iter().map(String::as_str)).collect();
+    let any_unplaced = arena
+        .nodes
+        .values()
+        .any(|node| !node.placed || node.provisional || (node.arranging && !running.contains(node.id.as_str())));
     let same_params = arena.sim.as_ref().is_some_and(|sim| sim.params.matches(&params));
     // Removing nodes (a removal delta or a collapse) adds nothing for the layout to resolve:
     // the run goes on without them, at the same tick, and the rest of the layout stays put.
@@ -1147,11 +1191,13 @@ fn step_force(
         // - Placed nodes joined under the same settings (they arrived with coordinates):
         //   start every node where it is and run warm.
         // - First run, or new settings: start every node where it is and run cold.
+        // A node that a cold run was still placing is not settled, so it stays free in the next.
         let schedule =
             if any_unplaced || !same_params { Schedule::cold(layout::FORCE_ITERATIONS) } else { Schedule::warm() };
         let mut held = BTreeMap::new();
         for node in arena.nodes.values() {
-            let keep = if any_unplaced { node.placed || node.pinned } else { node.pinned };
+            let settled = node.placed && !node.provisional && !node.arranging;
+            let keep = node.pinned || (any_unplaced && settled);
             if keep {
                 held.insert(node.id.clone(), (node.x, node.y));
             }
@@ -1190,7 +1236,7 @@ fn step_force(
     let pins: Vec<(String, f64, f64)> =
         arena.nodes.values().filter(|node| node.pinned).map(|node| (node.id.clone(), node.x, node.y)).collect();
     let edge_owned = edge_records(arena);
-    let (published, tick, settled) = {
+    let (published, free, tick, settled) = {
         let sim = arena.sim.as_mut().expect("sim");
         for (id, x, y) in &pins {
             if let Some(index) = sim.working.ids.iter().position(|candidate| candidate == id) {
@@ -1215,16 +1261,22 @@ fn step_force(
                 sim.working.fixed[slot] = pinned.contains(id.as_str());
             }
         }
-        let options = ForceOptions { lin_log, dissuade_hubs: dissuade, theta, iterations: layout::FORCE_ITERATIONS };
+        let options = sim.params.options();
         layout::force_ticks(&mut sim.working, sim.tick, ticks, &options, sim.schedule);
         sim.tick = sim.tick.saturating_add(ticks).min(sim.schedule.span);
-        (layout::publish(&sim.working), sim.tick, sim.tick >= sim.schedule.span)
+        let settled = sim.tick >= sim.schedule.span;
+        // Which nodes a cold run is still placing.
+        let cold = sim.schedule.heat >= 1.0 && !settled;
+        let free: Vec<bool> = sim.working.fixed.iter().map(|fixed| cold && !fixed).collect();
+        (layout::publish(&sim.working), free, sim.tick, settled)
     };
-    for (id, x, y) in published {
+    for ((id, x, y), arranging) in published.into_iter().zip(free) {
         if let Some(node) = arena.nodes.get_mut(&id) {
             node.x = x;
             node.y = y;
             node.placed = true;
+            node.provisional = false;
+            node.arranging = arranging;
         }
     }
     Ok((tick, settled))

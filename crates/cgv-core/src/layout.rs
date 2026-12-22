@@ -32,17 +32,20 @@ const OUTER_RING: f64 = 128.0;
 pub(crate) struct ForceOptions {
     pub lin_log: bool,
     pub dissuade_hubs: bool,
+    /// ForceAtlas2's strong gravity: the pull toward the origin grows with distance, so nodes
+    /// with no edges stay near the rest instead of drifting far out.
+    pub strong_gravity: bool,
     pub theta: f64,
     pub iterations: u32,
 }
 
 impl ForceOptions {
     pub(crate) fn barnes_hut() -> Self {
-        Self { lin_log: false, dissuade_hubs: false, theta: THETA, iterations: FORCE_ITERATIONS }
+        Self { lin_log: false, dissuade_hubs: false, strong_gravity: false, theta: THETA, iterations: FORCE_ITERATIONS }
     }
 
     pub(crate) fn lin_log() -> Self {
-        Self { lin_log: true, dissuade_hubs: true, theta: THETA, iterations: FORCE_ITERATIONS }
+        Self { lin_log: true, dissuade_hubs: true, strong_gravity: false, theta: THETA, iterations: FORCE_ITERATIONS }
     }
 
     pub(crate) fn for_algorithm(algorithm: Algorithm) -> Self {
@@ -192,7 +195,7 @@ pub(crate) fn barnes_hut(
 /// implements it:
 /// - Each node has mass `degree + 1`.
 /// - Repulsion is `kr * m1 * m2 / d`, approximated with a Barnes-Hut quadtree.
-/// - Gravity is `g * m` toward the origin.
+/// - Gravity is `g * m` toward the origin, or `g * m * d` with strong gravity.
 /// - Attraction along an edge is `d`, or `log(1 + d)` in LinLog mode. With hub dissuasion,
 ///   both ends of an edge are pulled by the source's share, divided by the source's mass.
 /// - Each tick, the global speed rises or falls with how much the nodes swing. A node that
@@ -229,8 +232,7 @@ pub(crate) fn force_ticks(
         fy.fill(0.0);
         repel(&x, &y, &mass, options.theta, &mut fx, &mut fy);
         for i in 0..n {
-            let d = length(x[i], y[i]);
-            let pull = GRAVITY * mass[i] / d;
+            let pull = if options.strong_gravity { GRAVITY * mass[i] } else { GRAVITY * mass[i] / length(x[i], y[i]) };
             fx[i] -= x[i] * pull;
             fy[i] -= y[i] * pull;
         }
@@ -755,6 +757,41 @@ mod tests {
         let lin_log = pair_distance(ForceOptions::lin_log());
         let balance = 8.0 / lin_log - libm::log(1.0 + lin_log) - 2.0;
         assert!(balance.abs() < 1e-3, "{lin_log}: {balance}");
+    }
+
+    #[test]
+    fn strong_gravity_keeps_a_node_with_no_edges_near_the_rest() {
+        // A 6 by 5 grid and one node with no edges. With ordinary gravity the grid's repulsion
+        // pushes the loner far out; strong gravity pulls harder the further it goes.
+        let ids: Vec<String> = (0..31).map(|i| format!("n{i:02}")).collect();
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let mut pairs = Vec::new();
+        for i in 0..30 {
+            if i % 6 != 5 {
+                pairs.push((i, i + 1));
+            }
+            if i + 6 < 30 {
+                pairs.push((i, i + 6));
+            }
+        }
+        let names: Vec<String> = (0..pairs.len()).map(|k| format!("e{k:02}")).collect();
+        let edges: Vec<(&str, &str, &str)> =
+            pairs.iter().enumerate().map(|(k, (u, v))| (names[k].as_str(), refs[*u], refs[*v])).collect();
+        let reach = |strong_gravity: bool| {
+            let options = ForceOptions { strong_gravity, ..ForceOptions::barnes_hut() };
+            let mut working = working_layout(&refs, &edges, 42, None);
+            force_ticks(&mut working, 0, 1_000, &options, Schedule::cold(1_000));
+            let n = working.ids.len();
+            let (cx, cy) = (working.x.iter().sum::<f64>() / n as f64, working.y.iter().sum::<f64>() / n as f64);
+            let away = |i: usize| ((working.x[i] - cx).powi(2) + (working.y[i] - cy).powi(2)).sqrt();
+            let loner = working.ids.iter().position(|id| id == "n30").unwrap();
+            let ring = (0..n).filter(|i| *i != loner).map(away).fold(0.0, f64::max);
+            away(loner) / ring
+        };
+        let plain = reach(false);
+        let strong = reach(true);
+        assert!(plain > 3.0, "{plain}");
+        assert!(strong < 2.0, "{strong}");
     }
 
     #[test]

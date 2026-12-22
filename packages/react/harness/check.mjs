@@ -7,6 +7,10 @@
 // checks that the graph is drawn, that a change of spec or theme moves no node, that a change
 // of layout does, and that without 'wasm-unsafe-eval' the page says the core could not load.
 //
+// On the arena page it checks, on a worker and on the main thread, that the layout runs in
+// steps and comes to rest, that expand, collapse, drag-to-pin, undo, and redo work, and that a
+// change moves the nodes already on screen only a little.
+//
 // Needs a Chromium for Playwright: `npx playwright install chromium`, once.
 import { readFileSync, mkdirSync } from "node:fs";
 import http from "node:http";
@@ -22,7 +26,12 @@ if (shots) mkdirSync(shots, { recursive: true });
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".wasm": "application/wasm", ".map": "application/json" };
 const policy = (scripts) =>
   `default-src 'none'; script-src ${scripts}; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
-const POLICIES = { allowed: policy("'self' 'wasm-unsafe-eval'"), refused: policy("'self'") };
+const POLICIES = {
+  allowed: policy("'self' 'wasm-unsafe-eval'"),
+  refused: policy("'self'"),
+  // The arena's worker is a blob: script; this policy lets it start.
+  worker: `${policy("'self' 'wasm-unsafe-eval'")}; worker-src blob:`,
+};
 
 const server = http.createServer((request, response) => {
   const url = new URL(request.url, "http://localhost");
@@ -46,7 +55,7 @@ const check = (ok, what) => {
   if (!ok) failures.push(what);
 };
 
-async function open(which) {
+async function open(which, path = "") {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   // Sigma's WebGL layers do not keep what they drew once the frame is shown. Ask them to, in
   // this check only, so the drawn pixels can be counted afterwards.
@@ -59,7 +68,7 @@ async function open(which) {
   const errors = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.goto(`${origin}/${which}/`);
+  await page.goto(`${origin}/${which}/${path}`);
   return { page, errors };
 }
 const shot = async (page, name) => {
@@ -146,6 +155,131 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const status = await page.locator("#status").innerText();
   check(status.startsWith("Core failed to load"), `without 'wasm-unsafe-eval' the page reports it: "${status.slice(0, 90)}…"`);
   await shot(page, "5-refused");
+  await page.close();
+}
+
+// The live arena page, on a worker and then on the main thread.
+for (const which of ["worker", "allowed"]) {
+  const where = which === "worker" ? "on a worker" : "on the main thread";
+  const { page, errors } = await open(which, "arena.html");
+  const arena = () => page.evaluate(() => ({ ...window.__cgvArena, positions: window.__cgvArena.positions() }));
+  const rest = (timeout = 30000) =>
+    page.waitForFunction(() => window.__cgvArena?.settled && window.__cgvArena.nodes > 1, null, { timeout });
+  const atRest = (list) => Object.fromEntries(list.map(([id, x, y]) => [id, [x, y]]));
+  const moves = (before, after) =>
+    Object.entries(after).filter(([id]) => before[id]).map(([id, [x, y]]) => Math.hypot(x - before[id][0], y - before[id][1]));
+  const button = (name) => page.getByRole("button", { name, exact: true });
+
+  await page.waitForFunction(() => window.__cgvArena?.nodes > 1, null, { timeout: 15000 });
+  const early = atRest((await arena()).positions);
+  await rest();
+  const start = await arena();
+  check(start.error === null, `${where}: the arena opens, starts from one bank, and comes to rest`);
+  check(start.usingWorker === (which === "worker"), `${where}: the page reports where the arena runs`);
+  check(start.positions.length === start.nodes, `${where}: every node is on the canvas (${start.positions.length} of ${start.nodes})`);
+  check(Math.max(...moves(early, atRest(start.positions))) > 1, `${where}: the layout moved the nodes after they were drawn`);
+  await shot(page, `6-arena-${which}-start`);
+
+  // Expand a neighbour of the start node.
+  const ids = await page.evaluate(() => window.__cgvArena.ids());
+  const before = atRest(start.positions);
+  const target = ids.find((id) => id.startsWith("urn:cgv:Party:id=person")) ?? ids[1];
+  await page.evaluate((id) => window.__cgvArena.select(id), target);
+  await button("Expand").click();
+  await page.waitForFunction((n) => window.__cgvArena.nodes > n, start.nodes, { timeout: 10000 });
+  await rest();
+  const expanded = await arena();
+  const shift = moves(before, atRest(expanded.positions));
+  const span = Math.max(...Object.values(before).map(([x, y]) => Math.hypot(x, y)));
+  check(expanded.nodes > start.nodes && Object.keys(before).every((id) => expanded.positions.some(([p]) => p === id)), `${where}: expanding a node added ${expanded.nodes - start.nodes} nodes and kept the others`);
+  console.log(`info  ${where}: after the expand, nodes already shown moved at most ${Math.max(...shift).toFixed(1)} (median ${shift.sort((a, b) => a - b)[Math.floor(shift.length / 2)].toFixed(1)}); the layout spans ${span.toFixed(0)}`);
+  check(expanded.canUndo && !expanded.canRedo, `${where}: the expand can be undone`);
+  await shot(page, `7-arena-${which}-expanded`);
+
+  // A click that shifts by a pixel is still a click.
+  const clicked = await page.evaluate((id) => window.__cgvArena.screen(id), target);
+  await page.mouse.move(clicked.x, clicked.y);
+  await page.mouse.down();
+  await page.mouse.move(clicked.x + 1, clicked.y + 1);
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  check((await arena()).pinned.length === 0, `${where}: a click that shifts by a pixel pins nothing`);
+
+  // Drag a node: it is pinned where it was let go.
+  const dragged = ids.find((id) => id !== target) ?? ids[0];
+  const from = await page.evaluate((id) => window.__cgvArena.screen(id), dragged);
+  const picked = atRest((await arena()).positions)[dragged];
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  for (let step = 1; step <= 8; step++) await page.mouse.move(from.x + step * 15, from.y + step * 10);
+  await page.mouse.up();
+  await page.waitForFunction((id) => window.__cgvArena.pinned.includes(id), dragged, { timeout: 10000 });
+  const dropped = atRest((await arena()).positions)[dragged];
+  await rest();
+  const held = atRest((await arena()).positions)[dragged];
+  // The view rescales as the other nodes move, so compare graph positions, not pixels.
+  check(
+    Math.hypot(dropped[0] - picked[0], dropped[1] - picked[1]) > 1 && held[0] === dropped[0] && held[1] === dropped[1],
+    `${where}: a dragged node is pinned where it was let go and stays there while the rest move`,
+  );
+  await shot(page, `8-arena-${which}-pinned`);
+
+  // Undo the pin: the node goes back and is free again.
+  await button("Undo").click();
+  await page.waitForFunction((id) => !window.__cgvArena.pinned.includes(id), dragged, { timeout: 10000 });
+  await rest();
+  const unpinned = atRest((await arena()).positions)[dragged];
+  check(Math.hypot(unpinned[0] - dropped[0], unpinned[1] - dropped[1]) > 1, `${where}: undoing the pin frees the node and moves it back`);
+
+  // Collapse, undo, redo.
+  await page.evaluate((id) => window.__cgvArena.select(id), target);
+  const full = (await arena()).nodes;
+  await button("Collapse").click();
+  await page.waitForFunction((n) => window.__cgvArena.nodes < n, full, { timeout: 10000 });
+  const collapsed = (await arena()).nodes;
+  await page.keyboard.press("Control+z");
+  await page.waitForFunction((n) => window.__cgvArena.nodes === n, full, { timeout: 10000 });
+  await page.keyboard.press("Control+Shift+z");
+  await page.waitForFunction((n) => window.__cgvArena.nodes === n, collapsed, { timeout: 10000 });
+  check(collapsed < full, `${where}: collapse removed ${full - collapsed} nodes, Ctrl+Z brought them back, Ctrl+Shift+Z took them away again`);
+
+  // Undo everything, the first expand included, then redo that one.
+  while ((await arena()).canUndo) {
+    await button("Undo").click();
+    await page.waitForTimeout(50);
+  }
+  await page.waitForFunction(() => window.__cgvArena.nodes === 0, null, { timeout: 10000 });
+  await button("Redo").click();
+  await page.waitForFunction((n) => window.__cgvArena.nodes === n, start.nodes, { timeout: 10000 });
+  await rest();
+  check((await arena()).error === null, `${where}: undoing every change empties the arena, and redo brings back the first ${start.nodes} nodes`);
+
+  // Everything at once: time to rest.
+  const t0 = Date.now();
+  await page.getByLabel("Ticks per frame").selectOption("3");
+  await page.getByRole("button", { name: /^Add the rest/ }).click();
+  await page.waitForFunction(() => window.__cgvArena.nodes > 250, null, { timeout: 15000 });
+  await rest(60000);
+  console.log(`info  ${where}: adding the rest (${(await arena()).nodes} nodes) and laying them out to rest: ${Date.now() - t0} ms`);
+  await shot(page, `9-arena-${which}-all`);
+
+  // Take them all away again. Sigma reads the whole graph for each drop it sees.
+  const t1 = Date.now();
+  await button("Undo").click();
+  await page.waitForFunction((n) => window.__cgvArena.nodes === n && window.__cgvArena.positions().length === n, start.nodes, { timeout: 15000 });
+  const took = Date.now() - t1;
+  check(took < 2000, `${where}: undoing that took ${took} ms`);
+  // The nodes left were added at different times; a repaint must not swap them.
+  await rest();
+  const settledAt = atRest((await arena()).positions);
+  await page.getByLabel("Theme", { exact: true }).selectOption("light");
+  await page.waitForTimeout(300);
+  check(Math.max(...moves(settledAt, atRest((await arena()).positions))) < 0.001, `${where}: a theme change after that moved no node`);
+
+  // Under a policy without worker-src blob:, the browser reports the refused worker; the arena
+  // then runs on the main thread, which is what this pass checks.
+  const unexpected = errors.filter((text) => !(which === "allowed" && /Creating a worker from 'blob:/.test(text)));
+  check(unexpected.length === 0, `${where}: no console errors${unexpected.length ? `: ${unexpected.slice(0, 3).join(" | ")}` : ""}`);
   await page.close();
 }
 

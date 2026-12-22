@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { resolveVisualState, type DisplaySpec } from "@cgv/core";
 
 import { paintColor } from "../src/color.js";
-import { buildGraph, paintGraph, SHAPES, type CanvasGraph } from "../src/graph.js";
+import { buildGraph, paintGraph, SHAPES, syncGraph, type CanvasGraph } from "../src/graph.js";
 import { conformance, ID, resolve, withHidden } from "./fixtures.js";
 
 const positions = (graph: CanvasGraph) => graph.mapNodes((id, a) => [id, a.x, a.y]);
@@ -128,4 +128,84 @@ test("a part-transparent colour is premultiplied for sigma, and others pass thro
   assert.equal(paintColor("#f80", 0.5), "rgba(128,68,0,0.5)");
   assert.equal(paintColor("#ffffff", 0), "rgba(0,0,0,0)");
   assert.equal(paintColor("rebeccapurple", 0.5), "rebeccapurple");
+});
+
+test("syncing to a smaller or larger graph matches building it afresh, without a new graph", () => {
+  const whole = conformance;
+  const kept = new Set([ID.A1, ID.A2, ID.U1]);
+  const part = {
+    ...whole,
+    view: {
+      ...whole.view,
+      nodes: whole.view.nodes.filter((node) => kept.has(node.id)),
+      edges: whole.view.edges.filter((edge) => kept.has(edge.source) && kept.has(edge.target)),
+    },
+  };
+  const all = resolve(whole);
+  const some = resolve(part);
+  const drawn = (graph: CanvasGraph) => ({
+    nodes: graph.mapNodes((id, a) => [id, a]),
+    edges: graph.mapEdges((id, a, source, target) => [id, source, target, a]),
+  });
+  const sorted = (picture: ReturnType<typeof drawn>) => ({
+    nodes: [...picture.nodes].sort(([a], [b]) => String(a).localeCompare(String(b))),
+    edges: [...picture.edges].sort(([a], [b]) => String(a).localeCompare(String(b))),
+  });
+
+  const graph = buildGraph(all.resolved);
+  syncGraph(graph, some.resolved);
+  assert.deepEqual(sorted(drawn(graph)), sorted(drawn(buildGraph(some.resolved))));
+  syncGraph(graph, all.resolved);
+  assert.deepEqual(sorted(drawn(graph)), sorted(drawn(buildGraph(all.resolved))));
+  all.session.close();
+  some.session.close();
+});
+
+test("a graph that grew in place is repainted by id, not by the order its nodes arrived", () => {
+  const all = resolve(conformance);
+  const first = conformance.view.nodes.find((n) => n.id === all.resolved.view.nodes[all.resolved.order.nodeOrder[0]!]!.id)!;
+  const fewer = { ...conformance, view: { ...conformance.view, nodes: conformance.view.nodes.filter((n) => n !== first) } };
+  const some = resolve(fewer);
+  const graph = buildGraph(some.resolved);
+  syncGraph(graph, all.resolved);
+  assert.notEqual(graph.nodes()[0], first.id, "the first node in the columns arrived last");
+  paintGraph(graph, all.resolved);
+  const fresh = buildGraph(all.resolved);
+  for (const id of fresh.nodes()) assert.deepEqual(graph.getNodeAttributes(id), fresh.getNodeAttributes(id), id);
+  for (const id of fresh.edges()) assert.deepEqual(graph.getEdgeAttributes(id), fresh.getEdgeAttributes(id), id);
+  all.session.close();
+  some.session.close();
+});
+
+test("many drops go through the caller, a few do not", () => {
+  const nodes = Array.from({ length: 30 }, (_, i) => ({ id: `n${i}`, label: "" }));
+  const of = (count: number) => resolve({ ...conformance, view: { nodes: nodes.slice(0, count), edges: [] } });
+  const sets = [of(30), of(25), of(1)];
+  const graph = buildGraph(sets[0]!.resolved);
+  let batches = 0;
+  const batch = (drop: () => void) => {
+    batches++;
+    drop();
+  };
+  syncGraph(graph, sets[1]!.resolved, batch);
+  assert.deepEqual([graph.order, batches], [25, 0]);
+  syncGraph(graph, sets[2]!.resolved, batch);
+  assert.deepEqual([graph.order, batches], [1, 1]);
+  for (const { session } of sets) session.close();
+});
+
+test("edges that change ends are dropped in one batch and come back", () => {
+  const nodes = [{ id: "a", label: "" }, { id: "b", label: "" }];
+  const of = (source: string, target: string) =>
+    resolve({ ...conformance, view: { nodes, edges: Array.from({ length: 30 }, (_, i) => ({ id: `e${i}`, source, target })) } });
+  const [there, back] = [of("a", "b"), of("b", "a")];
+  const graph = buildGraph(there.resolved);
+  let batches = 0;
+  syncGraph(graph, back.resolved, (drop) => {
+    batches++;
+    drop();
+  });
+  assert.deepEqual([batches, graph.size, graph.source("e7")], [1, 30, "b"]);
+  there.session.close();
+  back.session.close();
 });

@@ -71,6 +71,14 @@ describe("GraphWorkerClient", () => {
     assert.equal(dark.flags[0]! & 1, 1);
     assert.ok(Math.hypot((light.x[1] ?? 0) - (light.x[0] ?? 0), (light.y[1] ?? 0) - (light.y[0] ?? 0)) > 1);
 
+    const full = await client.resolve(handle, spec("grid"), "dark", { resolved: true });
+    assert.equal(dark.resolved, undefined);
+    assert.equal(full.resolved?.nodes.x.length, full.ids.length);
+    assert.equal(full.resolved?.edges.width.length, full.edgeIds.length);
+    assert.equal(full.resolved?.nodes.x[0], full.x[0]);
+    const step = await client.stepLayout(handle, { ticks: 1 });
+    assert.deepEqual(step.edgeIds, ["e"]);
+
     const collapsed = await client.collapseNeighborhood(handle, "a");
     assert.deepEqual(collapsed.removedNodeIds, ["b"]);
 
