@@ -120,7 +120,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   /** The nodes under the pointer or just dropped, and where they are to stay. */
   const heldNodes = (graph: CanvasGraph): Map<string, { x: number; y: number }> => {
     const held = new Map(droppedRef.current);
-    const dragging = dragRef.current?.dragging() ?? null;
+    const dragging = dragRef.current?.holding() ?? null;
     if (dragging !== null && graph.hasNode(dragging)) {
       const { x, y } = graph.getNodeAttributes(dragging);
       held.set(dragging, { x, y });
@@ -148,9 +148,14 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     const current = resolvedRef.current;
     if (!container || !current || nodeCount === 0) return;
     const graph = buildGraph(current);
+    // The layout may have moved on since this answer was made.
+    const newest = positionsRef.current?.latest();
+    if (newest) follow(graph, newest, new Map());
     graphRef.current = graph;
     paintedRef.current = current;
     const renderer: Renderer = new Sigma<NodeAttributes, EdgeAttributes>(graph, container, {
+      // A canvas can be hidden while its graph changes. Sigma would otherwise throw.
+      allowInvalidContainer: true,
       renderEdgeLabels: true,
       labelFont: "Inter, system-ui, sans-serif",
       labelSize: 13,
@@ -168,7 +173,15 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     });
     applyTheme(renderer, current.columns.theme);
     sigmaRef.current = renderer;
+    let killed = false;
     bindInteractions(renderer, graph, () => callbacksRef.current);
+    /** Puts nodes that were held through a layout frame where that frame has them. */
+    const catchUp = () => {
+      const frame = positionsRef.current?.latest();
+      if (killed || !frame) return;
+      follow(graph, frame, heldNodes(graph));
+      renderer.refresh();
+    };
     renderer.on("enterNode", ({ node }) => {
       hoveredRef.current = node;
     });
@@ -181,13 +194,19 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       droppedRef.current.set(id, at);
       const release = () => {
         // Dropped again since: the later drop holds it.
-        if (droppedRef.current.get(id) === at) droppedRef.current.delete(id);
+        if (droppedRef.current.get(id) !== at) return;
+        droppedRef.current.delete(id);
+        catchUp();
       };
       answer.then(release, release);
+    }, (held) => {
+      // Sigma scales to the nodes. With one of them under the pointer, near the edge, each move
+      // would change the scale and with it where the pointer is.
+      renderer.setCustomBBox(held ? renderer.getBBox() : null);
+      if (!held) catchUp();
     });
 
     // Fit once the container has a size: a canvas mounted in a hidden tab has none yet.
-    let killed = false;
     let retries = 0;
     const fit = () => {
       if (killed) return;
@@ -221,6 +240,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       paintedRef.current = null;
       dragRef.current = null;
       droppedRef.current.clear();
+      if (hoveredRef.current !== null) callbacksRef.current.onHover?.(null);
       hoveredRef.current = null;
     };
   }, [topology, rebuild]);
@@ -306,10 +326,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
   if (resolved && nodeCount === 0) {
     return (
-      <div className={className} style={style} role="status">
+      // Its own key: sigma empties the element it drew in, after React has reused it.
+      <div key="empty" className={className} style={style} role="status">
         {emptyMessage}
       </div>
     );
   }
-  return <div ref={containerRef} className={className} style={{ width: "100%", height: "100%", ...style }} />;
+  return <div key="canvas" ref={containerRef} className={className} style={{ width: "100%", height: "100%", ...style }} />;
 });

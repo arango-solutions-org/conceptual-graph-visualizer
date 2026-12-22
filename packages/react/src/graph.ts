@@ -163,20 +163,17 @@ export function syncGraph(graph: CanvasGraph, resolved: ResolvedGraph, dropMany:
     }
   });
   const edgeIds = new Set<string>();
-  order.edgeOrder.forEach((inputIndex, i) => {
+  // An edge whose ends have changed has to go and come back.
+  const rewired = new Set<string>();
+  for (const inputIndex of order.edgeOrder) {
     const edge = view.edges[inputIndex]!;
     if (edgeIds.has(edge.id)) throw new Error(`@cgv/react: duplicate edge id in graph view: ${edge.id}`);
     edgeIds.add(edge.id);
     if (graph.hasEdge(edge.id) && (graph.source(edge.id) !== edge.source || graph.target(edge.id) !== edge.target)) {
-      graph.dropEdge(edge.id);
+      rewired.add(edge.id);
     }
-    if (graph.hasEdge(edge.id)) {
-      graph.replaceEdgeAttributes(edge.id, edgeAttributes(columns, i));
-    } else {
-      graph.addDirectedEdgeWithKey(edge.id, edge.source, edge.target, edgeAttributes(columns, i));
-    }
-  });
-  const edges = graph.filterEdges((id) => !edgeIds.has(id));
+  }
+  const edges = graph.filterEdges((id) => !edgeIds.has(id) || rewired.has(id));
   const nodes = graph.filterNodes((id) => !nodeIds.has(id));
   const drop = () => {
     for (const id of edges) graph.dropEdge(id);
@@ -184,4 +181,9 @@ export function syncGraph(graph: CanvasGraph, resolved: ResolvedGraph, dropMany:
   };
   if (edges.length + nodes.length > MANY) dropMany(drop);
   else drop();
+  order.edgeOrder.forEach((inputIndex, i) => {
+    const edge = view.edges[inputIndex]!;
+    if (graph.hasEdge(edge.id)) graph.replaceEdgeAttributes(edge.id, edgeAttributes(columns, i));
+    else graph.addDirectedEdgeWithKey(edge.id, edge.source, edge.target, edgeAttributes(columns, i));
+  });
 }

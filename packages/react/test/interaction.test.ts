@@ -187,3 +187,29 @@ test("a press that barely moves is a click, and a node removed while held ends t
   handlers.get("upStage")!();
   assert.deepEqual(drops, []);
 });
+
+test("only the main button drags, and a hold starts with the first real movement", () => {
+  const graph = conformanceGraph();
+  const handlers = new Map<string, (e?: unknown) => void>();
+  const renderer = {
+    on(event: string, handler: (e?: unknown) => void) {
+      handlers.set(event, handler);
+      return renderer;
+    },
+    refresh() {},
+    getContainer: () => ({ style: { cursor: "" } }),
+    viewportToGraph: (point: { x: number; y: number }) => point,
+  };
+  const holds: boolean[] = [];
+  const drag = bindNodeDrag(renderer as NodeDragSource, graph, () => undefined, (held) => holds.push(held));
+  const press = (button: number) => handlers.get("downNode")!({ node: ID.A1, event: { x: 0, y: 0, original: { button } } });
+  press(2);
+  assert.equal(drag.dragging(), null);
+  press(0);
+  assert.deepEqual([drag.dragging(), drag.holding()], [ID.A1, null]);
+  for (const x of [2, 10, 20]) handlers.get("moveBody")!({ event: { x, y: 0, preventSigmaDefault: () => {} } });
+  assert.equal(drag.holding(), ID.A1);
+  handlers.get("upNode")!();
+  assert.equal(drag.holding(), null);
+  assert.deepEqual(holds, [true, false]);
+});

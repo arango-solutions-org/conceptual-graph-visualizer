@@ -193,3 +193,19 @@ test("many drops go through the caller, a few do not", () => {
   assert.deepEqual([graph.order, batches], [1, 1]);
   for (const { session } of sets) session.close();
 });
+
+test("edges that change ends are dropped in one batch and come back", () => {
+  const nodes = [{ id: "a", label: "" }, { id: "b", label: "" }];
+  const of = (source: string, target: string) =>
+    resolve({ ...conformance, view: { nodes, edges: Array.from({ length: 30 }, (_, i) => ({ id: `e${i}`, source, target })) } });
+  const [there, back] = [of("a", "b"), of("b", "a")];
+  const graph = buildGraph(there.resolved);
+  let batches = 0;
+  syncGraph(graph, back.resolved, (drop) => {
+    batches++;
+    drop();
+  });
+  assert.deepEqual([batches, graph.size, graph.source("e7")], [1, 30, "b"]);
+  there.session.close();
+  back.session.close();
+});

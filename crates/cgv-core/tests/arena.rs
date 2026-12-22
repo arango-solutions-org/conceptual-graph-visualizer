@@ -816,3 +816,24 @@ fn a_second_expansion_does_not_freeze_the_first_half_laid_out() {
     assert!(ids.iter().all(|id| late[id] == settled[id]));
     close(handle);
 }
+
+#[test]
+fn undo_and_redo_in_the_middle_of_a_run_end_in_a_full_layout() {
+    let (handle, ids) = settled_tree();
+    let (settled, _) = step(handle, 0);
+    let nodes: Vec<Value> = (0..20).map(|i| json!({ "id": format!("x{i:02}"), "label": "" })).collect();
+    let edges: Vec<Value> =
+        (0..20).map(|i| json!({ "id": format!("ex{i:02}"), "source": ids[i], "target": format!("x{i:02}") })).collect();
+    call("applyDelta", &json!({ "handle": handle, "upsertNodes": nodes, "upsertEdges": edges }));
+    call("resolveArena", &json!({ "handle": handle, "spec": spec("circular", "dark") }));
+    step(handle, 2);
+    ok(&call("undoArena", &json!({ "handle": handle })));
+    step(handle, 1);
+    ok(&call("redoArena", &json!({ "handle": handle })));
+    let (_, body) = step(handle, 10);
+    assert_eq!(body["settled"], false, "a cold run, not a short warm one");
+    let (after, body) = step(handle, 100);
+    assert_eq!(body["settled"], true);
+    assert!(ids.iter().all(|id| after[id] == settled[id]), "what had settled holds still");
+    close(handle);
+}
