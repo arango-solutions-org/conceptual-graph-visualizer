@@ -160,3 +160,36 @@ test("syncing to a smaller or larger graph matches building it afresh, without a
   all.session.close();
   some.session.close();
 });
+
+test("a graph that grew in place is repainted by id, not by the order its nodes arrived", () => {
+  const all = resolve(conformance);
+  const first = conformance.view.nodes.find((n) => n.id === all.resolved.view.nodes[all.resolved.order.nodeOrder[0]!]!.id)!;
+  const fewer = { ...conformance, view: { ...conformance.view, nodes: conformance.view.nodes.filter((n) => n !== first) } };
+  const some = resolve(fewer);
+  const graph = buildGraph(some.resolved);
+  syncGraph(graph, all.resolved);
+  assert.notEqual(graph.nodes()[0], first.id, "the first node in the columns arrived last");
+  paintGraph(graph, all.resolved);
+  const fresh = buildGraph(all.resolved);
+  for (const id of fresh.nodes()) assert.deepEqual(graph.getNodeAttributes(id), fresh.getNodeAttributes(id), id);
+  for (const id of fresh.edges()) assert.deepEqual(graph.getEdgeAttributes(id), fresh.getEdgeAttributes(id), id);
+  all.session.close();
+  some.session.close();
+});
+
+test("many drops go through the caller, a few do not", () => {
+  const nodes = Array.from({ length: 30 }, (_, i) => ({ id: `n${i}`, label: "" }));
+  const of = (count: number) => resolve({ ...conformance, view: { nodes: nodes.slice(0, count), edges: [] } });
+  const sets = [of(30), of(25), of(1)];
+  const graph = buildGraph(sets[0]!.resolved);
+  let batches = 0;
+  const batch = (drop: () => void) => {
+    batches++;
+    drop();
+  };
+  syncGraph(graph, sets[1]!.resolved, batch);
+  assert.deepEqual([graph.order, batches], [25, 0]);
+  syncGraph(graph, sets[2]!.resolved, batch);
+  assert.deepEqual([graph.order, batches], [1, 1]);
+  for (const { session } of sets) session.close();
+});

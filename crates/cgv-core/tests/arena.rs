@@ -787,3 +787,32 @@ fn nodes_a_resolve_placed_get_a_full_layout_around_the_settled_ones() {
     assert_eq!(done["settled"], true);
     close(handle);
 }
+
+#[test]
+fn a_second_expansion_does_not_freeze_the_first_half_laid_out() {
+    let (handle, ids) = settled_tree();
+    let (settled, _) = step(handle, 0);
+    let expand = |prefix: &str, from: &str| {
+        let nodes: Vec<Value> = (0..12).map(|i| json!({ "id": format!("{prefix}{i:02}"), "label": "" })).collect();
+        let edges: Vec<Value> = (0..12)
+            .map(|i| json!({ "id": format!("e{prefix}{i:02}"), "source": from, "target": format!("{prefix}{i:02}") }))
+            .collect();
+        call(
+            "applyDelta",
+            &json!({ "handle": handle, "upsertNodes": nodes, "upsertEdges": edges, "anchorSeedIds": [from] }),
+        );
+        call("resolveArena", &json!({ "handle": handle, "spec": spec("circular", "dark") }));
+    };
+    expand("x", &ids[0]);
+    let (early, body) = step(handle, 10);
+    assert_eq!(body["settled"], false);
+    expand("y", &ids[1]);
+    let (late, body) = step(handle, 100);
+    assert_eq!(body["settled"], true);
+    let moved = |id: &str| ((late[id].0 - early[id].0).powi(2) + (late[id].1 - early[id].1).powi(2)).sqrt();
+    let furthest = (0..12).map(|i| moved(&format!("x{i:02}"))).fold(0.0, f64::max);
+    assert!(furthest > 1.0, "{furthest}");
+    // What had come to rest before either still holds.
+    assert!(ids.iter().all(|id| late[id] == settled[id]));
+    close(handle);
+}

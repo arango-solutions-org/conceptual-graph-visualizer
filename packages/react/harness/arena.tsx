@@ -230,7 +230,7 @@ function Demo({ size, wasm }: { size: number; wasm: ArrayBuffer | null }) {
           onSelect={setSelected}
           onClearSelection={() => setSelected(null)}
           onHover={setHovered}
-          onNodeDrop={(id, at) => void arena.pin(id, at)}
+          onNodeDrop={arena.pin}
         />
       </main>
     </div>

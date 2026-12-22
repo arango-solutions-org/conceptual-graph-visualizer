@@ -196,6 +196,15 @@ for (const which of ["worker", "allowed"]) {
   check(expanded.canUndo && !expanded.canRedo, `${where}: the expand can be undone`);
   await shot(page, `7-arena-${which}-expanded`);
 
+  // A click that shifts by a pixel is still a click.
+  const clicked = await page.evaluate((id) => window.__cgvArena.screen(id), target);
+  await page.mouse.move(clicked.x, clicked.y);
+  await page.mouse.down();
+  await page.mouse.move(clicked.x + 1, clicked.y + 1);
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  check((await arena()).pinned.length === 0, `${where}: a click that shifts by a pixel pins nothing`);
+
   // Drag a node: it is pinned where it was let go.
   const dragged = ids.find((id) => id !== target) ?? ids[0];
   const from = await page.evaluate((id) => window.__cgvArena.screen(id), dragged);
@@ -253,6 +262,19 @@ for (const which of ["worker", "allowed"]) {
   await rest(60000);
   console.log(`info  ${where}: adding the rest (${(await arena()).nodes} nodes) and laying them out to rest: ${Date.now() - t0} ms`);
   await shot(page, `9-arena-${which}-all`);
+
+  // Take them all away again. Sigma reads the whole graph for each drop it sees.
+  const t1 = Date.now();
+  await button("Undo").click();
+  await page.waitForFunction((n) => window.__cgvArena.nodes === n && window.__cgvArena.positions().length === n, start.nodes, { timeout: 15000 });
+  const took = Date.now() - t1;
+  check(took < 2000, `${where}: undoing that took ${took} ms`);
+  // The nodes left were added at different times; a repaint must not swap them.
+  await rest();
+  const settledAt = atRest((await arena()).positions);
+  await page.getByLabel("Theme", { exact: true }).selectOption("light");
+  await page.waitForTimeout(300);
+  check(Math.max(...moves(settledAt, atRest((await arena()).positions))) < 0.001, `${where}: a theme change after that moved no node`);
 
   // Under a policy without worker-src blob:, the browser reports the refused worker; the arena
   // then runs on the main thread, which is what this pass checks.

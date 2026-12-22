@@ -27,7 +27,7 @@ export interface PointerPoint {
 
 /** Enough of Sigma to drag a node without also panning the camera. */
 export interface NodeDragSource {
-  on(event: "downNode", handler: (e: { node: string }) => void): unknown;
+  on(event: "downNode", handler: (e: { node: string; event?: { x: number; y: number } }) => void): unknown;
   on(event: "enterNode", handler: (e: { node: string }) => void): unknown;
   on(event: "leaveNode", handler: () => void): unknown;
   on(event: "moveBody", handler: (e: { event: PointerPoint }) => void): unknown;
@@ -43,6 +43,9 @@ export interface NodeDrag {
   dragging: () => string | null;
 }
 
+/** The pointer has to go this many pixels before a press on a node is a drag and not a click. */
+const DRAG_DISTANCE = 4;
+
 /**
  * Drag a node by its id. Moving the pointer keeps the camera still. `onDrop` hears where a
  * node that actually moved was let go.
@@ -54,6 +57,7 @@ export function bindNodeDrag(
 ): NodeDrag {
   let dragged: string | null = null;
   let moved = false;
+  let pressed: { x: number; y: number } | null = null;
   const container = renderer.getContainer();
   const cursor = (value: string) => {
     container.style.cursor = value;
@@ -64,16 +68,24 @@ export function bindNodeDrag(
   renderer.on("leaveNode", () => {
     if (!dragged) cursor("");
   });
-  renderer.on("downNode", ({ node }) => {
+  renderer.on("downNode", ({ node, event }) => {
     if (!graph.hasNode(node)) return;
+    pressed = event ? { x: event.x, y: event.y } : null;
     dragged = node;
     moved = false;
     cursor("grabbing");
   });
   renderer.on("moveBody", ({ event }) => {
     if (!dragged) return;
+    // An update can remove the node while it is held.
+    if (!graph.hasNode(dragged)) {
+      dragged = null;
+      cursor("");
+      return;
+    }
     // Stop the camera pan that a drag on the stage would otherwise start.
     event.preventSigmaDefault();
+    if (!moved && pressed && Math.hypot(event.x - pressed.x, event.y - pressed.y) < DRAG_DISTANCE) return;
     const at = renderer.viewportToGraph(event);
     graph.setNodeAttribute(dragged, "x", at.x);
     graph.setNodeAttribute(dragged, "y", at.y);

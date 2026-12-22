@@ -1181,11 +1181,21 @@ fn step_force(arena: &mut Arena, params: SimParams, ticks: u32) -> Result<(u32, 
         // - Placed nodes joined under the same settings (they arrived with coordinates):
         //   start every node where it is and run warm.
         // - First run, or new settings: start every node where it is and run cold.
+        // A node that a cold run was still placing is not settled, so it stays free in the next.
         let schedule =
             if any_unplaced || !same_params { Schedule::cold(layout::FORCE_ITERATIONS) } else { Schedule::warm() };
+        let unfinished: BTreeSet<&str> = arena
+            .sim
+            .iter()
+            .filter(|sim| sim.schedule.heat >= 1.0 && sim.tick < sim.schedule.span)
+            .flat_map(|sim| sim.ids.iter().zip(&sim.working.fixed))
+            .filter(|(_, fixed)| !**fixed)
+            .map(|(id, _)| id.as_str())
+            .collect();
         let mut held = BTreeMap::new();
         for node in arena.nodes.values() {
-            let keep = if any_unplaced { (node.placed && !node.provisional) || node.pinned } else { node.pinned };
+            let settled = node.placed && !node.provisional && !unfinished.contains(node.id.as_str());
+            let keep = node.pinned || (any_unplaced && settled);
             if keep {
                 held.insert(node.id.clone(), (node.x, node.y));
             }

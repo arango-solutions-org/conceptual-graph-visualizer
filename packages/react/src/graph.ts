@@ -81,6 +81,9 @@ function edgeAttributes(columns: ResolvedColumns, i: number): EdgeAttributes {
   };
 }
 
+/** Drops past this many go through `syncGraph`'s `dropMany`. */
+const MANY = 20;
+
 function checkAligned(resolved: ResolvedGraph): void {
   const { order, columns } = resolved;
   if (order.nodeOrder.length !== columns.nodes.x.length || order.edgeOrder.length !== columns.edges.width.length) {
@@ -122,10 +125,18 @@ export function paintGraph(graph: CanvasGraph, resolved: ResolvedGraph): void {
   if (graph.order !== columns.nodes.x.length || graph.size !== columns.edges.width.length) {
     throw new Error("@cgv/react: the graph was built from a different view");
   }
-  let n = 0;
-  graph.updateEachNodeAttributes((_id, attributes) => nodeAttributes(columns, n++, attributes.highlighted));
-  let e = 0;
-  graph.updateEachEdgeAttributes(() => edgeAttributes(columns, e++));
+  // By id: a graph that has grown in place holds its nodes in the order they arrived, which is
+  // not the order of the columns.
+  const { view, order } = resolved;
+  const nodeRow = new Map(order.nodeOrder.map((input, i) => [view.nodes[input]!.id, i]));
+  const edgeRow = new Map(order.edgeOrder.map((input, i) => [view.edges[input]!.id, i]));
+  const rowOf = (rows: Map<string, number>, id: string): number => {
+    const row = rows.get(id);
+    if (row === undefined) throw new Error("@cgv/react: the graph was built from a different view");
+    return row;
+  };
+  graph.updateEachNodeAttributes((id, attributes) => nodeAttributes(columns, rowOf(nodeRow, id), attributes.highlighted));
+  graph.updateEachEdgeAttributes((id) => edgeAttributes(columns, rowOf(edgeRow, id)));
 }
 
 /**
@@ -133,8 +144,11 @@ export function paintGraph(graph: CanvasGraph, resolved: ResolvedGraph): void {
  * the answer no longer has are dropped, new ones are added, and every one that stays takes
  * its look and position from the columns. Sigma keeps its camera, so a graph that grows or
  * shrinks in place (an arena) does not jump back to a fitted view on every change.
+ *
+ * Sigma reads the whole graph again for every node or edge dropped. `dropMany`, if given, runs
+ * the drops when there are more than `MANY`, so that the caller can have sigma look away.
  */
-export function syncGraph(graph: CanvasGraph, resolved: ResolvedGraph): void {
+export function syncGraph(graph: CanvasGraph, resolved: ResolvedGraph, dropMany: (drop: () => void) => void = (drop) => drop()): void {
   checkAligned(resolved);
   const { view, order, columns } = resolved;
   const nodeIds = new Set<string>();
@@ -162,6 +176,12 @@ export function syncGraph(graph: CanvasGraph, resolved: ResolvedGraph): void {
       graph.addDirectedEdgeWithKey(edge.id, edge.source, edge.target, edgeAttributes(columns, i));
     }
   });
-  for (const id of graph.edges()) if (!edgeIds.has(id)) graph.dropEdge(id);
-  for (const id of graph.nodes()) if (!nodeIds.has(id)) graph.dropNode(id);
+  const edges = graph.filterEdges((id) => !edgeIds.has(id));
+  const nodes = graph.filterNodes((id) => !nodeIds.has(id));
+  const drop = () => {
+    for (const id of edges) graph.dropEdge(id);
+    for (const id of nodes) graph.dropNode(id);
+  };
+  if (edges.length + nodes.length > MANY) dropMany(drop);
+  else drop();
 }

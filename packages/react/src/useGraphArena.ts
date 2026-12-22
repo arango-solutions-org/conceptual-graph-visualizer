@@ -51,7 +51,7 @@ export interface GraphArena extends UndoState {
   positions: PositionStream;
   /** True until the arena is open. */
   loading: boolean;
-  /** The last thing that failed, if anything has. */
+  /** The last thing that failed. Cleared once the graph has been drawn again. */
   error: Error | null;
   /** True when the arena runs on a worker thread. */
   usingWorker: boolean;
@@ -59,7 +59,11 @@ export interface GraphArena extends UndoState {
   settled: boolean;
   /** Nodes held where they were put. */
   pinned: ReadonlySet<string>;
-  /** Adds, updates, or removes nodes and edges. Resolves to the receipt, which says if it was refused. */
+  /**
+   * Adds, updates, or removes nodes and edges. Resolves to the receipt, which says if it was
+   * refused, or to null if the call failed (see `error`). Like every change here, it may be
+   * called before the arena is open and then runs once it is.
+   */
   apply: (delta: GraphDelta) => Promise<DeltaReceipt | null>;
   /** Removes the neighbours of a node that hang off it alone. */
   collapse: (id: string) => Promise<void>;
@@ -143,12 +147,26 @@ export function useGraphArena({
     }
   }, []);
 
-  /** Runs `job` after everything queued before it. A failure is kept in `error`. */
-  const enqueue = useCallback(<T,>(job: () => Promise<T>): Promise<T | null> => {
-    const next = queue.current.then(job).catch((thrown: unknown) => {
-      setError(asError(thrown));
-      return null;
-    });
+  /** The open arena, or null while there is none. Work for any other arena is out of date. */
+  const current = useRef<Opened | null>(null);
+  /** Changes asked for before the arena is open. Null tells them there will be none. */
+  const waiting = useRef<Array<(at: Opened | null) => void>>([]);
+  const tellWaiting = useCallback((at: Opened | null) => {
+    for (const tell of waiting.current.splice(0)) tell(at);
+  }, []);
+  useEffect(() => () => tellWaiting(null), [tellWaiting]);
+
+  /**
+   * Runs `job` on `at` after everything queued before it. A failure is kept in `error`. Once
+   * the arena has closed, its jobs do not run and what they report is ignored.
+   */
+  const enqueue = useCallback(<T,>(at: Opened, job: () => Promise<T>): Promise<T | null> => {
+    const next = queue.current
+      .then(() => (current.current === at ? job() : null))
+      .catch((thrown: unknown) => {
+        if (current.current === at) setError(asError(thrown));
+        return null;
+      });
     queue.current = next;
     return next;
   }, []);
@@ -161,34 +179,41 @@ export function useGraphArena({
     setGraph(null);
     setError(null);
     void (async () => {
+      let client: GraphWorkerClient | null = null;
       try {
-        const client = await GraphWorkerClient.create(wasm);
+        client = await GraphWorkerClient.create(wasm);
         if (closed) return client.dispose();
         const handle = await client.open(ontology);
         if (closed) return client.dispose();
         mine = { client, handle };
+        current.current = mine;
         nodeCount.current = 0;
         setHistory({ canUndo: false, canRedo: false });
         setSettled(true);
         setOpened(mine);
+        tellWaiting(mine);
       } catch (thrown) {
-        if (!closed) setError(asError(thrown));
+        client?.dispose();
+        if (closed) return;
+        setError(asError(thrown));
+        tellWaiting(null);
       }
     })();
     return () => {
       closed = true;
+      current.current = null;
       loop.current = { owner: null, running: false, again: false };
       if (mine) {
         const { client, handle } = mine;
         void client.close(handle).finally(() => client.dispose());
       }
     };
-  }, [ready, wasm, ontology]);
+  }, [ready, wasm, ontology, tellWaiting]);
 
   /** Steps the layout once per animation frame until it settles or the arena closes. */
-  const wake = useCallback(() => {
-    if (!opened) return;
-    if (loop.current.owner !== opened) loop.current = { owner: opened, running: false, again: false };
+  const wake = useCallback((at: Opened) => {
+    if (current.current !== at) return;
+    if (loop.current.owner !== at) loop.current = { owner: at, running: false, again: false };
     const state = loop.current;
     if (state.running) {
       state.again = true;
@@ -204,9 +229,9 @@ export function useGraphArena({
     const frame = () => {
       if (state !== loop.current || nodeCount.current === 0) return stop();
       state.again = false;
-      void enqueue(async () => {
+      void enqueue(at, async () => {
         const { layout: algorithm, ticksPerFrame: ticks, strongGravity: strong } = live.current;
-        return opened.client.stepLayout(opened.handle, { ticks, algorithm, strongGravity: strong });
+        return at.client.stepLayout(at.handle, { ticks, algorithm, strongGravity: strong });
       }).then((stepped) => {
         if (state !== loop.current) return stop();
         if (stepped) {
@@ -218,43 +243,55 @@ export function useGraphArena({
       });
     };
     requestAnimationFrame(frame);
-  }, [opened, enqueue, positions, notePinned]);
+  }, [enqueue, positions, notePinned]);
 
   /** Resolves the arena again and draws the answer. */
   const redraw = useCallback(async (at: Opened) => {
-    const { spec: current, theme: mode } = live.current;
-    const frame = await at.client.resolve(at.handle, current, mode, { resolved: true });
+    const { spec: wanted, theme: mode } = live.current;
+    const frame = await at.client.resolve(at.handle, wanted, mode, { resolved: true });
+    if (current.current !== at) return;
     nodeCount.current = frame.ids.length;
     notePinned(frame.ids, frame.flags);
     setGraph(toResolved(frame));
-  }, [notePinned]);
+    // React draws the answer when it gets to it, maybe after the next layout frames. The stream
+    // always holds the newest positions, so the canvas can tell.
+    positions.emit({ ids: frame.ids, x: frame.x, y: frame.y });
+    setError(null);
+  }, [notePinned, positions]);
 
   // A new spec or theme restyles; nothing moves.
   useEffect(() => {
     if (!opened) return;
-    void enqueue(() => redraw(opened));
+    void enqueue(opened, () => redraw(opened));
   }, [opened, spec, theme, enqueue, redraw]);
 
   // A different layout runs from where the nodes are.
   useEffect(() => {
-    if (opened && nodeCount.current > 0) wake();
+    if (opened && nodeCount.current > 0) wake(opened);
   }, [layout, strongGravity, opened, wake]);
 
   const change = useCallback(
     async <T extends Partial<UndoState>>(job: (at: Opened) => Promise<T>, restyle: boolean): Promise<T | null> => {
-      if (!opened) return null;
-      const result = await enqueue(async () => {
-        const answer = await job(opened);
+      const at = current.current ?? (await new Promise<Opened | null>((tell) => waiting.current.push(tell)));
+      if (!at) return null;
+      const result = await enqueue(at, async () => {
+        const answer = await job(at);
+        if (current.current !== at) return answer;
         if (answer.canUndo !== undefined && answer.canRedo !== undefined) {
           setHistory({ canUndo: answer.canUndo, canRedo: answer.canRedo });
         }
-        if (restyle) await redraw(opened);
+        if (restyle) {
+          // The change is made, whether or not it can be drawn: its answer stands.
+          await redraw(at).catch((thrown: unknown) => {
+            if (current.current === at) setError(asError(thrown));
+          });
+        }
         return answer;
       });
-      if (result) wake();
+      if (result) wake(at);
       return result;
     },
-    [opened, enqueue, redraw, wake],
+    [enqueue, redraw, wake],
   );
 
   const apply = useCallback(

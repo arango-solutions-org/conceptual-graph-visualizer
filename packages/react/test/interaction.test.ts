@@ -156,3 +156,34 @@ test("a hidden node cannot be focused", () => {
   assert.equal(focusState(graph, "n2"), null);
   assert.notEqual(focusState(graph, "n1"), null);
 });
+
+test("a press that barely moves is a click, and a node removed while held ends the drag", () => {
+  const graph = conformanceGraph();
+  const handlers = new Map<string, (e?: unknown) => void>();
+  const renderer = {
+    on(event: string, handler: (e?: unknown) => void) {
+      handlers.set(event, handler);
+      return renderer;
+    },
+    refresh() {},
+    getContainer: () => ({ style: { cursor: "" } }),
+    viewportToGraph: (point: { x: number; y: number }) => point,
+  };
+  const drops: string[] = [];
+  const drag = bindNodeDrag(renderer as NodeDragSource, graph, () => (id) => drops.push(id));
+  const move = (x: number, y: number) => handlers.get("moveBody")!({ event: { x, y, preventSigmaDefault: () => {} } });
+  const before = graph.getNodeAttribute(ID.A1, "x");
+  handlers.get("downNode")!({ node: ID.A1, event: { x: 100, y: 100 } });
+  move(101, 102);
+  handlers.get("upNode")!();
+  assert.equal(graph.getNodeAttribute(ID.A1, "x"), before);
+  assert.deepEqual(drops, []);
+
+  handlers.get("downNode")!({ node: ID.A1, event: { x: 100, y: 100 } });
+  move(120, 100);
+  graph.dropNode(ID.A1);
+  move(130, 100);
+  assert.equal(drag.dragging(), null);
+  handlers.get("upStage")!();
+  assert.deepEqual(drops, []);
+});
