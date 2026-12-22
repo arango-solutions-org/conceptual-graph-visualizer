@@ -2,28 +2,40 @@
 // fits the camera once the container has a size, and handles hover, click to select, dragging
 // a node, and the fitAll/focusNode view API.
 //
-// It paints what @cgv/core resolved and nothing else: colour, border, shape, size, opacity,
-// line style, label, visibility and position all come from the columns.
+// It paints what @cgv/core resolved: colour, border, shape, size, opacity, line style, label,
+// visibility and position all come from the columns. What it adds is the state of the view:
+// what the pointer is on, what is selected, what is pinned, and which labels have room.
 
 import type { ThemeMode } from "@cgv/core";
 import { forwardRef, useEffect, useImperativeHandle, useRef, type CSSProperties } from "react";
 import Sigma from "sigma";
-import { drawDiscNodeLabel } from "sigma/rendering";
 
 import { fitState, focusState } from "./camera.js";
 import { EdgeStyledArrowProgram } from "./edgeProgram.js";
 import { buildGraph, paintGraph, syncGraph, type CanvasGraph, type EdgeAttributes, type NodeAttributes, type ResolvedGraph } from "./graph.js";
 import { CHROME } from "./chrome.js";
+import { fadeColor } from "./color.js";
+import { FADED_EDGE, FADED_NODE, focusOn, type Focus } from "./focus.js";
 import { drawNodeHover } from "./hover.js";
 import { bindInteractions, bindNodeDrag, type InteractionCallbacks, type NodeDrag } from "./interaction.js";
+import { createLabelLayer } from "./labels.js";
 import type { PositionStream } from "./positions.js";
 import { NodeShapeProgram } from "./shapeProgram.js";
+import { approach, atLeast, extentOf, type ViewBox } from "./viewBox.js";
 
 export interface GraphCanvasProps extends InteractionCallbacks {
   /** From `useConceptualGraph`. Null draws nothing yet. */
   graph: ResolvedGraph | null;
   /** The selected node's id; drawn highlighted. */
   selected?: string | null;
+  /** Nodes held in place, such as `useGraphArena`'s `pinned`; drawn with a dot in the middle. */
+  pinned?: ReadonlySet<string>;
+  /**
+   * What a node's size is measured in. `"screen"`, the default, is pixels, whatever the size of
+   * the graph. `"graph"` is the units of the layout, so a large graph is drawn with small nodes
+   * and nodes that a layout kept apart stay apart on screen.
+   */
+  nodeScale?: "screen" | "graph";
   /** Shown instead of the canvas when the view has no nodes. */
   emptyMessage?: string;
   className?: string;
@@ -56,16 +68,37 @@ const MAX_SIZE_RETRIES = 30;
 
 type Renderer = Sigma<NodeAttributes, EdgeAttributes>;
 
+/** At most this many pixels to a layout unit, so a graph of three nodes is not blown up to fill the canvas. */
+const LARGEST_SCALE = 1.25;
+/** How much of the way the view box goes toward the graph on each frame. */
+const EASE = 0.14;
+const NO_PINS: ReadonlySet<string> = new Set();
+
+/** The box the fitted camera should show, for a canvas of this size. */
+function targetBox(renderer: Renderer, graph: CanvasGraph, nodeScale: "screen" | "graph"): ViewBox | null {
+  const extent = extentOf(graph);
+  if (!extent || nodeScale === "screen") return extent;
+  const { width, height } = renderer.getDimensions();
+  return atLeast(extent, width / LARGEST_SCALE, height / LARGEST_SCALE);
+}
+
+const isFitted = ({ x, y, ratio, angle }: { x: number; y: number; ratio: number; angle: number }): boolean =>
+  x === 0.5 && y === 0.5 && ratio === 1 && angle === 0;
+
+const reducedMotion = (): boolean =>
+  typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 function applyTheme(renderer: Renderer, theme: ThemeMode): void {
-  renderer.setSetting("labelColor", { color: CHROME[theme].label });
-  renderer.setSetting("edgeLabelColor", { color: CHROME[theme].edgeLabel });
-  renderer.setSetting("defaultDrawNodeHover", drawNodeHover(theme));
+  // In one call: sigma indexes the whole graph again for each.
+  renderer.setSettings({ labelColor: { color: CHROME[theme].label }, defaultDrawNodeHover: drawNodeHover(theme) });
 }
 
 export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function GraphCanvas(
   {
     graph: resolved,
     selected = null,
+    pinned = NO_PINS,
+    nodeScale = "screen",
     emptyMessage = "Nothing to draw.",
     className,
     style,
@@ -89,6 +122,16 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   dropRef.current = onNodeDrop;
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
+  const pinnedRef = useRef(pinned);
+  pinnedRef.current = pinned;
+  /** What the pointer is on, with its neighbours. */
+  const hoverRef = useRef<Focus | null>(null);
+  /** The selected node, with its neighbours. */
+  const chosenRef = useRef<Focus | null>(null);
+  /** Draws on the next frame and moves the view box a step; keeps going until it arrives. */
+  const drawRef = useRef<() => void>(() => {});
+  /** Starts moving the view box, if the graph has outgrown it or shrunk. */
+  const easeRef = useRef<() => void>(() => {});
   const resolvedRef = useRef(resolved);
   resolvedRef.current = resolved;
 
@@ -106,30 +149,104 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     const graph = buildGraph(current);
     graphRef.current = graph;
     paintedRef.current = current;
+    hoverRef.current = null;
+    chosenRef.current = focusOn(graph, selectedRef.current);
+    const chrome = () => CHROME[paintedRef.current?.columns.theme ?? current.columns.theme];
+    const labels = createLabelLayer(() => sigmaRef.current, () => ({
+      chrome: chrome(),
+      focus: hoverRef.current?.node ?? chosenRef.current?.node ?? null,
+      hovered: hoverRef.current !== null,
+      priority: (id) => {
+        const focus = hoverRef.current ?? chosenRef.current;
+        return id === focus?.node ? 2 : focus?.near.has(id) ? 1 : 0;
+      },
+    }));
     const renderer: Renderer = new Sigma<NodeAttributes, EdgeAttributes>(graph, container, {
-      renderEdgeLabels: true,
-      labelFont: "Inter, system-ui, sans-serif",
+      // Edge labels are drawn by the label layer, which has its own rule for which.
+      renderEdgeLabels: false,
+      labelFont: 'Inter, "Inter Variable", system-ui, sans-serif',
       labelSize: 13,
-      edgeLabelSize: 10,
+      labelWeight: "500",
+      // Sigma offers the largest nodes of each cell; the label layer drops those without room.
+      labelGridCellSize: 60,
+      labelRenderedSizeThreshold: 5,
+      itemSizesReference: nodeScale === "graph" ? "positions" : "screen",
       defaultNodeType: "shape",
       nodeProgramClasses: { shape: NodeShapeProgram },
       defaultEdgeType: "arrow",
       edgeProgramClasses: { arrow: EdgeStyledArrowProgram },
       stagePadding: 40,
       zIndex: true,
-      // The shapes reach a little past a circle of the node's size; keep the label clear of them.
-      defaultDrawNodeLabel: (context, data, settings) =>
-        drawDiscNodeLabel(context, { ...data, size: data.size * 1.3 }, settings),
-      nodeReducer: (node, data) => (node === selectedRef.current ? { ...data, highlighted: true, zIndex: 1 } : data),
+      defaultDrawNodeLabel: (context, data) => labels.collect(context, data),
+      nodeReducer: (node, data) => {
+        const [hover, chosen] = [hoverRef.current, chosenRef.current];
+        const out = { ...data } as typeof data & { zIndex?: number; forceLabel?: boolean };
+        if (node === chosen?.node) out.ringColor = chrome().selected;
+        if (pinnedRef.current.has(node)) out.pinColor = chrome().background;
+        const focus = hover ?? chosen;
+        if (focus?.near.has(node)) {
+          out.forceLabel = true;
+          out.zIndex = node === focus.node ? 2 : 1;
+        } else if (hover) {
+          out.color = fadeColor(data.color, FADED_NODE);
+          out.borderColor = fadeColor(data.borderColor, FADED_NODE);
+          out.label = null;
+        }
+        return out;
+      },
+      edgeReducer: (edge, data) => {
+        const focus = hoverRef.current ?? chosenRef.current;
+        if (!focus || !graph.hasEdge(edge)) return data;
+        const touches = graph.source(edge) === focus.node || graph.target(edge) === focus.node;
+        if (touches) return { ...data, zIndex: 1 };
+        return hoverRef.current ? { ...data, color: fadeColor(data.color, FADED_EDGE) } : data;
+      },
     });
+    renderer.on("afterRender", labels.draw);
     applyTheme(renderer, current.columns.theme);
     sigmaRef.current = renderer;
+    // Registered before the interactions, which redraw: the focus has to be set by then.
+    renderer.on("enterNode", ({ node }) => {
+      if (!dragRef.current?.dragging()) hoverRef.current = focusOn(graph, node);
+    });
+    renderer.on("leaveNode", () => {
+      if (!dragRef.current?.dragging()) hoverRef.current = null;
+    });
     bindInteractions(renderer, graph, () => callbacksRef.current);
     dragRef.current = bindNodeDrag(renderer, graph, () => dropRef.current);
 
     // Fit once the container has a size: a canvas mounted in a hidden tab has none yet.
     let killed = false;
     let retries = 0;
+    let frame = 0;
+    /** Where the view box goes next, or null if it should stay. */
+    const nextBox = (): { box: ViewBox; arrived: boolean } | null => {
+      // Someone who has moved the camera, or is holding a node, is looking at something.
+      if (!isFitted(renderer.getCamera().getState()) || dragRef.current?.dragging()) return null;
+      const box = renderer.getCustomBBox() as ViewBox | null;
+      const target = targetBox(renderer, graph, nodeScale);
+      if (!target) return null;
+      const next = box ? approach(box, target, reducedMotion() ? 1 : EASE) : target;
+      return { box: next, arrived: next === target };
+    };
+    const follow = () => {
+      frame = 0;
+      if (killed) return;
+      const step = nextBox();
+      if (step) renderer.setCustomBBox(step.box);
+      renderer.refresh();
+      if (step && !step.arrived) drawRef.current();
+    };
+    drawRef.current = () => {
+      if (!killed && frame === 0) frame = requestAnimationFrame(follow);
+    };
+    easeRef.current = () => {
+      const box = renderer.getCustomBBox() as ViewBox | null;
+      const step = nextBox();
+      const still = box && step && [0, 1].every((i) => box.x[i] === step.box.x[i] && box.y[i] === step.box.y[i]);
+      if (step && !still) drawRef.current();
+    };
+    renderer.setCustomBBox(targetBox(renderer, graph, nodeScale));
     const fit = () => {
       if (killed) return;
       renderer.resize();
@@ -138,6 +255,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         if (++retries < MAX_SIZE_RETRIES) setTimeout(fit, 100);
         return;
       }
+      renderer.setCustomBBox(targetBox(renderer, graph, nodeScale));
       renderer.getCamera().setState(fitState());
       renderer.refresh();
     };
@@ -148,13 +266,16 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         ? new ResizeObserver(() => {
             if (killed || container.offsetWidth === 0 || container.offsetHeight === 0) return;
             renderer.resize();
-            renderer.refresh();
+            drawRef.current();
           })
         : null;
     resizeObserver?.observe(container);
 
     return () => {
       killed = true;
+      cancelAnimationFrame(frame);
+      drawRef.current = () => {};
+      easeRef.current = () => {};
       resizeObserver?.disconnect();
       renderer.kill();
       sigmaRef.current = null;
@@ -162,7 +283,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       paintedRef.current = null;
       dragRef.current = null;
     };
-  }, [topology, rebuild]);
+  }, [topology, rebuild, nodeScale]);
 
   // A new answer for the same graph: repaint in place. Nothing is rebuilt and nothing is laid out.
   useEffect(() => {
@@ -176,7 +297,13 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     else syncGraph(graph, resolved);
     paintedRef.current = resolved;
     if (themeChanged) applyTheme(renderer, resolved.columns.theme);
+    // The neighbours may have changed, and the node itself may be gone.
+    hoverRef.current = focusOn(graph, hoverRef.current?.node ?? null);
+    chosenRef.current = focusOn(graph, selectedRef.current);
+    // Now, not on the next frame: a changed setting empties sigma's index until it renders, and
+    // another repaint before then would throw.
     renderer.refresh();
+    easeRef.current();
   }, [resolved, incremental]);
 
   // Follow positions between answers. A node being dragged stays under the pointer.
@@ -199,19 +326,22 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         },
         { attributes: ["x", "y"] },
       );
-      renderer.refresh();
+      drawRef.current();
     });
   }, [positions]);
 
   useEffect(() => {
+    if (graphRef.current) chosenRef.current = focusOn(graphRef.current, selected);
     sigmaRef.current?.refresh();
-  }, [selected]);
+  }, [selected, pinned]);
 
   useImperativeHandle(ref, () => ({
     fitAll: () => {
       const s = sigmaRef.current;
-      if (!s) return;
+      const g = graphRef.current;
+      if (!s || !g) return;
       s.resize();
+      s.setCustomBBox(targetBox(s, g, nodeScale));
       s.getCamera().setState(fitState());
       s.refresh();
     },
@@ -219,7 +349,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       const s = sigmaRef.current;
       const g = graphRef.current;
       if (!s || !g) return;
-      const target = focusState(g, id);
+      const target = focusState(g, id, (s.getCustomBBox() as ViewBox | null) ?? undefined);
       if (target) s.getCamera().animate(target, { duration: 300 });
     },
     positions: () => {
@@ -233,7 +363,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       if (!s || !g || !g.hasNode(id) || g.getNodeAttribute(id, "hidden")) return null;
       return s.graphToViewport({ x: g.getNodeAttribute(id, "x"), y: g.getNodeAttribute(id, "y") });
     },
-  }), []);
+  }), [nodeScale]);
 
   if (resolved && nodeCount === 0) {
     return (

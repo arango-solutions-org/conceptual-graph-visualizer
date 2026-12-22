@@ -11,9 +11,9 @@ export const ontology: OntologyModel = {
     { iri: "Organization", label: "Organization" },
     { iri: "Bank", label: "Bank" },
     { iri: "Account", label: "Account", labelProperty: "name" },
-    { iri: "CustomerAccount", label: "Customer Account" },
-    { iri: "TierOneCustomer", label: "Tier One Customer" },
-    { iri: "VendorAccount", label: "Vendor Account" },
+    { iri: "CustomerAccount", label: "Customer account" },
+    { iri: "TierOneCustomer", label: "Tier one customer" },
+    { iri: "VendorAccount", label: "Vendor account" },
   ],
   subClassEdges: [
     { subClass: "Person", superClass: "Party", confidence: 1 },
@@ -25,11 +25,11 @@ export const ontology: OntologyModel = {
   ],
   properties: [
     { iri: "name", label: "Name", kind: "datatype", domain: ["Party", "Account"], range: ["string"] },
-    { iri: "riskScore", label: "Risk Score", kind: "datatype", domain: ["Account"], range: ["number"], nullable: true },
+    { iri: "riskScore", label: "Risk score", kind: "datatype", domain: ["Account"], range: ["number"], nullable: true },
     { iri: "amount", label: "Amount", kind: "datatype", domain: [], range: ["number"] },
-    { iri: "transfersTo", label: "Transfers To", kind: "object", domain: ["Account"], range: ["Account"] },
-    { iri: "ownedBy", label: "Owned By", kind: "object", domain: ["Account"], range: ["Party"] },
-    { iri: "heldAt", label: "Held At", kind: "object", domain: ["Account"], range: ["Bank"] },
+    { iri: "transfersTo", label: "Transfers to", kind: "object", domain: ["Account"], range: ["Account"] },
+    { iri: "ownedBy", label: "Owned by", kind: "object", domain: ["Account"], range: ["Party"] },
+    { iri: "heldAt", label: "Held at", kind: "object", domain: ["Account"], range: ["Bank"] },
   ],
 };
 
@@ -42,6 +42,13 @@ function mulberry32(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+const BANKS = ["Northgate Savings", "Harbor Mutual", "Kestrel Bank", "Elm Street Credit Union", "Ostrava Commerzbank", "Banco del Sur"];
+const FIRST = ["Amara", "Bastian", "Chiara", "Dmitri", "Elif", "Farah", "Gustavo", "Hana", "Ivo", "Jelena", "Kofi", "Leila", "Mateus", "Nadia", "Oskar", "Priya", "Rafael", "Saoirse", "Tomasz"];
+const LAST = ["Okafor", "Lindqvist", "Moretti", "Volkov", "Demir", "Haddad", "Ferreira", "Sato", "Novak", "Petrovic", "Mensah", "Rahimi", "Costa", "Haidari", "Bergman", "Raman", "Ortega", "Byrne", "Zielinski", "Tanaka", "Weiss", "Dubois", "Kaya"];
+
+const bankName = (i: number) => BANKS[i % BANKS.length]! + (i < BANKS.length ? "" : `, branch ${Math.floor(i / BANKS.length) + 1}`);
+const personName = (i: number) => `${FIRST[i % FIRST.length]} ${LAST[i % LAST.length]}`;
 
 const ACCOUNT_CLASSES = ["CustomerAccount", "CustomerAccount", "CustomerAccount", "VendorAccount", "VendorAccount", "TierOneCustomer"];
 
@@ -57,18 +64,18 @@ export function makeView(size: number, seed = 11): GraphView {
 
   const bankIds = Array.from({ length: banks }, (_, i) => {
     const id = `urn:cgv:Party:id=bank-${i}`;
-    nodes.push({ id, label: `Bank ${i}`, class: "Bank", attributes: { name: `Bank ${String.fromCharCode(65 + (i % 26))}${i >= 26 ? i : ""}` } });
+    nodes.push({ id, label: bankName(i), class: "Bank", attributes: { name: bankName(i) } });
     return id;
   });
   const personIds = Array.from({ length: people }, (_, i) => {
     const id = `urn:cgv:Party:id=person-${i}`;
-    nodes.push({ id, label: `Person ${i}`, class: "Person", attributes: { name: `Person ${i}` } });
+    nodes.push({ id, label: personName(i), class: "Person", attributes: { name: personName(i) } });
     return id;
   });
   const accountIds = Array.from({ length: accounts }, (_, i) => {
     const id = `urn:cgv:Account:id=${1000 + i}`;
     const scored = random();
-    const node: GraphNode = { id, label: `Account ${1000 + i}`, class: pick(ACCOUNT_CLASSES), attributes: { name: `Acct ${1000 + i}` } };
+    const node: GraphNode = { id, label: `Account ${1000 + i}`, class: pick(ACCOUNT_CLASSES), attributes: { name: `Account ${1000 + i}` } };
     if (scored < 0.75) node.attributes!.riskScore = Math.round(random() ** 2 * 100) / 100;
     else if (scored < 0.9) node.attributes!.riskScore = null;
     else node.attributeState = { riskScore: "partial" }; // not loaded yet, which is not the same as absent
@@ -119,6 +126,30 @@ const highRisk = {
   when: { property: "riskScore", op: ">=" as const, value: 0.8, missing: { policy: "notEvaluated" as const } },
   apply: { mode: "modulate" as const, modulate: { mix: "semantic.bad", amount: 0.75 }, size: 16 },
 };
+
+/** The arena page's own look: every colour from the theme, and size from the number of edges. */
+export const accountSpec = (layout: LayoutName): DisplaySpec => ({
+  ...base("accounts", layout),
+  styles: {
+    classes: { Account: { size: 12 }, Party: { size: 12 }, Bank: { size: 15 } },
+    defaults: { nodeSize: 10, nodeSizeByDegree: { factor: 0.3, max: 3 } },
+    relationships: {
+      transfersTo: { width: 1.5 },
+      ownedBy: { width: 1 },
+      heldAt: { width: 1, opacity: 0.6 },
+    },
+    rules: [
+      { ...highRisk, label: "High risk (0.8 or more)", apply: { color: "semantic.bad", borderColor: "semantic.bad" } },
+      {
+        id: "large-transfer",
+        label: "Large transfer (over 20,000)",
+        scope: "edge",
+        when: { property: "amount", op: ">", value: 20000 },
+        apply: { color: "semantic.warn", width: 2.5 },
+      },
+    ],
+  },
+});
 
 /** The specs the harness switches between. Same ontology, same data; only the declared look differs. */
 export const specs: Record<string, (layout: LayoutName) => DisplaySpec> = {

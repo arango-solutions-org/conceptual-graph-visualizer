@@ -83,6 +83,7 @@ struct SimParams {
     lin_log: bool,
     dissuade: bool,
     strong_gravity: bool,
+    prevent_overlap: bool,
     theta_bits: u64,
 }
 
@@ -326,6 +327,8 @@ struct StepIn {
     dissuade_hubs: Option<bool>,
     #[serde(default, rename = "strongGravity")]
     strong_gravity: Option<bool>,
+    #[serde(default, rename = "preventOverlap")]
+    prevent_overlap: Option<bool>,
     #[serde(default)]
     theta: Option<f64>,
 }
@@ -999,6 +1002,7 @@ pub fn step_layout(input: &str) -> Result<Value, String> {
                 lin_log: parsed.lin_log.unwrap_or(name == "linLog"),
                 dissuade: parsed.dissuade_hubs.unwrap_or(name == "linLog"),
                 strong_gravity: parsed.strong_gravity.unwrap_or(false),
+                prevent_overlap: parsed.prevent_overlap.unwrap_or(false),
                 theta_bits: parsed.theta.filter(|value| *value > 0.0).unwrap_or(layout::THETA).to_bits(),
             };
             step_force(arena, params, ticks)?
@@ -1219,11 +1223,12 @@ fn step_force(arena: &mut Arena, params: SimParams, ticks: u32) -> Result<(u32, 
                 working.y[slot] = node.y;
             }
         }
-        arena.sim = Some(Sim { params, tick: 0, schedule, ids, working, dirty: false });
+        arena.sim = Some(Sim { params: params.clone(), tick: 0, schedule, ids, working, dirty: false });
     }
     let pins: Vec<(String, f64, f64)> =
         arena.nodes.values().filter(|node| node.pinned).map(|node| (node.id.clone(), node.x, node.y)).collect();
     let edge_owned = edge_records(arena);
+    let room = if params.prevent_overlap { node_room(arena) } else { Vec::new() };
     let (published, tick, settled) = {
         let sim = arena.sim.as_mut().expect("sim");
         for (id, x, y) in &pins {
@@ -1250,6 +1255,7 @@ fn step_force(arena: &mut Arena, params: SimParams, ticks: u32) -> Result<(u32, 
             }
         }
         let options = sim.params.options();
+        sim.working.room = room;
         layout::force_ticks(&mut sim.working, sim.tick, ticks, &options, sim.schedule);
         sim.tick = sim.tick.saturating_add(ticks).min(sim.schedule.span);
         (layout::publish(&sim.working), sim.tick, sim.tick >= sim.schedule.span)
@@ -1263,6 +1269,20 @@ fn step_force(arena: &mut Arena, params: SimParams, ticks: u32) -> Result<(u32, 
         }
     }
     Ok((tick, settled))
+}
+
+/// The room each node needs around its centre, in the arena's node order: the size it was last
+/// drawn at, stretched to the corners of its shape, and a gap. A node not drawn yet counts as
+/// one of the default size.
+fn node_room(arena: &Arena) -> Vec<f64> {
+    const CORNER: f64 = 1.3;
+    const GAP: f64 = 5.0;
+    let drawn: BTreeMap<&str, f32> = arena
+        .columns
+        .iter()
+        .flat_map(|packed| packed.ids.iter().map(String::as_str).zip(packed.size.iter().copied()))
+        .collect();
+    arena.nodes.keys().map(|id| f64::from(drawn.get(id.as_str()).copied().unwrap_or(10.0)) * CORNER + GAP).collect()
 }
 
 /// Drops the nodes that are no longer in the arena from a running simulation. `ids` is the

@@ -59,7 +59,7 @@ function App() {
           <a href="./arena.html" style={{ color: "inherit" }}>Live arena</a>: expand, collapse, drag to pin, undo.
         </p>
         <Choice label="Spec" value={specName} options={Object.keys(specs)} onChange={setSpecName} />
-        <Choice label="Theme" value={theme} options={["dark", "light"] as const} onChange={setTheme} />
+        <Choice label="Theme" value={theme} options={["dark", "light", "arango", "arangoDark"] as const} onChange={setTheme} />
         <Choice label="Layout (the only switch that moves nodes)" value={layout} options={["forceAtlas2", "circular", "grid"] as const} onChange={setLayout} />
         <Choice label="Nodes (about)" value={size} options={["12", "60", "300", "1500", "5000"] as const} onChange={setSize} />
         <button type="button" onClick={() => canvas.current?.fitAll()}>Fit</button>{" "}

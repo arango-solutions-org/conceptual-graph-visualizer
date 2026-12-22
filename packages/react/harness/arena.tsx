@@ -3,9 +3,13 @@
 // an arena in the core and the layout runs in steps, on a worker where the page allows one.
 // Expand, collapse, drag to pin, undo and redo.
 
+import "@fontsource-variable/inter";
+import "@fontsource-variable/geist-mono";
+
 import type { ArenaEdgeDelta, ArenaNodeDelta, GraphEdge, GraphNode, GraphView, ThemeMode } from "@cgv/core";
 import wasmUrl from "@cgv/core/cgv_core.wasm?url";
-import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, Moon, Plus, Redo2, Scan, Sun, Undo2 } from "lucide-react";
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import {
@@ -17,12 +21,34 @@ import {
   type ArenaLayout,
   type GraphCanvasHandle,
 } from "../src/index.js";
-import { makeView, ontology, specs } from "./data.js";
-import { Choice, PAGE } from "./ui.js";
+import "./tokens.css";
+import "./arena.css";
+import logoReversed from "./assets/arango-logo-reversed.svg";
+import logo from "./assets/arango-logo.svg";
+import { accountSpec, makeView, ontology, specs as otherSpecs } from "./data.js";
+import { NodePanel } from "./NodePanel.js";
+
+const specs = { "Accounts by risk": accountSpec, ...otherSpecs };
 
 // One fetch: the bytes load the core on this thread and start the worker.
 const bytes = fetch(wasmUrl).then((response) => response.arrayBuffer());
 const loading = loadCore(bytes.then((b) => b.slice(0)));
+// The canvas cannot wait for a font once it draws, so ask for it first.
+const fonts = document.fonts.load('500 13px "Inter Variable"').catch(() => []);
+
+// Follows the OS setting until someone picks a mode, then remembers it.
+const THEME_KEY = "arango-theme";
+function firstMode(): "light" | "dark" {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === "light" || saved === "dark") return saved;
+  } catch {
+    // Storage can be blocked; the OS setting still works.
+  }
+  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+const initialMode = firstMode();
+document.documentElement.classList.toggle("dark", initialMode === "dark");
 
 declare global {
   interface Window {
@@ -58,7 +84,7 @@ const edgeDelta = (edge: GraphEdge): ArenaEdgeDelta => ({
   id: edge.id,
   source: edge.source,
   target: edge.target,
-  ...(edge.label ? { label: edge.label } : {}),
+  label: edge.label ?? ontology.properties.find((p) => p.iri === edge.property)?.label ?? "",
   ...(edge.property ? { property: edge.property } : {}),
   ...(edge.attributes ? { attributes: edge.attributes } : {}),
   ...(edge.synthetic ? { synthetic: edge.synthetic } : {}),
@@ -78,21 +104,68 @@ function indexOf(view: GraphView) {
   return { nodes, touching };
 }
 
-function Demo({ size, wasm }: { size: number; wasm: ArrayBuffer | null }) {
-  const [specName, setSpecName] = useState(Object.keys(specs)[1]!);
-  const [theme, setTheme] = useState<ThemeMode>("dark");
+function Select<T extends string>({ label, value, options, onChange, hideLabel = false }: {
+  label: string;
+  value: T;
+  /** Values, or values with the text to show. */
+  options: ReadonlyArray<T | readonly [T, string]>;
+  onChange: (value: T) => void;
+  hideLabel?: boolean;
+}) {
+  return (
+    <label>
+      <span className={hideLabel ? "sr-only" : undefined}>{label}</span>
+      <span className="select-box">
+        <select className="select" value={value} onChange={(event) => onChange(event.target.value as T)}>
+          {options.map((option) => {
+            const [key, text] = typeof option === "string" ? [option, option] : option;
+            return <option key={key} value={key}>{text}</option>;
+          })}
+        </select>
+        <ChevronDown aria-hidden />
+      </span>
+    </label>
+  );
+}
+
+function IconButton({ label, disabled = false, onClick, children }: { label: string; disabled?: boolean; onClick: () => void; children: ReactNode }) {
+  return <button type="button" className="button icon" aria-label={label} title={label} disabled={disabled} onClick={onClick}>{children}</button>;
+}
+
+function Skeleton() {
+  return (
+    <div className="workspace" aria-busy="true" aria-label="Loading">
+      <main className="stage" style={{ padding: 12 }}><div className="skeleton" style={{ height: "100%" }} /></main>
+      <aside className="inspector">
+        <div className="skeleton" style={{ height: 280 }} />
+        <div className="skeleton" style={{ height: 200 }} />
+      </aside>
+    </div>
+  );
+}
+
+function Failure({ text }: { text: string }) {
+  return (
+    <div className="message error" role="alert">
+      <p id="status">{text}</p>
+      <button type="button" className="button secondary" onClick={() => location.reload()}>Reload page</button>
+    </div>
+  );
+}
+
+function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: ThemeMode }) {
+  const [specName, setSpecName] = useState<string>(Object.keys(specs)[0]!);
   const [layout, setLayout] = useState<ArenaLayout>("barnesHut");
   const [speed, setSpeed] = useState("1");
   const [gravity, setGravity] = useState<"strong" | "ordinary">("strong");
   const [selected, setSelected] = useState<string | null>(null);
-  const [hovered, setHovered] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
 
   const full = useMemo(() => makeView(size), [size]);
   const index = useMemo(() => indexOf(full), [full]);
   // New nodes arrive on rings around the node they came from, or on a circle; then the force
   // layout takes over.
-  const spec = useMemo(() => specs[specName]!("circular"), [specName]);
+  const spec = useMemo(() => (specs as typeof otherSpecs)[specName]!("circular"), [specName]);
   const arena = useGraphArena({ wasm, ontology, spec, theme, layout, ticksPerFrame: Number(speed), strongGravity: gravity === "strong" });
   const canvas = useRef<GraphCanvasHandle>(null);
 
@@ -102,10 +175,7 @@ function Demo({ size, wasm }: { size: number; wasm: ArrayBuffer | null }) {
   const add = useCallback(
     async (ids: string[], anchors: string[]) => {
       const fresh = ids.filter((id) => !shown.has(id));
-      if (fresh.length === 0) {
-        setNote("Nothing more to show there.");
-        return;
-      }
+      if (fresh.length === 0) return;
       const after = new Set([...shown, ...fresh]);
       const edges = new Map<string, GraphEdge>();
       for (const id of fresh) {
@@ -118,7 +188,7 @@ function Demo({ size, wasm }: { size: number; wasm: ArrayBuffer | null }) {
         upsertEdges: [...edges.values()].map(edgeDelta),
         anchorSeedIds: anchors,
       });
-      setNote(receipt?.refused ? receipt.refused.message : `Added ${fresh.length} node${fresh.length === 1 ? "" : "s"}.`);
+      setRefusal(receipt?.refused?.message ?? null);
     },
     [shown, index, arena.apply],
   );
@@ -131,13 +201,26 @@ function Demo({ size, wasm }: { size: number; wasm: ArrayBuffer | null }) {
     [index, add],
   );
 
+  const begin = useCallback(async () => {
+    const bank = full.nodes.find((node) => node.class === "Bank")!.id;
+    await expand(bank);
+    setSelected(bank);
+  }, [full, expand]);
+
+  /** Selects a neighbour and centres on it, adding it first if it is not on screen. */
+  const goTo = async (id: string) => {
+    if (!shown.has(id)) await add([id], selected ? [selected] : []);
+    else canvas.current?.focusNode(id);
+    setSelected(id);
+  };
+
   // Start from the first bank and the accounts held there.
   const started = useRef(false);
   useEffect(() => {
     if (started.current || arena.loading || arena.error || arena.graph === null) return;
     started.current = true;
-    void expand(full.nodes.find((node) => node.class === "Bank")!.id);
-  }, [arena.loading, arena.error, arena.graph, expand, full]);
+    void begin();
+  }, [arena.loading, arena.error, arena.graph, begin]);
 
   // Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y redo (Cmd on a Mac).
   useEffect(() => {
@@ -154,8 +237,8 @@ function Demo({ size, wasm }: { size: number; wasm: ArrayBuffer | null }) {
   }, [arena.undo, arena.redo]);
 
   useEffect(() => {
-    if (selected && !shown.has(selected)) setSelected(null);
-  }, [selected, shown]);
+    if (selected && arena.graph && !shown.has(selected)) setSelected(null);
+  }, [selected, shown, arena.graph]);
 
   useEffect(() => {
     window.__cgvArena = {
@@ -178,84 +261,115 @@ function Demo({ size, wasm }: { size: number; wasm: ArrayBuffer | null }) {
     };
   }, [arena.graph, arena.settled, arena.canUndo, arena.canRedo, arena.pinned, arena.usingWorker, arena.error]);
 
-  const page = PAGE[theme];
-  const about = (id: string | null) => (id ? index.nodes.get(id) : undefined);
-  const info = about(hovered) ?? about(selected);
+  if (arena.loading) return <Skeleton />;
   const remaining = full.nodes.length - shown.size;
+  const empty = started.current && arena.graph !== null && shown.size === 0;
   return (
-    <div style={{ display: "flex", height: "100vh", font: "14px Inter, system-ui, sans-serif", background: page.background, color: page.text }}>
-      <aside style={{ width: 300, flex: "none", padding: 12, overflow: "auto", background: page.panel, borderRight: `1px solid ${page.border}` }}>
-        <h1 style={{ fontSize: "1.1em", margin: "0 0 4px" }}>Live arena</h1>
-        <p style={{ fontSize: "0.8em", margin: "0 0 8px", opacity: 0.75 }}>
-          Click a node to select it, then expand or collapse it. Drag a node to pin it. Ctrl+Z undoes. <a href="./index.html" style={{ color: "inherit" }}>Spec explorer</a>
-        </p>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          <button type="button" disabled={!selected} onClick={() => selected && void expand(selected)}>Expand</button>
-          <button type="button" disabled={!selected} onClick={() => selected && void arena.collapse(selected)}>Collapse</button>
-          <button type="button" disabled={!selected || !arena.pinned.has(selected)} onClick={() => selected && void arena.unpin([selected])}>Unpin</button>
+    <div className="workspace">
+      <main className="stage">
+        <div className="toolbar" role="toolbar" aria-label="Graph">
+          <IconButton label="Undo" disabled={!arena.canUndo} onClick={() => void arena.undo()}><Undo2 /></IconButton>
+          <IconButton label="Redo" disabled={!arena.canRedo} onClick={() => void arena.redo()}><Redo2 /></IconButton>
+          <span className="rule" />
+          <IconButton label="Fit to screen" onClick={() => canvas.current?.fitAll()}><Scan /></IconButton>
+          {remaining > 0 && (
+            <button type="button" className="button" onClick={() => void add(full.nodes.map((node) => node.id), [])}><Plus />Add all {full.nodes.length.toLocaleString("en-US")}</button>
+          )}
         </div>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
-          <button type="button" disabled={!arena.canUndo} onClick={() => void arena.undo()}>Undo</button>
-          <button type="button" disabled={!arena.canRedo} onClick={() => void arena.redo()}>Redo</button>
-          <button type="button" disabled={remaining === 0} onClick={() => void add(full.nodes.map((node) => node.id), [])}>Add the rest ({remaining})</button>
-          <button type="button" onClick={() => canvas.current?.fitAll()}>Fit</button>
-        </div>
-        <Choice label="Layout" value={layout} options={["barnesHut", "linLog"] as const} onChange={setLayout} />
-        <Choice label="Gravity" value={gravity} options={["strong", "ordinary"] as const} onChange={setGravity} />
-        <Choice label="Ticks per frame" value={speed} options={["1", "3", "10"] as const} onChange={setSpeed} />
-        <Choice label="Spec" value={specName} options={Object.keys(specs)} onChange={setSpecName} />
-        <Choice label="Theme" value={theme} options={["dark", "light"] as const} onChange={setTheme} />
-        <p id="status" style={{ fontSize: "0.85em" }}>
-          {arena.error ? `Error: ${arena.error.message}` : arena.loading ? "Opening the arena…" :
-            `${shown.size} of ${full.nodes.length} nodes, ${arena.graph?.view.edges.length ?? 0} edges · ` +
-            `${arena.settled ? "at rest" : "laying out…"} · ${arena.pinned.size} pinned · ` +
-            `${arena.usingWorker ? "on a worker" : "on this thread"}`}
-        </p>
-        {note && <p style={{ fontSize: "0.8em", opacity: 0.75 }}>{note}</p>}
-        <GraphLegend graph={arena.graph} ontology={ontology} />
-        {info && (
-          <pre style={{ fontSize: "0.8em", whiteSpace: "pre-wrap", wordBreak: "break-all", borderTop: `1px solid ${page.border}`, paddingTop: 8 }}>
-            {JSON.stringify({ id: info.id, class: info.class ?? null, pinned: arena.pinned.has(info.id), ...info.attributes }, null, 1)}
-          </pre>
-        )}
-      </aside>
-      <main style={{ flex: 1, minWidth: 0 }}>
         <GraphCanvas
           ref={canvas}
           graph={arena.graph}
           incremental
+          nodeScale="graph"
           positions={arena.positions}
           selected={selected}
-          emptyMessage="Opening…"
+          pinned={arena.pinned}
+          emptyMessage=""
           onSelect={setSelected}
           onClearSelection={() => setSelected(null)}
-          onHover={setHovered}
           onNodeDrop={(id, at) => void arena.pin(id, at)}
         />
+        {arena.error ? <Failure text={`The graph stopped: ${arena.error.message}`} /> : empty && (
+          <div className="message">
+            <p>No nodes shown.</p>
+            <button type="button" className="button secondary" onClick={() => void begin()}><Plus />Add first bank</button>
+          </div>
+        )}
+        {!arena.error && (
+          <p className="status" id="status" role="status">
+            {refusal ?? `${shown.size.toLocaleString("en-US")} of ${full.nodes.length.toLocaleString("en-US")} nodes, ${(arena.graph?.view.edges.length ?? 0).toLocaleString("en-US")} edges${arena.settled ? "" : ", arranging"}`}
+          </p>
+        )}
       </main>
+      <aside className="inspector" aria-label="Details">
+        <NodePanel
+          node={selected ? index.nodes.get(selected) : undefined}
+          graph={arena.graph}
+          ontology={ontology}
+          nodes={index.nodes}
+          touching={index.touching}
+          pinned={selected !== null && arena.pinned.has(selected)}
+          onExpand={(id) => void expand(id)}
+          onCollapse={(id) => void arena.collapse(id)}
+          onUnpin={(id) => void arena.unpin([id])}
+          onGoTo={(id) => void goTo(id)}
+        />
+        {shown.size > 0 && <section className="card"><GraphLegend graph={arena.graph} ontology={ontology} style={{ color: "inherit" }} /></section>}
+        <details className="card">
+          <summary>Settings</summary>
+          <div className="settings">
+            <Select label="Style" value={specName} options={Object.keys(specs)} onChange={setSpecName} />
+            <Select label="Layout" value={layout} options={[["barnesHut", "Even"], ["linLog", "Clustered"]]} onChange={setLayout} />
+            <Select label="Gravity" value={gravity} options={[["strong", "Strong"], ["ordinary", "Ordinary"]]} onChange={setGravity} />
+            <Select label="Ticks per frame" value={speed} options={["1", "3", "10"]} onChange={setSpeed} />
+          </div>
+        </details>
+      </aside>
     </div>
   );
 }
+
+const SIZES = [["60", "60 nodes"], ["300", "300 nodes"], ["1500", "1,500 nodes"], ["5000", "5,000 nodes"]] as const;
 
 function App() {
   const ready = useCoreReady();
   const [wasm, setWasm] = useState<ArrayBuffer | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [size, setSize] = useState("300");
+  const [size, setSize] = useState<(typeof SIZES)[number][0]>("300");
+  const [mode, setMode] = useState(initialMode);
   useEffect(() => {
-    void Promise.all([bytes, loading])
+    void Promise.all([bytes, loading, fonts])
       .then(([b]) => setWasm(b))
       .catch((e: unknown) => setFailed(String(e instanceof Error ? e.message : e)));
   }, []);
-  if (failed) return <p id="status">Core failed to load: {failed}</p>;
-  if (!ready || !wasm) return <p id="status">Loading the core…</p>;
+  const toggleMode = () => {
+    const next = mode === "dark" ? "light" : "dark";
+    document.documentElement.classList.toggle("dark", next === "dark");
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {
+      // Not remembered, but still switched.
+    }
+    setMode(next);
+  };
   return (
-    <>
-      <div style={{ position: "fixed", right: 12, top: 8, zIndex: 1, width: 160, font: "13px Inter, system-ui, sans-serif", color: "#94a3b8" }}>
-        <Choice label="Graph size (starts over)" value={size} options={["60", "300", "1500", "5000"] as const} onChange={setSize} />
-      </div>
-      <Demo key={size} size={Number(size)} wasm={wasm} />
-    </>
+    <div className="app">
+      <header className="topbar">
+        <img className="logo-light" src={logo} alt="Arango" />
+        <img className="logo-dark" src={logoReversed} alt="Arango" />
+        <span className="rule" />
+        <h1>Account graph</h1>
+        <span className="spacer" />
+        <a className="button wide" href="./index.html">Spec explorer</a>
+        <Select label="Graph size" hideLabel value={size} options={SIZES} onChange={setSize} />
+        <IconButton label={mode === "dark" ? "Switch to light mode" : "Switch to dark mode"} onClick={toggleMode}>
+          {mode === "dark" ? <Sun /> : <Moon />}
+        </IconButton>
+      </header>
+      {failed ? <main className="stage"><Failure text={`The graph engine did not load: ${failed}`} /></main>
+        : !ready || !wasm ? <Skeleton />
+        : <Demo key={size} size={Number(size)} wasm={wasm} theme={mode === "dark" ? "arangoDark" : "arango"} />}
+    </div>
   );
 }
 

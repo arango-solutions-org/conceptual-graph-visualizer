@@ -140,9 +140,11 @@ test("fitting shows the whole graph; focusing centres on a node in the graph's b
     minY = Math.min(minY, a.y); maxY = Math.max(maxY, a.y);
   });
   const { x, y } = graph.getNodeAttributes(ID.A2);
+  // Sigma scales both axes by the longer side and centres the shorter one.
+  const side = Math.max(maxX - minX, maxY - minY);
   assert.deepEqual(focusState(graph, ID.A2), {
-    x: (x - minX) / (maxX - minX),
-    y: (y - minY) / (maxY - minY),
+    x: 0.5 + (x - (minX + maxX) / 2) / side,
+    y: 0.5 + (y - (minY + maxY) / 2) / side,
     ratio: FOCUS_RATIO,
     angle: 0,
   });

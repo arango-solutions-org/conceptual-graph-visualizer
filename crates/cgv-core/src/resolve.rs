@@ -113,6 +113,25 @@ pub struct Defaults {
     pub edge_width: Option<f64>,
     #[serde(default)]
     pub unknown_class_color: Option<String>,
+    #[serde(default)]
+    pub node_size_by_degree: Option<SizeByDegree>,
+}
+
+/// Draws a node larger the more edges it has: its size times `1 + factor * sqrt(degree)`, and
+/// at most times `max`. A node's size depends on its own edges alone, so adding nodes
+/// elsewhere in the graph does not resize it.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct SizeByDegree {
+    #[serde(default)]
+    pub factor: Option<f64>,
+    #[serde(default)]
+    pub max: Option<f64>,
+}
+
+impl SizeByDegree {
+    fn scale(self, degree: u32) -> f64 {
+        (1.0 + self.factor.unwrap_or(0.25) * f64::from(degree).sqrt()).min(self.max.unwrap_or(3.0))
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -896,6 +915,16 @@ pub fn resolve_rows(
         })
         .collect();
 
+    // Every edge between two nodes of the view counts at both of its ends, hidden or not.
+    let size_by_degree = defaults.and_then(|d| d.node_size_by_degree);
+    let mut degrees = vec![0u32; prepared.node_order.len()];
+    if size_by_degree.is_some() {
+        for (source, target) in &prepared.edge_ends {
+            degrees[*source as usize] += 1;
+            degrees[*target as usize] += 1;
+        }
+    }
+
     let mut diagnostics = Diagnostics::default();
     let mut nodes: Vec<NodeRow> = Vec::with_capacity(prepared.node_order.len());
     // For the legend: per class set, how many nodes are shown and hidden; per rule, how many it changed.
@@ -991,6 +1020,10 @@ pub fn resolve_rows(
             if let Some(l) = filled(&apply.label_attribute) {
                 label_attribute = Some(l);
             }
+        }
+
+        if let Some(by_degree) = size_by_degree {
+            size *= by_degree.scale(degrees[row]);
         }
 
         if saw_partial {

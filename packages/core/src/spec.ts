@@ -95,6 +95,11 @@ export interface DisplaySpec {
     defaults?: {
       nodeColor?: string;
       nodeSize?: number;
+      /**
+       * Draws a node larger the more edges it has: the size its class and rules give it, times
+       * `1 + factor * sqrt(degree)`, and at most times `max`. Defaults: factor 0.25, max 3.
+       */
+      nodeSizeByDegree?: { factor?: number; max?: number };
       edgeColor?: string;
       edgeWidth?: number;
       unknownClassColor?: string;

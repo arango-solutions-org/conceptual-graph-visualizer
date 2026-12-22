@@ -42,6 +42,11 @@ export interface GraphArenaInput {
    * a canvas that fits everything in view shrinks the graph to make room for them. Default true.
    */
   strongGravity?: boolean;
+  /**
+   * Keeps nodes from overlapping at the sizes the spec gives them. Sizes count as layout units,
+   * so draw the graph with `GraphCanvas`'s `nodeScale="graph"`. Default true.
+   */
+  preventOverlap?: boolean;
 }
 
 export interface GraphArena extends UndoState {
@@ -115,6 +120,7 @@ export function useGraphArena({
   layout = "barnesHut",
   ticksPerFrame = 1,
   strongGravity = true,
+  preventOverlap = true,
 }: GraphArenaInput): GraphArena {
   const ready = useCoreReady();
   const [opened, setOpened] = useState<Opened | null>(null);
@@ -126,8 +132,8 @@ export function useGraphArena({
   const positions = useMemo(() => createPositionStream(), []);
 
   // Read by queued work when it runs, not when it was queued.
-  const live = useRef({ spec, theme, layout, ticksPerFrame, strongGravity });
-  live.current = { spec, theme, layout, ticksPerFrame, strongGravity };
+  const live = useRef({ spec, theme, layout, ticksPerFrame, strongGravity, preventOverlap });
+  live.current = { spec, theme, layout, ticksPerFrame, strongGravity, preventOverlap };
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   // One loop per open arena. `again` asks a running loop to step on after it would settle,
   // for a change that arrived while its last step was under way.
@@ -205,8 +211,8 @@ export function useGraphArena({
       if (state !== loop.current || nodeCount.current === 0) return stop();
       state.again = false;
       void enqueue(async () => {
-        const { layout: algorithm, ticksPerFrame: ticks, strongGravity: strong } = live.current;
-        return opened.client.stepLayout(opened.handle, { ticks, algorithm, strongGravity: strong });
+        const { layout: algorithm, ticksPerFrame: ticks, strongGravity: strong, preventOverlap: apart } = live.current;
+        return opened.client.stepLayout(opened.handle, { ticks, algorithm, strongGravity: strong, preventOverlap: apart });
       }).then((stepped) => {
         if (state !== loop.current) return stop();
         if (stepped) {
@@ -238,7 +244,7 @@ export function useGraphArena({
   // A different layout runs from where the nodes are.
   useEffect(() => {
     if (opened && nodeCount.current > 0) wake();
-  }, [layout, strongGravity, opened, wake]);
+  }, [layout, strongGravity, preventOverlap, opened, wake]);
 
   const change = useCallback(
     async <T extends Partial<UndoState>>(job: (at: Opened) => Promise<T>, restyle: boolean): Promise<T | null> => {

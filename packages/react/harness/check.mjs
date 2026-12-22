@@ -8,8 +8,9 @@
 // of layout does, and that without 'wasm-unsafe-eval' the page says the core could not load.
 //
 // On the arena page it checks, on a worker and on the main thread, that the layout runs in
-// steps and comes to rest, that expand, collapse, drag-to-pin, undo, and redo work, and that a
-// change moves the nodes already on screen only a little.
+// steps and comes to rest, that expand, collapse, drag-to-pin, undo, and redo work, that a
+// change moves the nodes already on screen only a little, that the picture holds still under
+// someone who has zoomed in, and that light and dark mode move no node.
 //
 // Needs a Chromium for Playwright: `npx playwright install chromium`, once.
 import { readFileSync, mkdirSync } from "node:fs";
@@ -23,9 +24,9 @@ const here = fileURLToPath(new URL(".", import.meta.url));
 const shots = process.argv[2];
 if (shots) mkdirSync(shots, { recursive: true });
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".wasm": "application/wasm", ".map": "application/json" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".wasm": "application/wasm", ".map": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 const policy = (scripts) =>
-  `default-src 'none'; script-src ${scripts}; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+  `default-src 'none'; script-src ${scripts}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 const POLICIES = {
   allowed: policy("'self' 'wasm-unsafe-eval'"),
   refused: policy("'self'"),
@@ -122,7 +123,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   await shot(page, "4-1500-nodes");
   check((await state(page)).error === null, "a graph of about 1,500 nodes opens and draws");
   const legend = await page.locator('[aria-label="Graph legend"]').innerText();
-  check(/Customer Account · \d+/.test(legend) && /Unknown class · \d+/.test(legend) && /High risk/.test(legend), "the legend lists classes, unknown-class nodes and the rule that applied");
+  check(/Customer account\s+\d+/.test(legend) && /Unknown class\s+\d+/.test(legend) && /High risk/.test(legend), "the legend lists classes, unknown-class nodes and the rule that applied");
 
   // Not checks: how long the two things a user waits for take at the size the spec plans for.
   let started = Date.now();
@@ -185,9 +186,32 @@ for (const which of ["worker", "allowed"]) {
   const before = atRest(start.positions);
   const target = ids.find((id) => id.startsWith("urn:cgv:Party:id=person")) ?? ids[1];
   await page.evaluate((id) => window.__cgvArena.select(id), target);
+  // Zoom in first. New nodes are placed around the old ones, which are held, so on screen the
+  // old ones must not move at all: anything else is the camera jumping.
+  await page.mouse.move(500, 400);
+  await page.mouse.wheel(0, -300);
+  await page.waitForTimeout(700);
+  await page.evaluate((watched) => {
+    const from = window.__cgvArena.screen(watched);
+    window.__cgvSway = 0;
+    window.__cgvFrames = 0;
+    const look = () => {
+      const at = window.__cgvArena.screen(watched);
+      if (at) window.__cgvSway = Math.max(window.__cgvSway, Math.hypot(at.x - from.x, at.y - from.y));
+      window.__cgvFrames++;
+      window.__cgvLook = requestAnimationFrame(look);
+    };
+    look();
+  }, target);
   await button("Expand").click();
   await page.waitForFunction((n) => window.__cgvArena.nodes > n, start.nodes, { timeout: 10000 });
   await rest();
+  const [sway, frames] = await page.evaluate(() => {
+    cancelAnimationFrame(window.__cgvLook);
+    return [window.__cgvSway, window.__cgvFrames];
+  });
+  check(frames > 10 && sway < 1, `${where}: zoomed in, the picture held still while new nodes were laid out (${sway.toFixed(2)} px over ${frames} frames)`);
+  await button("Fit to screen").click();
   const expanded = await arena();
   const shift = moves(before, atRest(expanded.positions));
   const span = Math.max(...Object.values(before).map(([x, y]) => Math.hypot(x, y)));
@@ -195,6 +219,13 @@ for (const which of ["worker", "allowed"]) {
   console.log(`info  ${where}: after the expand, nodes already shown moved at most ${Math.max(...shift).toFixed(1)} (median ${shift.sort((a, b) => a - b)[Math.floor(shift.length / 2)].toFixed(1)}); the layout spans ${span.toFixed(0)}`);
   check(expanded.canUndo && !expanded.canRedo, `${where}: the expand can be undone`);
   await shot(page, `7-arena-${which}-expanded`);
+
+  // Light and dark mode repaint and move nothing.
+  await page.getByRole("button", { name: /^Switch to (light|dark) mode$/ }).click();
+  await shot(page, `7-arena-${which}-other-mode`);
+  // Layout frames carry 32-bit numbers and a repaint rounds to four places, hence not exactly zero.
+  const repainted = Math.max(...moves(atRest(expanded.positions), atRest((await arena()).positions)));
+  check(repainted < 0.001, `${where}: switching between light and dark moved no node`);
 
   // Drag a node: it is pinned where it was let go.
   const dragged = ids.find((id) => id !== target) ?? ids[0];
@@ -247,8 +278,9 @@ for (const which of ["worker", "allowed"]) {
 
   // Everything at once: time to rest.
   const t0 = Date.now();
+  await page.getByText("Settings", { exact: true }).click();
   await page.getByLabel("Ticks per frame").selectOption("3");
-  await page.getByRole("button", { name: /^Add the rest/ }).click();
+  await page.getByRole("button", { name: /^Add all/ }).click();
   await page.waitForFunction(() => window.__cgvArena.nodes > 250, null, { timeout: 15000 });
   await rest(60000);
   console.log(`info  ${where}: adding the rest (${(await arena()).nodes} nodes) and laying them out to rest: ${Date.now() - t0} ms`);

@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { fadeColor, paintColor } from "../src/color.js";
+import { focusOn } from "../src/focus.js";
+import { buildGraph } from "../src/graph.js";
+import { placeLabels, shorten, type Box } from "../src/labels.js";
+import { approach, atLeast, extentOf } from "../src/viewBox.js";
+import { conformance, ID, resolve, withHidden } from "./fixtures.js";
+
+const graphOf = (from: Parameters<typeof resolve>[0]) => {
+  const { resolved, session } = resolve(from);
+  session.close();
+  return buildGraph(resolved);
+};
+
+test("where labels collide the more important one is drawn, then the one of the larger node", () => {
+  const at = (key: string, x: number, priority: number, size: number) => ({ key, priority, size, box: { x, y: 0, width: 50, height: 15 } });
+  const taken: Box[] = [];
+  const placed = placeLabels([at("small", 0, 0, 4), at("large", 20, 0, 9), at("focus", 60, 2, 4), at("clear", 200, 0, 1)], taken);
+  // "focus" goes first and rules out "large"; "small" is clear of it.
+  assert.deepEqual(placed.map((l) => l.key), ["focus", "small", "clear"]);
+  assert.equal(taken.length, 3);
+  assert.deepEqual(placeLabels([at("late", 210, 1, 5)], taken), [], "boxes already taken count");
+});
+
+test("a node keeps labels off, except its own, a much larger node's, and that of the node in focus", () => {
+  const box = { x: 0, y: 0, width: 50, height: 15 };
+  const drawn = (key: string, size: number, priority = 0) =>
+    placeLabels([{ key, size, priority, box }], [{ x: 40, y: 0, width: 10, height: 10, node: { id: "n", size: 5 } }]).length === 1;
+  assert.equal(drawn("other", 5), false);
+  assert.equal(drawn("n", 5), true);
+  assert.equal(drawn("large", 12), true);
+  assert.equal(drawn("other", 5, 2), true);
+});
+
+test("equal labels are placed in the order of their keys, whatever order they come in", () => {
+  const at = (key: string) => ({ key, priority: 0, size: 5, box: { x: 0, y: 0, width: 10, height: 10 } });
+  assert.deepEqual(placeLabels([at("b"), at("a")], []).map((l) => l.key), ["a"]);
+  assert.deepEqual(placeLabels([at("a"), at("b")], []).map((l) => l.key), ["a"]);
+});
+
+test("a long label is cut short", () => {
+  assert.equal(shorten("Account 1000"), "Account 1000");
+  assert.equal(shorten("x".repeat(60)).length, 32);
+});
+
+test("the view box leaves out hidden nodes, and is null when nothing is shown", () => {
+  const graph = graphOf(withHidden);
+  graph.forEachNode((id, a) => graph.mergeNodeAttributes(id, a.hidden ? { x: 9999, y: 9999 } : { x: 1, y: 2 }));
+  assert.deepEqual(extentOf(graph), { x: [1, 1], y: [2, 2] });
+  graph.forEachNode((id) => graph.setNodeAttribute(id, "hidden", true));
+  assert.equal(extentOf(graph), null);
+});
+
+test("the view box grows around its centre, never shrinks, and arrives", () => {
+  assert.deepEqual(atLeast({ x: [0, 10], y: [0, 100] }, 50, 50), { x: [-20, 30], y: [0, 100] });
+  const to = { x: [0, 100] as [number, number], y: [0, 100] as [number, number] };
+  let box = { x: [0, 10] as [number, number], y: [0, 10] as [number, number] };
+  assert.deepEqual(approach(box, to, 0.5), { x: [0, 55], y: [0, 55] });
+  let steps = 0;
+  while (box !== to && steps < 100) {
+    box = approach(box, to, 0.14);
+    steps++;
+  }
+  assert.ok(steps > 5 && steps < 60, `${steps} steps`);
+});
+
+test("the focus is a node with its neighbours, and nothing for a node that is gone", () => {
+  const graph = graphOf(conformance);
+  const [edge] = graph.edges();
+  const [source, target] = graph.extremities(edge!);
+  assert.deepEqual([...focusOn(graph, source)!.near].sort(), [source, target].sort());
+  assert.deepEqual([...focusOn(graph, ID.U1)!.near], [ID.U1]);
+  assert.equal(focusOn(graph, "gone"), null);
+  assert.equal(focusOn(graph, null), null);
+});
+
+test("fading keeps a colour premultiplied", () => {
+  assert.equal(fadeColor("#ff0000", 0.5), paintColor("#ff0000", 0.5));
+  assert.equal(fadeColor(paintColor("#ff0000", 0.5), 0.5), "rgba(64,0,0,0.25)");
+  assert.equal(fadeColor("tomato", 0.5), "tomato");
+});

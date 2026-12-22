@@ -8,7 +8,8 @@
 import { type OntologyModel } from "./ontology.js";
 import { call } from "./wasm.js";
 
-export type ThemeMode = "light" | "dark";
+/** `arango` is the Arango colours on a light page, `arangoDark` the same on a dark one. */
+export type ThemeMode = "light" | "dark" | "arango" | "arangoDark";
 export type NodeShape = "circle" | "square" | "diamond" | "hexagon" | "triangle";
 
 export interface DerivedClassAppearance {

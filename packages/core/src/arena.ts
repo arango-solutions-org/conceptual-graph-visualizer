@@ -305,6 +305,12 @@ export class GraphWorkerClient {
       dissuadeHubs?: boolean;
       /** ForceAtlas2's strong gravity: nodes with no edges stay near the rest. A change restarts the run. */
       strongGravity?: boolean;
+      /**
+       * Moves nodes apart until none overlaps another at the sizes they were last resolved at.
+       * Sizes count as canvas units, the units of the positions. Applies to `barnesHut` and
+       * `linLog`. A change restarts the run.
+       */
+      preventOverlap?: boolean;
     } = {},
   ): Promise<ArenaFrame> {
     const { ok, columns } = await this.raw("stepLayout", { handle, ...options }, true);

@@ -16,6 +16,10 @@ pub const SHAPES: [&str; 5] = ["circle", "square", "diamond", "hexagon", "triang
 pub enum Theme {
     Light,
     Dark,
+    /// Arango's colours on a light page.
+    Arango,
+    /// Arango's colours on a dark page.
+    ArangoDark,
 }
 
 impl Theme {
@@ -23,6 +27,8 @@ impl Theme {
         match name {
             "light" => Some(Self::Light),
             "dark" => Some(Self::Dark),
+            "arango" => Some(Self::Arango),
+            "arangoDark" => Some(Self::ArangoDark),
             _ => None,
         }
     }
@@ -31,6 +37,18 @@ impl Theme {
         match self {
             Self::Light => "light",
             Self::Dark => "dark",
+            Self::Arango => "arango",
+            Self::ArangoDark => "arangoDark",
+        }
+    }
+
+    /// The part of the hue circle, in degrees, that classes are coloured from. The Arango
+    /// themes leave out red, orange, and yellow: red and orange mean a status there, so a
+    /// class can never be mistaken for a warning.
+    fn hues(self) -> (f64, f64) {
+        match self {
+            Self::Light | Self::Dark => (15.0, 375.0),
+            Self::Arango | Self::ArangoDark => (110.0, 310.0),
         }
     }
 }
@@ -53,6 +71,23 @@ pub fn default_semantic(theme: Theme) -> [(&'static str, &'static str); 6] {
             ("neutral", "#64748b"),
             ("notEvaluated", "#94a3b8"),
             ("edge", "#94a3b8"),
+        ],
+        // The status and slate colours of the Arango design tokens.
+        Theme::ArangoDark => [
+            ("good", "#05df72"),
+            ("warn", "#ff8904"),
+            ("bad", "#ff6467"),
+            ("neutral", "#90a1b9"),
+            ("notEvaluated", "#62748e"),
+            ("edge", "#62748e"),
+        ],
+        Theme::Arango => [
+            ("good", "#00a63e"),
+            ("warn", "#ca3500"),
+            ("bad", "#fb2c36"),
+            ("neutral", "#62748e"),
+            ("notEvaluated", "#90a1b9"),
+            ("edge", "#90a1b9"),
         ],
     }
 }
@@ -178,6 +213,14 @@ pub fn tree_colors_palette(index: &OntologyIndex, theme: Theme) -> BTreeMap<Stri
                         let l = (56.0 - d * 6.0).max(32.0);
                         (l, (l - 14.0).max(20.0))
                     }
+                    Theme::ArangoDark => {
+                        let l = (70.0 + d * 5.0).min(86.0);
+                        (l, l - 22.0)
+                    }
+                    Theme::Arango => {
+                        let l = (58.0 - d * 5.0).max(38.0);
+                        (l, (l - 16.0).max(20.0))
+                    }
                 };
                 self.out.insert(
                     (*iri).to_string(),
@@ -197,6 +240,7 @@ pub fn tree_colors_palette(index: &OntologyIndex, theme: Theme) -> BTreeMap<Stri
     }
 
     let mut walk = Walk { children, theme, out: BTreeMap::new() };
-    walk.assign(&roots, 15.0, 375.0, 0, 0);
+    let (first, last) = theme.hues();
+    walk.assign(&roots, first, last, 0, 0);
     walk.out
 }

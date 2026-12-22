@@ -26,7 +26,8 @@ const SHAPE_PATHS: Record<NodeShape, string> = {
   triangle: "M8 1.5l6.9 12h-13.8Z",
 };
 
-function ShapeSwatch({ shape, color, borderColor, opacity }: { shape: NodeShape; color: string; borderColor: string; opacity: number }) {
+/** A class's shape and colours, as the canvas draws them. */
+export function ShapeSwatch({ shape, color, borderColor, opacity }: { shape: NodeShape; color: string; borderColor: string; opacity: number }) {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden style={{ flex: "none" }}>
       <path d={SHAPE_PATHS[shape] ?? SHAPE_PATHS.circle} fill={color} stroke={borderColor} strokeWidth="1.5" opacity={opacity} />
@@ -45,19 +46,20 @@ function LineSwatch({ color, width, lineStyle, opacity }: { color: string; width
   );
 }
 
-function Row({ swatch, title, children }: { swatch: ReactNode; title?: string; children: ReactNode }) {
+function Row({ swatch, title, count, children }: { swatch: ReactNode; title?: string; count: string; children: ReactNode }) {
   return (
-    <li title={title} style={{ display: "flex", alignItems: "center", gap: 6, padding: "1px 0" }}>
-      {swatch}
-      <span>{children}</span>
+    <li title={title} style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 0" }}>
+      <span style={{ display: "flex", justifyContent: "center", width: 24, flex: "none" }}>{swatch}</span>
+      <span style={{ flex: 1, minWidth: 0 }}>{children}</span>
+      <span style={{ flex: "none", fontVariantNumeric: "tabular-nums" }}>{count}</span>
     </li>
   );
 }
 
 function Section({ heading, children }: { heading: string; children: ReactNode }) {
   return (
-    <section>
-      <h4 style={{ margin: "8px 0 2px", fontSize: "0.85em", fontWeight: 600, opacity: 0.7 }}>{heading}</h4>
+    <section style={{ marginBottom: 12 }}>
+      <h3 style={{ margin: "0 0 4px", fontSize: 13, lineHeight: "18px", fontWeight: 500 }}>{heading}</h3>
       <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{children}</ul>
     </section>
   );
@@ -71,30 +73,30 @@ export function GraphLegend({ graph, ontology = null, className, style }: GraphL
     <ShapeSwatch shape="circle" color={entry.color} borderColor={entry.color} opacity={1} />
   );
   return (
-    <div className={className} style={{ color: CHROME[theme].label, ...style }} aria-label="Graph legend">
+    <div className={className} style={{ color: CHROME[theme].label, fontSize: 14, lineHeight: "20px", ...style }} aria-label="Graph legend">
       {(rows.classes.length > 0 || rows.unknownClass || rows.noClass) && (
         <Section heading="Classes">
           {rows.classes.map((c) => (
-            <Row key={c.iri} title={c.iri}
+            <Row key={c.iri} title={c.iri} count={countText(c)}
               swatch={<ShapeSwatch shape={c.shape} color={c.color} borderColor={c.borderColor} opacity={c.opacity} />}>
-              {c.label} · {countText(c)}
-              {c.proposed && <em> · proposed, {Math.round(c.confidence * 100)}%</em>}
+              {c.label}
+              {c.proposed && ` (proposed, ${Math.round(c.confidence * 100)}%)`}
             </Row>
           ))}
           {rows.unknownClass && (
-            <Row title={rows.unknownClass.classes.join("\n")} swatch={grey(rows.unknownClass)}>
-              Unknown class · {countText(rows.unknownClass)}
+            <Row title={rows.unknownClass.classes.join("\n")} count={countText(rows.unknownClass)} swatch={grey(rows.unknownClass)}>
+              Unknown class
             </Row>
           )}
-          {rows.noClass && <Row swatch={grey(rows.noClass)}>No class · {countText(rows.noClass)}</Row>}
+          {rows.noClass && <Row count={countText(rows.noClass)} swatch={grey(rows.noClass)}>No class</Row>}
         </Section>
       )}
       {rows.relationships.length > 0 && (
         <Section heading="Relationships">
           {rows.relationships.map((r) => (
-            <Row key={r.property ?? ""} title={r.property ?? undefined}
+            <Row key={r.property ?? ""} title={r.property ?? undefined} count={countText(r)}
               swatch={<LineSwatch color={r.color} width={r.width} lineStyle={r.lineStyle} opacity={r.opacity} />}>
-              {r.label} · {countText(r)}
+              {r.label}
             </Row>
           ))}
         </Section>
@@ -102,13 +104,13 @@ export function GraphLegend({ graph, ontology = null, className, style }: GraphL
       {rows.rules.length > 0 && (
         <Section heading="Rules applied">
           {rows.rules.map((r) => (
-            <Row key={`${r.scope}:${r.id}`} title={r.id}
+            <Row key={`${r.scope}:${r.id}`} title={r.id} count={String(r.count)}
               swatch={
                 r.scope === "edge"
                   ? <LineSwatch color={r.color ?? "currentColor"} width={2} lineStyle="solid" opacity={r.color ? 1 : 0.4} />
                   : <ShapeSwatch shape="circle" color={r.color ?? "transparent"} borderColor={r.color ?? "currentColor"} opacity={1} />
               }>
-              {r.label} · {r.count}
+              {r.label}
             </Row>
           ))}
         </Section>

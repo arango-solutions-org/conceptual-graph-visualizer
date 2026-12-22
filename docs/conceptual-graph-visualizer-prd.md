@@ -160,7 +160,8 @@ colors, three-valued `present` / `null` / `partial` handling, unknown
 classes drawn as not-evaluated, and a legend computed from what is on
 screen. Nodes and edges are ordered by conceptual id before layout. The
 seeded layouts are `forceAtlas2`, `circular`, and `grid`. A style or theme
-change does not move nodes whose positions were pinned.
+change does not move nodes whose positions were pinned. A spec may size
+nodes by degree (`styles.defaults.nodeSizeByDegree`).
 
 This requirement is the Phase 0 layout. `CGV-FR-6` replaces the force
 algorithm for large graphs. It does not remove circular or grid.
@@ -238,7 +239,8 @@ the layout unless the user asks.
 - Edge picking as a first-class target, distinct from node picking.
 - Drag-to-pin: a dragged node writes its position back to the arena and
   the next paint keeps it.
-- An `"arango"` theme alongside `light` and `dark`.
+- An `"arango"` theme alongside `light` and `dark`, with `"arangoDark"`
+  for dark pages.
 
 Actions stay `readOnly: true`. The canvas does not write the store.
 

@@ -25,6 +25,10 @@ export interface NodeAttributes {
   hidden: boolean;
   /** Set while the pointer is over the node. */
   highlighted?: boolean;
+  /** Set by the canvas for the selected node: the colour of the ring around it. */
+  ringColor?: string;
+  /** Set by the canvas for a pinned node: the colour of the dot in its middle. */
+  pinColor?: string;
   resolvedClass: string | null;
   status: string;
 }

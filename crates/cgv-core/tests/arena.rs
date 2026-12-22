@@ -787,3 +787,37 @@ fn nodes_a_resolve_placed_get_a_full_layout_around_the_settled_ones() {
     assert_eq!(done["settled"], true);
     close(handle);
 }
+
+#[test]
+fn prevent_overlap_spreads_nodes_by_the_size_they_were_drawn_at() {
+    let nearest = |prevent: bool| {
+        let handle = open();
+        let ids: Vec<String> = (0..14).map(|i| format!("n{i:02}")).collect();
+        let nodes: Vec<Value> = ids.iter().map(|id| json!({ "id": id, "label": id })).collect();
+        let edges: Vec<Value> =
+            ids[1..].iter().map(|id| json!({ "id": format!("e-{id}"), "source": "n00", "target": id })).collect();
+        call("applyDelta", &json!({ "handle": handle, "upsertNodes": nodes, "upsertEdges": edges }));
+        let mut large = spec("circular", "arango");
+        large["styles"]["defaults"]["nodeSize"] = json!(60);
+        ok(&call("resolveArena", &json!({ "handle": handle, "spec": large })));
+        // In single ticks, as the canvas runs it.
+        let mut last = Value::Null;
+        for _ in 0..100 {
+            last = call("stepLayout", &json!({ "handle": handle, "ticks": 1, "preventOverlap": prevent }));
+        }
+        assert_eq!(ok(&last)["settled"], true);
+        close(handle);
+        let xy: Vec<f64> = last["ok"]["xy"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
+        let mut nearest = f64::INFINITY;
+        for i in 0..ids.len() {
+            for j in i + 1..ids.len() {
+                let (dx, dy) = (xy[2 * i] - xy[2 * j], xy[2 * i + 1] - xy[2 * j + 1]);
+                nearest = nearest.min((dx * dx + dy * dy).sqrt());
+            }
+        }
+        nearest
+    };
+    assert!(nearest(false) < 120.0, "{}", nearest(false));
+    // Two radii of 60, stretched to the corners of the widest shape, and a gap for each.
+    assert!(nearest(true) > 165.0, "{}", nearest(true));
+}
