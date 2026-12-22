@@ -127,3 +127,41 @@ export function paintGraph(graph: CanvasGraph, resolved: ResolvedGraph): void {
   let e = 0;
   graph.updateEachEdgeAttributes(() => edgeAttributes(columns, e++));
 }
+
+/**
+ * Brings a graph in line with a new answer whose nodes and edges may differ: nodes and edges
+ * the answer no longer has are dropped, new ones are added, and every one that stays takes
+ * its look and position from the columns. Sigma keeps its camera, so a graph that grows or
+ * shrinks in place (an arena) does not jump back to a fitted view on every change.
+ */
+export function syncGraph(graph: CanvasGraph, resolved: ResolvedGraph): void {
+  checkAligned(resolved);
+  const { view, order, columns } = resolved;
+  const nodeIds = new Set<string>();
+  order.nodeOrder.forEach((inputIndex, i) => {
+    const id = view.nodes[inputIndex]!.id;
+    if (nodeIds.has(id)) throw new Error(`@cgv/react: duplicate node id in graph view: ${id}`);
+    nodeIds.add(id);
+    if (graph.hasNode(id)) {
+      graph.replaceNodeAttributes(id, nodeAttributes(columns, i, graph.getNodeAttribute(id, "highlighted")));
+    } else {
+      graph.addNode(id, nodeAttributes(columns, i, undefined));
+    }
+  });
+  const edgeIds = new Set<string>();
+  order.edgeOrder.forEach((inputIndex, i) => {
+    const edge = view.edges[inputIndex]!;
+    if (edgeIds.has(edge.id)) throw new Error(`@cgv/react: duplicate edge id in graph view: ${edge.id}`);
+    edgeIds.add(edge.id);
+    if (graph.hasEdge(edge.id) && (graph.source(edge.id) !== edge.source || graph.target(edge.id) !== edge.target)) {
+      graph.dropEdge(edge.id);
+    }
+    if (graph.hasEdge(edge.id)) {
+      graph.replaceEdgeAttributes(edge.id, edgeAttributes(columns, i));
+    } else {
+      graph.addDirectedEdgeWithKey(edge.id, edge.source, edge.target, edgeAttributes(columns, i));
+    }
+  });
+  for (const id of graph.edges()) if (!edgeIds.has(id)) graph.dropEdge(id);
+  for (const id of graph.nodes()) if (!nodeIds.has(id)) graph.dropNode(id);
+}

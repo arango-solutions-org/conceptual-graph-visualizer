@@ -45,7 +45,8 @@ export function canonicalizeGraphView(view: GraphView): {
  *   pairwise seeded force layout whose recorded answers are pinned.
  * - `barnesHut`: ForceAtlas2 with a Barnes-Hut quadtree.
  * - `linLog`: the same in LinLog mode, with hub dissuasion. `linLog` and `dissuadeHubs` switch
- *   either mode on or off for `barnesHut` and `linLog`.
+ *   either mode on or off for `barnesHut` and `linLog`; `strongGravity` keeps nodes with no
+ *   edges near the rest.
  * - `radial`, `layeredDag`: anchored rings and longest-path layers.
  */
 export type LayoutAlgorithm =
@@ -63,7 +64,7 @@ export type LayoutAlgorithm =
  */
 export function computeDeterministicLayout(
   view: GraphView,
-  options: { algorithm?: LayoutAlgorithm; seed?: number; linLog?: boolean; dissuadeHubs?: boolean } = {}
+  options: { algorithm?: LayoutAlgorithm; seed?: number; linLog?: boolean; dissuadeHubs?: boolean; strongGravity?: boolean } = {}
 ): Map<string, Point2D> {
   const placed = call<{ ids: string[]; xy: number[] }>("layout", {
     ...idsOf(view),
@@ -71,6 +72,7 @@ export function computeDeterministicLayout(
     seed: options.seed,
     linLog: options.linLog,
     dissuadeHubs: options.dissuadeHubs,
+    strongGravity: options.strongGravity,
   });
   return new Map(placed.ids.map((id, i) => [id, { x: placed.xy[2 * i]!, y: placed.xy[2 * i + 1]! }]));
 }

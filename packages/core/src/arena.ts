@@ -5,6 +5,7 @@
  */
 
 import { type DisplaySpec } from "./spec.js";
+import { type ResolvedColumns } from "./resolve.js";
 import { type OntologyModel } from "./ontology.js";
 import { call, readArenaColumns, type ArenaColumnBuffers, type WasmBytes } from "./wasm.js";
 
@@ -26,6 +27,8 @@ export interface ArenaEdgeDelta {
   target: string;
   label?: string;
   property?: string;
+  attributes?: Record<string, unknown>;
+  attributeState?: Record<string, "present" | "null" | "partial">;
   synthetic?: boolean;
 }
 
@@ -47,10 +50,17 @@ export interface AdmissionRefusal {
   edgeLimit: number;
 }
 
-export interface DeltaReceipt {
+/** Whether there is a change to undo or redo, after the call that returned it. */
+export interface UndoState {
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
+export interface DeltaReceipt extends Partial<UndoState> {
   nodeCount?: number;
   edgeCount?: number;
   upserted?: Array<Record<string, unknown>>;
+  /** Set instead of the rest when the delta would pass the admission ceiling; nothing changed. */
   refused?: AdmissionRefusal;
 }
 
@@ -65,6 +75,11 @@ export interface ArenaFrame extends ArenaColumnBuffers {
   tick?: number;
   /** The current run has cooled: further steps move nothing until the graph changes. */
   settled?: boolean;
+  /**
+   * From `resolve` with `{ resolved: true }`: the full answer, the shape `GraphSession`'s
+   * `resolveColumns` gives, with nodes in the order of `ids` and edges in the order of `edgeIds`.
+   */
+  resolved?: ResolvedColumns;
 }
 
 /**
@@ -73,7 +88,7 @@ export interface ArenaFrame extends ArenaColumnBuffers {
  * away. `anchorSeedIds` and `meta` are present only when they changed. `delta` is null when
  * there was nothing to undo or redo.
  */
-export interface UndoReceipt {
+export interface UndoReceipt extends UndoState {
   delta: {
     upsertNodes: Array<Record<string, unknown>>;
     upsertEdges: Array<Record<string, unknown>>;
@@ -84,8 +99,6 @@ export interface UndoReceipt {
   } | null;
   nodeCount: number;
   edgeCount: number;
-  canUndo: boolean;
-  canRedo: boolean;
 }
 
 interface WorkerLike {
@@ -218,7 +231,13 @@ export class GraphWorkerClient {
         worker.onmessage = (event) => client.onMessage(event.data);
         worker.onerror = (event) => client.failAll(event.message ?? "graph worker failed");
         const wasm = wasmBuffer(wasmBytes);
-        await client.rpc({ type: "init", wasm }, [wasm]);
+        try {
+          await client.rpc({ type: "init", wasm }, [wasm]);
+        } catch (failed) {
+          // A page whose content security policy refuses blob: workers ends up here.
+          worker.terminate();
+          throw failed;
+        }
         return client;
       } catch {
         // The direct module on this thread answers the same calls.
@@ -236,25 +255,44 @@ export class GraphWorkerClient {
     return (await this.raw("applyDelta", { handle, ...delta }, false)).ok as DeltaReceipt;
   }
 
-  async pinPositions(handle: number, positionsById: Record<string, { x: number; y: number }>): Promise<void> {
-    await this.raw("pinPositions", { handle, positions: positionsById }, false);
+  async pinPositions(
+    handle: number,
+    positionsById: Record<string, { x: number; y: number }>,
+  ): Promise<UndoState & { pinned: string[] }> {
+    return (await this.raw("pinPositions", { handle, positions: positionsById }, false)).ok as UndoState & { pinned: string[] };
   }
 
-  async unpinNodes(handle: number, nodeIds: string[]): Promise<void> {
-    await this.raw("unpinNodes", { handle, nodeIds }, false);
+  async unpinNodes(handle: number, nodeIds: string[]): Promise<UndoState & { unpinned: string[] }> {
+    return (await this.raw("unpinNodes", { handle, nodeIds }, false)).ok as UndoState & { unpinned: string[] };
   }
 
-  async collapseNeighborhood(handle: number, seedId: string): Promise<{ removedNodeIds: string[]; nodeIds: string[] }> {
-    return (await this.raw("collapseNeighborhood", { handle, seedId }, false)).ok as {
+  async collapseNeighborhood(
+    handle: number,
+    seedId: string,
+  ): Promise<UndoState & { removedNodeIds: string[]; removedEdgeIds: string[]; nodeIds: string[]; edgeIds: string[] }> {
+    return (await this.raw("collapseNeighborhood", { handle, seedId }, false)).ok as UndoState & {
       removedNodeIds: string[];
+      removedEdgeIds: string[];
       nodeIds: string[];
+      edgeIds: string[];
     };
   }
 
-  async resolve(handle: number, spec: DisplaySpec, theme?: string): Promise<ArenaFrame> {
-    const { ok, columns } = await this.raw("resolveArena", { handle, spec, theme }, true);
-    const body = ok as { ids: string[]; edgeIds: string[]; theme: string };
-    return { ids: body.ids, edgeIds: body.edgeIds, theme: body.theme, ...(columns as ArenaColumnBuffers) };
+  /**
+   * Places nodes that have no position yet, styles every node and edge, and returns the packed
+   * columns. With `{ resolved: true }` the frame also carries the full answer as `resolved`,
+   * which is what a canvas draws.
+   */
+  async resolve(handle: number, spec: DisplaySpec, theme?: string, options: { resolved?: boolean } = {}): Promise<ArenaFrame> {
+    const { ok, columns } = await this.raw("resolveArena", { handle, spec, theme, resolved: options.resolved ?? false }, true);
+    const body = ok as { ids: string[]; edgeIds: string[]; theme: string; resolved?: ResolvedColumns };
+    return {
+      ids: body.ids,
+      edgeIds: body.edgeIds,
+      theme: body.theme,
+      ...(body.resolved ? { resolved: body.resolved } : {}),
+      ...(columns as ArenaColumnBuffers),
+    };
   }
 
   async stepLayout(
@@ -265,11 +303,13 @@ export class GraphWorkerClient {
       seed?: number;
       linLog?: boolean;
       dissuadeHubs?: boolean;
+      /** ForceAtlas2's strong gravity: nodes with no edges stay near the rest. A change restarts the run. */
+      strongGravity?: boolean;
     } = {},
   ): Promise<ArenaFrame> {
     const { ok, columns } = await this.raw("stepLayout", { handle, ...options }, true);
-    const body = ok as { ids: string[]; tick: number; settled: boolean };
-    return { ids: body.ids, edgeIds: [], tick: body.tick, settled: body.settled, ...(columns as ArenaColumnBuffers) };
+    const body = ok as { ids: string[]; edgeIds: string[]; tick: number; settled: boolean };
+    return { ids: body.ids, edgeIds: body.edgeIds, tick: body.tick, settled: body.settled, ...(columns as ArenaColumnBuffers) };
   }
 
   /**

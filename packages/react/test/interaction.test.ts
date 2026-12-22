@@ -94,6 +94,32 @@ test("dragging a node moves it and keeps the camera from panning", () => {
   assert.equal(prevented, 1);
 });
 
+test("letting go of a dragged node reports where, and only after it moved", () => {
+  const graph = conformanceGraph();
+  const handlers = new Map<string, (e?: unknown) => void>();
+  const renderer = {
+    on(event: string, handler: (e?: unknown) => void) {
+      handlers.set(event, handler);
+      return renderer;
+    },
+    refresh() {},
+    getContainer: () => ({ style: { cursor: "" } }),
+    viewportToGraph: (point: { x: number; y: number }) => point,
+  };
+  const drops: Array<[string, number, number]> = [];
+  const drag = bindNodeDrag(renderer as NodeDragSource, graph, () => (id, at) => drops.push([id, at.x, at.y]));
+  // A click without a move is not a drop.
+  handlers.get("downNode")!({ node: ID.A1 });
+  assert.equal(drag.dragging(), ID.A1);
+  handlers.get("upNode")!();
+  assert.equal(drag.dragging(), null);
+  assert.deepEqual(drops, []);
+  handlers.get("downNode")!({ node: ID.A2 });
+  handlers.get("moveBody")!({ event: { x: 40, y: -7, preventSigmaDefault: () => {} } });
+  handlers.get("upStage")!();
+  assert.deepEqual(drops, [[ID.A2, 40, -7]]);
+});
+
 test("the callbacks in force at the time of the event are the ones called", () => {
   const { renderer, fire } = fakeRenderer();
   const seen: string[] = [];

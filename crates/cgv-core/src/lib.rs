@@ -45,6 +45,8 @@ struct GraphIn<'a> {
     lin_log: Option<bool>,
     #[serde(default, rename = "dissuadeHubs")]
     dissuade_hubs: Option<bool>,
+    #[serde(default, rename = "strongGravity")]
+    strong_gravity: Option<bool>,
     #[serde(default)]
     theta: Option<f64>,
 }
@@ -180,7 +182,7 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
             let edges = edge_refs(&g.edges);
             let seed = g.seed.unwrap_or(42) as u32;
             let placed = if matches!(algorithm, order::Algorithm::BarnesHut | order::Algorithm::LinLog)
-                && (g.lin_log.is_some() || g.dissuade_hubs.is_some() || g.theta.is_some())
+                && (g.lin_log.is_some() || g.dissuade_hubs.is_some() || g.strong_gravity.is_some() || g.theta.is_some())
             {
                 let lin_log = g.lin_log.unwrap_or(algorithm == order::Algorithm::LinLog);
                 let dissuade_hubs = g.dissuade_hubs.unwrap_or(algorithm == order::Algorithm::LinLog);
@@ -189,7 +191,13 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
                     &nodes,
                     &edges,
                     seed,
-                    layout::ForceOptions { lin_log, dissuade_hubs, theta, iterations: layout::FORCE_ITERATIONS },
+                    layout::ForceOptions {
+                        lin_log,
+                        dissuade_hubs,
+                        strong_gravity: g.strong_gravity.unwrap_or(false),
+                        theta,
+                        iterations: layout::FORCE_ITERATIONS,
+                    },
                     None,
                 )
             } else {

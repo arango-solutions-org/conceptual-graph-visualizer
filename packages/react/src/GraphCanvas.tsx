@@ -12,10 +12,11 @@ import { drawDiscNodeLabel } from "sigma/rendering";
 
 import { fitState, focusState } from "./camera.js";
 import { EdgeStyledArrowProgram } from "./edgeProgram.js";
-import { buildGraph, paintGraph, type CanvasGraph, type EdgeAttributes, type NodeAttributes, type ResolvedGraph } from "./graph.js";
+import { buildGraph, paintGraph, syncGraph, type CanvasGraph, type EdgeAttributes, type NodeAttributes, type ResolvedGraph } from "./graph.js";
 import { CHROME } from "./chrome.js";
 import { drawNodeHover } from "./hover.js";
-import { bindInteractions, bindNodeDrag, type InteractionCallbacks } from "./interaction.js";
+import { bindInteractions, bindNodeDrag, type InteractionCallbacks, type NodeDrag } from "./interaction.js";
+import type { PositionStream } from "./positions.js";
 import { NodeShapeProgram } from "./shapeProgram.js";
 
 export interface GraphCanvasProps extends InteractionCallbacks {
@@ -27,6 +28,16 @@ export interface GraphCanvasProps extends InteractionCallbacks {
   emptyMessage?: string;
   className?: string;
   style?: CSSProperties;
+  /**
+   * For a graph that grows and shrinks in place, such as one from `useGraphArena`: a new
+   * answer with other nodes or edges updates the drawing instead of starting a new one, so
+   * the camera stays where it is.
+   */
+  incremental?: boolean;
+  /** Positions to follow between answers, such as a layout running in steps. */
+  positions?: PositionStream | null;
+  /** A node was dragged and let go here. */
+  onNodeDrop?: (id: string, at: { x: number; y: number }) => void;
 }
 
 export interface GraphCanvasHandle {
@@ -36,6 +47,8 @@ export interface GraphCanvasHandle {
   focusNode: (id: string) => void;
   /** Where every node is drawn, by id. For checks that a repaint moved nothing. */
   positions: () => Map<string, { x: number; y: number }>;
+  /** Where a node is on screen, in pixels from the canvas's top left; null if it is not drawn. */
+  nodeViewport: (id: string) => { x: number; y: number } | null;
 }
 
 /** Stop waiting for a sized container after 30 tries 100 ms apart. */
@@ -50,24 +63,41 @@ function applyTheme(renderer: Renderer, theme: ThemeMode): void {
 }
 
 export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function GraphCanvas(
-  { graph: resolved, selected = null, emptyMessage = "Nothing to draw.", className, style, onSelect, onClearSelection, onHover },
+  {
+    graph: resolved,
+    selected = null,
+    emptyMessage = "Nothing to draw.",
+    className,
+    style,
+    incremental = false,
+    positions = null,
+    onSelect,
+    onClearSelection,
+    onHover,
+    onNodeDrop,
+  },
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sigmaRef = useRef<Renderer | null>(null);
   const graphRef = useRef<CanvasGraph | null>(null);
   const paintedRef = useRef<ResolvedGraph | null>(null);
+  const dragRef = useRef<NodeDrag | null>(null);
   const callbacksRef = useRef<InteractionCallbacks>({});
   callbacksRef.current = { onSelect, onClearSelection, onHover };
+  const dropRef = useRef(onNodeDrop);
+  dropRef.current = onNodeDrop;
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
   const resolvedRef = useRef(resolved);
   resolvedRef.current = resolved;
 
   // One renderer per opened graph. `order` is the session, which changes exactly when the view
-  // or the ontology does; a new spec or theme keeps it and only repaints (below).
-  const topology = resolved?.order ?? null;
+  // or the ontology does; a new spec or theme keeps it and only repaints (below). An
+  // incremental canvas keeps one renderer for as long as it has nodes to draw.
   const nodeCount = resolved?.order.nodeOrder.length ?? 0;
+  const topology = incremental ? "incremental" : (resolved?.order ?? null);
+  const rebuild = incremental ? nodeCount > 0 : nodeCount;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -95,7 +125,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     applyTheme(renderer, current.columns.theme);
     sigmaRef.current = renderer;
     bindInteractions(renderer, graph, () => callbacksRef.current);
-    bindNodeDrag(renderer, graph);
+    dragRef.current = bindNodeDrag(renderer, graph, () => dropRef.current);
 
     // Fit once the container has a size: a canvas mounted in a hidden tab has none yet.
     let killed = false;
@@ -130,21 +160,48 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       sigmaRef.current = null;
       graphRef.current = null;
       paintedRef.current = null;
+      dragRef.current = null;
     };
-  }, [topology, nodeCount]);
+  }, [topology, rebuild]);
 
   // A new answer for the same graph: repaint in place. Nothing is rebuilt and nothing is laid out.
   useEffect(() => {
     const renderer = sigmaRef.current;
     const graph = graphRef.current;
     if (!renderer || !graph || !resolved || paintedRef.current === resolved) return;
-    if (paintedRef.current?.order !== resolved.order) return; // the effect above is about to rebuild
-    const themeChanged = paintedRef.current.columns.theme !== resolved.columns.theme;
-    paintGraph(graph, resolved);
+    const sameGraph = paintedRef.current?.order === resolved.order;
+    if (!sameGraph && !incremental) return; // the effect above is about to rebuild
+    const themeChanged = paintedRef.current?.columns.theme !== resolved.columns.theme;
+    if (sameGraph) paintGraph(graph, resolved);
+    else syncGraph(graph, resolved);
     paintedRef.current = resolved;
     if (themeChanged) applyTheme(renderer, resolved.columns.theme);
     renderer.refresh();
-  }, [resolved]);
+  }, [resolved, incremental]);
+
+  // Follow positions between answers. A node being dragged stays under the pointer.
+  useEffect(() => {
+    if (!positions) return;
+    return positions.subscribe((frame) => {
+      const renderer = sigmaRef.current;
+      const graph = graphRef.current;
+      if (!renderer || !graph) return;
+      const row = new Map<string, number>();
+      frame.ids.forEach((id, i) => row.set(id, i));
+      const held = dragRef.current?.dragging() ?? null;
+      graph.updateEachNodeAttributes(
+        (id, attributes) => {
+          const i = row.get(id);
+          if (i === undefined || id === held) return attributes;
+          attributes.x = frame.x[i]!;
+          attributes.y = frame.y[i]!;
+          return attributes;
+        },
+        { attributes: ["x", "y"] },
+      );
+      renderer.refresh();
+    });
+  }, [positions]);
 
   useEffect(() => {
     sigmaRef.current?.refresh();
@@ -169,6 +226,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       const at = new Map<string, { x: number; y: number }>();
       graphRef.current?.forEachNode((id, a) => at.set(id, { x: a.x, y: a.y }));
       return at;
+    },
+    nodeViewport: (id: string) => {
+      const s = sigmaRef.current;
+      const g = graphRef.current;
+      if (!s || !g || !g.hasNode(id) || g.getNodeAttribute(id, "hidden")) return null;
+      return s.graphToViewport({ x: g.getNodeAttribute(id, "x"), y: g.getNodeAttribute(id, "y") });
     },
   }), []);
 

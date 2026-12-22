@@ -586,9 +586,13 @@ fn undo_reverses_a_delta_and_redo_puts_it_back() {
 #[test]
 fn a_new_change_after_undo_ends_redo() {
     let handle = open();
-    call("applyDelta", &json!({ "handle": handle, "upsertNodes": [{ "id": "a", "label": "A" }] }));
+    let first = call("applyDelta", &json!({ "handle": handle, "upsertNodes": [{ "id": "a", "label": "A" }] }));
+    assert_eq!((ok(&first)["canUndo"].clone(), ok(&first)["canRedo"].clone()), (json!(true), json!(false)));
     call("applyDelta", &json!({ "handle": handle, "upsertNodes": [{ "id": "b", "label": "B" }] }));
     assert_eq!(undo(handle)["canRedo"], true);
+    let pinned = call("pinPositions", &json!({ "handle": handle, "positions": { "a": { "x": 1.0, "y": 1.0 } } }));
+    assert_eq!(ok(&pinned)["canRedo"], false);
+    undo(handle);
     call("applyDelta", &json!({ "handle": handle, "upsertNodes": [{ "id": "c", "label": "C" }] }));
     let nothing = redo(handle);
     assert_eq!(nothing["delta"], Value::Null);
@@ -712,5 +716,74 @@ fn history_keeps_the_last_hundred_changes() {
     assert!(undo(handle)["delta"].is_null());
     // The first change is past the limit, so its node stays.
     assert_eq!(ok(&call("describeArena", &json!({ "handle": handle })))["nodeCount"], 1);
+    close(handle);
+}
+
+#[test]
+fn resolve_can_return_the_full_answer_in_column_order() {
+    let handle = open();
+    call(
+        "applyDelta",
+        &json!({
+            "handle": handle,
+            "upsertNodes": [{ "id": "b", "label": "Bee" }, { "id": "a", "label": "Ay" }],
+            "upsertEdges": [{ "id": "ab", "source": "a", "target": "b", "label": "links" }]
+        }),
+    );
+    let plain = ok(&call("resolveArena", &json!({ "handle": handle, "spec": spec("grid", "dark") }))).clone();
+    assert!(plain.get("resolved").is_none());
+    let full =
+        ok(&call("resolveArena", &json!({ "handle": handle, "spec": spec("grid", "dark"), "resolved": true }))).clone();
+    assert_eq!(full["ids"], json!(["a", "b"]));
+    let resolved = &full["resolved"];
+    let strings = resolved["strings"].as_array().unwrap();
+    let labels: Vec<&str> = resolved["nodes"]["label"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|at| strings[at.as_u64().unwrap() as usize].as_str().unwrap())
+        .collect();
+    assert_eq!(labels, ["Ay", "Bee"]);
+    assert_eq!(resolved["edges"]["width"].as_array().unwrap().len(), 1);
+    assert_eq!(resolved["theme"], "dark");
+    let x = resolved["nodes"]["x"].as_array().unwrap();
+    assert_eq!(x[0].as_f64().unwrap(), node(handle, "a")["x"].as_f64().unwrap());
+
+    let stepped = ok(&call("stepLayout", &json!({ "handle": handle, "ticks": 1 }))).clone();
+    assert_eq!(stepped["edgeIds"], json!(["ab"]));
+    close(handle);
+}
+
+#[test]
+fn nodes_a_resolve_placed_get_a_full_layout_around_the_settled_ones() {
+    // A resolve gives new nodes a position so they can be drawn. The step after it used to take
+    // that for a real position and run only a short warm reheat, so newcomers stayed where the
+    // resolve put them.
+    let (handle, ids) = settled_tree();
+    let (settled, _) = step(handle, 0);
+    let newcomers: Vec<Value> = (0..20).map(|i| json!({ "id": format!("m{i:03}"), "label": "m" })).collect();
+    let links: Vec<Value> =
+        (0..20).map(|i| json!({ "id": format!("f{i:03}"), "source": ids[i], "target": format!("m{i:03}") })).collect();
+    call("applyDelta", &json!({ "handle": handle, "upsertNodes": newcomers, "upsertEdges": links }));
+    call("resolveArena", &json!({ "handle": handle, "spec": spec("circular", "dark") }));
+    let drawn = graph(handle);
+    let (after, body) = step(handle, 10);
+    // A cold run: ten ticks in, it is still going.
+    assert_eq!(body["tick"], 10);
+    assert_eq!(body["settled"], false);
+    let start = |id: &str| {
+        let node = drawn["nodes"].as_array().unwrap().iter().find(|node| node["id"] == id).unwrap();
+        (node["x"].as_f64().unwrap(), node["y"].as_f64().unwrap())
+    };
+    let moved = |id: &str| {
+        let (x, y) = start(id);
+        let (ax, ay) = after[id];
+        ((ax - x).powi(2) + (ay - y).powi(2)).sqrt()
+    };
+    // The layout on screen holds still while the newcomers find room around it.
+    assert!(ids.iter().all(|id| after[id] == settled[id]));
+    assert!((0..20).map(|i| moved(&format!("m{i:03}"))).fold(0.0, f64::max) > 50.0);
+    let (_, done) = step(handle, 100);
+    assert_eq!(done["settled"], true);
     close(handle);
 }

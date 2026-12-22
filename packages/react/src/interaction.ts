@@ -37,9 +37,23 @@ export interface NodeDragSource {
   refresh(): void;
 }
 
-/** Drag a node by its id. Moving the pointer keeps the camera still. */
-export function bindNodeDrag(renderer: NodeDragSource, graph: CanvasGraph): void {
+/** What `bindNodeDrag` reports about a drag. */
+export interface NodeDrag {
+  /** The node being dragged, or null. A position from elsewhere should leave it alone. */
+  dragging: () => string | null;
+}
+
+/**
+ * Drag a node by its id. Moving the pointer keeps the camera still. `onDrop` hears where a
+ * node that actually moved was let go.
+ */
+export function bindNodeDrag(
+  renderer: NodeDragSource,
+  graph: CanvasGraph,
+  onDrop: () => ((id: string, at: { x: number; y: number }) => void) | undefined = () => undefined,
+): NodeDrag {
   let dragged: string | null = null;
+  let moved = false;
   const container = renderer.getContainer();
   const cursor = (value: string) => {
     container.style.cursor = value;
@@ -53,6 +67,7 @@ export function bindNodeDrag(renderer: NodeDragSource, graph: CanvasGraph): void
   renderer.on("downNode", ({ node }) => {
     if (!graph.hasNode(node)) return;
     dragged = node;
+    moved = false;
     cursor("grabbing");
   });
   renderer.on("moveBody", ({ event }) => {
@@ -62,15 +77,21 @@ export function bindNodeDrag(renderer: NodeDragSource, graph: CanvasGraph): void
     const at = renderer.viewportToGraph(event);
     graph.setNodeAttribute(dragged, "x", at.x);
     graph.setNodeAttribute(dragged, "y", at.y);
+    moved = true;
     renderer.refresh();
   });
   const stop = () => {
     if (!dragged) return;
+    const id = dragged;
     dragged = null;
     cursor("");
+    if (moved && graph.hasNode(id)) {
+      onDrop()?.(id, { x: graph.getNodeAttribute(id, "x"), y: graph.getNodeAttribute(id, "y") });
+    }
   };
   renderer.on("upNode", stop);
   renderer.on("upStage", stop);
+  return { dragging: () => dragged };
 }
 
 export function bindInteractions(

@@ -9,6 +9,7 @@ import { createRoot } from "react-dom/client";
 
 import { GraphCanvas, GraphLegend, loadCore, useConceptualGraph, useCoreReady, type GraphCanvasHandle } from "../src/index.js";
 import { makeView, ontology, specs, type LayoutName } from "./data.js";
+import { Choice, PAGE } from "./ui.js";
 
 const loading = loadCore(fetch(wasmUrl));
 
@@ -17,22 +18,6 @@ declare global {
     /** For the browser check (harness/check.mjs). */
     __cgv?: { positions: () => Array<[string, number, number]>; nodes: number; error: string | null; theme: string | null };
   }
-}
-
-const PAGE: Record<ThemeMode, { background: string; panel: string; text: string; border: string }> = {
-  dark: { background: "#0f172a", panel: "#111c33", text: "#e2e8f0", border: "#334155" },
-  light: { background: "#f8fafc", panel: "#ffffff", text: "#1e293b", border: "#cbd5e1" },
-};
-
-function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void }) {
-  return (
-    <label style={{ display: "block", margin: "8px 0" }}>
-      <div style={{ fontSize: "0.85em", opacity: 0.7 }}>{label}</div>
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)} style={{ width: "100%" }}>
-        {options.map((o) => <option key={o}>{o}</option>)}
-      </select>
-    </label>
-  );
 }
 
 function App() {
@@ -69,7 +54,10 @@ function App() {
   return (
     <div style={{ display: "flex", height: "100vh", font: "14px Inter, system-ui, sans-serif", background: page.background, color: page.text }}>
       <aside style={{ width: 280, flex: "none", padding: 12, overflow: "auto", background: page.panel, borderRight: `1px solid ${page.border}` }}>
-        <h1 style={{ fontSize: "1.1em", margin: "0 0 8px" }}>@cgv/react harness</h1>
+        <h1 style={{ fontSize: "1.1em", margin: "0 0 4px" }}>@cgv/react harness</h1>
+        <p style={{ fontSize: "0.8em", margin: "0 0 8px", opacity: 0.75 }}>
+          <a href="./arena.html" style={{ color: "inherit" }}>Live arena</a>: expand, collapse, drag to pin, undo.
+        </p>
         <Choice label="Spec" value={specName} options={Object.keys(specs)} onChange={setSpecName} />
         <Choice label="Theme" value={theme} options={["dark", "light"] as const} onChange={setTheme} />
         <Choice label="Layout (the only switch that moves nodes)" value={layout} options={["forceAtlas2", "circular", "grid"] as const} onChange={setLayout} />

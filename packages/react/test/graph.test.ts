@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { resolveVisualState, type DisplaySpec } from "@cgv/core";
 
 import { paintColor } from "../src/color.js";
-import { buildGraph, paintGraph, SHAPES, type CanvasGraph } from "../src/graph.js";
+import { buildGraph, paintGraph, SHAPES, syncGraph, type CanvasGraph } from "../src/graph.js";
 import { conformance, ID, resolve, withHidden } from "./fixtures.js";
 
 const positions = (graph: CanvasGraph) => graph.mapNodes((id, a) => [id, a.x, a.y]);
@@ -128,4 +128,35 @@ test("a part-transparent colour is premultiplied for sigma, and others pass thro
   assert.equal(paintColor("#f80", 0.5), "rgba(128,68,0,0.5)");
   assert.equal(paintColor("#ffffff", 0), "rgba(0,0,0,0)");
   assert.equal(paintColor("rebeccapurple", 0.5), "rebeccapurple");
+});
+
+test("syncing to a smaller or larger graph matches building it afresh, without a new graph", () => {
+  const whole = conformance;
+  const kept = new Set([ID.A1, ID.A2, ID.U1]);
+  const part = {
+    ...whole,
+    view: {
+      ...whole.view,
+      nodes: whole.view.nodes.filter((node) => kept.has(node.id)),
+      edges: whole.view.edges.filter((edge) => kept.has(edge.source) && kept.has(edge.target)),
+    },
+  };
+  const all = resolve(whole);
+  const some = resolve(part);
+  const drawn = (graph: CanvasGraph) => ({
+    nodes: graph.mapNodes((id, a) => [id, a]),
+    edges: graph.mapEdges((id, a, source, target) => [id, source, target, a]),
+  });
+  const sorted = (picture: ReturnType<typeof drawn>) => ({
+    nodes: [...picture.nodes].sort(([a], [b]) => String(a).localeCompare(String(b))),
+    edges: [...picture.edges].sort(([a], [b]) => String(a).localeCompare(String(b))),
+  });
+
+  const graph = buildGraph(all.resolved);
+  syncGraph(graph, some.resolved);
+  assert.deepEqual(sorted(drawn(graph)), sorted(drawn(buildGraph(some.resolved))));
+  syncGraph(graph, all.resolved);
+  assert.deepEqual(sorted(drawn(graph)), sorted(drawn(buildGraph(all.resolved))));
+  all.session.close();
+  some.session.close();
 });
