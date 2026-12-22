@@ -239,6 +239,7 @@ arrange("layered, chain with a pin", [{"id": "c", "room": 10}, {"id": "a", "room
                                       {"id": "b", "room": 10, "pin": {"x": 500, "y": 7}}],
         [["e2", "b", "c"], ["e1", "a", "b"]], "layeredDag", 42, {"/ok/xy": [0, 60, 500, 7, 0, -60]})
 arrange("unknown name", [], [], "spiral")
+arrange("no room", [{"id": "a", "room": 0}], [], "circular", 42, {"/error": "node a needs a room above 0"})
 sized = [{"id": i, "room": 12 + n % 7 * 3, **({"pin": {"x": n, "y": -n}} if n % 45 == 44 else {})}
          for n, i in enumerate(ids[:90])]
 # A hub with more neighbours than fit on one ring, a few links between them, and loners.

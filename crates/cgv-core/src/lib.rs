@@ -260,8 +260,8 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
         "arrange" => {
             let a: ArrangeIn = parse(input)?;
             let how = arrange::Arrangement::parse(&a.algorithm)?;
-            if let Some(node) = a.nodes.iter().find(|node| node.room < 0.0) {
-                return Err(format!("node {} has a negative room", node.id));
+            if let Some(node) = a.nodes.iter().find(|node| node.room <= 0.0) {
+                return Err(format!("node {} needs a room above 0", node.id));
             }
             let items: Vec<arrange::Item> = a
                 .nodes

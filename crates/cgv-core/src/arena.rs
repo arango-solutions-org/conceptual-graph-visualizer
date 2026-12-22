@@ -129,6 +129,9 @@ struct Arena {
     meta: Option<Value>,
     columns: Option<Packed>,
     sim: Option<Sim>,
+    /// The nodes are where an arrangement put them. The next force run frees all but the pinned,
+    /// even if nodes have come since that would otherwise find room around the placed ones.
+    arranged: bool,
     /// The spec and theme of the last `resolveArena`. When a step or pin finds the node set
     /// changed, the columns are repainted with them, so no row is left unstyled.
     paint: Option<Paint>,
@@ -471,6 +474,7 @@ pub fn open(input: &str) -> Result<Value, String> {
             meta: None,
             columns: None,
             sim: None,
+            arranged: false,
             paint: None,
             undo: Vec::new(),
             redo: Vec::new(),
@@ -1077,6 +1081,7 @@ pub fn arrange_arena(input: &str) -> Result<Value, String> {
         node.arranging = false;
     }
     arena.sim = None;
+    arena.arranged = true;
     frame(arena, 1, true)
 }
 
@@ -1264,7 +1269,7 @@ fn step_force(arena: &mut Arena, params: SimParams, ticks: u32) -> Result<(u32, 
             if any_unplaced || !same_params { Schedule::cold(layout::FORCE_ITERATIONS) } else { Schedule::warm() };
         let mut held = BTreeMap::new();
         for node in arena.nodes.values() {
-            let settled = node.placed && !node.provisional && !node.arranging;
+            let settled = node.placed && !node.provisional && !node.arranging && !arena.arranged;
             let keep = node.pinned || (any_unplaced && settled);
             if keep {
                 held.insert(node.id.clone(), (node.x, node.y));
@@ -1299,6 +1304,7 @@ fn step_force(arena: &mut Arena, params: SimParams, ticks: u32) -> Result<(u32, 
                 working.y[slot] = node.y;
             }
         }
+        arena.arranged = false;
         arena.sim = Some(Sim { params: params.clone(), tick: 0, schedule, ids, working, dirty: false });
     }
     let pins: Vec<(String, f64, f64)> =

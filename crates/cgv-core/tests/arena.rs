@@ -991,3 +991,23 @@ fn arranging_moves_every_free_node_and_a_force_layout_can_follow() {
     assert!(refused["error"].as_str().unwrap().contains("spiral"));
     close(handle);
 }
+
+#[test]
+fn a_force_layout_frees_an_arranged_graph_even_when_a_node_has_come_since() {
+    let (handle, spec) = sized_star(20, 10, false);
+    let first = ok(&call("resolveArena", &json!({ "handle": handle, "spec": spec })))["ids"].as_array().unwrap().len();
+    call("arrangeArena", &json!({ "handle": handle, "algorithm": "grid" }));
+    let described = call("describeArena", &json!({ "handle": handle }));
+    let grid: BTreeMap<String, (f64, f64)> = ok(&described)["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| (n["id"].as_str().unwrap().to_string(), (n["x"].as_f64().unwrap(), n["y"].as_f64().unwrap())))
+        .collect();
+    grow(handle, "b", "a00", 1);
+    ok(&call("resolveArena", &json!({ "handle": handle, "spec": spec })));
+    let after = apart(handle, 1000);
+    let moved = grid.iter().filter(|(id, at)| after[*id] != **at).count();
+    assert_eq!(moved, first);
+    close(handle);
+}

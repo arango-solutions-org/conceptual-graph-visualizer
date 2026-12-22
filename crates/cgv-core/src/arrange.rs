@@ -18,7 +18,7 @@ const TAU: f64 = 2.0 * core::f64::consts::PI;
 const LANE: f64 = 40.0;
 /// Free space between parts of the graph that are not connected.
 const PART_GAP: f64 = 40.0;
-/// A ring of up to this many nodes stays one ring. A fuller one is staggered over several.
+/// A ring of up to this many nodes, evenly spread, stays one ring. Others are staggered.
 const ONE_RING: usize = 60;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -105,6 +105,7 @@ pub(crate) fn arrange(
     }
     // Makes way for pinned nodes, and thins out a random scatter. Otherwise nothing overlaps.
     spread(&mut x, &mut y, &room, &pinned);
+    free_the_squeezed(&mut x, &mut y, &room, &pinned);
     sorted
         .iter()
         .enumerate()
@@ -113,6 +114,50 @@ pub(crate) fn arrange(
             None => (item.id.to_string(), round4(x[i]), round4(y[i])),
         })
         .collect()
+}
+
+/// Pushing a node away from one pin can push it under another, and back. Moves every free node
+/// that still overlaps to the nearest open spot, looking in widening circles.
+fn free_the_squeezed(x: &mut [f64], y: &mut [f64], room: &[f64], pinned: &[bool]) {
+    /// Less than this is rounding.
+    const SLACK: f64 = 0.001;
+    const FURTHEST: usize = 1000;
+    let widest = room.iter().copied().fold(0.0, f64::max);
+    // Two nodes that overlap are in the same or neighbouring cells.
+    let cell = |x: f64, y: f64| ((x / (2.0 * widest)).floor() as i64, (y / (2.0 * widest)).floor() as i64);
+    let mut cells: BTreeMap<(i64, i64), Vec<usize>> = BTreeMap::new();
+    for i in 0..x.len() {
+        cells.entry(cell(x[i], y[i])).or_default().push(i);
+    }
+    for i in (0..x.len()).filter(|&i| !pinned[i]) {
+        let open = |px: f64, py: f64, slack: f64| {
+            let (cx, cy) = cell(px, py);
+            (cx - 1..=cx + 1).all(|gx| {
+                (cy - 1..=cy + 1).all(|gy| {
+                    cells.get(&(gx, gy)).into_iter().flatten().all(|&j| {
+                        let (dx, dy) = (x[j] - px, y[j] - py);
+                        j == i || (dx * dx + dy * dy).sqrt() >= room[i] + room[j] - slack
+                    })
+                })
+            })
+        };
+        if open(x[i], y[i], SLACK) {
+            continue;
+        }
+        let spot = (1..=FURTHEST).find_map(|ring| {
+            (0..8 * ring).find_map(|step| {
+                let (dx, dy) = clock(TAU * step as f64 / (8 * ring) as f64, room[i] / 2.0 * ring as f64);
+                let at = (x[i] + dx, y[i] + dy);
+                open(at.0, at.1, 0.0).then_some(at)
+            })
+        });
+        if let Some(spot) = spot {
+            let from = cell(x[i], y[i]);
+            cells.entry(from).or_default().retain(|&j| j != i);
+            cells.entry(cell(spot.0, spot.1)).or_default().push(i);
+            (x[i], y[i]) = spot;
+        }
+    }
 }
 
 /// Arranges each connected part by itself, then packs the parts in rows, tallest first.
@@ -188,7 +233,7 @@ fn in_parts(room: &[f64], links: &[(usize, usize)], place: impl Fn(&[usize], &[V
 }
 
 /// A tree of shortest paths from the hub. Every node gets a slice of the circle inside its
-/// parent's, by how much room the nodes beyond it need.
+/// parent's, by the angle that it or the nodes beyond it need.
 fn radial(part: &[usize], near: &[Vec<usize>], room: &[f64]) -> Points {
     // The first of those with the most neighbours.
     let hub = part.iter().copied().rev().max_by_key(|&i| near[i].len()).expect("a part has a node");
@@ -220,12 +265,26 @@ fn radial(part: &[usize], near: &[Vec<usize>], room: &[f64]) -> Points {
         rings.push(ring);
     }
     let size = |s: usize| room[part[s]];
-    let mut weight: Vec<f64> = (0..n).map(size).collect();
+    // The angle a node needs depends on how far out its ring is, so first guess the rings as if
+    // each could share the whole circle out evenly. The same node takes less of a wider ring.
+    let mut angle_of = vec![0.0f64; n];
+    let mut edge = size(slot[&hub]);
+    for ring in rings.iter().skip(1) {
+        let largest = ring.iter().map(|&s| size(s)).fold(0.0, f64::max);
+        let round: f64 = ring.iter().map(|&s| 2.0 * size(s)).sum();
+        // The number of staggered rings that reaches least far.
+        let tracks = if ring.len() > ONE_RING { (ring.len() as f64 / TAU).sqrt().round().max(1.0) } else { 1.0 };
+        let radius = (edge + LANE + largest).max(round / TAU / tracks);
+        for &s in ring {
+            angle_of[s] = 2.0 * size(s) / (radius * tracks);
+        }
+        edge = radius + 2.0 * largest * (tracks - 1.0) + largest;
+    }
     let mut beyond = vec![0.0f64; n];
     for ring in rings.iter().skip(1).rev() {
         for &s in ring {
-            weight[s] = weight[s].max(beyond[s]);
-            beyond[parent[s]] += weight[s];
+            angle_of[s] = angle_of[s].max(beyond[s]);
+            beyond[parent[s]] += angle_of[s];
         }
     }
     let mut slice = vec![(0.0f64, TAU); n];
@@ -235,7 +294,7 @@ fn radial(part: &[usize], near: &[Vec<usize>], room: &[f64]) -> Points {
         for &s in ring {
             let (mut from, span) = slice[s];
             for &child in &children[s] {
-                let share = span * weight[child] / beyond[s];
+                let share = span * angle_of[child] / beyond[s];
                 slice[child] = (from, share);
                 from += share;
             }
@@ -265,10 +324,13 @@ fn radial(part: &[usize], near: &[Vec<usize>], room: &[f64]) -> Points {
         };
         let step = 2.0 * largest;
         let mut best = (radius(1), 1);
-        if ring.len() > ONE_RING {
+        // A small ring stays one circle, unless its nodes are crowded into part of it.
+        let round: f64 = ring.iter().map(|&s| 2.0 * size(s)).sum();
+        let crowded = best.0 > 1.5 * inner.max(round / TAU);
+        if ring.len() > ONE_RING || crowded {
             let reach = |(radius, tracks): (f64, usize)| radius + step * (tracks - 1) as f64;
             let mut tracks = 2;
-            while tracks * tracks <= ring.len() {
+            while tracks * tracks <= ring.len() || (crowded && tracks <= ring.len().min(ONE_RING)) {
                 let candidate = (radius(tracks), tracks);
                 if reach(candidate) < reach(best) {
                     best = candidate;
@@ -520,6 +582,47 @@ mod tests {
             .map(|i| (((at[i].0 - at[0].0).powi(2) + (at[i].1 - at[0].1).powi(2)).sqrt() * 100.0).round() as i64)
             .collect();
         assert_eq!(far.len(), 1, "one ring: {far:?}");
+    }
+
+    #[test]
+    fn a_few_nodes_behind_one_leaf_do_not_blow_up_the_rings() {
+        let reach = |leaves: usize, behind: usize| {
+            let n = 1 + leaves + behind;
+            let graph = Graph {
+                ids: (0..n).map(|i| format!("n{i:04}")).collect(),
+                room: vec![18.0; n],
+                edges: (1..n).map(|i| (format!("e{i}"), i, if i <= leaves { 0 } else { 7 })).collect(),
+                pins: BTreeMap::new(),
+            };
+            let at = run(&graph, Arrangement::Radial, 42);
+            assert_eq!(overlaps(&graph, &at), vec![]);
+            at.iter().map(|(x, y)| ((x - at[0].0).powi(2) + (y - at[0].1).powi(2)).sqrt()).fold(0.0, f64::max)
+        };
+        for leaves in [30, 100, 300, 1000] {
+            for behind in [2, 12, 40] {
+                let (without, with) = (reach(leaves, 0), reach(leaves, behind));
+                assert!(with < 1.6 * without + 200.0, "{leaves} leaves, {behind} behind one: {without} to {with}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_node_between_pins_finds_a_place_of_its_own() {
+        for gap in [0.0, 20.0, 25.0, 35.0] {
+            for how in ALL {
+                let mut graph = Graph {
+                    ids: (0..27).map(|i| format!("n{i:02}")).collect(),
+                    room: vec![18.0; 27],
+                    edges: Vec::new(),
+                    pins: BTreeMap::new(),
+                };
+                let (x, y) = run(&graph, how, 42)[12];
+                // Pins may overlap each other: that is where they were put.
+                graph.pins = BTreeMap::from([(25, (x - gap, y)), (26, (x + gap, y))]);
+                let left: Vec<_> = overlaps(&graph, &run(&graph, how, 42));
+                assert!(left.iter().all(|pair| *pair == (25, 26)), "{gap}: {left:?}");
+            }
+        }
     }
 
     #[test]

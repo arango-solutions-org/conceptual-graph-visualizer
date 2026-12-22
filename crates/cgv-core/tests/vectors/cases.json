@@ -9655,6 +9655,24 @@
   }
  },
  {
+  "name": "arrange: no room",
+  "op": "arrange",
+  "input": {
+   "nodes": [
+    {
+     "id": "a",
+     "room": 0
+    }
+   ],
+   "edges": [],
+   "algorithm": "circular",
+   "seed": 42
+  },
+  "expect": {
+   "/error": "node a needs a room above 0"
+  }
+ },
+ {
   "name": "arrange: radial, 90 nodes, 2 pinned",
   "op": "arrange",
   "input": {
