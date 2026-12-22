@@ -14,6 +14,7 @@ use std::sync::Mutex;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
+use crate::arrange::{self, Arrangement, Item};
 use crate::layout::{self, ForceOptions, Schedule, Working};
 use crate::ontology::Ontology;
 use crate::order::{self, Algorithm};
@@ -334,6 +335,14 @@ struct StepIn {
     prevent_overlap: Option<bool>,
     #[serde(default)]
     theta: Option<f64>,
+}
+
+#[derive(Deserialize)]
+struct ArrangeIn {
+    handle: u32,
+    algorithm: String,
+    #[serde(default)]
+    seed: Option<i64>,
 }
 
 fn union_class(classes: &mut Vec<String>, class: &str) {
@@ -1038,6 +1047,41 @@ pub fn step_layout(input: &str) -> Result<Value, String> {
         }
         other => return Err(format!("unknown layout algorithm \"{other}\"")),
     };
+    frame(arena, tick, settled)
+}
+
+/// Arranges the whole graph in one step, pinned nodes excepted. Unlike `stepLayout`'s `radial`
+/// and `layeredDag`, which place only nodes without a position, this moves every free node. A
+/// force layout stepped after this starts a new run from here.
+pub fn arrange_arena(input: &str) -> Result<Value, String> {
+    let parsed: ArrangeIn = parse(input)?;
+    let how = Arrangement::parse(&parsed.algorithm)?;
+    let mut registry = registry();
+    let arena = registry.open.get_mut(&parsed.handle).ok_or_else(|| missing(parsed.handle))?;
+    repaint_stale(arena)?;
+    let room = node_room(arena);
+    let items: Vec<Item> = arena
+        .nodes
+        .values()
+        .zip(room)
+        .map(|(node, room)| Item { id: &node.id, room, pin: node.pinned.then_some((node.x, node.y)) })
+        .collect();
+    let edges = edge_records(arena);
+    let placed = arrange::arrange(&items, &edge_refs(&edges), how, parsed.seed.unwrap_or(42) as u32);
+    for (id, x, y) in placed {
+        let node = arena.nodes.get_mut(&id).expect("arranged");
+        node.x = x;
+        node.y = y;
+        node.placed = true;
+        node.provisional = false;
+        node.arranging = false;
+    }
+    arena.sim = None;
+    frame(arena, 1, true)
+}
+
+/// What a layout call answers: the columns are up to date and the rest is in the result.
+fn frame(arena: &mut Arena, tick: u32, settled: bool) -> Result<Value, String> {
     write_position_columns(arena)?;
     let mut ids = Vec::new();
     let mut xy = Vec::new();

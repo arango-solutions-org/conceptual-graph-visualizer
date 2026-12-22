@@ -15,6 +15,7 @@ import { createRoot } from "react-dom/client";
 import {
   GraphCanvas,
   GraphLegend,
+  isForceLayout,
   loadCore,
   useCoreReady,
   useGraphArena,
@@ -153,6 +154,16 @@ function Failure({ text }: { text: string }) {
   );
 }
 
+const LAYOUTS: ReadonlyArray<readonly [ArenaLayout, string]> = [
+  ["barnesHut", "Force directed"],
+  ["linLog", "Force directed, clustered"],
+  ["radial", "Radial"],
+  ["circular", "Circular"],
+  ["grid", "Grid"],
+  ["layeredDag", "Layered"],
+  ["random", "Random"],
+];
+
 function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: ThemeMode }) {
   const [specName, setSpecName] = useState<string>(Object.keys(specs)[0]!);
   const [layout, setLayout] = useState<ArenaLayout>("barnesHut");
@@ -253,7 +264,7 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
       error: arena.error?.message ?? null,
       screen: (id) => {
         const at = canvas.current?.nodeViewport(id);
-        const box = document.querySelector("main")?.getBoundingClientRect();
+        const box = document.querySelector(".canvas")?.getBoundingClientRect();
         return at && box ? { x: box.left + at.x, y: box.top + at.y } : null;
       },
       select: setSelected,
@@ -272,23 +283,26 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
           <IconButton label="Redo" disabled={!arena.canRedo} onClick={() => void arena.redo()}><Redo2 /></IconButton>
           <span className="rule" />
           <IconButton label="Fit to screen" onClick={() => canvas.current?.fitAll()}><Scan /></IconButton>
+          <Select label="Layout" hideLabel value={layout} options={LAYOUTS} onChange={(next) => { setLayout(next); canvas.current?.fitAll(); }} />
           {remaining > 0 && (
             <button type="button" className="button" onClick={() => void add(full.nodes.map((node) => node.id), [])}><Plus />Add all {full.nodes.length.toLocaleString("en-US")}</button>
           )}
         </div>
-        <GraphCanvas
-          ref={canvas}
-          graph={arena.graph}
-          incremental
-          nodeScale="graph"
-          positions={arena.positions}
-          selected={selected}
-          pinned={arena.pinned}
-          emptyMessage=""
-          onSelect={setSelected}
-          onClearSelection={() => setSelected(null)}
-          onNodeDrop={arena.pin}
-        />
+        <div className="canvas">
+          <GraphCanvas
+            ref={canvas}
+            graph={arena.graph}
+            incremental
+            nodeScale="graph"
+            positions={arena.positions}
+            selected={selected}
+            pinned={arena.pinned}
+            emptyMessage=""
+            onSelect={setSelected}
+            onClearSelection={() => setSelected(null)}
+            onNodeDrop={arena.pin}
+          />
+        </div>
         {arena.error ? <Failure text={`The graph stopped: ${arena.error.message}`} /> : empty && (
           <div className="message">
             <p>No nodes shown.</p>
@@ -319,9 +333,12 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
           <summary>Settings</summary>
           <div className="settings">
             <Select label="Style" value={specName} options={Object.keys(specs)} onChange={setSpecName} />
-            <Select label="Layout" value={layout} options={[["barnesHut", "Even"], ["linLog", "Clustered"]]} onChange={setLayout} />
-            <Select label="Gravity" value={gravity} options={[["strong", "Strong"], ["ordinary", "Ordinary"]]} onChange={setGravity} />
-            <Select label="Ticks per frame" value={speed} options={["1", "3", "10"]} onChange={setSpeed} />
+            {isForceLayout(layout) && (
+              <>
+                <Select label="Gravity" value={gravity} options={[["strong", "Strong"], ["ordinary", "Ordinary"]]} onChange={setGravity} />
+                <Select label="Ticks per frame" value={speed} options={["1", "3", "10"]} onChange={setSpeed} />
+              </>
+            )}
           </div>
         </details>
       </aside>

@@ -122,10 +122,10 @@ impl Working {
     }
 }
 
-struct Mulberry32(u32);
+pub(crate) struct Mulberry32(pub(crate) u32);
 
 impl Mulberry32 {
-    fn next(&mut self) -> f64 {
+    pub(crate) fn next(&mut self) -> f64 {
         self.0 = self.0.wrapping_add(0x6d2b_79f5);
         let a = self.0;
         let mut t = (a ^ (a >> 15)).wrapping_mul(1 | a);
@@ -156,7 +156,7 @@ fn place_ring<'a>(
     }
 }
 
-fn round4(v: f64) -> f64 {
+pub(crate) fn round4(v: f64) -> f64 {
     (v * 10_000.0 + 0.5).floor() / 10_000.0 + 0.0
 }
 
@@ -360,6 +360,21 @@ fn separate(x: &mut [f64], y: &mut [f64], room: &[f64], fixed: &[bool]) -> bool 
         }
     }
     moved
+}
+
+/// `separate`, in canvas units, until no node overlaps another or it has tried enough.
+pub(crate) fn spread(x: &mut [f64], y: &mut [f64], room: &[f64], fixed: &[bool]) {
+    let scale = |values: &mut [f64], by: f64| values.iter_mut().for_each(|v| *v *= by);
+    // UNIT is a power of two, so scaling there and back changes nothing.
+    scale(x, 1.0 / UNIT);
+    scale(y, 1.0 / UNIT);
+    for _ in 0..LAST_SEPARATIONS {
+        if !separate(x, y, room, fixed) {
+            break;
+        }
+    }
+    scale(x, UNIT);
+    scale(y, UNIT);
 }
 
 /// ForceAtlas2's global speed: raise it while the nodes move together (traction), lower it when
@@ -625,7 +640,7 @@ pub(crate) fn layered_dag(
 /// Each node's longest path from a root, walking predecessors in index order. A predecessor
 /// still on the walk (a back edge) counts as depth 0. The walk keeps its own stack, so a long
 /// chain cannot overflow the thread or WebAssembly stack.
-fn longest_path_depths(preds: &[Vec<usize>]) -> Vec<i32> {
+pub(crate) fn longest_path_depths(preds: &[Vec<usize>]) -> Vec<i32> {
     const NEW: u8 = 0;
     const ON_WALK: u8 = 1;
     const DONE: u8 = 2;

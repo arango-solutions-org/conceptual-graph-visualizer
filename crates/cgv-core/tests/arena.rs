@@ -953,3 +953,41 @@ fn prevent_overlap_knows_the_size_of_nodes_added_since_the_last_resolve() {
     assert_eq!(overlapping(handle, &after), vec![]);
     close(handle);
 }
+
+#[test]
+fn arranging_moves_every_free_node_and_a_force_layout_can_follow() {
+    let (handle, _) = sized_star(30, 20, true);
+    let settled = apart(handle, 1000);
+    ok(&call("pinPositions", &json!({ "handle": handle, "positions": { "a03": { "x": 5.0, "y": -400.0 } } })));
+    let arrange = |algorithm: &str| {
+        let answer = call("arrangeArena", &json!({ "handle": handle, "algorithm": algorithm }));
+        let body = ok(&answer);
+        assert_eq!(body["settled"], true);
+        let ids = body["ids"].as_array().unwrap();
+        let xy: Vec<f64> = body["xy"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
+        ids.iter()
+            .enumerate()
+            .map(|(i, id)| (id.as_str().unwrap().to_string(), (xy[2 * i], xy[2 * i + 1])))
+            .collect::<BTreeMap<_, _>>()
+    };
+    for algorithm in ["radial", "circular", "grid", "layeredDag", "random"] {
+        let at = arrange(algorithm);
+        assert_eq!(at["a03"], (5.0, -400.0), "{algorithm}");
+        assert_eq!(overlapping(handle, &at), vec![], "{algorithm}");
+        assert!(at.iter().filter(|(id, p)| settled[*id] != **p).count() > 25, "{algorithm}");
+        // Added nodes get a place with the rest, and arranging twice changes nothing.
+        grow(handle, algorithm, "a00", 3);
+        let grown = arrange(algorithm);
+        assert_eq!(overlapping(handle, &grown), vec![], "{algorithm}");
+        assert_eq!(arrange(algorithm), grown, "{algorithm}");
+        ok(&call("undoArena", &json!({ "handle": handle })));
+    }
+    // The settled run from before does not count: the force layout runs again.
+    arrange("grid");
+    let step =
+        call("stepLayout", &json!({ "handle": handle, "ticks": 1, "strongGravity": true, "preventOverlap": true }));
+    assert_eq!(ok(&step)["settled"], false);
+    let refused = call("arrangeArena", &json!({ "handle": handle, "algorithm": "spiral" }));
+    assert!(refused["error"].as_str().unwrap().contains("spiral"));
+    close(handle);
+}

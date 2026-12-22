@@ -26,6 +26,9 @@ export function extentOf(graph: CanvasGraph): ViewBox | null {
   return minX <= maxX && minY <= maxY ? { x: [minX, maxX], y: [minY, maxY] } : null;
 }
 
+export const reducedMotion = (): boolean =>
+  typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 const widened = ([low, high]: [number, number], least: number): [number, number] => {
   const short = (least - (high - low)) / 2;
   return short > 0 ? [low - short, high + short] : [low, high];

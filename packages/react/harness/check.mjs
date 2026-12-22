@@ -294,6 +294,27 @@ for (const which of ["worker", "allowed"]) {
   await rest();
   check((await arena()).error === null, `${where}: undoing every change empties the arena, and redo brings back the first ${start.nodes} nodes`);
 
+  // Every layout moves the graph into its shape, and the force layout runs again after them.
+  const shapeOf = {
+    radial: (at) => at.length > 0,
+    circular: (at) => new Set(at.map(([x, y]) => Math.round(Math.hypot(x, y)))).size <= 2,
+    grid: (at) => new Set(at.map(([x]) => Math.round(x))).size === Math.ceil(Math.sqrt(at.length)),
+    layeredDag: (at) => new Set(at.map(([, y]) => Math.round(y))).size < at.length / 3,
+    random: (at) => at.length > 0,
+    barnesHut: (at) => at.length > 0,
+  };
+  const wrong = [];
+  for (const [layout, fits] of Object.entries(shapeOf)) {
+    const was = atRest((await arena()).positions);
+    await page.getByLabel(/^Layout/).selectOption(layout);
+    await page.waitForFunction(() => !window.__cgvArena.settled, null, { timeout: 10000 });
+    await rest();
+    const now = await arena();
+    if (now.error || Math.max(...moves(was, atRest(now.positions))) < 1 || !fits(Object.values(atRest(now.positions)))) wrong.push(layout);
+    await shot(page, `9-arena-${which}-${layout}`);
+  }
+  check(wrong.length === 0, `${where}: every layout rearranges the graph${wrong.length ? `, but not ${wrong.join(", ")}` : ""}`);
+
   // Everything at once: time to rest.
   const t0 = Date.now();
   await page.getByText("Settings", { exact: true }).click();

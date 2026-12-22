@@ -5,6 +5,7 @@
 //! around it, so all three run exactly this code.
 
 pub mod arena;
+mod arrange;
 pub mod identity;
 mod layout;
 pub mod ontology;
@@ -49,6 +50,28 @@ struct GraphIn<'a> {
     strong_gravity: Option<bool>,
     #[serde(default)]
     theta: Option<f64>,
+}
+
+#[derive(Deserialize)]
+struct ArrangeNodeIn<'a> {
+    #[serde(borrow)]
+    id: Cow<'a, str>,
+    /// The radius of the room the node needs.
+    room: f64,
+    /// Where the node is pinned, if it is.
+    #[serde(default)]
+    pin: Option<resolve::Point>,
+}
+
+#[derive(Deserialize)]
+struct ArrangeIn<'a> {
+    #[serde(borrow)]
+    nodes: Vec<ArrangeNodeIn<'a>>,
+    #[serde(borrow, default)]
+    edges: Vec<(Cow<'a, str>, Cow<'a, str>, Cow<'a, str>)>,
+    algorithm: String,
+    #[serde(default)]
+    seed: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -233,6 +256,29 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
                 e.discriminator.as_deref(),
             ))
         }
+        // What `arrangeArena` does, for a graph that is not in an arena.
+        "arrange" => {
+            let a: ArrangeIn = parse(input)?;
+            let how = arrange::Arrangement::parse(&a.algorithm)?;
+            if let Some(node) = a.nodes.iter().find(|node| node.room < 0.0) {
+                return Err(format!("node {} has a negative room", node.id));
+            }
+            let items: Vec<arrange::Item> = a
+                .nodes
+                .iter()
+                .map(|node| arrange::Item {
+                    id: &node.id,
+                    room: node.room,
+                    pin: node.pin.as_ref().map(|at| (at.x, at.y)),
+                })
+                .collect();
+            let edges: Vec<(&str, &str, &str)> =
+                a.edges.iter().map(|(id, s, t)| (id.as_ref(), s.as_ref(), t.as_ref())).collect();
+            let placed = arrange::arrange(&items, &edges, how, a.seed.unwrap_or(42) as u32);
+            let ids: Vec<&str> = placed.iter().map(|(id, _, _)| id.as_str()).collect();
+            let xy: Vec<f64> = placed.iter().flat_map(|(_, x, y)| [*x, *y]).collect();
+            text(&json!({ "ids": ids, "xy": xy }))
+        }
         "resolveVisualState" => {
             let r: ResolveIn = parse(input)?;
             let options = resolve::Options { theme: r.theme, frozen_positions: r.frozen_positions };
@@ -282,6 +328,7 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
         "unpinNodes" => text(&arena::unpin_nodes(input)?),
         "collapseNeighborhood" => text(&arena::collapse_neighborhood(input)?),
         "resolveArena" => text(&arena::resolve_arena(input)?),
+        "arrangeArena" => text(&arena::arrange_arena(input)?),
         "stepLayout" => text(&arena::step_layout(input)?),
         "describeArena" => text(&arena::describe(input)?),
         "arenaColumns" => text(&arena::columns_json(input)?),
