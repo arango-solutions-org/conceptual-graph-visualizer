@@ -64,6 +64,17 @@ export interface DeltaReceipt extends Partial<UndoState> {
   refused?: AdmissionRefusal;
 }
 
+/**
+ * Arrangements of a whole graph:
+ * - `radial`: rings around the node with the most neighbours, by distance from it.
+ * - `circular`, `grid`: in the order of the ids.
+ * - `layeredDag`: rows by longest path, sources at the top.
+ * - `random`: scattered; the seed decides how.
+ *
+ * `radial` and `layeredDag` treat each connected part by itself and set the parts side by side.
+ */
+export type ArenaArrangement = "radial" | "circular" | "grid" | "layeredDag" | "random";
+
 export interface ArenaFrame extends ArenaColumnBuffers {
   ids: string[];
   edgeIds: string[];
@@ -293,6 +304,17 @@ export class GraphWorkerClient {
       ...(body.resolved ? { resolved: body.resolved } : {}),
       ...(columns as ArenaColumnBuffers),
     };
+  }
+
+  /**
+   * Arranges the whole graph in one step. Every free node moves to its place, with room for the
+   * size it was last resolved at; pinned nodes stay. A force layout stepped afterwards starts a
+   * new run from there. Like layout steps, this is not a change that `undo` takes back.
+   */
+  async arrange(handle: number, algorithm: ArenaArrangement, options: { seed?: number } = {}): Promise<ArenaFrame> {
+    const { ok, columns } = await this.raw("arrangeArena", { handle, algorithm, ...options }, true);
+    const body = ok as { ids: string[]; edgeIds: string[]; tick: number; settled: boolean };
+    return { ids: body.ids, edgeIds: body.edgeIds, tick: body.tick, settled: body.settled, ...(columns as ArenaColumnBuffers) };
   }
 
   async stepLayout(

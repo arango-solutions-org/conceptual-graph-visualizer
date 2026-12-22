@@ -116,6 +116,10 @@ describe("GraphWorkerClient", () => {
     assert.throws(() => readArenaColumns(handle), /has no columns yet/);
 
     // A step repaints with the last resolved spec, so the new node is styled, not blank.
+    const arranged = await client.arrange(handle, "circular");
+    assert.equal(arranged.settled, true);
+    assert.equal(arranged.x.length, arranged.ids.length);
+    await assert.rejects(client.arrange(handle, "spiral" as "grid"), /spiral/);
     const stepped = await client.stepLayout(handle, { ticks: 3 });
     assert.deepEqual(stepped.ids, ["second", "solo"]);
     assert.deepEqual([...stepped.size], [9, 9]);

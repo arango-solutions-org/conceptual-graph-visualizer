@@ -227,6 +227,27 @@ edges = [[f"e{i}", rng.choice(ids), rng.choice(ids)] for i in range(600)]
 layout("force, 300 nodes and 600 edges", ids, edges, "forceAtlas2", 42)
 layout("circular, 300 nodes", ids, [], "circular", 1)
 
+# --- arranging a graph on screen ----------------------------------------------------------
+def arrange(name, nodes, edges, algorithm, seed=42, expect=None):
+    cases.append({"name": f"arrange: {name}", "op": "arrange",
+                  "input": {"nodes": nodes, "edges": edges, "algorithm": algorithm, "seed": seed},
+                  **({"expect": expect} if expect else {})})
+
+arrange("grid, five nodes", [{"id": i, "room": 10} for i in five], five_edges, "grid", 42,
+        {"/ok/ids": ["n1", "n2", "n3", "n4", "n5"], "/ok/xy": [-20, 10, 0, 10, 20, 10, -20, -10, 0, -10]})
+arrange("layered, chain with a pin", [{"id": "c", "room": 10}, {"id": "a", "room": 10},
+                                      {"id": "b", "room": 10, "pin": {"x": 500, "y": 7}}],
+        [["e2", "b", "c"], ["e1", "a", "b"]], "layeredDag", 42, {"/ok/xy": [0, 60, 500, 7, 0, -60]})
+arrange("unknown name", [], [], "spiral")
+arrange("no room", [{"id": "a", "room": 0}], [], "circular", 42, {"/error": "node a needs a room above 0"})
+sized = [{"id": i, "room": 12 + n % 7 * 3, **({"pin": {"x": n, "y": -n}} if n % 45 == 44 else {})}
+         for n, i in enumerate(ids[:90])]
+# A hub with more neighbours than fit on one ring, a few links between them, and loners.
+star = [[f"h{i}", sized[i]["id"], sized[0]["id"]] for i in range(1, 70)]
+star += [[f"l{i}", sized[i]["id"], sized[i + 9]["id"]] for i in range(1, 75, 6)]
+for algorithm in ["radial", "circular", "grid", "layeredDag", "random"]:
+    arrange(f"{algorithm}, 90 nodes, 2 pinned", sized, star, algorithm)
+
 # --- class precedence, palette, resolver --------------------------------------------------
 # The fixture and the expectations are those of packages/core/test/conformance.test.ts.
 TAXONOMY = {

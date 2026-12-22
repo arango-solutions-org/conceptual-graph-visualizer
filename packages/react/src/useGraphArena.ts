@@ -7,6 +7,8 @@
 
 import {
   GraphWorkerClient,
+  type ArenaArrangement,
+  type ArenaFrame,
   type DeltaReceipt,
   type DisplaySpec,
   type GraphDelta,
@@ -20,9 +22,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useCoreReady } from "./core.js";
 import type { ResolvedGraph } from "./graph.js";
-import { createPositionStream, type PositionStream } from "./positions.js";
+import { createPositionStream, glide, type PositionFrame, type PositionStream } from "./positions.js";
+import { reducedMotion } from "./viewBox.js";
 
-export type ArenaLayout = "barnesHut" | "linLog";
+/** Runs step by step: nodes push apart and edges pull together. `linLog` draws clusters tighter. */
+export type ForceLayout = "barnesHut" | "linLog";
+export type ArenaLayout = ForceLayout | ArenaArrangement;
+
+export const isForceLayout = (layout: ArenaLayout): layout is ForceLayout => layout === "barnesHut" || layout === "linLog";
+
+/** How long nodes take to move to their places in a new arrangement. */
+const GLIDE_MS = 400;
 
 export interface GraphArenaInput {
   /** The bytes of `cgv_core.wasm`, for the worker. Null until they are fetched. */
@@ -33,9 +43,13 @@ export interface GraphArenaInput {
   spec: DisplaySpec;
   /** Overrides the spec's own theme. */
   theme?: ThemeMode;
-  /** The force layout that runs after every change. Default `barnesHut`. */
+  /**
+   * How the graph is laid out, after every change to it and when this changes. A force layout
+   * keeps placed nodes about where they are. The others arrange the whole graph again, and the
+   * nodes glide to their places. Pinned nodes stay put in all of them. Default `barnesHut`.
+   */
   layout?: ArenaLayout;
-  /** Layout ticks per animation frame. Default 1. */
+  /** Ticks of a force layout per animation frame. Default 1. */
   ticksPerFrame?: number;
   /**
    * ForceAtlas2's strong gravity. Without it, nodes with no edges drift far from the rest, and
@@ -43,7 +57,7 @@ export interface GraphArenaInput {
    */
   strongGravity?: boolean;
   /**
-   * Keeps nodes from overlapping at the sizes the spec gives them. Sizes count as layout units,
+   * For a force layout; an arrangement always leaves nodes room. Keeps nodes from overlapping at the sizes the spec gives them. Sizes count as layout units,
    * so draw the graph with `GraphCanvas`'s `nodeScale="graph"`. A new spec moves no node, so one
    * with larger nodes can leave some overlapping until the layout next runs. Default true.
    */
@@ -245,24 +259,56 @@ export function useGraphArena({
       state.running = false;
       if (state === loop.current) setSettled(true);
     };
+    const send = (to: PositionFrame) => {
+      try {
+        positions.emit(to);
+      } catch (thrown) {
+        setError(asError(thrown)); // A listener failed. The layout goes on.
+      }
+    };
+    const rest = () => {
+      if (state.again) requestAnimationFrame(frame);
+      else stop();
+    };
+    /** Moves the nodes from where they are drawn to where the core now has them. */
+    const glideTo = (to: PositionFrame) => {
+      const way = glide(positions.latest(), to);
+      if (!way) return rest();
+      const from = performance.now();
+      let sent = positions.latest();
+      const move = (now: number) => {
+        if (state !== loop.current) return stop();
+        // A pin or a new answer has put the nodes somewhere since: go on from there.
+        if (positions.latest() !== sent) return rest();
+        // As when the layout is changed again. A force layout runs from where the core has them.
+        if (state.again && !isForceLayout(live.current.layout)) return rest();
+        const part = reducedMotion() ? 1 : (now - from) / GLIDE_MS;
+        send(way(part));
+        sent = positions.latest();
+        if (part < 1) requestAnimationFrame(move);
+        else rest();
+      };
+      requestAnimationFrame(move);
+    };
     const frame = () => {
       if (state !== loop.current || nodeCount.current === 0) return stop();
       state.again = false;
-      void enqueue(at, async () => {
+      let arranged = false;
+      void enqueue<ArenaFrame>(at, async () => {
         const { layout: algorithm, ticksPerFrame: ticks, strongGravity: strong, preventOverlap: apart } = live.current;
-        return at.client.stepLayout(at.handle, { ticks, algorithm, strongGravity: strong, preventOverlap: apart });
-      }).then((stepped) => {
-        if (state !== loop.current) return stop();
-        if (stepped) {
-          try {
-            positions.emit({ ids: stepped.ids, x: stepped.x, y: stepped.y });
-          } catch (thrown) {
-            setError(asError(thrown)); // A listener failed. The layout goes on.
-          }
-          notePinned(stepped.ids, stepped.flags);
+        if (isForceLayout(algorithm)) {
+          return at.client.stepLayout(at.handle, { ticks, algorithm, strongGravity: strong, preventOverlap: apart });
         }
-        if (!stepped || (stepped.settled && !state.again)) return stop();
-        requestAnimationFrame(frame);
+        arranged = true;
+        return at.client.arrange(at.handle, algorithm);
+      }).then((stepped) => {
+        if (state !== loop.current || !stepped) return stop();
+        notePinned(stepped.ids, stepped.flags);
+        const to = { ids: stepped.ids, x: stepped.x, y: stepped.y };
+        if (arranged) return glideTo(to);
+        send(to);
+        if (stepped.settled) rest();
+        else requestAnimationFrame(frame);
       });
     };
     requestAnimationFrame(frame);

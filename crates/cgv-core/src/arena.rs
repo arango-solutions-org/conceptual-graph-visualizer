@@ -14,6 +14,7 @@ use std::sync::Mutex;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
+use crate::arrange::{self, Arrangement, Item};
 use crate::layout::{self, ForceOptions, Schedule, Working};
 use crate::ontology::Ontology;
 use crate::order::{self, Algorithm};
@@ -128,6 +129,9 @@ struct Arena {
     meta: Option<Value>,
     columns: Option<Packed>,
     sim: Option<Sim>,
+    /// The nodes are where an arrangement put them. The next force run frees all but the pinned,
+    /// even if nodes have come since that would otherwise find room around the placed ones.
+    arranged: bool,
     /// The spec and theme of the last `resolveArena`. When a step or pin finds the node set
     /// changed, the columns are repainted with them, so no row is left unstyled.
     paint: Option<Paint>,
@@ -336,6 +340,14 @@ struct StepIn {
     theta: Option<f64>,
 }
 
+#[derive(Deserialize)]
+struct ArrangeIn {
+    handle: u32,
+    algorithm: String,
+    #[serde(default)]
+    seed: Option<i64>,
+}
+
 fn union_class(classes: &mut Vec<String>, class: &str) {
     if !class.is_empty() && !classes.iter().any(|existing| existing == class) {
         classes.push(class.to_string());
@@ -462,6 +474,7 @@ pub fn open(input: &str) -> Result<Value, String> {
             meta: None,
             columns: None,
             sim: None,
+            arranged: false,
             paint: None,
             undo: Vec::new(),
             redo: Vec::new(),
@@ -1038,6 +1051,42 @@ pub fn step_layout(input: &str) -> Result<Value, String> {
         }
         other => return Err(format!("unknown layout algorithm \"{other}\"")),
     };
+    frame(arena, tick, settled)
+}
+
+/// Arranges the whole graph in one step, pinned nodes excepted. Unlike `stepLayout`'s `radial`
+/// and `layeredDag`, which place only nodes without a position, this moves every free node. A
+/// force layout stepped after this starts a new run from here.
+pub fn arrange_arena(input: &str) -> Result<Value, String> {
+    let parsed: ArrangeIn = parse(input)?;
+    let how = Arrangement::parse(&parsed.algorithm)?;
+    let mut registry = registry();
+    let arena = registry.open.get_mut(&parsed.handle).ok_or_else(|| missing(parsed.handle))?;
+    repaint_stale(arena)?;
+    let room = node_room(arena);
+    let items: Vec<Item> = arena
+        .nodes
+        .values()
+        .zip(room)
+        .map(|(node, room)| Item { id: &node.id, room, pin: node.pinned.then_some((node.x, node.y)) })
+        .collect();
+    let edges = edge_records(arena);
+    let placed = arrange::arrange(&items, &edge_refs(&edges), how, parsed.seed.unwrap_or(42) as u32);
+    for (id, x, y) in placed {
+        let node = arena.nodes.get_mut(&id).expect("arranged");
+        node.x = x;
+        node.y = y;
+        node.placed = true;
+        node.provisional = false;
+        node.arranging = false;
+    }
+    arena.sim = None;
+    arena.arranged = true;
+    frame(arena, 1, true)
+}
+
+/// What a layout call answers: the columns are up to date and the rest is in the result.
+fn frame(arena: &mut Arena, tick: u32, settled: bool) -> Result<Value, String> {
     write_position_columns(arena)?;
     let mut ids = Vec::new();
     let mut xy = Vec::new();
@@ -1220,7 +1269,7 @@ fn step_force(arena: &mut Arena, params: SimParams, ticks: u32) -> Result<(u32, 
             if any_unplaced || !same_params { Schedule::cold(layout::FORCE_ITERATIONS) } else { Schedule::warm() };
         let mut held = BTreeMap::new();
         for node in arena.nodes.values() {
-            let settled = node.placed && !node.provisional && !node.arranging;
+            let settled = node.placed && !node.provisional && !node.arranging && !arena.arranged;
             let keep = node.pinned || (any_unplaced && settled);
             if keep {
                 held.insert(node.id.clone(), (node.x, node.y));
@@ -1255,6 +1304,11 @@ fn step_force(arena: &mut Arena, params: SimParams, ticks: u32) -> Result<(u32, 
                 working.y[slot] = node.y;
             }
         }
+        // An arrangement can put nodes exactly on a line, and no force acts across it.
+        if arena.arranged {
+            layout::nudge(&mut working, seed);
+        }
+        arena.arranged = false;
         arena.sim = Some(Sim { params: params.clone(), tick: 0, schedule, ids, working, dirty: false });
     }
     let pins: Vec<(String, f64, f64)> =

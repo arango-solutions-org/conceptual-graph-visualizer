@@ -5,6 +5,7 @@ import { fadeColor, paintColor } from "../src/color.js";
 import { focusOn } from "../src/focus.js";
 import { buildGraph } from "../src/graph.js";
 import { placeLabels, shorten, type Box } from "../src/labels.js";
+import { glide } from "../src/positions.js";
 import { approach, atLeast, extentOf } from "../src/viewBox.js";
 import { conformance, ID, resolve, withHidden } from "./fixtures.js";
 
@@ -80,4 +81,15 @@ test("fading keeps a colour premultiplied", () => {
   assert.equal(fadeColor("#ff0000", 0.5), paintColor("#ff0000", 0.5));
   assert.equal(fadeColor(paintColor("#ff0000", 0.5), 0.5), "rgba(64,0,0,0.25)");
   assert.equal(fadeColor("tomato", 0.5), "tomato");
+});
+
+test("nodes glide from where they are to their new places, and new ones start there", () => {
+  const to = { ids: ["b", "a", "new"], x: [10, 20, 5], y: [0, 40, 5] };
+  const way = glide({ ids: ["a", "b", "gone"], x: [0, 0, 9], y: [0, 0, 9] }, to)!;
+  assert.deepEqual(way(0), { ids: to.ids, x: [0, 0, 5], y: [0, 0, 5] });
+  const half = way(0.5);
+  assert.ok(half.x[1]! > 10 && half.x[1]! < 20 && half.x[2] === 5);
+  assert.equal(way(1), to);
+  assert.equal(glide(to, to), null);
+  assert.equal(glide(null, to), null);
 });

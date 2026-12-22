@@ -22,7 +22,7 @@ import { bindInteractions, bindNodeDrag, type InteractionCallbacks, type NodeDra
 import { createLabelLayer } from "./labels.js";
 import type { PositionFrame, PositionStream } from "./positions.js";
 import { NodeShapeProgram } from "./shapeProgram.js";
-import { approach, atLeast, extentOf, type ViewBox } from "./viewBox.js";
+import { approach, atLeast, extentOf, reducedMotion, type ViewBox } from "./viewBox.js";
 
 export interface GraphCanvasProps extends InteractionCallbacks {
   /** From `useConceptualGraph`. Null draws nothing yet. */
@@ -88,9 +88,6 @@ function targetBox(renderer: Renderer, graph: CanvasGraph, nodeScale: "screen" |
 
 const isFitted = ({ x, y, ratio, angle }: { x: number; y: number; ratio: number; angle: number }): boolean =>
   x === 0.5 && y === 0.5 && ratio === 1 && angle === 0;
-
-const reducedMotion = (): boolean =>
-  typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Moves every node a frame knows, except those in `held`. */
 function follow(graph: CanvasGraph, frame: PositionFrame, held: ReadonlyMap<string, unknown>): void {

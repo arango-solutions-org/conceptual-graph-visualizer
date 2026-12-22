@@ -56,6 +56,19 @@ const arena = useGraphArena({ wasm, ontology, spec, theme });
 `nodeScale="graph"` measures node sizes in layout units, as the layout does when it keeps nodes
 from overlapping (`preventOverlap`, on by default).
 
+`layout` picks how the graph is laid out, and can change at any time:
+
+| `layout` | |
+|---|---|
+| `barnesHut`, `linLog` | Force directed. `linLog` draws clusters tighter. A change to the graph moves placed nodes little. |
+| `radial` | Rings around the node with the most neighbours |
+| `circular`, `grid` | In the order of the ids |
+| `layeredDag` | Rows by longest path, sources at the top |
+| `random` | Scattered |
+
+All but the force layouts arrange the whole graph again after each change, and the nodes glide to
+their places. Pinned nodes stay put in every layout. Undo does not take a layout back.
+
 ## The state of the view
 
 The canvas adds these to what the core resolved. None of them moves a node.

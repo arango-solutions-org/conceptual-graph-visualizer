@@ -953,3 +953,99 @@ fn prevent_overlap_knows_the_size_of_nodes_added_since_the_last_resolve() {
     assert_eq!(overlapping(handle, &after), vec![]);
     close(handle);
 }
+
+#[test]
+fn arranging_moves_every_free_node_and_a_force_layout_can_follow() {
+    let (handle, _) = sized_star(30, 20, true);
+    let settled = apart(handle, 1000);
+    ok(&call("pinPositions", &json!({ "handle": handle, "positions": { "a03": { "x": 5.0, "y": -400.0 } } })));
+    let arrange = |algorithm: &str| {
+        let answer = call("arrangeArena", &json!({ "handle": handle, "algorithm": algorithm }));
+        let body = ok(&answer);
+        assert_eq!(body["settled"], true);
+        let ids = body["ids"].as_array().unwrap();
+        let xy: Vec<f64> = body["xy"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
+        ids.iter()
+            .enumerate()
+            .map(|(i, id)| (id.as_str().unwrap().to_string(), (xy[2 * i], xy[2 * i + 1])))
+            .collect::<BTreeMap<_, _>>()
+    };
+    for algorithm in ["radial", "circular", "grid", "layeredDag", "random"] {
+        let at = arrange(algorithm);
+        assert_eq!(at["a03"], (5.0, -400.0), "{algorithm}");
+        assert_eq!(overlapping(handle, &at), vec![], "{algorithm}");
+        assert!(at.iter().filter(|(id, p)| settled[*id] != **p).count() > 25, "{algorithm}");
+        // Added nodes get a place with the rest, and arranging twice changes nothing.
+        grow(handle, algorithm, "a00", 3);
+        let grown = arrange(algorithm);
+        assert_eq!(overlapping(handle, &grown), vec![], "{algorithm}");
+        assert_eq!(arrange(algorithm), grown, "{algorithm}");
+        ok(&call("undoArena", &json!({ "handle": handle })));
+    }
+    // The settled run from before does not count: the force layout runs again.
+    arrange("grid");
+    let step =
+        call("stepLayout", &json!({ "handle": handle, "ticks": 1, "strongGravity": true, "preventOverlap": true }));
+    assert_eq!(ok(&step)["settled"], false);
+    let refused = call("arrangeArena", &json!({ "handle": handle, "algorithm": "spiral" }));
+    assert!(refused["error"].as_str().unwrap().contains("spiral"));
+    close(handle);
+}
+
+#[test]
+fn a_force_layout_frees_an_arranged_graph_even_when_a_node_has_come_since() {
+    let (handle, spec) = sized_star(20, 10, false);
+    let first = ok(&call("resolveArena", &json!({ "handle": handle, "spec": spec })))["ids"].as_array().unwrap().len();
+    call("arrangeArena", &json!({ "handle": handle, "algorithm": "grid" }));
+    let described = call("describeArena", &json!({ "handle": handle }));
+    let grid: BTreeMap<String, (f64, f64)> = ok(&described)["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| (n["id"].as_str().unwrap().to_string(), (n["x"].as_f64().unwrap(), n["y"].as_f64().unwrap())))
+        .collect();
+    grow(handle, "b", "a00", 1);
+    ok(&call("resolveArena", &json!({ "handle": handle, "spec": spec })));
+    let after = apart(handle, 1000);
+    let moved = grid.iter().filter(|(id, at)| after[*id] != **at).count();
+    assert_eq!(moved, first);
+    close(handle);
+}
+
+#[test]
+fn a_force_layout_opens_up_a_graph_that_was_arranged_on_a_line() {
+    let ring = |n: usize| (0..n).map(|i| (i, (i + 1) % n)).collect::<Vec<_>>();
+    let clique = (0..4).flat_map(|i| (i + 1..4).map(move |j| (i, j))).collect();
+    let braid = (1..8).map(|i| (i - 1, i)).chain((3..6).map(|i| (i - 3, i))).collect();
+    for (name, n, links) in [("triangle", 3, ring(3)), ("ring", 6, ring(6)), ("clique", 4, clique), ("braid", 8, braid)]
+    {
+        // How far the nodes are from lying on one line: the smaller spread over the larger.
+        let openness = |arranged: Option<&str>| {
+            let handle = open();
+            let nodes: Vec<Value> = (0..n).map(|i| json!({ "id": format!("n{i}"), "label": "" })).collect();
+            let edges: Vec<Value> = links
+                .iter()
+                .enumerate()
+                .map(|(k, (u, v))| json!({ "id": format!("e{k}"), "source": format!("n{u}"), "target": format!("n{v}") }))
+                .collect();
+            ok(&call("applyDelta", &json!({ "handle": handle, "upsertNodes": nodes, "upsertEdges": edges })));
+            if let Some(algorithm) = arranged {
+                ok(&call("arrangeArena", &json!({ "handle": handle, "algorithm": algorithm })));
+            }
+            let at: Vec<(f64, f64)> = apart(handle, 1000).into_values().collect();
+            close(handle);
+            let mean = |of: &dyn Fn(&(f64, f64)) -> f64| at.iter().map(of).sum::<f64>() / n as f64;
+            let (mx, my) = (mean(&|p| p.0), mean(&|p| p.1));
+            let (xx, yy) = (mean(&|p| (p.0 - mx).powi(2)), mean(&|p| (p.1 - my).powi(2)));
+            let xy = mean(&|p| (p.0 - mx) * (p.1 - my));
+            let root = (((xx - yy) / 2.0).powi(2) + xy * xy).sqrt();
+            (((xx + yy) / 2.0 - root).max(0.0) / ((xx + yy) / 2.0 + root)).sqrt()
+        };
+        let fresh = openness(None);
+        for algorithm in ["layeredDag", "radial", "grid"] {
+            let after = openness(Some(algorithm));
+            println!("{name} {algorithm}: {after:.2}, fresh {fresh:.2}");
+            assert!(after > 0.6 * fresh, "{name} after {algorithm}: {after}, fresh {fresh}");
+        }
+    }
+}

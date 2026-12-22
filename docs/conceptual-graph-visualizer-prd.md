@@ -199,6 +199,11 @@ The layout algorithms are Barnes-Hut ForceAtlas2, LinLog, anchored radial
 expansion, and `layeredDag`. ForceAtlas2 is O(N log N). Expanding a
 neighborhood anchors the nodes already on screen.
 
+`arrangeArena` rearranges the whole graph on screen in one step: `radial`,
+`circular`, `grid`, `layeredDag`, or `random`. It gives each node room for its
+resolved size and leaves pinned nodes in place. It does not change what
+`stepLayout`'s `radial` and `layeredDag` do, which is to place new nodes only.
+
 ### CGV-FR-7 — Phase 2 SPARQL projector and Arango backend
 
 `project_sparql_result` lifts `arango-sparql-py` tabular bindings and

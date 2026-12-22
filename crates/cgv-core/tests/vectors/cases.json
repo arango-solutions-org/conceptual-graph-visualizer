@@ -9524,6 +9524,4105 @@
   }
  },
  {
+  "name": "arrange: grid, five nodes",
+  "op": "arrange",
+  "input": {
+   "nodes": [
+    {
+     "id": "n3",
+     "room": 10
+    },
+    {
+     "id": "n1",
+     "room": 10
+    },
+    {
+     "id": "n5",
+     "room": 10
+    },
+    {
+     "id": "n2",
+     "room": 10
+    },
+    {
+     "id": "n4",
+     "room": 10
+    }
+   ],
+   "edges": [
+    [
+     "e1",
+     "n1",
+     "n2"
+    ],
+    [
+     "e2",
+     "n2",
+     "n3"
+    ],
+    [
+     "e3",
+     "n3",
+     "n1"
+    ],
+    [
+     "e4",
+     "n4",
+     "n5"
+    ]
+   ],
+   "algorithm": "grid",
+   "seed": 42
+  },
+  "expect": {
+   "/ok/ids": [
+    "n1",
+    "n2",
+    "n3",
+    "n4",
+    "n5"
+   ],
+   "/ok/xy": [
+    -20,
+    10,
+    0,
+    10,
+    20,
+    10,
+    -20,
+    -10,
+    0,
+    -10
+   ]
+  }
+ },
+ {
+  "name": "arrange: layered, chain with a pin",
+  "op": "arrange",
+  "input": {
+   "nodes": [
+    {
+     "id": "c",
+     "room": 10
+    },
+    {
+     "id": "a",
+     "room": 10
+    },
+    {
+     "id": "b",
+     "room": 10,
+     "pin": {
+      "x": 500,
+      "y": 7
+     }
+    }
+   ],
+   "edges": [
+    [
+     "e2",
+     "b",
+     "c"
+    ],
+    [
+     "e1",
+     "a",
+     "b"
+    ]
+   ],
+   "algorithm": "layeredDag",
+   "seed": 42
+  },
+  "expect": {
+   "/ok/xy": [
+    0,
+    60,
+    500,
+    7,
+    0,
+    -60
+   ]
+  }
+ },
+ {
+  "name": "arrange: unknown name",
+  "op": "arrange",
+  "input": {
+   "nodes": [],
+   "edges": [],
+   "algorithm": "spiral",
+   "seed": 42
+  }
+ },
+ {
+  "name": "arrange: no room",
+  "op": "arrange",
+  "input": {
+   "nodes": [
+    {
+     "id": "a",
+     "room": 0
+    }
+   ],
+   "edges": [],
+   "algorithm": "circular",
+   "seed": 42
+  },
+  "expect": {
+   "/error": "node a needs a room above 0"
+  }
+ },
+ {
+  "name": "arrange: radial, 90 nodes, 2 pinned",
+  "op": "arrange",
+  "input": {
+   "nodes": [
+    {
+     "id": "urn:cgv:Account:id=279",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=216",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=131",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=43",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=103",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=138",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=154",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=267",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=168",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=229",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=213",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=129",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=152",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=234",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=218",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=270",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=222",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=128",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=192",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=276",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=116",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=144",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=51",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=98",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=40",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=66",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=198",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=269",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=27",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=286",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=151",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=238",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=70",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=263",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=29",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=214",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=25",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=226",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=204",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=114",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=4",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=297",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=290",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=215",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=174",
+     "room": 18,
+     "pin": {
+      "x": 44,
+      "y": -44
+     }
+    },
+    {
+     "id": "urn:cgv:Account:id=33",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=219",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=156",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=281",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=287",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=0",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=275",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=200",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=109",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=191",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=175",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=288",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=159",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=97",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=84",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=232",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=74",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=284",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=268",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=146",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=120",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=44",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=35",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=130",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=47",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=140",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=122",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=10",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=273",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=37",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=96",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=31",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=212",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=231",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=59",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=272",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=199",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=18",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=126",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=9",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=176",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=93",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=106",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=227",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=255",
+     "room": 27,
+     "pin": {
+      "x": 89,
+      "y": -89
+     }
+    }
+   ],
+   "edges": [
+    [
+     "h1",
+     "urn:cgv:Account:id=216",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h2",
+     "urn:cgv:Account:id=131",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h3",
+     "urn:cgv:Account:id=43",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h4",
+     "urn:cgv:Account:id=103",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h5",
+     "urn:cgv:Account:id=138",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h6",
+     "urn:cgv:Account:id=154",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h7",
+     "urn:cgv:Account:id=267",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h8",
+     "urn:cgv:Account:id=168",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h9",
+     "urn:cgv:Account:id=229",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h10",
+     "urn:cgv:Account:id=213",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h11",
+     "urn:cgv:Account:id=129",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h12",
+     "urn:cgv:Account:id=152",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h13",
+     "urn:cgv:Account:id=234",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h14",
+     "urn:cgv:Account:id=218",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h15",
+     "urn:cgv:Account:id=270",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h16",
+     "urn:cgv:Account:id=222",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h17",
+     "urn:cgv:Account:id=128",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h18",
+     "urn:cgv:Account:id=192",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h19",
+     "urn:cgv:Account:id=276",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h20",
+     "urn:cgv:Account:id=116",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h21",
+     "urn:cgv:Account:id=144",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h22",
+     "urn:cgv:Account:id=51",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h23",
+     "urn:cgv:Account:id=98",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h24",
+     "urn:cgv:Account:id=40",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h25",
+     "urn:cgv:Account:id=66",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h26",
+     "urn:cgv:Account:id=198",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h27",
+     "urn:cgv:Account:id=269",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h28",
+     "urn:cgv:Account:id=27",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h29",
+     "urn:cgv:Account:id=286",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h30",
+     "urn:cgv:Account:id=151",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h31",
+     "urn:cgv:Account:id=238",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h32",
+     "urn:cgv:Account:id=70",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h33",
+     "urn:cgv:Account:id=263",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h34",
+     "urn:cgv:Account:id=29",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h35",
+     "urn:cgv:Account:id=214",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h36",
+     "urn:cgv:Account:id=25",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h37",
+     "urn:cgv:Account:id=226",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h38",
+     "urn:cgv:Account:id=204",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h39",
+     "urn:cgv:Account:id=114",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h40",
+     "urn:cgv:Account:id=4",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h41",
+     "urn:cgv:Account:id=297",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h42",
+     "urn:cgv:Account:id=290",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h43",
+     "urn:cgv:Account:id=215",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h44",
+     "urn:cgv:Account:id=174",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h45",
+     "urn:cgv:Account:id=33",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h46",
+     "urn:cgv:Account:id=219",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h47",
+     "urn:cgv:Account:id=156",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h48",
+     "urn:cgv:Account:id=281",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h49",
+     "urn:cgv:Account:id=287",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h50",
+     "urn:cgv:Account:id=0",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h51",
+     "urn:cgv:Account:id=275",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h52",
+     "urn:cgv:Account:id=200",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h53",
+     "urn:cgv:Account:id=109",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h54",
+     "urn:cgv:Account:id=191",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h55",
+     "urn:cgv:Account:id=175",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h56",
+     "urn:cgv:Account:id=288",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h57",
+     "urn:cgv:Account:id=159",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h58",
+     "urn:cgv:Account:id=97",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h59",
+     "urn:cgv:Account:id=84",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h60",
+     "urn:cgv:Account:id=232",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h61",
+     "urn:cgv:Account:id=74",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h62",
+     "urn:cgv:Account:id=284",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h63",
+     "urn:cgv:Account:id=268",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h64",
+     "urn:cgv:Account:id=146",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h65",
+     "urn:cgv:Account:id=120",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h66",
+     "urn:cgv:Account:id=44",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h67",
+     "urn:cgv:Account:id=35",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h68",
+     "urn:cgv:Account:id=130",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h69",
+     "urn:cgv:Account:id=47",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "l1",
+     "urn:cgv:Account:id=216",
+     "urn:cgv:Account:id=213"
+    ],
+    [
+     "l7",
+     "urn:cgv:Account:id=267",
+     "urn:cgv:Account:id=222"
+    ],
+    [
+     "l13",
+     "urn:cgv:Account:id=234",
+     "urn:cgv:Account:id=51"
+    ],
+    [
+     "l19",
+     "urn:cgv:Account:id=276",
+     "urn:cgv:Account:id=27"
+    ],
+    [
+     "l25",
+     "urn:cgv:Account:id=66",
+     "urn:cgv:Account:id=29"
+    ],
+    [
+     "l31",
+     "urn:cgv:Account:id=238",
+     "urn:cgv:Account:id=4"
+    ],
+    [
+     "l37",
+     "urn:cgv:Account:id=226",
+     "urn:cgv:Account:id=219"
+    ],
+    [
+     "l43",
+     "urn:cgv:Account:id=215",
+     "urn:cgv:Account:id=200"
+    ],
+    [
+     "l49",
+     "urn:cgv:Account:id=287",
+     "urn:cgv:Account:id=97"
+    ],
+    [
+     "l55",
+     "urn:cgv:Account:id=175",
+     "urn:cgv:Account:id=146"
+    ],
+    [
+     "l61",
+     "urn:cgv:Account:id=74",
+     "urn:cgv:Account:id=140"
+    ],
+    [
+     "l67",
+     "urn:cgv:Account:id=35",
+     "urn:cgv:Account:id=31"
+    ],
+    [
+     "l73",
+     "urn:cgv:Account:id=273",
+     "urn:cgv:Account:id=18"
+    ]
+   ],
+   "algorithm": "radial",
+   "seed": 42
+  }
+ },
+ {
+  "name": "arrange: circular, 90 nodes, 2 pinned",
+  "op": "arrange",
+  "input": {
+   "nodes": [
+    {
+     "id": "urn:cgv:Account:id=279",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=216",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=131",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=43",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=103",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=138",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=154",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=267",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=168",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=229",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=213",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=129",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=152",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=234",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=218",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=270",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=222",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=128",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=192",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=276",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=116",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=144",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=51",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=98",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=40",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=66",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=198",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=269",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=27",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=286",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=151",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=238",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=70",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=263",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=29",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=214",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=25",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=226",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=204",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=114",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=4",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=297",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=290",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=215",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=174",
+     "room": 18,
+     "pin": {
+      "x": 44,
+      "y": -44
+     }
+    },
+    {
+     "id": "urn:cgv:Account:id=33",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=219",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=156",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=281",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=287",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=0",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=275",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=200",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=109",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=191",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=175",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=288",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=159",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=97",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=84",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=232",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=74",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=284",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=268",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=146",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=120",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=44",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=35",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=130",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=47",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=140",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=122",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=10",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=273",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=37",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=96",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=31",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=212",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=231",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=59",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=272",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=199",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=18",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=126",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=9",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=176",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=93",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=106",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=227",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=255",
+     "room": 27,
+     "pin": {
+      "x": 89,
+      "y": -89
+     }
+    }
+   ],
+   "edges": [
+    [
+     "h1",
+     "urn:cgv:Account:id=216",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h2",
+     "urn:cgv:Account:id=131",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h3",
+     "urn:cgv:Account:id=43",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h4",
+     "urn:cgv:Account:id=103",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h5",
+     "urn:cgv:Account:id=138",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h6",
+     "urn:cgv:Account:id=154",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h7",
+     "urn:cgv:Account:id=267",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h8",
+     "urn:cgv:Account:id=168",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h9",
+     "urn:cgv:Account:id=229",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h10",
+     "urn:cgv:Account:id=213",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h11",
+     "urn:cgv:Account:id=129",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h12",
+     "urn:cgv:Account:id=152",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h13",
+     "urn:cgv:Account:id=234",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h14",
+     "urn:cgv:Account:id=218",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h15",
+     "urn:cgv:Account:id=270",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h16",
+     "urn:cgv:Account:id=222",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h17",
+     "urn:cgv:Account:id=128",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h18",
+     "urn:cgv:Account:id=192",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h19",
+     "urn:cgv:Account:id=276",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h20",
+     "urn:cgv:Account:id=116",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h21",
+     "urn:cgv:Account:id=144",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h22",
+     "urn:cgv:Account:id=51",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h23",
+     "urn:cgv:Account:id=98",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h24",
+     "urn:cgv:Account:id=40",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h25",
+     "urn:cgv:Account:id=66",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h26",
+     "urn:cgv:Account:id=198",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h27",
+     "urn:cgv:Account:id=269",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h28",
+     "urn:cgv:Account:id=27",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h29",
+     "urn:cgv:Account:id=286",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h30",
+     "urn:cgv:Account:id=151",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h31",
+     "urn:cgv:Account:id=238",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h32",
+     "urn:cgv:Account:id=70",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h33",
+     "urn:cgv:Account:id=263",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h34",
+     "urn:cgv:Account:id=29",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h35",
+     "urn:cgv:Account:id=214",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h36",
+     "urn:cgv:Account:id=25",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h37",
+     "urn:cgv:Account:id=226",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h38",
+     "urn:cgv:Account:id=204",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h39",
+     "urn:cgv:Account:id=114",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h40",
+     "urn:cgv:Account:id=4",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h41",
+     "urn:cgv:Account:id=297",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h42",
+     "urn:cgv:Account:id=290",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h43",
+     "urn:cgv:Account:id=215",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h44",
+     "urn:cgv:Account:id=174",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h45",
+     "urn:cgv:Account:id=33",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h46",
+     "urn:cgv:Account:id=219",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h47",
+     "urn:cgv:Account:id=156",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h48",
+     "urn:cgv:Account:id=281",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h49",
+     "urn:cgv:Account:id=287",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h50",
+     "urn:cgv:Account:id=0",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h51",
+     "urn:cgv:Account:id=275",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h52",
+     "urn:cgv:Account:id=200",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h53",
+     "urn:cgv:Account:id=109",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h54",
+     "urn:cgv:Account:id=191",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h55",
+     "urn:cgv:Account:id=175",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h56",
+     "urn:cgv:Account:id=288",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h57",
+     "urn:cgv:Account:id=159",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h58",
+     "urn:cgv:Account:id=97",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h59",
+     "urn:cgv:Account:id=84",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h60",
+     "urn:cgv:Account:id=232",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h61",
+     "urn:cgv:Account:id=74",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h62",
+     "urn:cgv:Account:id=284",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h63",
+     "urn:cgv:Account:id=268",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h64",
+     "urn:cgv:Account:id=146",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h65",
+     "urn:cgv:Account:id=120",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h66",
+     "urn:cgv:Account:id=44",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h67",
+     "urn:cgv:Account:id=35",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h68",
+     "urn:cgv:Account:id=130",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h69",
+     "urn:cgv:Account:id=47",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "l1",
+     "urn:cgv:Account:id=216",
+     "urn:cgv:Account:id=213"
+    ],
+    [
+     "l7",
+     "urn:cgv:Account:id=267",
+     "urn:cgv:Account:id=222"
+    ],
+    [
+     "l13",
+     "urn:cgv:Account:id=234",
+     "urn:cgv:Account:id=51"
+    ],
+    [
+     "l19",
+     "urn:cgv:Account:id=276",
+     "urn:cgv:Account:id=27"
+    ],
+    [
+     "l25",
+     "urn:cgv:Account:id=66",
+     "urn:cgv:Account:id=29"
+    ],
+    [
+     "l31",
+     "urn:cgv:Account:id=238",
+     "urn:cgv:Account:id=4"
+    ],
+    [
+     "l37",
+     "urn:cgv:Account:id=226",
+     "urn:cgv:Account:id=219"
+    ],
+    [
+     "l43",
+     "urn:cgv:Account:id=215",
+     "urn:cgv:Account:id=200"
+    ],
+    [
+     "l49",
+     "urn:cgv:Account:id=287",
+     "urn:cgv:Account:id=97"
+    ],
+    [
+     "l55",
+     "urn:cgv:Account:id=175",
+     "urn:cgv:Account:id=146"
+    ],
+    [
+     "l61",
+     "urn:cgv:Account:id=74",
+     "urn:cgv:Account:id=140"
+    ],
+    [
+     "l67",
+     "urn:cgv:Account:id=35",
+     "urn:cgv:Account:id=31"
+    ],
+    [
+     "l73",
+     "urn:cgv:Account:id=273",
+     "urn:cgv:Account:id=18"
+    ]
+   ],
+   "algorithm": "circular",
+   "seed": 42
+  }
+ },
+ {
+  "name": "arrange: grid, 90 nodes, 2 pinned",
+  "op": "arrange",
+  "input": {
+   "nodes": [
+    {
+     "id": "urn:cgv:Account:id=279",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=216",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=131",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=43",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=103",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=138",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=154",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=267",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=168",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=229",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=213",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=129",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=152",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=234",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=218",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=270",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=222",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=128",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=192",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=276",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=116",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=144",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=51",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=98",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=40",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=66",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=198",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=269",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=27",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=286",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=151",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=238",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=70",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=263",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=29",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=214",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=25",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=226",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=204",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=114",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=4",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=297",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=290",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=215",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=174",
+     "room": 18,
+     "pin": {
+      "x": 44,
+      "y": -44
+     }
+    },
+    {
+     "id": "urn:cgv:Account:id=33",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=219",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=156",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=281",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=287",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=0",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=275",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=200",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=109",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=191",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=175",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=288",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=159",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=97",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=84",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=232",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=74",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=284",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=268",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=146",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=120",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=44",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=35",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=130",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=47",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=140",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=122",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=10",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=273",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=37",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=96",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=31",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=212",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=231",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=59",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=272",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=199",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=18",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=126",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=9",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=176",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=93",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=106",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=227",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=255",
+     "room": 27,
+     "pin": {
+      "x": 89,
+      "y": -89
+     }
+    }
+   ],
+   "edges": [
+    [
+     "h1",
+     "urn:cgv:Account:id=216",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h2",
+     "urn:cgv:Account:id=131",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h3",
+     "urn:cgv:Account:id=43",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h4",
+     "urn:cgv:Account:id=103",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h5",
+     "urn:cgv:Account:id=138",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h6",
+     "urn:cgv:Account:id=154",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h7",
+     "urn:cgv:Account:id=267",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h8",
+     "urn:cgv:Account:id=168",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h9",
+     "urn:cgv:Account:id=229",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h10",
+     "urn:cgv:Account:id=213",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h11",
+     "urn:cgv:Account:id=129",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h12",
+     "urn:cgv:Account:id=152",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h13",
+     "urn:cgv:Account:id=234",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h14",
+     "urn:cgv:Account:id=218",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h15",
+     "urn:cgv:Account:id=270",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h16",
+     "urn:cgv:Account:id=222",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h17",
+     "urn:cgv:Account:id=128",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h18",
+     "urn:cgv:Account:id=192",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h19",
+     "urn:cgv:Account:id=276",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h20",
+     "urn:cgv:Account:id=116",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h21",
+     "urn:cgv:Account:id=144",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h22",
+     "urn:cgv:Account:id=51",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h23",
+     "urn:cgv:Account:id=98",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h24",
+     "urn:cgv:Account:id=40",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h25",
+     "urn:cgv:Account:id=66",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h26",
+     "urn:cgv:Account:id=198",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h27",
+     "urn:cgv:Account:id=269",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h28",
+     "urn:cgv:Account:id=27",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h29",
+     "urn:cgv:Account:id=286",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h30",
+     "urn:cgv:Account:id=151",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h31",
+     "urn:cgv:Account:id=238",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h32",
+     "urn:cgv:Account:id=70",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h33",
+     "urn:cgv:Account:id=263",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h34",
+     "urn:cgv:Account:id=29",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h35",
+     "urn:cgv:Account:id=214",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h36",
+     "urn:cgv:Account:id=25",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h37",
+     "urn:cgv:Account:id=226",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h38",
+     "urn:cgv:Account:id=204",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h39",
+     "urn:cgv:Account:id=114",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h40",
+     "urn:cgv:Account:id=4",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h41",
+     "urn:cgv:Account:id=297",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h42",
+     "urn:cgv:Account:id=290",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h43",
+     "urn:cgv:Account:id=215",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h44",
+     "urn:cgv:Account:id=174",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h45",
+     "urn:cgv:Account:id=33",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h46",
+     "urn:cgv:Account:id=219",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h47",
+     "urn:cgv:Account:id=156",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h48",
+     "urn:cgv:Account:id=281",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h49",
+     "urn:cgv:Account:id=287",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h50",
+     "urn:cgv:Account:id=0",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h51",
+     "urn:cgv:Account:id=275",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h52",
+     "urn:cgv:Account:id=200",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h53",
+     "urn:cgv:Account:id=109",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h54",
+     "urn:cgv:Account:id=191",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h55",
+     "urn:cgv:Account:id=175",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h56",
+     "urn:cgv:Account:id=288",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h57",
+     "urn:cgv:Account:id=159",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h58",
+     "urn:cgv:Account:id=97",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h59",
+     "urn:cgv:Account:id=84",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h60",
+     "urn:cgv:Account:id=232",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h61",
+     "urn:cgv:Account:id=74",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h62",
+     "urn:cgv:Account:id=284",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h63",
+     "urn:cgv:Account:id=268",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h64",
+     "urn:cgv:Account:id=146",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h65",
+     "urn:cgv:Account:id=120",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h66",
+     "urn:cgv:Account:id=44",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h67",
+     "urn:cgv:Account:id=35",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h68",
+     "urn:cgv:Account:id=130",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h69",
+     "urn:cgv:Account:id=47",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "l1",
+     "urn:cgv:Account:id=216",
+     "urn:cgv:Account:id=213"
+    ],
+    [
+     "l7",
+     "urn:cgv:Account:id=267",
+     "urn:cgv:Account:id=222"
+    ],
+    [
+     "l13",
+     "urn:cgv:Account:id=234",
+     "urn:cgv:Account:id=51"
+    ],
+    [
+     "l19",
+     "urn:cgv:Account:id=276",
+     "urn:cgv:Account:id=27"
+    ],
+    [
+     "l25",
+     "urn:cgv:Account:id=66",
+     "urn:cgv:Account:id=29"
+    ],
+    [
+     "l31",
+     "urn:cgv:Account:id=238",
+     "urn:cgv:Account:id=4"
+    ],
+    [
+     "l37",
+     "urn:cgv:Account:id=226",
+     "urn:cgv:Account:id=219"
+    ],
+    [
+     "l43",
+     "urn:cgv:Account:id=215",
+     "urn:cgv:Account:id=200"
+    ],
+    [
+     "l49",
+     "urn:cgv:Account:id=287",
+     "urn:cgv:Account:id=97"
+    ],
+    [
+     "l55",
+     "urn:cgv:Account:id=175",
+     "urn:cgv:Account:id=146"
+    ],
+    [
+     "l61",
+     "urn:cgv:Account:id=74",
+     "urn:cgv:Account:id=140"
+    ],
+    [
+     "l67",
+     "urn:cgv:Account:id=35",
+     "urn:cgv:Account:id=31"
+    ],
+    [
+     "l73",
+     "urn:cgv:Account:id=273",
+     "urn:cgv:Account:id=18"
+    ]
+   ],
+   "algorithm": "grid",
+   "seed": 42
+  }
+ },
+ {
+  "name": "arrange: layeredDag, 90 nodes, 2 pinned",
+  "op": "arrange",
+  "input": {
+   "nodes": [
+    {
+     "id": "urn:cgv:Account:id=279",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=216",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=131",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=43",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=103",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=138",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=154",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=267",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=168",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=229",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=213",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=129",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=152",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=234",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=218",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=270",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=222",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=128",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=192",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=276",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=116",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=144",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=51",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=98",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=40",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=66",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=198",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=269",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=27",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=286",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=151",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=238",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=70",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=263",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=29",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=214",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=25",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=226",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=204",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=114",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=4",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=297",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=290",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=215",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=174",
+     "room": 18,
+     "pin": {
+      "x": 44,
+      "y": -44
+     }
+    },
+    {
+     "id": "urn:cgv:Account:id=33",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=219",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=156",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=281",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=287",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=0",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=275",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=200",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=109",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=191",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=175",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=288",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=159",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=97",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=84",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=232",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=74",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=284",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=268",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=146",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=120",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=44",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=35",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=130",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=47",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=140",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=122",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=10",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=273",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=37",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=96",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=31",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=212",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=231",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=59",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=272",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=199",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=18",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=126",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=9",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=176",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=93",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=106",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=227",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=255",
+     "room": 27,
+     "pin": {
+      "x": 89,
+      "y": -89
+     }
+    }
+   ],
+   "edges": [
+    [
+     "h1",
+     "urn:cgv:Account:id=216",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h2",
+     "urn:cgv:Account:id=131",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h3",
+     "urn:cgv:Account:id=43",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h4",
+     "urn:cgv:Account:id=103",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h5",
+     "urn:cgv:Account:id=138",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h6",
+     "urn:cgv:Account:id=154",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h7",
+     "urn:cgv:Account:id=267",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h8",
+     "urn:cgv:Account:id=168",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h9",
+     "urn:cgv:Account:id=229",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h10",
+     "urn:cgv:Account:id=213",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h11",
+     "urn:cgv:Account:id=129",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h12",
+     "urn:cgv:Account:id=152",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h13",
+     "urn:cgv:Account:id=234",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h14",
+     "urn:cgv:Account:id=218",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h15",
+     "urn:cgv:Account:id=270",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h16",
+     "urn:cgv:Account:id=222",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h17",
+     "urn:cgv:Account:id=128",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h18",
+     "urn:cgv:Account:id=192",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h19",
+     "urn:cgv:Account:id=276",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h20",
+     "urn:cgv:Account:id=116",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h21",
+     "urn:cgv:Account:id=144",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h22",
+     "urn:cgv:Account:id=51",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h23",
+     "urn:cgv:Account:id=98",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h24",
+     "urn:cgv:Account:id=40",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h25",
+     "urn:cgv:Account:id=66",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h26",
+     "urn:cgv:Account:id=198",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h27",
+     "urn:cgv:Account:id=269",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h28",
+     "urn:cgv:Account:id=27",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h29",
+     "urn:cgv:Account:id=286",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h30",
+     "urn:cgv:Account:id=151",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h31",
+     "urn:cgv:Account:id=238",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h32",
+     "urn:cgv:Account:id=70",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h33",
+     "urn:cgv:Account:id=263",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h34",
+     "urn:cgv:Account:id=29",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h35",
+     "urn:cgv:Account:id=214",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h36",
+     "urn:cgv:Account:id=25",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h37",
+     "urn:cgv:Account:id=226",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h38",
+     "urn:cgv:Account:id=204",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h39",
+     "urn:cgv:Account:id=114",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h40",
+     "urn:cgv:Account:id=4",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h41",
+     "urn:cgv:Account:id=297",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h42",
+     "urn:cgv:Account:id=290",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h43",
+     "urn:cgv:Account:id=215",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h44",
+     "urn:cgv:Account:id=174",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h45",
+     "urn:cgv:Account:id=33",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h46",
+     "urn:cgv:Account:id=219",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h47",
+     "urn:cgv:Account:id=156",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h48",
+     "urn:cgv:Account:id=281",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h49",
+     "urn:cgv:Account:id=287",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h50",
+     "urn:cgv:Account:id=0",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h51",
+     "urn:cgv:Account:id=275",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h52",
+     "urn:cgv:Account:id=200",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h53",
+     "urn:cgv:Account:id=109",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h54",
+     "urn:cgv:Account:id=191",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h55",
+     "urn:cgv:Account:id=175",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h56",
+     "urn:cgv:Account:id=288",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h57",
+     "urn:cgv:Account:id=159",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h58",
+     "urn:cgv:Account:id=97",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h59",
+     "urn:cgv:Account:id=84",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h60",
+     "urn:cgv:Account:id=232",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h61",
+     "urn:cgv:Account:id=74",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h62",
+     "urn:cgv:Account:id=284",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h63",
+     "urn:cgv:Account:id=268",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h64",
+     "urn:cgv:Account:id=146",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h65",
+     "urn:cgv:Account:id=120",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h66",
+     "urn:cgv:Account:id=44",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h67",
+     "urn:cgv:Account:id=35",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h68",
+     "urn:cgv:Account:id=130",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h69",
+     "urn:cgv:Account:id=47",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "l1",
+     "urn:cgv:Account:id=216",
+     "urn:cgv:Account:id=213"
+    ],
+    [
+     "l7",
+     "urn:cgv:Account:id=267",
+     "urn:cgv:Account:id=222"
+    ],
+    [
+     "l13",
+     "urn:cgv:Account:id=234",
+     "urn:cgv:Account:id=51"
+    ],
+    [
+     "l19",
+     "urn:cgv:Account:id=276",
+     "urn:cgv:Account:id=27"
+    ],
+    [
+     "l25",
+     "urn:cgv:Account:id=66",
+     "urn:cgv:Account:id=29"
+    ],
+    [
+     "l31",
+     "urn:cgv:Account:id=238",
+     "urn:cgv:Account:id=4"
+    ],
+    [
+     "l37",
+     "urn:cgv:Account:id=226",
+     "urn:cgv:Account:id=219"
+    ],
+    [
+     "l43",
+     "urn:cgv:Account:id=215",
+     "urn:cgv:Account:id=200"
+    ],
+    [
+     "l49",
+     "urn:cgv:Account:id=287",
+     "urn:cgv:Account:id=97"
+    ],
+    [
+     "l55",
+     "urn:cgv:Account:id=175",
+     "urn:cgv:Account:id=146"
+    ],
+    [
+     "l61",
+     "urn:cgv:Account:id=74",
+     "urn:cgv:Account:id=140"
+    ],
+    [
+     "l67",
+     "urn:cgv:Account:id=35",
+     "urn:cgv:Account:id=31"
+    ],
+    [
+     "l73",
+     "urn:cgv:Account:id=273",
+     "urn:cgv:Account:id=18"
+    ]
+   ],
+   "algorithm": "layeredDag",
+   "seed": 42
+  }
+ },
+ {
+  "name": "arrange: random, 90 nodes, 2 pinned",
+  "op": "arrange",
+  "input": {
+   "nodes": [
+    {
+     "id": "urn:cgv:Account:id=279",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=216",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=131",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=43",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=103",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=138",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=154",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=267",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=168",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=229",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=213",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=129",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=152",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=234",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=218",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=270",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=222",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=128",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=192",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=276",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=116",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=144",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=51",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=98",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=40",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=66",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=198",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=269",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=27",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=286",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=151",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=238",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=70",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=263",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=29",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=214",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=25",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=226",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=204",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=114",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=4",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=297",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=290",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=215",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=174",
+     "room": 18,
+     "pin": {
+      "x": 44,
+      "y": -44
+     }
+    },
+    {
+     "id": "urn:cgv:Account:id=33",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=219",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=156",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=281",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=287",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=0",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=275",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=200",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=109",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=191",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=175",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=288",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=159",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=97",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=84",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=232",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=74",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=284",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=268",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=146",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=120",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=44",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=35",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=130",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=47",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=140",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=122",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=10",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=273",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=37",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=96",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=31",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=212",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=231",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=59",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=272",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=199",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=18",
+     "room": 27
+    },
+    {
+     "id": "urn:cgv:Account:id=126",
+     "room": 30
+    },
+    {
+     "id": "urn:cgv:Account:id=9",
+     "room": 12
+    },
+    {
+     "id": "urn:cgv:Account:id=176",
+     "room": 15
+    },
+    {
+     "id": "urn:cgv:Account:id=93",
+     "room": 18
+    },
+    {
+     "id": "urn:cgv:Account:id=106",
+     "room": 21
+    },
+    {
+     "id": "urn:cgv:Account:id=227",
+     "room": 24
+    },
+    {
+     "id": "urn:cgv:Account:id=255",
+     "room": 27,
+     "pin": {
+      "x": 89,
+      "y": -89
+     }
+    }
+   ],
+   "edges": [
+    [
+     "h1",
+     "urn:cgv:Account:id=216",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h2",
+     "urn:cgv:Account:id=131",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h3",
+     "urn:cgv:Account:id=43",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h4",
+     "urn:cgv:Account:id=103",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h5",
+     "urn:cgv:Account:id=138",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h6",
+     "urn:cgv:Account:id=154",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h7",
+     "urn:cgv:Account:id=267",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h8",
+     "urn:cgv:Account:id=168",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h9",
+     "urn:cgv:Account:id=229",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h10",
+     "urn:cgv:Account:id=213",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h11",
+     "urn:cgv:Account:id=129",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h12",
+     "urn:cgv:Account:id=152",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h13",
+     "urn:cgv:Account:id=234",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h14",
+     "urn:cgv:Account:id=218",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h15",
+     "urn:cgv:Account:id=270",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h16",
+     "urn:cgv:Account:id=222",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h17",
+     "urn:cgv:Account:id=128",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h18",
+     "urn:cgv:Account:id=192",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h19",
+     "urn:cgv:Account:id=276",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h20",
+     "urn:cgv:Account:id=116",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h21",
+     "urn:cgv:Account:id=144",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h22",
+     "urn:cgv:Account:id=51",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h23",
+     "urn:cgv:Account:id=98",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h24",
+     "urn:cgv:Account:id=40",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h25",
+     "urn:cgv:Account:id=66",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h26",
+     "urn:cgv:Account:id=198",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h27",
+     "urn:cgv:Account:id=269",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h28",
+     "urn:cgv:Account:id=27",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h29",
+     "urn:cgv:Account:id=286",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h30",
+     "urn:cgv:Account:id=151",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h31",
+     "urn:cgv:Account:id=238",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h32",
+     "urn:cgv:Account:id=70",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h33",
+     "urn:cgv:Account:id=263",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h34",
+     "urn:cgv:Account:id=29",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h35",
+     "urn:cgv:Account:id=214",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h36",
+     "urn:cgv:Account:id=25",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h37",
+     "urn:cgv:Account:id=226",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h38",
+     "urn:cgv:Account:id=204",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h39",
+     "urn:cgv:Account:id=114",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h40",
+     "urn:cgv:Account:id=4",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h41",
+     "urn:cgv:Account:id=297",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h42",
+     "urn:cgv:Account:id=290",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h43",
+     "urn:cgv:Account:id=215",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h44",
+     "urn:cgv:Account:id=174",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h45",
+     "urn:cgv:Account:id=33",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h46",
+     "urn:cgv:Account:id=219",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h47",
+     "urn:cgv:Account:id=156",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h48",
+     "urn:cgv:Account:id=281",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h49",
+     "urn:cgv:Account:id=287",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h50",
+     "urn:cgv:Account:id=0",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h51",
+     "urn:cgv:Account:id=275",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h52",
+     "urn:cgv:Account:id=200",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h53",
+     "urn:cgv:Account:id=109",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h54",
+     "urn:cgv:Account:id=191",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h55",
+     "urn:cgv:Account:id=175",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h56",
+     "urn:cgv:Account:id=288",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h57",
+     "urn:cgv:Account:id=159",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h58",
+     "urn:cgv:Account:id=97",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h59",
+     "urn:cgv:Account:id=84",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h60",
+     "urn:cgv:Account:id=232",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h61",
+     "urn:cgv:Account:id=74",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h62",
+     "urn:cgv:Account:id=284",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h63",
+     "urn:cgv:Account:id=268",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h64",
+     "urn:cgv:Account:id=146",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h65",
+     "urn:cgv:Account:id=120",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h66",
+     "urn:cgv:Account:id=44",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h67",
+     "urn:cgv:Account:id=35",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h68",
+     "urn:cgv:Account:id=130",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "h69",
+     "urn:cgv:Account:id=47",
+     "urn:cgv:Account:id=279"
+    ],
+    [
+     "l1",
+     "urn:cgv:Account:id=216",
+     "urn:cgv:Account:id=213"
+    ],
+    [
+     "l7",
+     "urn:cgv:Account:id=267",
+     "urn:cgv:Account:id=222"
+    ],
+    [
+     "l13",
+     "urn:cgv:Account:id=234",
+     "urn:cgv:Account:id=51"
+    ],
+    [
+     "l19",
+     "urn:cgv:Account:id=276",
+     "urn:cgv:Account:id=27"
+    ],
+    [
+     "l25",
+     "urn:cgv:Account:id=66",
+     "urn:cgv:Account:id=29"
+    ],
+    [
+     "l31",
+     "urn:cgv:Account:id=238",
+     "urn:cgv:Account:id=4"
+    ],
+    [
+     "l37",
+     "urn:cgv:Account:id=226",
+     "urn:cgv:Account:id=219"
+    ],
+    [
+     "l43",
+     "urn:cgv:Account:id=215",
+     "urn:cgv:Account:id=200"
+    ],
+    [
+     "l49",
+     "urn:cgv:Account:id=287",
+     "urn:cgv:Account:id=97"
+    ],
+    [
+     "l55",
+     "urn:cgv:Account:id=175",
+     "urn:cgv:Account:id=146"
+    ],
+    [
+     "l61",
+     "urn:cgv:Account:id=74",
+     "urn:cgv:Account:id=140"
+    ],
+    [
+     "l67",
+     "urn:cgv:Account:id=35",
+     "urn:cgv:Account:id=31"
+    ],
+    [
+     "l73",
+     "urn:cgv:Account:id=273",
+     "urn:cgv:Account:id=18"
+    ]
+   ],
+   "algorithm": "random",
+   "seed": 42
+  }
+ },
+ {
   "name": "resolve: conformance fixture, dark theme",
   "op": "resolveVisualState",
   "input": {
