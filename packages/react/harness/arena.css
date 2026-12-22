@@ -107,7 +107,7 @@ h1, h2, h3 { font-weight: 500; }
 .node-name { font-size: 18px; line-height: 28px; letter-spacing: -0.45px; overflow-wrap: anywhere; }
 .node-id { display: flex; align-items: center; gap: 4px; font: 13px/18px var(--font-family-mono); color: var(--muted-foreground-on-card); }
 .node-id span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.actions { display: flex; gap: 8px; margin: 12px 0 16px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
 
 .badge {
   display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px;
