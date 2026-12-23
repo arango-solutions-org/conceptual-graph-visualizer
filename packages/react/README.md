@@ -125,10 +125,11 @@ const [edge, setEdge] = useState<string | null>(null);
 - Sources come from `provenance.citations`. The fields read are `sourceId`, `kind`, `nativeQuery`,
   `nativeLanguage`, `sparql`, `sourceObjects`, `rowCount`, `asOf`, `copyOf` and `withheld`, in camel
   or snake case. A query is headed "SQL" or "AQL" only if `nativeLanguage` says so.
-- Of a citation marked `withheld`, nothing but that is shown. Beside one, `source` and `copyOf` are shown
-  only if another citation names the same source. It has still reached the browser, so
-  leave out what the reader may not see. A citation with none of the fields is counted. A field of the wrong type is passed
-  over.
+- Of a citation marked `withheld`, nothing but that is shown. Beside one, `source` and `copyOf` are
+  shown only if another citation names the same source.
+- Whatever you send has still reached the browser, and an open citation's query and `sourceObjects`
+  are shown as they are. Leave out what the reader may not see.
+- A field of the wrong type is passed over. A citation with none of the fields is counted.
 
 ## What a result leaves out
 
@@ -149,7 +150,7 @@ it is. Keep it mounted: screen readers announce changes to an element that is al
 
 For an arena, send `meta` with the delta it belongs to: each one replaces the last, and undo brings
 the one before back. A delta that the arena itself refuses changes nothing, `meta` included:
-`arena.refused` says why, until a later change goes through.
+`arena.refused` says why, until nodes or edges next change.
 
 A canvas with no nodes shows these lines instead of `emptyMessage`, so that a refusal does not look
 like an empty result. Give it `refused={arena.refused}` too. With `emptyMessage=""` it shows nothing,

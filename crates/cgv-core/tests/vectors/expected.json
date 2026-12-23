@@ -513,6 +513,22 @@
   },
   {
     "answer": "{\"ok\":{\"kind\":\"node\",\"id\":\"a\",\"label\":\"A\",\"classes\":[],\"ephemeral\":false,\"properties\":[],\"citations\":[],\"unreadCitations\":1}}",
+    "name": "detail: citations that cannot be read may hold a withheld one"
+  },
+  {
+    "answer": "{\"ok\":{\"kind\":\"node\",\"id\":\"a\",\"label\":\"A\",\"classes\":[],\"ephemeral\":false,\"properties\":[],\"citations\":[{\"withheld\":true}],\"unreadCitations\":0}}",
+    "name": "detail: one citation without a list"
+  },
+  {
+    "answer": "{\"ok\":{\"kind\":\"node\",\"id\":\"a\",\"label\":\"A\",\"classes\":[],\"ephemeral\":false,\"properties\":[],\"citations\":[{\"withheld\":true},{\"sourceId\":\"crm\"}],\"unreadCitations\":1}}",
+    "name": "detail: leaving out a copy's origin leaves no empty or double citation"
+  },
+  {
+    "answer": "{\"ok\":{\"kind\":\"node\",\"id\":\"a\",\"label\":\"A\",\"classes\":[],\"ephemeral\":false,\"properties\":[{\"iri\":\"name\",\"label\":\"Name\",\"known\":true,\"state\":\"null\"}],\"citations\":[{\"sourceId\":\"crm\",\"rowCount\":3}],\"unreadCitations\":0}}",
+    "name": "detail: the spelling that fits is read, and a state that is not text is passed over"
+  },
+  {
+    "answer": "{\"ok\":{\"kind\":\"node\",\"id\":\"a\",\"label\":\"A\",\"classes\":[],\"ephemeral\":false,\"properties\":[],\"citations\":[],\"unreadCitations\":1}}",
     "name": "detail: provenance as text"
   },
   {

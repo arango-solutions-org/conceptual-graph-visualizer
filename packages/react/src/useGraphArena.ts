@@ -93,7 +93,7 @@ export interface GraphArena extends UndoState {
   /** Nodes held where they were put. */
   pinned: ReadonlySet<string>;
   /**
-   * Why the last `apply` was refused, until a later change goes through. Nothing changed, so the
+   * Why the last `apply` was refused, until nodes or edges next change. Nothing changed, so the
    * graph's own `meta` does not say it: give this to `GraphStatusBanner` and `GraphCanvas`.
    */
   refused: AdmissionRefusal | null;
@@ -248,6 +248,7 @@ export function useGraphArena({
     let mine: Opened | null = null;
     setOpened(null);
     setGraph(null);
+    setRefusal(null);
     setError(null);
     setHistory({ canUndo: false, canRedo: false });
     setSettled(true);

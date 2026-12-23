@@ -18539,9 +18539,7 @@
      "source": {
       "name": "crm"
      },
-     "citations": {
-      "source_id": "crm"
-     }
+     "citations": "crm"
     }
    }
   },
@@ -18549,6 +18547,284 @@
    "/ok/label": "A",
    "/ok/citations": [],
    "/ok/unreadCitations": 2
+  }
+ },
+ {
+  "name": "detail: citations that cannot be read may hold a withheld one",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "provenance": {
+     "source": "hr-salaries",
+     "citations": "hr-salaries, withheld"
+    }
+   }
+  },
+  "expect": {
+   "/ok/source": null,
+   "/ok/unreadCitations": 1
+  }
+ },
+ {
+  "name": "detail: one citation without a list",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "provenance": {
+     "source": "hr-salaries",
+     "citations": {
+      "source_id": "hr-salaries",
+      "withheld": true
+     }
+    }
+   }
+  },
+  "expect": {
+   "/ok/source": null,
+   "/ok/citations": [
+    {
+     "withheld": true
+    }
+   ],
+   "/ok/unreadCitations": 0
+  }
+ },
+ {
+  "name": "detail: leaving out a copy's origin leaves no empty or double citation",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "provenance": {
+     "citations": [
+      {
+       "withheld": true
+      },
+      {
+       "copy_of": "hr-salaries"
+      },
+      {
+       "source_id": "crm",
+       "copy_of": "hr-salaries"
+      },
+      {
+       "source_id": "crm"
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/citations": [
+    {
+     "withheld": true
+    },
+    {
+     "sourceId": "crm"
+    }
+   ],
+   "/ok/unreadCitations": 1
+  }
+ },
+ {
+  "name": "detail: the spelling that fits is read, and a state that is not text is passed over",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "attributes": {
+     "name": null
+    },
+    "attributeState": {
+     "name": null
+    },
+    "provenance": {
+     "citations": [
+      {
+       "sourceId": 5,
+       "source_id": "crm",
+       "rowCount": -1,
+       "row_count": 3
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/citations": [
+    {
+     "sourceId": "crm",
+     "rowCount": 3
+    }
+   ],
+   "/ok/properties/0/state": "null",
+   "/ok/properties/0/iri": "name"
   }
  },
  {

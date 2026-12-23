@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::ontology::Ontology;
@@ -166,6 +166,12 @@ pub fn graph_status(meta: &Value, refused: &Value) -> Status {
     Status { refused, complete: notices.is_empty(), notices }
 }
 
+/// A state that is not text is passed over: it must not lose the element's other properties.
+fn states_or_none<'de, D: Deserializer<'de>>(from: D) -> Result<Option<BTreeMap<String, String>>, D::Error> {
+    let states = Option::<BTreeMap<String, Value>>::deserialize(from)?;
+    Ok(states.map(|all| all.into_iter().filter_map(|(key, v)| Some((key, v.as_str()?.to_string()))).collect()))
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NodeIn {
@@ -184,7 +190,7 @@ pub struct NodeIn {
     identity_kind: Option<String>,
     #[serde(default)]
     attributes: Option<Map<String, Value>>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "states_or_none")]
     attribute_state: Option<BTreeMap<String, String>>,
     #[serde(default)]
     provenance: Value,
@@ -204,7 +210,7 @@ pub struct EdgeIn {
     synthetic: Option<bool>,
     #[serde(default)]
     attributes: Option<Map<String, Value>>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "states_or_none")]
     attribute_state: Option<BTreeMap<String, String>>,
     #[serde(default)]
     provenance: Value,
@@ -248,9 +254,13 @@ impl Citation {
     /// of -1 for "unknown", does not lose the query beside it. None if nothing in it is read.
     fn read(value: &Value) -> Option<Self> {
         let fields = value.as_object()?;
-        let get = |camel: &str, snake: &str| fields.get(camel).filter(|v| !v.is_null()).or_else(|| fields.get(snake));
+        let get = |camel: &str, snake: &str, fits: fn(&Value) -> bool| {
+            [camel, snake].into_iter().filter_map(|name| fields.get(name)).find(|value| fits(value))
+        };
         let text = |camel: &str, snake: &str| {
-            get(camel, snake).and_then(Value::as_str).filter(|text| !text.trim().is_empty()).map(str::to_string)
+            get(camel, snake, |v| v.as_str().is_some_and(|text| !text.trim().is_empty()))
+                .and_then(Value::as_str)
+                .map(str::to_string)
         };
         let kind = text("kind", "kind");
         // Anything but a plain no withholds: a mark that cannot be read must not disclose.
@@ -264,13 +274,13 @@ impl Citation {
             sparql: text("sparql", "sparql"),
             native_query: text("nativeQuery", "native_query"),
             native_language: text("nativeLanguage", "native_language"),
-            source_objects: match get("sourceObjects", "source_objects") {
+            source_objects: match get("sourceObjects", "source_objects", |v| v.is_string() || v.is_array()) {
                 Some(Value::String(one)) => vec![one.clone()],
                 Some(Value::Array(many)) => many.iter().filter_map(Value::as_str).map(str::to_string).collect(),
                 _ => Vec::new(),
             },
             as_of: text("asOf", "as_of"),
-            row_count: get("rowCount", "row_count").and_then(Value::as_u64),
+            row_count: get("rowCount", "row_count", Value::is_u64).and_then(Value::as_u64),
             copy_of: text("copyOf", "copy_of"),
             withheld: false,
         };
@@ -281,7 +291,6 @@ impl Citation {
 /// What an element's provenance says: its source, its citations, and how much could not be read.
 fn provenance(value: &Value) -> (Option<String>, Vec<Citation>, usize) {
     let mut unread = 0;
-    let mut citations: Vec<Citation> = Vec::new();
     if !value.is_null() && !value.is_object() {
         unread += 1;
     }
@@ -293,26 +302,40 @@ fn provenance(value: &Value) -> (Option<String>, Vec<Citation>, usize) {
             None
         }
     };
-    match value.get("citations") {
-        None | Some(Value::Null) => {}
-        Some(Value::Array(all)) => {
-            for one in all {
-                match Citation::read(one) {
-                    // Several withheld sources stay several; the same query twice is one.
-                    Some(citation) if citation.withheld || !citations.contains(&citation) => citations.push(citation),
-                    Some(_) => {}
-                    None => unread += 1,
-                }
-            }
+    let alone;
+    let (given, whole): (&[Value], bool) = match value.get("citations") {
+        None | Some(Value::Null) => (&[], true),
+        Some(Value::Array(all)) => (all, true),
+        Some(one @ Value::Object(_)) => {
+            alone = [one.clone()];
+            (&alone, true)
         }
-        Some(_) => unread += 1,
+        Some(_) => (&[], false),
+    };
+    unread += usize::from(!whole);
+    let mut read: Vec<Citation> = Vec::new();
+    for one in given {
+        match Citation::read(one) {
+            Some(citation) => read.push(citation),
+            None => unread += 1,
+        }
     }
-    // Beside a withheld citation, a name that no open citation gives may be the withheld one's.
-    if citations.iter().any(|citation| citation.withheld) {
-        let open: BTreeSet<String> = citations.iter().filter_map(|citation| citation.source_id.clone()).collect();
+    // Beside a withheld citation, or citations that may hold one, a name that no open citation
+    // gives may be the withheld one's.
+    if !whole || read.iter().any(|citation| citation.withheld) {
+        let open: BTreeSet<String> = read.iter().filter_map(|citation| citation.source_id.clone()).collect();
         source = source.filter(|name| open.contains(name));
-        for citation in &mut citations {
+        for citation in &mut read {
             citation.copy_of = citation.copy_of.take().filter(|name| open.contains(name));
+        }
+    }
+    let mut citations: Vec<Citation> = Vec::new();
+    for citation in read {
+        if citation == Citation::default() {
+            unread += 1;
+        } else if citation.withheld || !citations.contains(&citation) {
+            // Several withheld sources stay several; the same query twice is one.
+            citations.push(citation);
         }
     }
     (source, citations, unread)

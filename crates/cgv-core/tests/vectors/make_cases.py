@@ -572,7 +572,19 @@ detail("nothing beside a withheld citation gives its name away",
            {"source_id": "hr-salaries", "native_query": "SELECT pay FROM salaries", "withheld": "yes"},
            {"source_id": "mirror", "copy_of": "hr-salaries"}, {"source_id": "backup", "copy_of": "mirror"}]}})
 detail("provenance that is not what it should be is counted, not fatal", {"/ok/label": "A", "/ok/citations": [], "/ok/unreadCitations": 2},
-       node={"id": "a", "label": "A", "provenance": {"source": {"name": "crm"}, "citations": {"source_id": "crm"}}})
+       node={"id": "a", "label": "A", "provenance": {"source": {"name": "crm"}, "citations": "crm"}})
+detail("citations that cannot be read may hold a withheld one", {"/ok/source": None, "/ok/unreadCitations": 1},
+       node={"id": "a", "label": "A", "provenance": {"source": "hr-salaries", "citations": "hr-salaries, withheld"}})
+detail("one citation without a list", {"/ok/source": None, "/ok/citations": [{"withheld": True}], "/ok/unreadCitations": 0},
+       node={"id": "a", "label": "A", "provenance": {"source": "hr-salaries", "citations": {"source_id": "hr-salaries", "withheld": True}}})
+detail("leaving out a copy's origin leaves no empty or double citation",
+       {"/ok/citations": [{"withheld": True}, {"sourceId": "crm"}], "/ok/unreadCitations": 1},
+       node={"id": "a", "label": "A", "provenance": {"citations": [
+           {"withheld": True}, {"copy_of": "hr-salaries"}, {"source_id": "crm", "copy_of": "hr-salaries"}, {"source_id": "crm"}]}})
+detail("the spelling that fits is read, and a state that is not text is passed over",
+       {"/ok/citations": [{"sourceId": "crm", "rowCount": 3}], "/ok/properties/0/state": "null", "/ok/properties/0/iri": "name"},
+       node={"id": "a", "label": "A", "attributes": {"name": None}, "attributeState": {"name": None},
+             "provenance": {"citations": [{"sourceId": 5, "source_id": "crm", "rowCount": -1, "row_count": 3}]}})
 detail("provenance as text", {"/ok/unreadCitations": 1}, node={"id": "a", "label": "A", "provenance": "crm"})
 cases.append({"name": "detail: a label that is not text is passed over", "op": "describeElement",
               "input": {"ontology": {"ref": TAXONOMY["ref"], "classes": [{"iri": "Account", "label": {"en": "Account"}}]},
