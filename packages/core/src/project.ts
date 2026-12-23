@@ -13,7 +13,7 @@ export interface SparqlPattern {
   subject: SparqlTerm;
   predicate: SparqlTerm;
   object: SparqlTerm;
-  /** What the service's schema says the predicate is, when it says. */
+  /** What the service says the predicate is. It says `property` of what its schema lacks, too. */
   kind?: "type" | "relationship" | "property" | null;
   /** The pattern holds for a row that binds one variable of each group. Always, without it. */
   when?: string[][];
@@ -25,7 +25,8 @@ export interface SparqlResult {
   truncated?: boolean;
   /** Columns whose values are all literals. */
   terms?: Record<string, unknown>;
-  graph?: { patterns: SparqlPattern[] } | null;
+  /** `widened` is false when the rows bind only what the query selects, as with a GROUP BY. */
+  graph?: { patterns: SparqlPattern[]; widened?: boolean } | null;
 }
 
 export interface ProjectionReport {
@@ -33,10 +34,12 @@ export interface ProjectionReport {
   rows: number;
   /** Entities with an ephemeral id, by class, and the declared keys that the rows lack. */
   unidentified: Array<{ class: string | null; keys: string[]; count: number }>;
-  /** Properties that neither the service nor the ontology explains, with values left out because they may be store ids. */
+  /** Properties that the ontology does not explain, with values left out because they may be store ids. */
   ambiguous: Array<{ property: string; count: number }>;
   /** Entities bound to something that is not an id. */
   unreadEntities: number;
+  /** Values bound as a class that are neither in the ontology nor an IRI, such as a stored field's. */
+  unreadClasses: number;
   /** Classes whose declared key is one of the store's own fields. It is not used. */
   physicalKeys: string[];
 }

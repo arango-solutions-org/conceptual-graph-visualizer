@@ -18,7 +18,7 @@ fn project(bindings: Vec<Value>, value: &str) -> Value {
         &json!({
             "ontology": {
                 "ref": { "ontology_id": "bank" },
-                "classes": [{ "iri": "Account", "keyFields": ["accountId"] }],
+                "classes": [{ "iri": "Account", "keyFields": ["accountId"], "labelProperty": "name" }],
                 "properties": properties,
             },
             "result": { "bindings": bindings, "graph": { "patterns": [
@@ -45,7 +45,7 @@ fn a_result_past_the_limit_is_refused_and_not_cut() {
 
 #[test]
 fn two_results_about_one_entity_are_one_node_in_an_arena() {
-    let handle = ok("openArena", &json!({ "ontology": { "ref": { "ontology_id": "bank" } } }))["handle"].clone();
+    let handle = ok("openArena", &json!({ "ontology": { "ref": { "ontology_id": "bank" }, "classes": [{ "iri": "Account", "labelProperty": "name" }] } }))["handle"].clone();
     let mut node = Value::Null;
     for (store_id, property, value) in [("accounts/1", "name", json!("Household")), ("Account/x", "limit", json!(500))]
     {
@@ -54,6 +54,7 @@ fn two_results_about_one_entity_are_one_node_in_an_arena() {
         node = ok("applyDelta", &delta)["upserted"][0].clone();
     }
     // The second query did not ask for the name, which does not unload it.
+    assert_eq!(node["label"], "Household");
     assert_eq!(node["attributes"], json!({ "accountId": "A-1", "name": "Household", "limit": 500 }));
     assert_eq!(node["attributeState"], json!({ "accountId": "present", "name": "present", "limit": "present" }));
     assert_eq!(ok("describeArena", &json!({ "handle": handle }))["nodes"].as_array().unwrap().len(), 1);

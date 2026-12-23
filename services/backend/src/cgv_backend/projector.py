@@ -37,6 +37,7 @@ class ProjectionReport(BaseModel):
     unidentified: list[UnidentifiedEntities]
     ambiguous: list[AmbiguousProperty]
     unread_entities: int = Field(alias="unreadEntities")
+    unread_classes: int = Field(alias="unreadClasses")
     physical_keys: list[str] = Field(alias="physicalKeys")
 
     model_config = {"populate_by_name": True}

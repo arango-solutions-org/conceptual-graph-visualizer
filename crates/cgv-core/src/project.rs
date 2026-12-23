@@ -13,10 +13,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Map, Number, Value};
 
 use crate::arena::{EDGE_LIMIT, NODE_LIMIT};
-use crate::identity::{find_root_class, mint_conceptual_edge_id, mint_conceptual_id};
+use crate::identity::{find_root_class, key_text, mint_conceptual_edge_id, mint_conceptual_id};
 use crate::ontology::{Ontology, OntologyIndex, PropertyDef};
 
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
@@ -58,6 +58,9 @@ struct RunResult {
 struct Shape {
     #[serde(default)]
     patterns: Vec<Pattern>,
+    /// False when the rows bind only what the query selects, as with a GROUP BY.
+    #[serde(default)]
+    widened: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -73,7 +76,7 @@ struct Pattern {
     subject: Term,
     predicate: Term,
     object: Term,
-    /// What the service's schema says the predicate is, when it says.
+    /// What the service says the predicate is. It says `property` of what its schema lacks, too.
     #[serde(default)]
     kind: Option<String>,
     /// For a pattern in an OPTIONAL or a UNION branch: it holds for a row that binds one variable
@@ -87,6 +90,8 @@ enum Kind {
     Type,
     Relationship,
     Property,
+    /// One of the store's own fields.
+    Physical,
     /// Nobody says.
     Open,
 }
@@ -105,6 +110,11 @@ struct Entity {
 }
 
 impl Entity {
+    /// Every class it is known to have: either kind may be the one that declares its key.
+    fn all_classes(&self) -> BTreeSet<&String> {
+        self.asserted.union(&self.implied).collect()
+    }
+
     fn classes(&self) -> &BTreeSet<String> {
         if self.asserted.is_empty() {
             &self.implied
@@ -136,11 +146,13 @@ pub struct Report {
     rows: usize,
     /// Entities with an ephemeral id. They do not match the same entity reached another way.
     unidentified: Vec<Unidentified>,
-    /// Properties that neither the service nor the ontology explains, with values that may be
-    /// ids of the store. Those values are left out.
+    /// Properties that the ontology does not explain, with values that may be ids of the store.
+    /// Those values are left out.
     ambiguous: Vec<Ambiguous>,
     /// Entities bound to something that is not an id.
     unread_entities: usize,
+    /// Values bound as a class that are neither in the ontology nor an IRI, such as a stored field's.
+    unread_classes: usize,
     /// Classes whose declared key is one of the store's own fields. It is not used.
     physical_keys: Vec<String>,
 }
@@ -182,6 +194,18 @@ fn may_be_store_id(text: &str) -> bool {
     document || is_iri(text)
 }
 
+/// Whether a value is, or holds, what may be a store's id.
+fn holds_store_id(value: &Value) -> bool {
+    match value {
+        Value::String(text) => may_be_store_id(text),
+        Value::Array(items) => items.iter().any(holds_store_id),
+        Value::Object(fields) => {
+            fields.iter().any(|(name, value)| PHYSICAL_KEYS.contains(&name.as_str()) || holds_store_id(value))
+        }
+        _ => false,
+    }
+}
+
 fn local_name(iri: &str) -> &str {
     iri.rsplit(['#', '/', ':']).find(|part| !part.is_empty()).unwrap_or(iri)
 }
@@ -196,6 +220,7 @@ struct Reader<'a> {
     links: BTreeSet<(String, String, String)>,
     ambiguous: BTreeMap<String, BTreeSet<(String, String)>>,
     unread: BTreeSet<String>,
+    unread_classes: BTreeSet<String>,
 }
 
 impl<'a> Reader<'a> {
@@ -203,13 +228,17 @@ impl<'a> Reader<'a> {
         match pattern.kind.as_deref() {
             Some("type") => return Kind::Type,
             Some("relationship") => return Kind::Relationship,
-            Some("property") => return Kind::Property,
             _ => {}
         }
         if predicate == RDF_TYPE {
             return Kind::Type;
         }
+        if PHYSICAL_KEYS.contains(&local_name(predicate)) {
+            return Kind::Physical;
+        }
         match self.properties.get(predicate).and_then(|p| p.kind.as_deref()) {
+            // The service read a value here, whatever this ontology says.
+            Some("object") if pattern.kind.as_deref() == Some("property") => {}
             Some("object") => return Kind::Relationship,
             Some("datatype") => return Kind::Property,
             _ => {}
@@ -268,7 +297,16 @@ impl<'a> Reader<'a> {
         if kind == Kind::Type {
             let class = match &pattern.object {
                 Term::Iri(iri) => Some(iri.clone()),
-                Term::Var(name) => bound(row, name).and_then(Value::as_str).map(str::to_string),
+                Term::Var(name) => match bound(row, name) {
+                    Some(Value::String(class)) if self.index.class(class).is_some() || names_entity(class) => {
+                        Some(class.clone())
+                    }
+                    Some(other) => {
+                        self.unread_classes.insert(other.to_string());
+                        None
+                    }
+                    None => None,
+                },
                 Term::Literal(_) => None,
             };
             if let Some(class) = class.filter(|class| !class.is_empty()) {
@@ -295,27 +333,34 @@ impl<'a> Reader<'a> {
             },
             Term::Iri(iri) => Value::String(iri.clone()),
             // The pattern gives a constant's text but not its datatype: 0.8 or "0.8".
-            Term::Literal(text) if self.is_text(&predicate) => Value::String(text.clone()),
-            Term::Literal(_) => {
-                self.note(&subject).unloaded.insert(predicate);
-                return;
-            }
+            Term::Literal(text) => match self.constant(&predicate, text) {
+                Some(value) => value,
+                None => {
+                    self.note(&subject).unloaded.insert(predicate);
+                    return;
+                }
+            },
         };
-        if let (Kind::Open, Some(text)) = (kind, value.as_str().filter(|text| may_be_store_id(text))) {
-            self.ambiguous.entry(predicate.clone()).or_default().insert((subject.clone(), text.to_string()));
+        if kind == Kind::Physical || (kind == Kind::Open && holds_store_id(&value)) {
+            self.ambiguous.entry(predicate.clone()).or_default().insert((subject.clone(), value.to_string()));
             self.note(&subject).unloaded.insert(predicate);
             return;
         }
         self.note(&subject).values.entry(predicate).or_default().insert(value.to_string(), value);
     }
 
-    fn is_text(&self, property: &str) -> bool {
-        self.properties.get(property).is_some_and(|p| {
-            !p.range.is_empty()
-                && p.range.iter().all(|range| {
-                    matches!(range.as_str(), "string" | "xsd:string" | "http://www.w3.org/2001/XMLSchema#string")
-                })
-        })
+    /// The value a constant stands for, if the property's range says how to read its text.
+    fn constant(&self, property: &str, text: &str) -> Option<Value> {
+        let [range] = &self.properties.get(property)?.range[..] else { return None };
+        let datatype = range.strip_prefix("http://www.w3.org/2001/XMLSchema#").or(range.strip_prefix("xsd:"));
+        match datatype.unwrap_or(range) {
+            "string" => Some(Value::String(text.to_string())),
+            "boolean" => text.parse().ok().map(Value::Bool),
+            "number" | "integer" | "int" | "long" | "decimal" | "double" | "float" => {
+                serde_json::from_str::<Number>(text).ok().map(Value::Number)
+            }
+            _ => None,
+        }
     }
 }
 
@@ -345,13 +390,14 @@ fn key_rule(index: &OntologyIndex, edges: &[(String, String)], class: &str) -> K
     KeyRule { root, keys }
 }
 
-/// The one value an entity has for a key. Several do not identify it.
+/// The one value an entity has for a key. Several do not identify it, nor does an empty one.
 fn single(entity: &Entity, key: &str) -> Option<Value> {
     let values = entity.values.get(key).filter(|values| values.len() == 1)?;
-    match values.values().next()? {
-        Value::Array(items) if items.len() == 1 => Some(items[0].clone()),
-        value => Some(value.clone()),
-    }
+    let value = match values.values().next()? {
+        Value::Array(items) if items.len() == 1 => &items[0],
+        value => value,
+    };
+    key_text(value).map(|_| value.clone())
 }
 
 /// A node in the making: one or more of the store's entities that are the same thing.
@@ -383,8 +429,12 @@ pub fn project(input: ProjectIn) -> Projection {
     let index = OntologyIndex::new(&ontology);
     let limit = bindings.len();
     let rows = behind(bindings, table.as_ref());
-    let has_shape = graph.is_some();
-    let patterns = graph.map(|shape| shape.patterns).unwrap_or_default();
+    let no_graph = match &graph {
+        None => "This result does not say how its rows are connected.",
+        Some(Shape { widened: Some(false), .. }) => "This query's rows do not hold the entities behind them.",
+        Some(_) => "This result has rows but no entities to draw.",
+    };
+    let patterns = graph.filter(|shape| shape.widened != Some(false)).map(|shape| shape.patterns).unwrap_or_default();
 
     let mut reader = Reader {
         index: &index,
@@ -401,13 +451,14 @@ pub fn project(input: ProjectIn) -> Projection {
         links: BTreeSet::new(),
         ambiguous: BTreeMap::new(),
         unread: BTreeSet::new(),
+        unread_classes: BTreeSet::new(),
     };
     for row in &rows {
         for pattern in &patterns {
             reader.read(pattern, row);
         }
     }
-    let Reader { entities, links, ambiguous, unread, properties, .. } = reader;
+    let Reader { entities, links, ambiguous, unread, unread_classes, properties, .. } = reader;
 
     // Identity.
     let edges: Vec<(String, String)> =
@@ -418,7 +469,8 @@ pub fn project(input: ProjectIn) -> Projection {
     let mut ids: BTreeMap<String, String> = BTreeMap::new();
     let mut drafts: BTreeMap<String, Draft> = BTreeMap::new();
     for (store_id, entity) in entities {
-        for class in entity.classes() {
+        let known = entity.all_classes();
+        for class in known.iter().copied() {
             if !rules.contains_key(class) {
                 let mut rule = key_rule(&index, &edges, class);
                 if rule.keys.iter().any(|key| PHYSICAL_KEYS.contains(&local_name(key))) {
@@ -428,12 +480,12 @@ pub fn project(input: ProjectIn) -> Projection {
                 rules.insert(class.clone(), rule);
             }
         }
-        // Of several classes, one that has a key, and always the same one.
-        let chosen = entity
-            .classes()
+        // Of several classes, one whose keys it has, and always the same one.
+        let lacks = |rule: &KeyRule| rule.keys.is_empty() || rule.keys.iter().any(|key| single(&entity, key).is_none());
+        let chosen = known
             .iter()
-            .map(|class| (class, &rules[class]))
-            .min_by_key(|(class, rule)| (rule.keys.is_empty(), &rule.root, &rule.keys, *class));
+            .map(|class| (*class, &rules[*class]))
+            .min_by_key(|(class, rule)| (lacks(rule), rule.keys.is_empty(), &rule.root, &rule.keys, *class));
         let (root, keys) = chosen.map_or(("Unclassed", &[][..]), |(_, rule)| (rule.root.as_str(), &rule.keys[..]));
         let mut held = Map::new();
         for key in keys {
@@ -489,6 +541,7 @@ pub fn project(input: ProjectIn) -> Projection {
             .map(|(property, values)| Ambiguous { property, count: values.len() })
             .collect(),
         unread_entities: unread.len(),
+        unread_classes: unread_classes.len(),
         physical_keys: physical.into_iter().collect(),
     };
 
@@ -510,12 +563,7 @@ pub fn project(input: ProjectIn) -> Projection {
     }
     if drafts.is_empty() && !rows.is_empty() {
         // Rows without a graph are not an empty graph.
-        let message = if has_shape {
-            "This result has rows but no entities to draw."
-        } else {
-            "This result does not say how its rows are connected."
-        };
-        meta["refusal"] = json!({ "code": "NO_GRAPH", "message": message });
+        meta["refusal"] = json!({ "code": "NO_GRAPH", "message": no_graph });
     }
 
     let provenance = source_id.as_ref().map(|source| json!({ "source": source }));
@@ -555,7 +603,7 @@ pub fn project(input: ProjectIn) -> Projection {
                 .chain
                 .iter()
                 .filter_map(|class| index.class(class)?.label_property.as_deref())
-                .find_map(|property| attributes.get(property).filter(|v| !v.is_array() && !v.is_object()))
+                .find_map(|property| attributes.get(property).filter(|value| key_text(value).is_some()))
                 .map(text);
             let class_label = classes.first().map(|first| {
                 let class = resolution.primary_class.as_deref().unwrap_or(first);
@@ -583,8 +631,15 @@ pub fn project(input: ProjectIn) -> Projection {
                 node["attributeState"] = Value::Object(states);
             }
             // The class that the keys belong to. A node can also have classes with other keys.
-            let keyed = |class: &&String| rules.get(*class).is_some_and(|r| r.root == draft.root && !r.keys.is_empty());
-            let class = resolution.primary_class.as_ref().filter(keyed).or_else(|| classes.iter().find(keyed));
+            let keyed = |class: &&String| {
+                rules.get(*class).is_some_and(|rule| {
+                    rule.root == draft.root
+                        && rule.keys.len() == draft.keys.len()
+                        && rule.keys.iter().all(|key| draft.keys.contains_key(key))
+                })
+            };
+            let class = resolution.primary_class.as_ref().filter(keyed);
+            let class = class.or_else(|| entity.all_classes().into_iter().find(keyed));
             if let (false, Some(class)) = (draft.keys.is_empty(), class) {
                 node["locator"] = json!({ "classIri": class, "keys": draft.keys });
                 if let Some(source) = &source_id {

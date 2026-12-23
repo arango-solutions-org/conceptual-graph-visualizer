@@ -620,12 +620,14 @@ BANK_ONTOLOGY = {
     "ref": {"system": "external", "ontology_id": "bank", "version": "1"},
     "classes": [bank_class("Account", ["accountId"], labelProperty=BANK + "name"), bank_class("CheckingAccount"),
                 bank_class("SavingsAccount"), bank_class("Customer", ["customerId"]), bank_class("Branch"),
-                bank_class("Desk", ["_key"])],
+                bank_class("Desk", ["_key"]), bank_class("Party"), bank_class("Company", ["vat", "country"], labelProperty=BANK + "trade")],
     "subClassEdges": [{"subClass": BANK + kind, "superClass": BANK + "Account", "confidence": 1.0}
-                      for kind in ("CheckingAccount", "SavingsAccount")],
+                      for kind in ("CheckingAccount", "SavingsAccount")]
+    + [{"subClass": BANK + "Company", "superClass": BANK + "Party", "confidence": 1.0}],
     "properties": [bank_property("accountId", "datatype", "Account"), bank_property("name", "datatype", "Account"),
                    bank_property("limit", "datatype", "Account", "http://www.w3.org/2001/XMLSchema#decimal"),
-                   bank_property("customerId", "datatype", "Customer"), bank_property("fullName", "datatype", "Customer"),
+                   bank_property("customerId", "datatype", "Customer"), bank_property("country", "datatype", "Company"),
+                   bank_property("vat", "datatype", "Company", "http://www.w3.org/2001/XMLSchema#integer"), bank_property("fullName", "datatype", "Customer"),
                    bank_property("hasCustomer", "object", "Account", BANK + "Customer")],
 }
 
@@ -644,8 +646,8 @@ def pattern(triple, kind=None, when=None):
             **({"kind": kind} if kind else {}), **({"when": when} if when else {})}
 
 
-def projected(name, expect, bindings, patterns, result=None, ontology=BANK_ONTOLOGY, **fields):
-    shape = None if patterns is None else {"patterns": patterns, "widened": True}
+def projected(name, expect, bindings, patterns, result=None, ontology=BANK_ONTOLOGY, widened=True, **fields):
+    shape = None if patterns is None else {"patterns": patterns, "widened": widened}
     cases.append({"name": f"project: {name}", "op": "projectSparqlResult",
                   "input": {"ontology": ontology, "result": {"bindings": bindings, "graph": shape, **(result or {})}, **fields},
                   "expect": expect})
@@ -680,7 +682,7 @@ ONE_PICTURE = {
     "/ok/edges/0/source": bank_id("Account", "accountId", "A-100"), "/ok/edges/0/target": bank_id("Customer", "customerId", "C-1"),
     "/ok/edges/0/label": "hasCustomer", "/ok/edges/1/source": bank_id("Account", "accountId", "A-200"), "/ok/edges/2": None,
     "/ok/meta": {"abstractionLevel": "instance", "seedless": True},
-    "/ok/report": {"rows": 2, "unidentified": [], "ambiguous": [], "unreadEntities": 0, "physicalKeys": []},
+    "/ok/report": {"rows": 2, "unidentified": [], "ambiguous": [], "unreadEntities": 0, "unreadClasses": 0, "physicalKeys": []},
 }
 ROWS_4 = account_rows("accounts", "accounts", "customers")
 projected("accounts in one collection", ONE_PICTURE, ROWS_4, ACCOUNTS)
@@ -716,8 +718,8 @@ projected("two records with one key are one node",
           [{"a": "x/1", "b": "y/1", "i": "A-1", "n": "Household", "m": "Holiday"}],
           [pattern("?a a CheckingAccount"), pattern("?b a SavingsAccount"), pattern("?a accountId ?i"), pattern("?b accountId ?i"),
            pattern("?a name ?n"), pattern("?b name ?m"), pattern("?a replaces ?b")])
-projected("a store's own field is not an identity",
-          {"/ok/nodes/0/identityKind": "ephemeral", "/ok/report/physicalKeys": [BANK + "Desk"],
+projected("a store's own field is not an identity, and is not shown",
+          {"/ok/nodes/0/identityKind": "ephemeral", "/ok/nodes/0/attributes": None, "/ok/report/ambiguous/0/count": 1, "/ok/report/physicalKeys": [BANK + "Desk"],
            "/ok/report/unidentified": [{"class": BANK + "Desk", "keys": [], "count": 1}]},
           [{"d": "desks/7", "k": "7"}], [pattern("?d a Desk"), pattern("?d _key ?k", "property")])
 projected("an IRI names an entity whose class has no key",
@@ -734,10 +736,39 @@ projected("a value that may be a store's id is reported, not shown",
           {"/ok/nodes/0/attributes": {BANK + "note": "On hold"}, "/ok/nodes/0/attributeState": {BANK + "seenAt": "partial"}, "/ok/nodes/1": None,
            "/ok/edges": [], "/ok/report/ambiguous": [{"property": BANK + "seenAt", "count": 1}]},
           [{"b": "branches/1", "s": "terminals/9", "n": "On hold"}],
-          [pattern("?b a Branch"), pattern("?b seenAt ?s"), pattern("?b note ?n")])
+          [pattern("?b a Branch"), pattern("?b seenAt ?s", "property"), pattern("?b note ?n", "property")])
 projected("a constant is a value only where its type is known",
-          {"/ok/nodes/0/attributes": {BANK + "name": "Household"}, "/ok/nodes/0/attributeState/https:~1~1example.org~1bank#limit": "partial"},
-          [{"a": "accounts/1"}], [pattern("?a a Account"), pattern('?a name "Household"'), pattern('?a limit "500"')])
+          {"/ok/nodes/0/attributes": {BANK + "limit": 500, BANK + "name": "Household"},
+           "/ok/nodes/0/attributeState/https:~1~1example.org~1bank#rate": "partial"},
+          [{"a": "accounts/1"}], [pattern("?a a Account"), pattern('?a name "Household"'), pattern('?a limit "500"'), pattern('?a rate "5"')])
+projected("an undeclared predicate that the query follows is an edge, though the service says property",
+          {"/ok/edges/0/property": BANK + "ownedBy", "/ok/edges/0/target": bank_id("Customer", "customerId", "C-9"), "/ok/edges/1": None,
+           "/ok/nodes/0/attributes": {BANK + "accountId": "A-1"}, "/ok/report/ambiguous": []},
+          [{"a": "accounts/1", "i": "A-1", "s": "customers/9", "c": "C-9"}],
+          [pattern("?a accountId ?i", "property"), pattern("?a ownedBy ?s", "property"), pattern("?s customerId ?c", "property")])
+projected("ids inside lists and objects are not shown",
+          {"/ok/nodes/0/attributes": {BANK + "tags": ["new", "vip"]}, "/ok/report/ambiguous": [
+              {"property": BANK + "owner", "count": 1}, {"property": BANK + "refs", "count": 1}]},
+          [{"b": "branches/1", "p": BANK + "refs", "o": ["customers/1"]}, {"b": "branches/1", "p": BANK + "owner", "o": {"_key": "7"}},
+           {"b": "branches/1", "p": BANK + "tags", "o": ["new", "vip"]}],
+          [pattern("?b a Branch"), pattern("?b ?p ?o")])
+projected("a stored field's value is not a class",
+          {"/ok/nodes/0/class": BANK + "Account", "/ok/nodes/0/identityKind": "canonical", "/ok/report/unreadClasses": 1},
+          [{"a": "accounts/1", "i": "A-1", "t": "checking"}], [pattern("?a a ?t", "type"), pattern("?a accountId ?i", "property")])
+COMPANY = [{"c": "parties/1", "v": 77, "l": "DE", "t": ""}]
+COMPANY_KEYS = [pattern("?c vat ?v", "property"), pattern("?c country ?l", "property"), pattern("?c trade ?t", "property")]
+COMPANY_FACTS = {"/ok/nodes/0/identityKind": "canonical", "/ok/nodes/0/label": "DE, 77", "/ok/report/unidentified": [],
+                 "/ok/nodes/0/locator": {"classIri": BANK + "Company", "keys": {BANK + "vat": 77, BANK + "country": "DE"}},
+                 "/ok/nodes/0/id": bank_id("Party", "vat", "77") + "&" + bank_id("", "country", "DE").split(":", 3)[3]}
+projected("a company called a company", COMPANY_FACTS, COMPANY, [pattern("?c a Company", "type"), *COMPANY_KEYS])
+projected("a company called a party is the same node", COMPANY_FACTS, COMPANY, [pattern("?c a Party", "type"), *COMPANY_KEYS])
+projected("a key given as a constant", {"/ok/nodes/0/id": COMPANY_FACTS["/ok/nodes/0/id"]}, [{"c": "parties/1"}],
+          [pattern("?c a Company", "type"), pattern('?c vat "77"', "property"), pattern('?c country "DE"', "property")])
+projected("an empty key is a missing one",
+          {"/ok/nodes/0/identityKind": "ephemeral", "/ok/report/unidentified/0/keys": [BANK + "accountId"]},
+          [{"a": "accounts/1", "i": ""}], [pattern("?a a Account", "type"), pattern("?a accountId ?i", "property")])
+projected("rows of a GROUP BY do not hold the graph", {"/ok/nodes": [], "/ok/meta/refusal/code": "NO_GRAPH", "/ok/report/rows": 1},
+          [{"c": "customers/1", "n": 3}], [pattern("?a hasCustomer ?c", "relationship")], widened=False)
 projected("cut at the row limit", {"/ok/meta/truncated": {"shown": 2, "reason": "row limit"}, "/ok/nodes/0/label": "Household"},
           ROWS_4, ACCOUNTS, {"truncated": True})
 projected("no rows is an empty graph", {"/ok/nodes": [], "/ok/meta/refusal": None}, [], ACCOUNTS)
