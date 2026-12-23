@@ -31,7 +31,7 @@ export interface GraphCanvasProps extends InteractionCallbacks {
   selected?: string | ReadonlySet<string> | null;
   /**
    * Shift and a drag on the empty canvas drew a box around these nodes: add them to the
-   * selection. Without this, such a drag pans.
+   * selection. Escape gives up the box. Without this, such a drag pans.
    */
   onSelectBox?: (ids: string[]) => void;
   /** Nodes held in place, such as `useGraphArena`'s `pinned`; drawn with a dot in the middle. */
@@ -87,6 +87,10 @@ const LARGEST_SCALE = 1.25;
 /** How much of the way the view box goes toward the graph on each frame. */
 const EASE = 0.14;
 const NO_PINS: ReadonlySet<string> = new Set();
+
+/** With more nodes selected than this, their labels wait for room like any other: placing each takes
+ *  time, and few would fit. */
+const NAMED_SELECTION = 50;
 
 interface Chosen {
   ids: ReadonlySet<string>;
@@ -266,7 +270,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           out.borderColor = fadeColor(data.borderColor, FADED_NODE);
           out.label = null;
         } else if (chosen.ids.has(node)) {
-          out.forceLabel = true;
+          out.forceLabel = chosen.ids.size <= NAMED_SELECTION;
           out.zIndex = 1;
         }
         return out;
@@ -284,7 +288,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     sigmaRef.current = renderer;
     // Registered before the interactions, which redraw: the focus has to be set by then.
     renderer.on("enterNode", ({ node }) => {
-      if (!dragRef.current?.dragging()) hoverRef.current = focusOn(graph, node);
+      if (!dragRef.current?.dragging() && !box.drawing()) hoverRef.current = focusOn(graph, node);
     });
     renderer.on("leaveNode", () => {
       if (!dragRef.current?.dragging()) hoverRef.current = null;
@@ -320,6 +324,19 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       }
       for (const side of ["left", "top", "width", "height"] as const) outline.style[side] = `${rect[side]}px`;
     });
+    // Nor are two boxes in quick succession a double click, which would zoom.
+    const keepZoom = ({ preventSigmaDefault }: { preventSigmaDefault: () => void }) => {
+      if (box.drew()) preventSigmaDefault();
+    };
+    renderer.on("doubleClickStage", keepZoom);
+    renderer.on("doubleClickNode", keepZoom);
+    // Escape gives up the box and goes no further: the host may clear the selection with it.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !box.drawing()) return;
+      event.stopPropagation();
+      box.cancel();
+    };
+    window.addEventListener("keydown", onKey, true);
     /** Puts nodes that were held through a layout frame where that frame has them. */
     const catchUp = () => {
       const frame = positionsRef.current?.latest();
@@ -353,6 +370,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       const tell = contextRef.current;
       return tell && ((request) => {
         dragRef.current?.cancel();
+        box.cancel();
         tell(request);
       });
     });
@@ -447,6 +465,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       killed = true;
       menu.stop();
       outline?.remove();
+      window.removeEventListener("keydown", onKey, true);
       cancelAnimationFrame(frame);
       drawRef.current = () => {};
       easeRef.current = () => {};
@@ -559,5 +578,5 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       </div>
     );
   }
-  return <div key="canvas" ref={containerRef} className={className} style={{ width: "100%", height: "100%", ...style }} />;
+  return <div key="canvas" ref={containerRef} className={className} style={{ position: "relative", width: "100%", height: "100%", ...style }} />;
 });

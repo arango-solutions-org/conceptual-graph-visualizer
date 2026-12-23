@@ -304,8 +304,10 @@ test("a key held on a click adds to the selection, and two quick ones do not zoo
   handlers.get("doubleClickNode")!({ node: ID.A3, event: event({}) });
   handlers.get("clickStage")!({ event: event({ shiftKey: true }) });
   handlers.get("clickStage")!({ event: event({}) });
+  handlers.get("doubleClickStage")!({ event: event({ shiftKey: true }) });
+  handlers.get("doubleClickStage")!({ event: event({}) });
   assert.deepEqual(heard, [[ID.A1, false], [ID.A2, true], [ID.A3, true], "clear"]);
-  assert.equal(zooms, 1);
+  assert.equal(zooms, 0, "one on a node and one on the stage, both with a key");
 });
 
 test("Shift and a drag on the stage select the nodes in the box; other drags pan", () => {
@@ -334,4 +336,24 @@ test("Shift and a drag on the stage select the nodes in the box; other drags pan
   drag({ button: 0, shiftKey: true }, 51);
   assert.equal(box.drew(), false, "a click that shifts by a pixel draws nothing");
   assert.equal(found.length, 1);
+
+  const start = () => {
+    handlers.get("downStage")!({ event: { x: 50, y: 50, original: { button: 0, shiftKey: true } } });
+    handlers.get("moveBody")!({ event: { x: 0, y: 0, preventSigmaDefault() {} } });
+  };
+  // Given up: the rest of the drag neither draws, pans, nor selects.
+  start();
+  box.cancel();
+  assert.equal(drawn.at(-1), null);
+  panned = 1;
+  handlers.get("moveBody")!({ event: { x: 5, y: 5, preventSigmaDefault: () => { panned = 0; } } });
+  handlers.get("upStage")!();
+  assert.deepEqual([drawn.at(-1), panned, found.length, box.drew(), box.drawing()], [null, 0, 1, true, false]);
+  // The release never came: the next move without a button, or the next press, ends it.
+  start();
+  handlers.get("moveBody")!({ event: { x: 5, y: 5, original: { buttons: 0 }, preventSigmaDefault() {} } });
+  assert.deepEqual([drawn.at(-1), box.drawing()], [null, false]);
+  start();
+  drag({ button: 0 }, 0);
+  assert.deepEqual([drawn.at(-1), panned, found.length], [null, 1, 1]);
 });

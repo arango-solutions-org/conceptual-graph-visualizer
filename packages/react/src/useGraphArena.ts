@@ -473,7 +473,7 @@ export function useGraphArena({
       if (frame) {
         const [x, y] = [Array.from(frame.x), Array.from(frame.y)];
         frame.ids.forEach((id, i) => {
-          const at = places[id];
+          const at = Object.hasOwn(places, id) ? places[id] : undefined;
           if (!at) return;
           x[i] = at.x;
           y[i] = at.y;

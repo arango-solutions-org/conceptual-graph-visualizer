@@ -537,6 +537,8 @@ for (const which of ["worker", "allowed"]) {
   await rest();
   await page.keyboard.press("Escape");
   check((await chosenNow()).length === 0, `${where}: Escape clears the selection`);
+  // The box is drawn where it is even if nothing around the canvas is positioned, as in most pages.
+  await page.addStyleTag({ content: ".canvas, .stage { position: static !important }" });
   // A box over the left half of the canvas, from an empty corner to the middle of the bottom edge.
   const area = await page.locator(".canvas").boundingBox();
   const middle = area.x + area.width / 2;
@@ -547,9 +549,27 @@ for (const which of ["worker", "allowed"]) {
   await page.mouse.down();
   await page.mouse.move(middle, area.y + area.height - 3, { steps: 6 });
   await shot(page, `11-arena-${which}-box`);
+  const outline = await page.evaluate(() => {
+    const { left, top } = document.querySelector('.canvas div[style*="color-mix"]').getBoundingClientRect();
+    return { left, top };
+  });
+  check(Math.hypot(outline.left - area.x - 3, outline.top - area.y - 3) < 1.5, `${where}: the box is drawn from where it was started`);
   await page.mouse.up();
   await page.keyboard.up("Shift");
   const boxed = await chosenNow();
+  // Again at once, and given up with Escape: nothing changes, and it is not a double click.
+  await page.keyboard.down("Shift");
+  await page.mouse.move(area.x + 3, area.y + 3);
+  await page.mouse.down();
+  await page.mouse.move(area.x + area.width - 3, area.y + area.height - 3, { steps: 4 });
+  const outlines = () => page.evaluate(() => document.querySelectorAll('.canvas div[style*="color-mix"]').length);
+  const during = await outlines();
+  await page.keyboard.press("Escape");
+  const cleared = await outlines();
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await page.waitForTimeout(400);
+  check(during === 1 && cleared === 0 && same(await chosenNow(), boxed), `${where}: Escape gives up a box and keeps the selection`);
   const left = await page.evaluate((x) => window.__cgvArena.ids().filter((id) => window.__cgvArena.screen(id).x <= x), middle);
   const after2 = await screenOf(bank);
   check(boxed.length > 1 && same([...boxed].sort(), left.sort()) && Math.hypot(after2.x - before2.x, after2.y - before2.y) < 1 && (await page.evaluate(() => String(getSelection()))) === "",

@@ -9,14 +9,14 @@ type NodeEvent = { node: string } & ClickEvent;
 
 export interface NodeEventSource {
   on(event: "enterNode" | "leaveNode" | "clickNode" | "doubleClickNode", handler: (e: NodeEvent) => void): unknown;
-  on(event: "clickStage", handler: (e?: ClickEvent) => void): unknown;
+  on(event: "clickStage" | "doubleClickStage", handler: (e?: ClickEvent) => void): unknown;
   refresh(): void;
 }
 
 export interface InteractionCallbacks {
   /**
-   * A node was clicked: its id as the view gave it. `add` is true with Shift, Ctrl or Cmd held:
-   * add it to the selection, or take it out if it is there.
+   * A node was clicked: its id as the view gave it. `add` is true with Shift, or Ctrl
+   * (Cmd on a Mac, where a Ctrl-click asks for the menu), held: add it to the selection, or take it out if it is there.
    */
   onSelect?: (id: string, how: { add: boolean }) => void;
   /** The empty stage was clicked, without a key that adds to the selection. */
@@ -34,6 +34,7 @@ export interface PointerPoint {
   x: number;
   y: number;
   preventSigmaDefault(): void;
+  original?: object;
 }
 
 /** Where a node was pressed, and with what. */
@@ -245,28 +246,40 @@ export interface Rect {
  * Shift and a drag on the stage draw a box. `callback` hears the nodes whose middle is in it, and
  * `draw` the box in pixels as it grows, then null. While `callback` gives nothing, the drag pans.
  * `drawing` is true from the press to the release. `drew` says whether the latest press drew a box,
- * so that its release is not a click.
+ * so that its release is not a click. `cancel` gives up the box; the rest of that drag does nothing.
  */
 export function bindBoxSelect(
   renderer: BoxSource,
   graph: CanvasGraph,
   callback: () => ((ids: string[]) => void) | undefined,
   draw: (box: Rect | null) => void,
-): { drawing: () => boolean; drew: () => boolean } {
+): { drawing: () => boolean; drew: () => boolean; cancel: () => void } {
   let from: { x: number; y: number } | null = null;
   let box: Rect | null = null;
   let drew = false;
-  renderer.on("downNode", () => {
+  let cancelled = false;
+  const clear = () => {
+    if (box) draw(null);
+    box = null;
+  };
+  /** Also ends a box whose release never came, as when a dialog opened during the drag. */
+  const reset = () => {
+    clear();
+    from = null;
     drew = false;
-  });
+    cancelled = false;
+  };
+  renderer.on("downNode", reset);
   renderer.on("downStage", ({ event }) => {
-    drew = false;
+    reset();
     const { button, shiftKey } = (event.original ?? {}) as { button?: number; shiftKey?: boolean };
     from = button === 0 && shiftKey && callback() ? { x: event.x, y: event.y } : null;
   });
   renderer.on("moveBody", ({ event }) => {
     if (!from) return;
+    if ((event.original as { buttons?: number } | undefined)?.buttons === 0) return reset();
     event.preventSigmaDefault();
+    if (cancelled) return;
     if (!box && Math.hypot(event.x - from.x, event.y - from.y) < DRAG_DISTANCE) return;
     box = {
       left: Math.min(from.x, event.x), top: Math.min(from.y, event.y),
@@ -277,10 +290,9 @@ export function bindBoxSelect(
   });
   const finish = () => {
     const drawn = box;
+    clear();
     from = null;
-    box = null;
     if (!drawn) return;
-    draw(null);
     const inside: string[] = [];
     graph.forEachNode((id, { x, y, hidden }) => {
       const at = renderer.graphToViewport({ x, y });
@@ -291,7 +303,13 @@ export function bindBoxSelect(
   };
   renderer.on("upNode", finish);
   renderer.on("upStage", finish);
-  return { drawing: () => from !== null, drew: () => drew };
+  const cancel = () => {
+    if (!from) return;
+    clear();
+    cancelled = true;
+    drew = true;
+  };
+  return { drawing: () => from !== null, drew: () => drew, cancel };
 }
 
 export function bindInteractions(
@@ -318,6 +336,9 @@ export function bindInteractions(
     if (!adds(e)) return;
     e.event?.preventSigmaDefault?.();
     callbacks().onSelect?.(e.node, { add: true });
+  });
+  renderer.on("doubleClickStage", (e) => {
+    if (adds(e ?? {})) e?.event?.preventSigmaDefault?.();
   });
   renderer.on("clickStage", (e) => {
     if (!adds(e ?? {})) callbacks().onClearSelection?.();

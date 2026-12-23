@@ -107,8 +107,9 @@ The menu runs no query: `onChoose` says what was chosen. Actions are read only.
 
 ## Selecting several nodes
 
-`selected` takes one id or a set of them. A click with Shift, Ctrl or Cmd held calls `onSelect` with
-`add: true`. Shift and a drag on the empty canvas call `onSelectBox` with the nodes in the box:
+`selected` takes one id or a set of them. A click with Shift, or Ctrl (Cmd on a Mac),
+held calls `onSelect` with `add: true`. Shift and a drag on the empty canvas call `onSelectBox` with
+the nodes in the box, unless Escape gives it up:
 
 ```tsx
 const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -129,7 +130,8 @@ nodes as one step to undo. A drag moves only the node it starts on.
 
 The canvas adds these to what the core resolved. None of them moves a node.
 
-- With the pointer on a node, everything but the node and its neighbours fades.
+- With the pointer on a node, everything but the node, its neighbours and the selected
+  nodes fades.
 - Selected nodes have a ring. A pinned node has a dot in its middle.
 - Labels never overlap. The node in focus is labelled first, then its neighbours, then larger
   nodes. Small nodes get theirs when zoomed in.
