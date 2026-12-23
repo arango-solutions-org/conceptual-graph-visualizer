@@ -1,5 +1,6 @@
-"""ArangoDB adapter boundary. No adapter is implemented yet.
+"""ArangoDB, through the `arango-sparql-py` service."""
 
-All imports of `arango`, `arango_sparql`, or `arango_semantic_analyzer` MUST stay confined
-to this package (enforced by `tests/test_boundary.py`).
-"""
+from cgv_backend.adapters.arangodb.backend import ArangoSource, ArangoSparqlBackend
+from cgv_backend.adapters.arangodb.service import SparqlService
+
+__all__ = ["ArangoSource", "ArangoSparqlBackend", "SparqlService"]

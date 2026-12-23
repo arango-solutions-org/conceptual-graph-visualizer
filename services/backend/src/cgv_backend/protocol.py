@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, Protocol, runtime_checkable
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 # Resource and latency budgets.
 PERFORMANCE_BUDGETS: dict[str, int] = {
@@ -210,7 +210,9 @@ class LoadRequest(BaseModel):
 
 
 class ExpandRequest(BaseModel):
-    seed_ids: list[str] = Field(alias="seedIds", min_length=1)
+    seed_ids: list[str] = Field(default_factory=list, alias="seedIds")
+    # The `locator` of each seed node. A backend that keeps no ids needs them to find the nodes.
+    seeds: list[EntityLocator] = Field(default_factory=list)
     property_iris: list[str] | None = Field(default=None, alias="propertyIris")
     direction: Literal["out", "in", "both"] = "both"
     hops: int = Field(default=1, ge=1, le=3)
@@ -228,6 +230,12 @@ class ExpandRequest(BaseModel):
     )
 
     model_config = {"populate_by_name": True}
+
+    @model_validator(mode="after")
+    def _has_a_seed(self) -> ExpandRequest:
+        if not self.seed_ids and not self.seeds:
+            raise ValueError("expansion needs at least one of seedIds and seeds")
+        return self
 
 
 QueryLanguage = Literal["sparql", "cypher", "aql"]
@@ -279,7 +287,8 @@ class ValidationResult(BaseModel):
 class ConceptualBackend(Protocol):
     """Source-neutral conceptual backend protocol.
 
-    A backend loads a conceptual graph from one kind of store. Nothing implements it yet.
+    A backend loads a conceptual graph from one kind of store. What it cannot answer it raises as
+    a `BackendError`. `adapters.arangodb` implements it.
     """
 
     def supported_query_languages(self) -> list[QueryLanguage]: ...

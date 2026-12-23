@@ -12,11 +12,18 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = [
+# For adapters.arangodb. It calls the arango-sparql-py service over HTTP.
+arangodb = [
     "httpx>=0.27.0",
+    "rdflib>=7.0",
+]
+dev = [
+    "cgv-backend[arangodb]",
     "pytest>=8.3.0",
     "ruff>=0.8.0",
     "mypy>=1.13.0",
+    # The service itself, to test the adapter against a real database.
+    "arango-sparql-py==0.15.0",
 ]
 
 # The Rust contract core as a Python extension. Installing it builds it, which needs cargo;

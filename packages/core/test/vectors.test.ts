@@ -4,9 +4,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   canonicalizeGraphView,
+  classSummary,
   computeDeterministicLayout,
   computeTreeColorsPalette,
   findRootClass,
+  identityKeys,
   isSubclassOf,
   mintConceptualEdgeId,
   mintConceptualId,
@@ -60,6 +62,8 @@ const typed: Record<string, (input: Case["input"]) => unknown> = {
     resolveColumns(i.spec, i.view, i.ontology, { theme: i.theme, frozenPositions: positions(i.frozenPositions) }),
   resolveEffectiveClass: (i) => resolveEffectiveClass(i.ontology, i.assertedClasses),
   isSubclassOf: (i) => isSubclassOf(i.ontology, i.candidateClass, i.ancestorClass),
+  identityKeys: (i) => identityKeys(i.ontology, i.classIri),
+  classSummary: (i) => classSummary(i.ontology, i.classIris),
   projectSparqlResult: ({ ontology, result, ...options }) => projectSparqlResult(ontology, result, options),
   treeColorsPalette: (i) => Object.fromEntries(computeTreeColorsPalette(i.ontology, i.theme)),
 };

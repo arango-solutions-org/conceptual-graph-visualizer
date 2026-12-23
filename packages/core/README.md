@@ -60,6 +60,14 @@ them gets an ephemeral id, and `report.unidentified` names the keys that are mis
 may be document ids are left out and counted in `report.ambiguous`. Rows that are not a graph
 come back as `meta.refusal`.
 
+## Classes on their own
+
+`classSummary(ontology, classIris?)` gives a node per class, with `instanceCount` and
+`uncoveredFraction` where the ontology has them, and an edge per relationship. A relationship that
+does not say which classes it connects is listed in `report.unplaced`.
+
+`identityKeys(ontology, classIri)` gives the class whose name goes into the ids, and the keys.
+
 ## Values cross as JSON
 
 Inputs and answers pass through JSON. `undefined` fields are left out, `NaN` and infinities

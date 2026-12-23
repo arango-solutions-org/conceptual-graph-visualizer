@@ -206,7 +206,7 @@ fn holds_store_id(value: &Value) -> bool {
     }
 }
 
-fn local_name(iri: &str) -> &str {
+pub(crate) fn local_name(iri: &str) -> &str {
     iri.rsplit(['#', '/', ':']).find(|part| !part.is_empty()).unwrap_or(iri)
 }
 
@@ -368,9 +368,14 @@ impl<'a> Reader<'a> {
 
 /// How the instances of a class are identified: the root its ids are minted under, and the keys the
 /// root declares, or else the nearest ancestor that declares any.
-struct KeyRule {
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyRule {
+    #[serde(rename = "rootClass")]
     root: String,
     keys: Vec<String>,
+    /// The declared key is one of the store's own fields, and is not used.
+    physical: bool,
 }
 
 fn key_rule(index: &OntologyIndex, edges: &[(String, String)], class: &str) -> KeyRule {
@@ -389,7 +394,18 @@ fn key_rule(index: &OntologyIndex, edges: &[(String, String)], class: &str) -> K
         seen.append(&mut level);
         level = next.into_iter().filter(|iri| !seen.contains(iri)).collect();
     }
-    KeyRule { root, keys }
+    let physical = keys.iter().any(|key| PHYSICAL_KEYS.contains(&local_name(key)));
+    if physical {
+        keys.clear();
+    }
+    KeyRule { root, keys, physical }
+}
+
+/// How instances of a class are identified, for a host that asks for the keys it needs.
+pub fn identity_keys(ontology: &Ontology, class: &str) -> KeyRule {
+    let edges: Vec<(String, String)> =
+        ontology.sub_class_edges.iter().map(|e| (e.sub_class.clone(), e.super_class.clone())).collect();
+    key_rule(&OntologyIndex::new(ontology), &edges, class)
 }
 
 /// The one value an entity has for a key. Several do not identify it, nor does an empty one.
@@ -480,10 +496,9 @@ pub fn project(input: ProjectIn) -> Projection {
         let known = entity.all_classes();
         for class in known.iter().copied() {
             if !rules.contains_key(class) {
-                let mut rule = key_rule(&index, &edges, class);
-                if rule.keys.iter().any(|key| PHYSICAL_KEYS.contains(&local_name(key))) {
+                let rule = key_rule(&index, &edges, class);
+                if rule.physical {
                     physical.insert(class.clone());
-                    rule.keys.clear();
                 }
                 rules.insert(class.clone(), rule);
             }
@@ -580,7 +595,13 @@ pub fn project(input: ProjectIn) -> Projection {
         .iter()
         .map(|(id, draft)| {
             let entity = &draft.entity;
-            let classes: Vec<String> = entity.classes().iter().cloned().collect();
+            // A class that follows from another one adds nothing, and whether the rows state it
+            // depends on what was asked.
+            let follows = |class: &String| {
+                let below = |other: &&String| index.is_subclass_of(other, class) && !index.is_subclass_of(class, other);
+                entity.classes().iter().any(|other| below(&other))
+            };
+            let classes: Vec<String> = entity.classes().iter().filter(|class| !follows(class)).cloned().collect();
             let asserted: Vec<&str> = classes.iter().map(String::as_str).collect();
             let resolution = index.resolve_effective_class(&asserted);
             let mut attributes = Map::new();
