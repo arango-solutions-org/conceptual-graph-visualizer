@@ -25126,6 +25126,331 @@
   }
  },
  {
+  "name": "project: a class that follows from another one is left out",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Party",
+      "label": "Party",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Company",
+      "label": "Company",
+      "keyFields": [
+       "https://example.org/bank#vat",
+       "https://example.org/bank#country"
+      ],
+      "labelProperty": "https://example.org/bank#trade"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#Company",
+      "superClass": "https://example.org/bank#Party",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#country",
+      "label": "country",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Company"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#vat",
+      "label": "vat",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Company"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#integer"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "a": "accounts/1",
+      "i": "A-1"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Account"
+       },
+       "kind": "type"
+      },
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#SavingsAccount"
+       },
+       "kind": "type"
+      },
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "i"
+       },
+       "kind": "property"
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes/0/class": "https://example.org/bank#SavingsAccount",
+   "/ok/nodes/0/classes": null
+  }
+ },
+ {
+  "name": "project: a class stays beside a subclass that the ontology does not define",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Part",
+      "label": "Part",
+      "keyFields": [
+       "https://example.org/bank#sku"
+      ],
+      "labelProperty": "https://example.org/bank#title"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#Spare",
+      "superClass": "https://example.org/bank#Part",
+      "confidence": 1
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "p": "parts/1",
+      "s": "AB/12",
+      "t": "Nut 3/4"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "p"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Part"
+       },
+       "kind": "type"
+      },
+      {
+       "subject": {
+        "var": "p"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Spare"
+       },
+       "kind": "type"
+      },
+      {
+       "subject": {
+        "var": "p"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#sku"
+       },
+       "object": {
+        "var": "s"
+       },
+       "kind": "property"
+      },
+      {
+       "subject": {
+        "var": "p"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#title"
+       },
+       "object": {
+        "var": "t"
+       },
+       "kind": "property"
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes/0/label": "Nut 3/4",
+   "/ok/nodes/0/classes": [
+    "https://example.org/bank#Part",
+    "https://example.org/bank#Spare"
+   ]
+  }
+ },
+ {
   "name": "project: an empty key is a missing one",
   "op": "projectSparqlResult",
   "input": {
@@ -26683,6 +27008,1220 @@
    "/ok/nodes": [],
    "/ok/meta/refusal/code": "NO_GRAPH",
    "/ok/report/unreadEntities": 1
+  }
+ },
+ {
+  "name": "keys: a subclass has those of its root",
+  "op": "identityKeys",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Party",
+      "label": "Party",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Company",
+      "label": "Company",
+      "keyFields": [
+       "https://example.org/bank#vat",
+       "https://example.org/bank#country"
+      ],
+      "labelProperty": "https://example.org/bank#trade"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#Company",
+      "superClass": "https://example.org/bank#Party",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#country",
+      "label": "country",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Company"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#vat",
+      "label": "vat",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Company"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#integer"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "classIri": "https://example.org/bank#SavingsAccount"
+  },
+  "expect": {
+   "/ok/rootClass": "https://example.org/bank#Account",
+   "/ok/keys": [
+    "https://example.org/bank#accountId"
+   ],
+   "/ok/physical": false
+  }
+ },
+ {
+  "name": "keys: a subclass that declares its own",
+  "op": "identityKeys",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Party",
+      "label": "Party",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Company",
+      "label": "Company",
+      "keyFields": [
+       "https://example.org/bank#vat",
+       "https://example.org/bank#country"
+      ],
+      "labelProperty": "https://example.org/bank#trade"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#Company",
+      "superClass": "https://example.org/bank#Party",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#country",
+      "label": "country",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Company"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#vat",
+      "label": "vat",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Company"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#integer"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "classIri": "https://example.org/bank#Company"
+  },
+  "expect": {
+   "/ok/rootClass": "https://example.org/bank#Party",
+   "/ok/keys": [
+    "https://example.org/bank#vat",
+    "https://example.org/bank#country"
+   ]
+  }
+ },
+ {
+  "name": "keys: a class with none",
+  "op": "identityKeys",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Party",
+      "label": "Party",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Company",
+      "label": "Company",
+      "keyFields": [
+       "https://example.org/bank#vat",
+       "https://example.org/bank#country"
+      ],
+      "labelProperty": "https://example.org/bank#trade"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#Company",
+      "superClass": "https://example.org/bank#Party",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#country",
+      "label": "country",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Company"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#vat",
+      "label": "vat",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Company"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#integer"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "classIri": "https://example.org/bank#Party"
+  },
+  "expect": {
+   "/ok/keys": [],
+   "/ok/physical": false
+  }
+ },
+ {
+  "name": "keys: a store's own field is none",
+  "op": "identityKeys",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Party",
+      "label": "Party",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Company",
+      "label": "Company",
+      "keyFields": [
+       "https://example.org/bank#vat",
+       "https://example.org/bank#country"
+      ],
+      "labelProperty": "https://example.org/bank#trade"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#Company",
+      "superClass": "https://example.org/bank#Party",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#country",
+      "label": "country",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Company"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#vat",
+      "label": "vat",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Company"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#integer"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "classIri": "https://example.org/bank#Desk"
+  },
+  "expect": {
+   "/ok/keys": [],
+   "/ok/physical": true
+  }
+ },
+ {
+  "name": "summary: a node for each class and an edge for each relationship",
+  "op": "classSummary",
+  "expect": {
+   "/ok/nodes/0/id": "https://example.org/bank#Account",
+   "/ok/nodes/0/attributes": {
+    "instanceCount": 1204,
+    "uncoveredFraction": 0.25
+   },
+   "/ok/nodes/1/attributeState": {
+    "instanceCount": "partial"
+   },
+   "/ok/nodes/2/attributes": {
+    "instanceCount": 0
+   },
+   "/ok/edges/0/source": "https://example.org/bank#Account",
+   "/ok/edges/0/target": "https://example.org/bank#Customer",
+   "/ok/edges/1": null,
+   "/ok/meta": {
+    "abstractionLevel": "classSummary"
+   },
+   "/ok/report/unplaced": []
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [],
+      "instanceCount": 1204,
+      "uncoveredFraction": 0.25
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [],
+      "instanceCount": 0
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "summary: a pair of inverses is one edge, one of them says so",
+  "op": "classSummary",
+  "expect": {
+   "/ok/edges/0/property": "https://example.org/bank#hasCustomer",
+   "/ok/edges/1": null,
+   "/ok/report/unplaced": []
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [],
+      "instanceCount": 1204,
+      "uncoveredFraction": 0.25
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [],
+      "instanceCount": 0
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#holds",
+      "label": "holds",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "https://example.org/bank#Account"
+      ],
+      "inverseOf": "https://example.org/bank#hasCustomer"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "summary: a pair of inverses is one edge, the other says so",
+  "op": "classSummary",
+  "expect": {
+   "/ok/edges/0/property": "https://example.org/bank#hasCustomer",
+   "/ok/edges/1": null,
+   "/ok/report/unplaced": []
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [],
+      "instanceCount": 1204,
+      "uncoveredFraction": 0.25
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [],
+      "instanceCount": 0
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ],
+      "inverseOf": "https://example.org/bank#holds"
+     },
+     {
+      "iri": "https://example.org/bank#holds",
+      "label": "holds",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "https://example.org/bank#Account"
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "summary: of two inverses the one that says what it connects",
+  "op": "classSummary",
+  "expect": {
+   "/ok/edges/0/property": "https://example.org/bank#holds",
+   "/ok/edges/1": null,
+   "/ok/report/unplaced": []
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [],
+      "instanceCount": 1204,
+      "uncoveredFraction": 0.25
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [],
+      "instanceCount": 0
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [],
+      "range": [
+       "https://example.org/bank#Customer"
+      ],
+      "inverseOf": "https://example.org/bank#holds"
+     },
+     {
+      "iri": "https://example.org/bank#holds",
+      "label": "holds",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "https://example.org/bank#Account"
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "summary: of three relationships around one inverse none is lost",
+  "op": "classSummary",
+  "expect": {
+   "/ok/edges/0/property": "https://example.org/bank#a",
+   "/ok/edges/1/property": "https://example.org/bank#c",
+   "/ok/edges/2": null,
+   "/ok/report/unplaced": []
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [],
+      "instanceCount": 1204,
+      "uncoveredFraction": 0.25
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [],
+      "instanceCount": 0
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#a",
+      "label": "a",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "https://example.org/bank#Account"
+      ],
+      "inverseOf": "https://example.org/bank#b"
+     },
+     {
+      "iri": "https://example.org/bank#b",
+      "label": "b",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Account"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#c",
+      "label": "c",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Branch"
+      ],
+      "range": [
+       "https://example.org/bank#Account"
+      ],
+      "inverseOf": "https://example.org/bank#b"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "summary: a relationship that does not say what it connects is reported",
+  "op": "classSummary",
+  "expect": {
+   "/ok/edges": [],
+   "/ok/report/unplaced": [
+    "https://example.org/bank#hasCustomer"
+   ]
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [],
+      "instanceCount": 1204,
+      "uncoveredFraction": 0.25
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [],
+      "instanceCount": 0
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": []
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "summary: a class that the ontology does not have says nothing",
+  "op": "classSummary",
+  "expect": {
+   "/ok/edges": [],
+   "/ok/report/unplaced": [
+    "https://example.org/bank#hasCustomer"
+   ]
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [],
+      "instanceCount": 1204,
+      "uncoveredFraction": 0.25
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [],
+      "instanceCount": 0
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Any"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "summary: only the classes asked for",
+  "op": "classSummary",
+  "expect": {
+   "/ok/nodes/0/id": "https://example.org/bank#Customer",
+   "/ok/nodes/1": null,
+   "/ok/edges": []
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [],
+      "instanceCount": 1204,
+      "uncoveredFraction": 0.25
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [],
+      "instanceCount": 0
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "classIris": [
+    "https://example.org/bank#Customer"
+   ]
   }
  },
  {

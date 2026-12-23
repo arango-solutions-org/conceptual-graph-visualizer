@@ -22,6 +22,7 @@ from cgv_backend.identity import (
 )
 from cgv_backend.projector import project_sparql_result
 from cgv_backend.protocol import GraphEdge, GraphNode, GraphView, OntologyModel
+from cgv_backend.summary import class_summary, identity_keys
 from cgv_backend.validator import load_spec_schema, validate_spec
 
 REPO = Path(__file__).resolve().parents[3]
@@ -118,6 +119,20 @@ def test_project_sparql_result(given: dict[str, Any], want: dict[str, Any]) -> N
     )
     got = projection.model_dump(by_alias=True, exclude_unset=True)
     assert got == want
+
+
+@pytest.mark.parametrize(("given", "want"), _recorded("identityKeys"))
+def test_identity_keys(given: dict[str, Any], want: dict[str, Any]) -> None:
+    rule = identity_keys(OntologyModel.model_validate(given["ontology"]), given["classIri"])
+    assert rule.model_dump(by_alias=True) == want
+
+
+@pytest.mark.parametrize(("given", "want"), _recorded("classSummary"))
+def test_class_summary(given: dict[str, Any], want: dict[str, Any]) -> None:
+    summary = class_summary(
+        OntologyModel.model_validate(given["ontology"]), given.get("classIris")
+    )
+    assert summary.model_dump(by_alias=True, exclude_unset=True) == want
 
 
 def test_nan_and_infinities_reach_the_core_as_null_as_they_do_from_a_browser() -> None:

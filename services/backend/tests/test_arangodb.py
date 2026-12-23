@@ -1,0 +1,719 @@
+"""The ArangoDB backend without a database: what it asks, and what it does when that goes wrong."""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+from collections.abc import Callable
+from typing import Any
+
+import httpx
+import pytest
+from bank import NS, TURTLE
+
+from cgv_backend.adapters.arangodb import ArangoSource, ArangoSparqlBackend, SparqlService
+from cgv_backend.adapters.arangodb.queries import Query, iri, literal
+from cgv_backend.adapters.arangodb.turtle import read_turtle
+from cgv_backend.errors import BackendError
+from cgv_backend.protocol import (
+    EntityLocator,
+    ExpandRequest,
+    LoadRequest,
+    OntologyRef,
+    SourceRef,
+)
+
+ONTOLOGY_REF = OntologyRef(system="external", ontology_id="bank", version="1")
+REF = SourceRef(
+    backendKind="arangodb", sourceId="bank", displayName="Bank", ontologyRef=ONTOLOGY_REF
+)
+PREFIXES = f"""
+@prefix : <{NS}> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix phys: <http://arangodb.com/schema/physical#> .
+"""
+Answer = Callable[[httpx.Request], httpx.Response]
+
+
+def service(answer: Answer, turtle: str | None = TURTLE["lpg"]) -> SparqlService:
+    client = httpx.Client(transport=httpx.MockTransport(answer), base_url="http://source")
+    return SparqlService(client, turtle=turtle)
+
+
+def backend(answer: Answer, turtle: str | None = TURTLE["lpg"]) -> ArangoSparqlBackend:
+    return ArangoSparqlBackend([ArangoSource(REF, service(answer, turtle))])
+
+
+def nothing(_: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, json={"bindings": []})
+
+
+def refusal(ask: Callable[[], Any]) -> BackendError:
+    with pytest.raises(BackendError) as raised:
+        ask()
+    return raised.value
+
+
+# The calls to the service.
+
+
+@pytest.mark.parametrize(
+    ("response", "code"),
+    [
+        (httpx.Response(401), "SESSION_EXPIRED"),
+        (httpx.Response(429), "RATE_LIMITED"),
+        (
+            httpx.Response(503, json={"detail": {"code": "ANALYZER_NOT_INSTALLED"}}),
+            "ANALYZER_NOT_INSTALLED",
+        ),
+        (httpx.Response(400, text="no collection secret_accounts"), "SOURCE_REFUSED"),
+        (httpx.Response(500, text="secret_accounts"), "SOURCE_FAILED"),
+        (httpx.Response(504, json={"detail": {"code": "E_TIMEOUT"}}), "TIMEOUT"),
+        (httpx.Response(200, text="<html>"), "SOURCE_UNREADABLE"),
+        (httpx.Response(200, json=[]), "SOURCE_UNREADABLE"),
+    ],
+)
+def test_a_failed_call_has_a_code_and_keeps_the_store_out_of_the_message(
+    response: httpx.Response, code: str
+) -> None:
+    error = refusal(lambda: service(lambda _: response).execute("SELECT", 1000))
+    assert error.code == code
+    assert "secret_accounts" not in str(error)
+
+
+@pytest.mark.parametrize(
+    ("kind", "code"),
+    [(httpx.ReadTimeout, "TIMEOUT"), (httpx.ConnectError, "SOURCE_UNREACHABLE")],
+)
+def test_a_source_that_does_not_answer(kind: type[httpx.TransportError], code: str) -> None:
+    def fail(request: httpx.Request) -> httpx.Response:
+        raise kind("http://10.0.0.1 failed", request=request)
+
+    error = refusal(lambda: service(fail).execute("SELECT", 1000))
+    assert error.code == code
+    assert "10.0.0.1" not in str(error)
+
+
+def test_what_is_sent() -> None:
+    sent: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(200, json={"bindings": []})
+
+    asked = service(answer, "the turtle").for_tenant("t1")
+    asked.execute("SELECT ?x", 1500, graph=True, params={"x": 1})
+    assert sent[0].url.path == "/execute"
+    assert sent[0].headers["X-Tenant-Id"] == "t1"
+    assert sent[0].extensions["timeout"]["read"] == 1.5
+    assert json.loads(sent[0].content) == {
+        "sparql": "SELECT ?x",
+        "graph": True,
+        "ontology_ttl": "the turtle",
+        "params": {"x": 1},
+    }
+
+
+@pytest.mark.parametrize(
+    ("body", "code"),
+    [
+        ({"status": "pending"}, "SCHEMA_PENDING"),
+        ({"status": "ready", "turtle": " "}, "NO_ONTOLOGY"),
+        ({"status": "ready", "turtle": "not turtle"}, "BAD_ONTOLOGY"),
+    ],
+)
+def test_a_source_that_has_no_ontology_to_give(body: dict[str, str], code: str) -> None:
+    asked = backend(lambda _: httpx.Response(200, json=body), turtle=None)
+    assert refusal(lambda: asked.get_ontology(REF)).code == code
+
+
+def test_the_ontology_that_the_service_found_goes_with_every_query() -> None:
+    bodies: list[dict[str, Any]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/schema/owl":
+            return httpx.Response(200, json={"status": "ready", "turtle": TURTLE["pg"]})
+        bodies.append(json.loads(request.content))
+        return nothing(request)
+
+    backend(answer, turtle=None).load_subgraph(REF, LoadRequest())
+    assert bodies and all(body["ontology_ttl"] == TURTLE["pg"] for body in bodies)
+
+
+# The text of a query.
+
+
+def test_text_from_outside_stays_inside_its_quotes() -> None:
+    # SPARQL turns \\u005C into a backslash first, and only then reads the text.
+    assert literal('a" } DROP \\ \n') == '"a\\" } DROP \\u005C\\u005C \\n"'
+    assert literal("\\u0041") == '"\\u005C\\u005Cu0041"'
+    assert literal(True) == "true"
+    assert literal(7) == "7"
+    xsd = "http://www.w3.org/2001/XMLSchema#"
+    assert literal("2026-01-01", xsd + "date") == f'"2026-01-01"^^<{xsd}date>'
+    assert literal("a", xsd + "string") == '"a"'
+    assert refusal(lambda: literal(["a"])).code == "BAD_KEY"
+
+
+def test_a_key_of_another_kind_than_declared_is_compared_as_text() -> None:
+    xsd = "http://www.w3.org/2001/XMLSchema#"
+
+    def test(values: list[Any], datatype: str) -> str:
+        query = Query("q")
+        query.one_of([("k", "x")], [{"k": value} for value in values], {"k": xsd + datatype})
+        return query.text(1).split("FILTER")[1].split("\n")[0]
+
+    assert test(["7", 7, True], "string") == '(?x IN ("7") || STR(?x) IN ("7", "true"))'
+    assert test([7, "7"], "integer") == '(?x IN (7) || STR(?x) IN ("7"))'
+    assert test(["2026-01-01"], "date") == f'(?x IN ("2026-01-01"^^<{xsd}date>))'
+    both = Query("q")
+    wanted = [{"a": 7, "b": 8}]
+    both.one_of([("a", "x"), ("b", "y")], wanted, {"a": xsd + "string", "b": xsd + "int"})
+    assert '((STR(?x) = "7" && ?y = 8))' in both.text(1)
+
+
+@pytest.mark.parametrize("text", ["urn:a> } #", "urn:a b", "urn:a\n", "plain", 'urn:"'])
+def test_an_iri_that_would_end_early_is_refused(text: str) -> None:
+    assert refusal(lambda: iri(text)).code == "BAD_IRI"
+
+
+def test_up_to_a_key_of_two_parts() -> None:
+    def test(last: dict[str, Any]) -> str:
+        query = Query("q")
+        query.up_to([("a", "x"), ("b", "y")], last, {})
+        return query.text(1).split("FILTER")[1].split("\n")[0]
+
+    assert test({"a": "DE", "b": 7}) == (
+        '(!BOUND(?x) || ?x < "DE" || (?x = "DE" && (!BOUND(?y) || ?y <= 7)))'
+    )
+    assert test({"a": None, "b": 7}) == "(!BOUND(?x) && (!BOUND(?y) || ?y <= 7))"
+    assert (
+        test({"a": "DE", "b": None}) == '(!BOUND(?x) || ?x < "DE" || (?x = "DE" && (!BOUND(?y))))'
+    )
+
+
+# Requests that cannot be answered, none of which reach the source.
+
+
+def unasked(request: httpx.Request) -> httpx.Response:
+    raise AssertionError(f"asked {request.url}")
+
+
+ACCOUNT = EntityLocator(classIri=NS + "Account", keys={NS + "accountId": "A-0"})
+
+
+@pytest.mark.parametrize(
+    ("request_", "code"),
+    [
+        (ExpandRequest(seedIds=["urn:cgv:unknown"], seeds=[ACCOUNT]), "SEED_WITHOUT_LOCATOR"),
+        (ExpandRequest(seedIds=["urn:cgv:unknown"]), "SEED_WITHOUT_LOCATOR"),
+        (ExpandRequest(seeds=[ACCOUNT.model_copy(update={"keys": {}})]), "BAD_LOCATOR"),
+        (
+            ExpandRequest(seeds=[ACCOUNT.model_copy(update={"source_id": "other"})]),
+            "BAD_LOCATOR",
+        ),
+        (
+            ExpandRequest(seeds=[ACCOUNT.model_copy(update={"class_iri": NS + "Nope"})]),
+            "UNKNOWN_CLASS",
+        ),
+        (ExpandRequest(seeds=[ACCOUNT], propertyIris=[NS + "accountId"]), "UNKNOWN_PROPERTY"),
+    ],
+)
+def test_an_expansion_that_cannot_be_asked(request_: ExpandRequest, code: str) -> None:
+    assert refusal(lambda: backend(unasked).expand_nodes(REF, request_)).code == code
+
+
+def test_other_requests_that_cannot_be_asked() -> None:
+    asked = backend(unasked)
+    other = REF.model_copy(update={"source_id": "other"})
+    assert refusal(lambda: asked.get_ontology(other)).code == "UNKNOWN_SOURCE"
+    unknown = LoadRequest(classIris=[NS + "Nope"])
+    assert refusal(lambda: asked.load_subgraph(REF, unknown)).code == "UNKNOWN_CLASS"
+    assert refusal(lambda: asked.execute_query(REF, "aql", "", {})).code == "UNSUPPORTED_LANGUAGE"
+    assert refusal(lambda: asked.execute_action(REF, "a", [])).code == "UNKNOWN_ACTION"
+
+
+# Reading Turtle.
+
+
+def test_what_turtle_says_of_the_ontology() -> None:
+    ontology = read_turtle(TURTLE["lpg"], ONTOLOGY_REF)[0]
+    classes = {c.iri.removeprefix(NS): c for c in ontology.classes}
+    assert classes["CheckingAccount"].label == "Checking account"
+    assert classes["Customer"].key_fields == [NS + "country", NS + "customerNo"]
+    assert not any(c.abstract for c in ontology.classes)
+    assert {(e.sub_class.removeprefix(NS), e.super_class) for e in ontology.sub_class_edges} == {
+        ("CheckingAccount", NS + "Account"),
+        ("SavingsAccount", NS + "Account"),
+    }
+    held = next(p for p in ontology.properties if p.iri == NS + "hasCustomer")
+    assert (held.kind, held.domain, held.range) == ("object", [NS + "Account"], [NS + "Customer"])
+
+
+# As `arangodb-schema-analyzer` writes it: a parent without a collection, `Any` for an end that it
+# does not know, and no domain where several classes share a property.
+FOUND = (
+    PREFIXES
+    + """
+:Account a owl:Class .
+:Checking a owl:Class ; rdfs:subClassOf :Account ; phys:collectionName "Checking" .
+:Savings a owl:Class ; rdfs:subClassOf :Account ; phys:collectionName "Savings" .
+:accountId a owl:DatatypeProperty ; rdfs:range xsd:string .
+:transfersTo a owl:ObjectProperty ; rdfs:domain :Any ; rdfs:range :Any ;
+    phys:edgeCollectionName "transfersTo" .
+"""
+)
+
+
+Rows = list[dict[str, Any]]
+
+
+class Source:
+    """Answers each SELECT of a request on its own. Its first variables are q1e0, q1v1 and so on."""
+
+    def __init__(self, one: Callable[[str, list[str]], Rows | None], cap: int = 10_000) -> None:
+        self._one = one
+        self._cap = cap
+        self.requests: list[str] = []
+        self.selects: list[str] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        text = json.loads(request.content)["sparql"]
+        self.requests.append(text)
+        rows: Rows = []
+        for part in re.findall(r"\{ (SELECT \?.*? LIMIT \d+) \}", text, re.DOTALL):
+            self.selects.append(part)
+            names = re.findall(r"\?(\w+)", part.split("WHERE")[0])
+            found = self._one(part, names)
+            if found is None:
+                return httpx.Response(400, text="collection not found")
+            rows += found[: int(part.rsplit(" ", 1)[1])]
+        cut = len(rows) > self._cap
+        return httpx.Response(200, json={"bindings": rows[: self._cap], "truncated": cut})
+
+    def about(self, *texts: str) -> list[str]:
+        return [one for one in self.selects if all(text in one for text in texts)]
+
+
+def a(name: str) -> str:
+    return f"a <{NS}{name}>"
+
+
+def p(name: str) -> str:
+    return f" <{NS}{name}> ?"
+
+
+def test_a_found_ontology_with_gaps_is_still_asked_in_full() -> None:
+    def one(text: str, names: list[str]) -> Rows:
+        if a("Checking") in text and p("transfersTo") not in text:
+            return [{names[0]: "x1", names[1]: "A-1"}, {names[0]: "x2", names[1]: "A-2"}]
+        if a("Checking") in text:
+            return [{names[0]: "x1", names[1]: "x2"}, {names[0]: "x1", names[1]: "elsewhere"}]
+        return []
+
+    source = Source(one)
+    view = backend(source, FOUND).load_subgraph(REF, LoadRequest())
+    assert not source.about(a("Account"))
+    assert source.about(a("Savings"), p("accountId"))
+    # In the order of the listing, so that a cut falls on what comes after it.
+    link = source.about(p("transfersTo"))[0]
+    source_name, target_name = re.findall(r"\?(\w+)", link)[:2]
+    assert f"ORDER BY ?{source_name} ?{target_name} LIMIT" in link
+    assert len(view.nodes) == 2 and len(view.edges) == 1
+    assert view.meta is not None and view.meta.truncated is None and view.meta.partial is None
+
+
+def test_a_summary_says_which_relationships_it_could_not_place() -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"bindings": [{"n0": 2}, {"n1": 3}]})
+
+    view = backend(answer, FOUND).load_subgraph(REF, LoadRequest(abstractionLevel="classSummary"))
+    shown = view.model_dump(by_alias=True)
+    assert shown["report"]["unplaced"] == [NS + "transfersTo"]
+    counts = {n["label"]: (n["attributes"] or {}).get("instanceCount") for n in shown["nodes"]}
+    assert counts == {"Account": None, "Checking": 2, "Savings": 3}
+
+
+# Asking in batches.
+
+
+def many(count: int) -> Callable[[str, list[str]], Rows]:
+    """As many instances of every class, each with a key of its own."""
+
+    def one(text: str, names: list[str]) -> Rows:
+        kind = re.findall(rf"a <{NS}(\w+)>", text)[0]
+        limit = int(text.rsplit(" ", 1)[1])
+        return [
+            {names[0]: f"{kind}/{i}", **{n: f"{kind}{i:06}" for n in names[1:2]}}
+            for i in range(min(count, limit))
+        ]
+
+    return one
+
+
+def test_a_batch_that_hits_the_services_cap_is_asked_again_in_parts() -> None:
+    source = Source(many(30), cap=50)
+    view = backend(source).load_subgraph(REF, LoadRequest(classIris=[NS + "Account"], limit=30))
+    listings = [text for text in source.requests if p("transfersTo") not in text]
+    assert [text.count("SELECT") - 1 for text in listings][:3] == [2, 1, 1]
+    assert len(view.nodes) == 30
+
+
+def test_a_load_that_the_core_would_refuse_whole_shows_its_first_part() -> None:
+    classes = [f"C{i}" for i in range(6)]
+    turtle = PREFIXES + "".join(
+        f':{c} a owl:Class ; phys:collectionName "{c}" ; owl:hasKey ( :k{c} ) .\n'
+        f":k{c} a owl:DatatypeProperty ; rdfs:domain :{c} ; rdfs:range xsd:string .\n"
+        for c in classes
+    )
+    asked = backend(Source(many(9_000)), turtle)
+    view = asked.load_subgraph(REF, LoadRequest(limit=9_000))
+    assert len(view.nodes) == 9_000
+    assert {n.label[:2] for n in view.nodes} == set(classes)
+    assert view.meta is not None and view.meta.truncated is not None
+
+
+def test_one_call_keeps_within_the_requests_that_the_service_allows() -> None:
+    turtle = PREFIXES + "".join(
+        [f':C{i} a owl:Class ; phys:collectionName "C{i}" .\n' for i in range(60)]
+        + [f':r{i} a owl:ObjectProperty ; phys:edgeCollectionName "r{i}" .\n' for i in range(60)]
+    )
+    source = Source(many(1))
+    view = backend(source, turtle).load_subgraph(REF, LoadRequest())
+    assert len(view.nodes) == 60
+    assert len(source.requests) == 50
+    assert view.meta is not None and view.meta.truncated is not None
+
+
+# What the source cannot be asked about.
+
+GAPS = (
+    PREFIXES
+    + """
+:Account a owl:Class ; owl:hasKey ( :accountId ) .
+:Checking a owl:Class ; rdfs:subClassOf :Account ; phys:collectionName "Checking" .
+:Branch a owl:Class .
+:Region a rdfs:Class .
+:accountId a owl:DatatypeProperty ; rdfs:domain :Account ; rdfs:range xsd:string .
+:tag a owl:DatatypeProperty ; rdfs:domain :Account ; phys:multiValued "true" .
+:transfersTo a owl:ObjectProperty ; rdfs:domain :Account ; rdfs:range :Account ;
+    phys:edgeCollectionName "transfersTo" .
+:branch a owl:ObjectProperty ; rdfs:domain :Account ; rdfs:range :Branch ;
+    phys:mappingStyle "FOREIGN_KEY" .
+"""
+)
+
+
+def chain(text: str, names: list[str]) -> Rows | None:
+    """A-0 to A-1 to A-2, all of them checking accounts."""
+    if a("Branch") in text or a("Account") in text:
+        return None
+    wanted = re.search(r"IN \((.*?)\)", text)
+    held = json.loads(f"[{wanted[1]}]") if wanted else ["A-0", "A-1", "A-2"]
+    if p("transfersTo") in text:
+        if re.search(rf"\?{names[0]} <{NS}transfersTo>", text) is None:
+            return []
+        last = names.index(next(n for n in names if "e" in n and n != names[0]))
+        out = []
+        for key in held:
+            at = int(key[2:])
+            if at < 2:
+                row = {names[0]: f"x{at}", names[1]: key, names[last]: f"x{at + 1}"}
+                out.append(row | {n: f"A-{at + 1}" for n in names[last + 1 :]})
+        return out
+    if p("tag") in text:
+        return [
+            {names[0]: f"x{k[2:]}", names[1]: k, names[2]: tag} for k in held for tag in ("a", "b")
+        ]
+    return [{names[0]: f"x{key[2:]}", names[1]: key} for key in held]
+
+
+def test_a_load_shows_what_there_is_and_says_what_it_could_not_ask() -> None:
+    source = Source(chain)
+    view = backend(source, GAPS).load_subgraph(REF, LoadRequest())
+    assert [n.label for n in view.nodes] == ["A-0", "A-1", "A-2"]
+    assert len(view.edges) == 2
+    assert all((n.attributes or {})[NS + "tag"] == ["a", "b"] for n in view.nodes)
+    assert view.meta is not None and view.meta.partial is True
+    report = view.model_dump(by_alias=True)["report"]
+    assert report["unavailable"] == [NS + "Branch", NS + "Region", NS + "branch"]
+    assert not source.about(p("branch")) and not source.about(a("Region"))
+
+
+def test_values_that_come_one_to_a_row_do_not_use_up_the_limit() -> None:
+    view = backend(Source(chain), GAPS).load_subgraph(REF, LoadRequest(limit=2))
+    assert [n.label for n in view.nodes] == ["A-0", "A-1"]
+    assert all((n.attributes or {})[NS + "tag"] == ["a", "b"] for n in view.nodes)
+
+
+def test_two_hops_through_a_parent_that_is_not_stored() -> None:
+    start = EntityLocator(classIri=NS + "Checking", keys={NS + "accountId": "A-0"})
+    request = ExpandRequest(seeds=[start], hops=2)
+    view = backend(Source(chain), GAPS).expand_nodes(REF, request)
+    assert [n.label for n in view.nodes] == ["A-0", "A-1", "A-2"]
+    assert {n.primary_class for n in view.nodes} == {NS + "Checking"}
+    assert view.model_dump(by_alias=True)["report"]["unavailable"] == [NS + "branch"]
+    along = ExpandRequest(seeds=[start], propertyIris=[NS + "branch"])
+    asked = backend(Source(chain), GAPS)
+    assert refusal(lambda: asked.expand_nodes(REF, along)).code == "UNSUPPORTED_PROPERTY"
+
+
+def test_what_the_mapping_says_can_be_asked() -> None:
+    ontology, storage = read_turtle(GAPS, ONTOLOGY_REF)
+    assert storage.only_a_parent == {NS + "Account"}
+    assert storage.unknown == {NS + "Region"}
+    assert storage.not_edges == {NS + "branch"}
+    assert storage.one_to_a_row == {NS + "tag"}
+    unsupported = {q.iri for q in ontology.properties if q.unsupported_in_mvp}
+    assert unsupported == {NS + "branch"}
+
+
+def test_a_union_of_classes_as_a_domain() -> None:
+    turtle = (
+        GAPS + ":owns a owl:ObjectProperty ; rdfs:domain [ owl:unionOf ( :Branch :Account ) ] ."
+    )
+    ontology, _ = read_turtle(turtle, ONTOLOGY_REF)
+    owns = next(q for q in ontology.properties if q.iri == NS + "owns")
+    assert owns.domain == [NS + "Account", NS + "Branch"]
+
+
+def test_neighbours_of_several_classes_are_known_by_their_class() -> None:
+    turtle = (
+        PREFIXES
+        + """
+:Account a owl:Class ; phys:collectionName "Account" ; owl:hasKey ( :accountId ) .
+:Person a owl:Class ; phys:collectionName "Person" ; owl:hasKey ( :taxId ) .
+:Company a owl:Class ; phys:collectionName "Company" ; owl:hasKey ( :taxId ) .
+:accountId a owl:DatatypeProperty ; rdfs:domain :Account ; rdfs:range xsd:string .
+:taxId a owl:DatatypeProperty ; rdfs:domain :Person, :Company ; rdfs:range xsd:string .
+:ownedBy a owl:ObjectProperty ; rdfs:domain :Account ; rdfs:range :Person, :Company ;
+    phys:edgeCollectionName "ownedBy" .
+"""
+    )
+
+    def one(text: str, names: list[str]) -> Rows:
+        if p("ownedBy") in text:
+            if a("Person") not in text:
+                return []
+            row = {n: "T-1" for n in names if "v" in n} | {names[0]: "x0", names[1]: "A-0"}
+            return [row | {next(n for n in names[1:] if "e" in n): "y1"}]
+        return [{names[0]: "x0", names[1]: "A-0"}] if a("Account") in text else []
+
+    start = EntityLocator(classIri=NS + "Account", keys={NS + "accountId": "A-0"})
+    view = backend(Source(one), turtle).expand_nodes(REF, ExpandRequest(seeds=[start]))
+    owner = next(n for n in view.nodes if n.label == "T-1")
+    assert (owner.primary_class, owner.identity_kind) == (NS + "Person", "canonical")
+
+
+# Queries, tenants and time.
+
+
+def test_a_query_with_a_limit_draws_only_what_its_answer_holds() -> None:
+    bodies: list[dict[str, Any]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        bodies.append(body)
+        if not body["graph"]:
+            return httpx.Response(200, json={"bindings": [{"id": "A-2"}]})
+        rows = [{"a": f"x{i}", "id": f"A-{i}"} for i in range(4)]
+        pattern = {
+            "subject": {"var": "a"},
+            "predicate": {"iri": NS + "accountId"},
+            "object": {"var": "id"},
+            "kind": "property",
+        }
+        shape = {"patterns": [pattern], "widened": True}
+        return httpx.Response(200, json={"bindings": rows, "graph": shape})
+
+    query = f"SELECT ?id WHERE {{ ?a <{NS}accountId> ?id }}"
+    limited = backend(answer).execute_query(REF, "sparql", query + " limit 1", {})
+    assert [n.label for n in limited.nodes] == ["A-2"]
+    assert [body["graph"] for body in bodies] == [False, True]
+    assert len(backend(answer).execute_query(REF, "sparql", query, {}).nodes) == 4
+    assert [body["graph"] for body in bodies] == [False, True, True]
+
+
+def test_the_tenant_of_the_ids_is_the_tenant_that_is_read() -> None:
+    seen: list[str | None] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers.get("X-Tenant-Id"))
+        return nothing(request)
+
+    shared = service(answer)
+    refs = [REF.model_copy(update={"source_id": t, "tenant_id": t}) for t in ("acme", "demo")]
+    asked = ArangoSparqlBackend([ArangoSource(ref, shared) for ref in refs])
+    for ref in refs:
+        asked.load_subgraph(ref, LoadRequest())
+    assert list(dict.fromkeys(seen)) == ["acme", "demo"]
+
+    client = httpx.Client(base_url="http://source", headers={"X-Tenant-Id": "demo"})
+    for ref in (refs[0], REF):
+        with pytest.raises(ValueError, match="another tenant"):
+            ArangoSource(ref, SparqlService(client))
+
+
+def test_the_time_for_the_ontology_counts() -> None:
+    given: list[float] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        given.append(request.extensions["timeout"]["read"])
+        if request.url.path == "/schema/owl":
+            time.sleep(0.05)
+            return httpx.Response(200, json={"status": "ready", "turtle": TURTLE["lpg"]})
+        return nothing(request)
+
+    backend(answer, None).execute_query(REF, "sparql", "SELECT", {}, timeout_ms=1000)
+    assert given[0] == 1.0 and given[1] <= 0.95
+
+
+def test_a_class_that_cannot_be_counted_does_not_stop_the_others(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The refused class has a batch to itself.
+    monkeypatch.setattr("cgv_backend.adapters.arangodb.backend.BATCH", 3)
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        text = json.loads(request.content)["sparql"]
+        if "SavingsAccount" in text:
+            return httpx.Response(400, text="collection not found")
+        return httpx.Response(200, json={"bindings": [{f"n{i}": 5} for i in range(3)]})
+
+    view = backend(answer).load_subgraph(REF, LoadRequest(abstractionLevel="classSummary"))
+    states = {n.label: n.attribute_state for n in view.nodes}
+    assert states["Savings account"] == {"instanceCount": "partial"}
+    assert not states["Customer"]
+
+
+def test_a_refusal_of_every_class_is_not_an_empty_summary() -> None:
+    asked = backend(lambda _: httpx.Response(400))
+    request = LoadRequest(abstractionLevel="classSummary")
+    assert refusal(lambda: asked.load_subgraph(REF, request)).code == "SOURCE_REFUSED"
+
+
+# Which nodes come back.
+
+PARTIES = (
+    PREFIXES
+    + """
+:Account a owl:Class ; phys:collectionName "Account" ; owl:hasKey ( :accountId ) .
+:Party a owl:Class ; phys:mappingStyle "UNION" .
+:Company a owl:Class ; rdfs:subClassOf :Party ; phys:collectionName "Company" ;
+    owl:hasKey ( :vat ) .
+:accountId a owl:DatatypeProperty ; rdfs:domain :Account ; rdfs:range xsd:string .
+:vat a owl:DatatypeProperty ; rdfs:domain :Company ; rdfs:range xsd:string .
+:ownedBy a owl:ObjectProperty ; rdfs:domain :Account ; rdfs:range :Party ;
+    phys:edgeCollectionName "ownedBy" .
+"""
+)
+# Which company owns each account.
+OWNERS = {"A-0": 1, "A-1": 1, "A-2": 2}
+
+
+def parties(text: str, names: list[str]) -> Rows:
+    limit = int(text.rsplit(" ", 1)[1])
+    wanted = re.search(r"IN \((.*?)\)", text)
+    if p("ownedBy") in text:
+        held = json.loads(f"[{wanted[1]}]") if wanted else list(OWNERS)
+        far = next(n for n in names[1:] if "e" in n)
+        rows = [
+            {names[0]: f"a/{k}", names[1]: k, far: f"c/{OWNERS[k]}"}
+            | ({names[-1]: f"T-{OWNERS[k]}"} if names[-1] != far else {})
+            for k in held
+            if k in OWNERS
+        ]
+        return rows[:limit]
+    if a("Account") in text:
+        held = json.loads(f"[{wanted[1]}]") if wanted else list(OWNERS)
+        return [{names[0]: f"a/{k}", names[1]: k} for k in held if k in OWNERS]
+    if a("Party") in text:
+        return [{names[0]: f"c/{i}"} for i in range(5)]
+    held = json.loads(f"[{wanted[1]}]") if wanted else [f"T-{i}" for i in range(4, -1, -1)]
+    return [{names[0]: f"c/{k[2:]}", names[1]: k} for k in held]
+
+
+def account(key: str) -> EntityLocator:
+    return EntityLocator(classIri=NS + "Account", keys={NS + "accountId": key})
+
+
+@pytest.mark.parametrize("limit", [3, 5, 8])
+def test_a_bounded_load_fills_its_limit_with_nodes_it_knows(limit: int) -> None:
+    view = backend(Source(parties), PARTIES).load_subgraph(REF, LoadRequest(limit=limit))
+    assert len(view.nodes) == limit
+    assert {n.identity_kind for n in view.nodes} == {"canonical"}
+
+
+def test_a_neighbour_behind_a_parent_without_a_key_is_the_loaded_node() -> None:
+    asked = backend(Source(parties), PARTIES)
+    whole = {n.id: n for n in asked.load_subgraph(REF, LoadRequest()).nodes}
+    view = asked.expand_nodes(REF, ExpandRequest(seeds=[account("A-0")]))
+    assert sorted(n.label for n in view.nodes) == ["A-0", "T-1"]
+    assert all(whole[n.id] == n for n in view.nodes)
+
+
+def test_a_shared_neighbour_does_not_crowd_out_another() -> None:
+    seeds = [account(key) for key in OWNERS]
+    view = backend(Source(parties), PARTIES).expand_nodes(REF, ExpandRequest(seeds=seeds, limit=2))
+    assert sorted(n.label for n in view.nodes) == ["A-0", "A-1", "A-2", "T-1", "T-2"]
+    assert len(view.edges) == 3
+    assert view.meta is not None and view.meta.truncated is None
+
+
+def test_a_node_that_is_gone_is_not_an_empty_answer() -> None:
+    asked = backend(Source(parties), PARTIES)
+    gone = ExpandRequest(seeds=[account("A-9")])
+    assert refusal(lambda: asked.expand_nodes(REF, gone)).code == "NODE_NOT_FOUND"
+    view = asked.expand_nodes(REF, ExpandRequest(seeds=[account("A-0"), account("A-9")]))
+    assert view.meta is not None and view.meta.partial is True
+
+
+def test_an_answer_that_the_graph_run_does_not_hold_is_refused() -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        if not json.loads(request.content)["graph"]:
+            return httpx.Response(200, json={"bindings": [{"id": "A-99999"}]})
+        body = {"bindings": [{"a": "x1", "id": "A-1"}], "truncated": True}
+        return httpx.Response(200, json=body | {"graph": {"patterns": [], "widened": True}})
+
+    query = "SELECT ?id WHERE { ?a ?b ?id } ORDER BY DESC(?id) LIMIT 1"
+    view = backend(answer).execute_query(REF, "sparql", query, {})
+    assert view.nodes == [] and view.meta is not None and view.meta.refusal is not None
+    assert view.meta.refusal.code == "TOO_MANY_ROWS"
+
+
+def test_two_tenants_of_one_source_are_kept_apart() -> None:
+    seen: list[str | None] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers.get("X-Tenant-Id"))
+        return nothing(request)
+
+    refs = [REF.model_copy(update={"tenant_id": tenant}) for tenant in ("acme", "demo")]
+    sources = [ArangoSource(ref, service(answer)) for ref in refs]
+    asked = ArangoSparqlBackend(sources)
+    assert asked.list_sources() == refs
+    asked.load_subgraph(refs[0], LoadRequest())
+    assert set(seen) == {"acme"}
+    assert refusal(lambda: asked.load_subgraph(REF, LoadRequest())).code == "UNKNOWN_SOURCE"
+    with pytest.raises(ValueError, match="same tenant"):
+        ArangoSparqlBackend([sources[0], sources[0]])
+    with pytest.raises(ValueError, match="ASCII"):
+        ArangoSource(REF.model_copy(update={"tenant_id": "caf\u00e9"}), service(answer))
+
+
+def test_other_spellings_of_the_mapping() -> None:
+    turtle = (
+        PREFIXES
+        + """
+:Person a owl:Class ; phys:mappingStyle "RPT" .
+:knows a owl:ObjectProperty ; rdfs:domain :Person ; rdfs:range :Person .
+:tag a owl:DatatypeProperty ; phys:multiValued 1 .
+:nick a owl:DatatypeProperty ; phys:multiValued "yes" .
+"""
+    )
+    _, storage = read_turtle(turtle, ONTOLOGY_REF)
+    assert storage.not_edges == set()
+    assert storage.one_to_a_row == {NS + "tag", NS + "nick"}

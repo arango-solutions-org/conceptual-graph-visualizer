@@ -172,7 +172,9 @@ algorithm for large graphs. It does not remove circular or grid.
 A class-summary view is one node per ontology class, with counts and
 coverage taken from ASA or CSI statistics (`instanceCount`,
 `uncoveredFraction`), and one aggregated edge per relationship. Reciprocal
-pairs declared with `owl:inverseOf` draw as one edge.
+pairs declared with `owl:inverseOf` draw as one edge. Where the ontology has
+no count, `ArangoSparqlBackend` counts. A count that cannot be had is
+`partial`, and a relationship without a known domain and range is reported.
 
 Drill-in replaces a class node with its instances without discarding the
 summary the user came from. The host asks the backend; the canvas does not
@@ -218,7 +220,9 @@ id, and that the ontology does not explain, is reported and not shown.
 `ArangoSparqlBackend` implements `ConceptualBackend` for one ArangoDB
 source: `list_sources`, `get_ontology`, `load` at `classSummary` and
 bounded instance level, and `expand_nodes`. Expand is bounded, ordered by
-conceptual id, and returns truncation when the cap is hit. The `#4` vs
+conceptual id, and returns truncation when the cap is hit. The nearest
+neighbours stay, and a seed is named by its `locator`, since an id cannot be
+turned back into a query. The `#4` vs
 `#5` test in `CGV-FR-5` runs against this backend.
 
 ### CGV-FR-8 — Phase 3 CDF federation

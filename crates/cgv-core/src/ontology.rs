@@ -7,7 +7,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::Value;
+use serde_json::{Number, Value};
 
 /// The parts of the ontology model the core reads. Unknown fields are ignored.
 #[derive(Debug, Clone, Deserialize)]
@@ -42,12 +42,24 @@ pub struct ClassDef {
     /// The properties that identify an instance (`owl:hasKey`).
     #[serde(default, deserialize_with = "none_as_empty")]
     pub key_fields: Vec<String>,
+    /// How many instances there are, if somebody counted. Like the label, only shown.
+    #[serde(default, deserialize_with = "number_or_none")]
+    pub instance_count: Option<Number>,
+    #[serde(default, deserialize_with = "number_or_none")]
+    pub uncovered_fraction: Option<Number>,
 }
 
 /// A label only names things on screen: one that is not text must not stop a graph from opening.
 fn text_or_none<'de, D: Deserializer<'de>>(from: D) -> Result<Option<String>, D::Error> {
     Ok(match Value::deserialize(from)? {
         Value::String(text) => Some(text),
+        _ => None,
+    })
+}
+
+fn number_or_none<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Number>, D::Error> {
+    Ok(match Value::deserialize(from)? {
+        Value::Number(number) => Some(number),
         _ => None,
     })
 }
@@ -83,6 +95,8 @@ pub struct PropertyDef {
     pub domain: Vec<String>,
     #[serde(default, deserialize_with = "none_as_empty")]
     pub range: Vec<String>,
+    #[serde(default, rename = "inverseOf", deserialize_with = "text_or_none")]
+    pub inverse_of: Option<String>,
     #[serde(default)]
     pub nullable: Option<bool>,
 }

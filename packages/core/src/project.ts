@@ -7,6 +7,33 @@ import { type OntologyModel } from "./ontology.js";
 import { type GraphEdge, type GraphNode, type GraphViewMeta } from "./view.js";
 import { call } from "./wasm.js";
 
+/** How instances of a class are identified. Ask for these properties to get canonical ids. */
+export interface IdentityKeys {
+  /** The class that ids are minted under. */
+  rootClass: string;
+  /** In the declared order. Empty if there is no usable key. */
+  keys: string[];
+  /** The declared key is one of the store's own fields, and is not used. */
+  physical: boolean;
+}
+
+export function identityKeys(ontology: OntologyModel, classIri: string): IdentityKeys {
+  return call("identityKeys", { ontology, classIri });
+}
+
+export interface ClassSummary {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  meta: GraphViewMeta;
+  /** `unplaced`: relationships that do not say which classes they connect, and so have no edge. */
+  report: { unplaced: string[] };
+}
+
+/** A `GraphView` with a node per class and an edge per relationship; a pair of inverses is one edge. */
+export function classSummary(ontology: OntologyModel, classIris?: string[]): ClassSummary {
+  return call("classSummary", { ontology, classIris });
+}
+
 export type SparqlTerm = { var: string } | { iri: string } | { literal: string };
 
 export interface SparqlPattern {

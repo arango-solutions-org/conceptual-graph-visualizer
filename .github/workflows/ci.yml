@@ -37,6 +37,17 @@ jobs:
   python-backend:
     name: Python backend (cgv-backend)
     runs-on: ubuntu-latest
+    # A throwaway database for tests/test_arangodb_live.py. Nothing outside this job can reach it.
+    services:
+      arangodb:
+        image: arangodb:3.12
+        env:
+          ARANGO_ROOT_PASSWORD: throwaway
+        ports:
+          - 127.0.0.1:8529:8529
+    env:
+      CGV_TEST_ARANGO_URL: http://127.0.0.1:8529
+      CGV_TEST_ARANGO_PASSWORD: throwaway
     defaults:
       run:
         working-directory: services/backend
@@ -57,6 +68,8 @@ jobs:
       - run: uv sync --locked --extra dev
       - run: uv run ruff check src tests
       - run: uv run mypy src
+      - name: Wait for the database
+        run: curl -sSf --retry 30 --retry-delay 2 --retry-all-errors -u "root:$CGV_TEST_ARANGO_PASSWORD" "$CGV_TEST_ARANGO_URL/_api/version"
       - run: uv run pytest -v
 
   rust-core:

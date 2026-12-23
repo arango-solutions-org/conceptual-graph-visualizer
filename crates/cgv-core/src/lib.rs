@@ -16,6 +16,7 @@ pub mod project;
 pub mod resolve;
 pub mod schema;
 pub mod session;
+pub mod summary;
 pub mod validate;
 
 use std::borrow::Cow;
@@ -181,6 +182,13 @@ struct EffectiveClassIn {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct KeysIn {
+    ontology: ontology::Ontology,
+    class_iri: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct SubclassIn {
     ontology: ontology::Ontology,
     candidate_class: String,
@@ -221,6 +229,11 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
                 _ => Err("describeElement takes a node or an edge".to_string()),
             }
         }
+        "identityKeys" => {
+            let k: KeysIn = parse(input)?;
+            text(&project::identity_keys(&k.ontology, &k.class_iri))
+        }
+        "classSummary" => text(&summary::class_summary(&parse(input)?)),
         "projectSparqlResult" => text(&project::project(parse(input)?)),
         "canonicalOrder" => {
             let g: GraphIn = parse(input)?;

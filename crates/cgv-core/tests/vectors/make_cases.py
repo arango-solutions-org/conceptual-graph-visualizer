@@ -773,6 +773,16 @@ projected("a key and a label with no definition of their own are read",
           [{"p": "parts/1", "s": "AB/12", "t": "Nut 3/4"}],
           [pattern("?p a Part"), pattern("?p sku ?s", "property"), pattern("?p title ?t", "property")],
           ontology={"ref": BANK_ONTOLOGY["ref"], "classes": [bank_class("Part", ["sku"], labelProperty=BANK + "title")]})
+projected("a class that follows from another one is left out",
+          {"/ok/nodes/0/class": BANK + "SavingsAccount", "/ok/nodes/0/classes": None},
+          [{"a": "accounts/1", "i": "A-1"}],
+          [pattern("?a a Account", "type"), pattern("?a a SavingsAccount", "type"), pattern("?a accountId ?i", "property")])
+projected("a class stays beside a subclass that the ontology does not define",
+          {"/ok/nodes/0/label": "Nut 3/4", "/ok/nodes/0/classes": [BANK + "Part", BANK + "Spare"]},
+          [{"p": "parts/1", "s": "AB/12", "t": "Nut 3/4"}],
+          [pattern("?p a Part", "type"), pattern("?p a Spare", "type"), pattern("?p sku ?s", "property"), pattern("?p title ?t", "property")],
+          ontology={"ref": BANK_ONTOLOGY["ref"], "classes": [bank_class("Part", ["sku"], labelProperty=BANK + "title")],
+                    "subClassEdges": [{"subClass": BANK + "Spare", "superClass": BANK + "Part", "confidence": 1}]})
 projected("an empty key is a missing one",
           {"/ok/nodes/0/identityKind": "ephemeral", "/ok/report/unidentified/0/keys": [BANK + "accountId"]},
           [{"a": "accounts/1", "i": ""}], [pattern("?a a Account", "type"), pattern("?a accountId ?i", "property")])
@@ -785,6 +795,53 @@ projected("rows without a graph shape are refused", {"/ok/nodes": [], "/ok/meta/
 projected("rows with no entity are refused",
           {"/ok/nodes": [], "/ok/meta/refusal/code": "NO_GRAPH", "/ok/report/unreadEntities": 1},
           [{"a": 7}, {"a": 7}], [pattern("?a a Account")])
+
+# The keys of a class, and the picture of an ontology on its own.
+def keys(name, class_iri, expect):
+    cases.append({"name": f"keys: {name}", "op": "identityKeys", "input": {"ontology": BANK_ONTOLOGY, "classIri": BANK + class_iri},
+                  "expect": {f"/ok/{field}": value for field, value in expect.items()}})
+
+
+keys("a subclass has those of its root", "SavingsAccount",
+     {"rootClass": BANK + "Account", "keys": [BANK + "accountId"], "physical": False})
+keys("a subclass that declares its own", "Company", {"rootClass": BANK + "Party", "keys": [BANK + "vat", BANK + "country"]})
+keys("a class with none", "Party", {"keys": [], "physical": False})
+keys("a store's own field is none", "Desk", {"keys": [], "physical": True})
+
+
+def summary(name, expect, properties, classes=None, **fields):
+    classes = classes or [bank_class("Account", instanceCount=1204, uncoveredFraction=0.25), bank_class("Customer", instanceCount=0),
+                          bank_class("Branch")]
+    cases.append({"name": f"summary: {name}", "op": "classSummary", "expect": expect,
+                  "input": {"ontology": {"ref": BANK_ONTOLOGY["ref"], "classes": classes, "properties": properties}, **fields}})
+
+
+HELD = bank_property("hasCustomer", "object", "Account", BANK + "Customer")
+HOLDS = bank_property("holds", "object", "Customer", BANK + "Account")
+summary("a node for each class and an edge for each relationship",
+        {"/ok/nodes/0/id": BANK + "Account", "/ok/nodes/0/attributes": {"instanceCount": 1204, "uncoveredFraction": 0.25},
+         "/ok/nodes/1/attributeState": {"instanceCount": "partial"}, "/ok/nodes/2/attributes": {"instanceCount": 0},
+         "/ok/edges/0/source": BANK + "Account", "/ok/edges/0/target": BANK + "Customer", "/ok/edges/1": None,
+         "/ok/meta": {"abstractionLevel": "classSummary"}, "/ok/report/unplaced": []},
+        [HELD, bank_property("name", "datatype", "Account")])
+for which, pair in (("one of them says so", [HELD, {**HOLDS, "inverseOf": HELD["iri"]}]),
+                    ("the other says so", [{**HELD, "inverseOf": HOLDS["iri"]}, HOLDS])):
+    summary(f"a pair of inverses is one edge, {which}",
+            {"/ok/edges/0/property": HELD["iri"], "/ok/edges/1": None, "/ok/report/unplaced": []}, pair)
+summary("of two inverses the one that says what it connects",
+        {"/ok/edges/0/property": HOLDS["iri"], "/ok/edges/1": None, "/ok/report/unplaced": []},
+        [{**HELD, "domain": [], "inverseOf": HOLDS["iri"]}, HOLDS])
+summary("of three relationships around one inverse none is lost",
+        {"/ok/edges/0/property": BANK + "a", "/ok/edges/1/property": BANK + "c", "/ok/edges/2": None, "/ok/report/unplaced": []},
+        [{**bank_property("a", "object", "Customer", BANK + "Account"), "inverseOf": BANK + "b"},
+         bank_property("b", "object", "Account", BANK + "Account"),
+         {**bank_property("c", "object", "Branch", BANK + "Account"), "inverseOf": BANK + "b"}])
+summary("a relationship that does not say what it connects is reported",
+        {"/ok/edges": [], "/ok/report/unplaced": [HELD["iri"]]}, [{**HELD, "range": []}])
+summary("a class that the ontology does not have says nothing",
+        {"/ok/edges": [], "/ok/report/unplaced": [HELD["iri"]]}, [{**HELD, "domain": [BANK + "Any"]}])
+summary("only the classes asked for", {"/ok/nodes/0/id": BANK + "Customer", "/ok/nodes/1": None, "/ok/edges": []}, [HELD],
+        classIris=[BANK + "Customer"])
 
 cases.append({"name": "unknown operation is an error, not a crash", "op": "nope", "input": {},
               "expect": {"/error": "unknown operation \"nope\""}})

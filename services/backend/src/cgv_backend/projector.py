@@ -39,6 +39,8 @@ class ProjectionReport(BaseModel):
     unread_entities: int = Field(alias="unreadEntities")
     unread_classes: int = Field(alias="unreadClasses")
     physical_keys: list[str] = Field(alias="physicalKeys")
+    # From a backend: the classes and relationships that the source could not be asked about.
+    unavailable: list[str] = Field(default_factory=list)
 
     model_config = {"populate_by_name": True}
 
