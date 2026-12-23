@@ -9,7 +9,9 @@ const list = new Intl.ListFormat("en-US", { type: "conjunction" });
 export function statusText(notice: StatusNotice): string {
   switch (notice.kind) {
     case "refused":
-      return notice.message || `Refused (${notice.code})`;
+      return notice.message || (notice.code ? `Refused (${notice.code})` : "Refused");
+    case "unread":
+      return `Part of this result's status could not be read (${list.format(notice.fields)})`;
     case "failed":
       return notice.sources.length > 0 ? `No answer from ${list.format(notice.sources)}` : "Some sources gave no answer";
     case "withheld":
@@ -32,8 +34,8 @@ export function statusLines(meta?: Partial<GraphViewMeta> | null, refused?: Refu
   try {
     return graphStatus(meta, refused).notices.map((notice, i) => ({ key: `${notice.kind}:${i}`, level: notice.level, text: statusText(notice) }));
   } catch (thrown) {
-    // An arena's `meta` is whatever the host sent. One the core cannot read may hide a refusal.
-    const why = thrown instanceof Error ? thrown.message : String(thrown);
-    return [{ key: "unread", level: "error", text: `The status of this result could not be read: ${why}` }];
+    // Such as a `meta` that is not JSON. The reason stays off the screen: it may quote what was sent.
+    console.error("@cgv/react: the status of this result could not be read", thrown);
+    return [{ key: "unread", level: "error", text: "The status of this result could not be read" }];
   }
 }

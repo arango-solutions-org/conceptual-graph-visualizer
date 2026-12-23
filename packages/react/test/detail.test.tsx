@@ -15,8 +15,9 @@ const panel = (element: GraphNode | GraphEdge, props: Partial<GraphDetailPanelPr
 const banner = (meta: Partial<GraphViewMeta> | null, refused?: RefusalInfo) => renderToStaticMarkup(<GraphStatusBanner meta={meta} refused={refused ?? null} />);
 
 test("the banner says nothing about a whole result", () => {
-  assert.equal(banner(null), "");
-  assert.equal(banner({ abstractionLevel: "instance", partial: false }), "");
+  // An empty live region, so that a notice that comes later is read out.
+  assert.equal(banner(null), '<div aria-live="polite"></div>');
+  assert.equal(banner({ abstractionLevel: "instance", partial: false }), banner(null));
 });
 
 test("the banner says what is missing, and a refusal first and as an alert", () => {
@@ -28,15 +29,25 @@ test("the banner says what is missing, and a refusal first and as an alert", () 
     "Too many nodes.", "No answer from crm and ledger", "1 source withheld by policy", "Out of date: risk (2026-11-30) and kyc", "Showing 200 of 1,204 (row limit)",
   ]);
   assert.equal(html.match(/role="alert"/g)?.length, 1);
-  assert.ok(html.indexOf('role="alert"') < html.indexOf('role="status"'));
+  assert.ok(html.indexOf('role="alert"') < html.indexOf("No answer"));
   assert.deepEqual(text(banner({ partial: true })), ["Some sources gave no answer"]);
   assert.deepEqual(text(banner({ refusal: { code: "UNANSWERABLE", message: "" } })), ["Refused (UNANSWERABLE)"]);
 });
 
 test("a status that cannot be read is said, not dropped", () => {
-  const html = banner({ failedSources: "crm" } as unknown as GraphViewMeta);
-  assert.match(html, /role="alert"/);
-  assert.match(html, /could not be read/);
+  const odd = { withheldSources: "hr-salaries", refusal: { code: "X", message: "Not allowed." } } as unknown as GraphViewMeta;
+  assert.deepEqual(text(banner(odd)), ["Not allowed.", "Part of this result's status could not be read (withheldSources)"]);
+  // Not even JSON.
+  const logged: unknown[] = [];
+  const { error } = console;
+  console.error = (...args) => logged.push(args);
+  try {
+    assert.deepEqual(text(banner({ truncated: 1n } as unknown as GraphViewMeta)), ["The status of this result could not be read"]);
+    assert.deepEqual(text(panel({ id: "a", label: "A", attributes: [1] } as unknown as GraphNode)), ["The details of this element could not be read"]);
+  } finally {
+    console.error = error;
+  }
+  assert.equal(logged.length, 2);
 });
 
 test("an empty canvas shows a refusal instead of an empty success", () => {
@@ -48,6 +59,8 @@ test("an empty canvas shows a refusal instead of an empty success", () => {
   assert.deepEqual(text(canvas(refused, "No accounts.")), ["Not allowed."]);
   assert.deepEqual(text(canvas({ abstractionLevel: "instance", partial: true }, "No accounts.")), ["Some sources gave no answer"]);
   assert.deepEqual(text(canvas(refused, "")), [""]);
+  // An arena's refusal is not in the graph's own meta.
+  assert.deepEqual(text(renderToStaticMarkup(<GraphEmpty meta={undefined} refused={{ code: "ADMISSION_REFUSED", message: "Too many nodes." }} message="Nothing to draw." />)), ["Too many nodes."]);
 });
 
 test("the panel keeps a value, no value, and one not loaded apart", () => {
@@ -84,6 +97,12 @@ test("the panel lists each source with its queries, and tells nothing of a withh
     "ledger", "Native query", "FOR t IN transfers RETURN t", "Withheld by policy", "1 citation could not be read",
   ]);
   assert.doesNotMatch(html, /salaries|hr</);
+});
+
+test("the panel does not name a withheld source, wherever else it is named", () => {
+  const html = panel({ id: "a", label: "A", provenance: { source: "hr-salaries", citations: [{ source_id: "hr-salaries", withheld: true }, { source_id: "mirror", copy_of: "hr-salaries" }] } });
+  assert.doesNotMatch(html, /hr-salaries/);
+  assert.match(html, /Withheld by policy/);
 });
 
 test("the panel describes an edge by its relationship and its ends", () => {

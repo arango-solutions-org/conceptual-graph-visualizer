@@ -111,6 +111,11 @@ describe("GraphWorkerClient", () => {
     assert.deepEqual(await metaNow(), { partial: true, failedSources: ["crm"] });
     await client.undo(handle);
     assert.equal(await metaNow(), null);
+    // As a plain dump of the Python models gives it.
+    const nulls = { source: null, citations: null } as unknown as { source?: string };
+    const taken = await client.applyDelta(handle, { upsertNodes: [{ id: "a", provenance: nulls }], upsertEdges: [{ id: "f", source: "a", target: "b", provenance: nulls }] });
+    assert.equal(taken.edgeCount, 2);
+    await client.undo(handle);
     // The edge's citations go and come back with it.
     await client.undo(handle);
     const [edge] = (await client.redo(handle)).delta!.upsertEdges;

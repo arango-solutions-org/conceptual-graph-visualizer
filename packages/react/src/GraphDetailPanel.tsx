@@ -115,13 +115,27 @@ export function GraphDetailPanel({
   element, ontology, graph, nameOf = (id) => id, onSelectNode, badge, children, theme = graph?.columns.theme ?? "light", className, style,
 }: GraphDetailPanelProps) {
   const ready = useCoreReady();
-  const detail = useMemo(
-    () => (!ready ? null : "source" in element && "target" in element ? describeEdge(element, ontology) : describeNode(element, ontology)),
-    [ready, element, ontology],
-  );
+  const detail = useMemo(() => {
+    if (!ready) return null;
+    try {
+      return "source" in element && "target" in element ? describeEdge(element, ontology) : describeNode(element, ontology);
+    } catch (thrown) {
+      // The canvas draws elements whose details are not as their types say; selecting one must not
+      // take the page down.
+      console.error("@cgv/react: the details of an element could not be read", thrown);
+      return "unread";
+    }
+  }, [ready, element, ontology]);
   const swatch = useMemo(() => swatchOf(graph, element.id), [graph, element.id]);
   if (!detail) return null;
   const colors = CHROME[theme];
+  if (detail === "unread") {
+    return (
+      <div className={className} role="alert" style={{ color: colors.status.error.text, fontSize: 14, lineHeight: "20px", ...style }}>
+        The details of this element could not be read
+      </div>
+    );
+  }
   const { properties, citations, unreadCitations } = detail;
   const row: CSSProperties = { display: "flex", justifyContent: "space-between", gap: 16, padding: "6px 0", borderTop: `1px solid ${colors.line}` };
   const term: CSSProperties = { flex: "none", maxWidth: "50%", color: colors.quiet, overflowWrap: "anywhere" };

@@ -7,7 +7,7 @@
 import "@fontsource-variable/inter";
 import "@fontsource-variable/geist-mono";
 
-import type { ArenaEdgeDelta, ArenaNodeDelta, ContextMenuItem, GraphEdge, GraphNode, GraphView, RefusalInfo, ThemeMode } from "@cgv/core";
+import type { ArenaEdgeDelta, ArenaNodeDelta, ContextMenuItem, GraphEdge, GraphNode, GraphView, ThemeMode } from "@cgv/core";
 import wasmUrl from "@cgv/core/cgv_core.wasm?url";
 import { ChevronDown, CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -207,7 +207,6 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
   }, [chosen]);
   /** What was asked for, and what was selected before it. */
   const [menu, setMenu] = useState<(ContextRequest & { before: ReadonlySet<string> }) | null>(null);
-  const [refusal, setRefusal] = useState<RefusalInfo | null>(null);
 
   const full = useMemo(() => makeView(size), [size]);
   const index = useMemo(() => indexOf(full), [full]);
@@ -240,12 +239,11 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
           if (after.has(edge.source) && after.has(edge.target)) edges.set(edge.id, edge);
         }
       }
-      const receipt = await arena.apply({
+      await arena.apply({
         upsertNodes: fresh.map((id) => nodeDelta(index.nodes.get(id)!)),
         upsertEdges: [...edges.values()].map(edgeDelta),
         anchorSeedIds: anchors,
       });
-      setRefusal(receipt?.refused ?? null);
     },
     [shown, index, arena.apply],
   );
@@ -439,7 +437,7 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
             <button type="button" className="button" onClick={addAll}><Plus />Add all {full.nodes.length.toLocaleString("en-US")}</button>
           )}
         </div>
-        <GraphStatusBanner className="banner" meta={meta ?? null} refused={refusal} theme={theme} />
+        <GraphStatusBanner className="banner" meta={meta ?? null} refused={arena.refused} theme={theme} />
         <div className="canvas">
           <GraphCanvas
             ref={canvas}

@@ -6,6 +6,7 @@
 // answer. Between changes, layout frames go to `positions` without rendering React.
 
 import {
+  type AdmissionRefusal,
   GraphWorkerClient,
   type ArenaArrangement,
   type ArenaFrame,
@@ -92,6 +93,11 @@ export interface GraphArena extends UndoState {
   /** Nodes held where they were put. */
   pinned: ReadonlySet<string>;
   /**
+   * Why the last `apply` was refused, until a later change goes through. Nothing changed, so the
+   * graph's own `meta` does not say it: give this to `GraphStatusBanner` and `GraphCanvas`.
+   */
+  refused: AdmissionRefusal | null;
+  /**
    * Adds, updates, or removes nodes and edges. Resolves to the receipt, which says if it was
    * refused, or to null if the call failed (see `error`). Like every change here, it may be
    * called before the arena is open and then runs once it is.
@@ -163,6 +169,7 @@ export function useGraphArena({
   const [opened, setOpened] = useState<Opened | null>(null);
   const [graph, setGraph] = useState<ResolvedGraph | null>(null);
   const [error, setError] = useState<Error | null>(null);
+  const [refusal, setRefusal] = useState<AdmissionRefusal | null>(null);
   const [settled, setSettled] = useState(true);
   const [history, setHistory] = useState<UndoState>({ canUndo: false, canRedo: false });
   const [pinned, setPinned] = useState<ReadonlySet<string>>(new Set());
@@ -446,6 +453,7 @@ export function useGraphArena({
           setHistory({ canUndo: answer.canUndo, canRedo: answer.canRedo });
         }
         if (restyle) {
+          setRefusal((answer as DeltaReceipt).refused ?? null);
           // The change is made, whether or not it can be drawn: its answer stands.
           await redraw(at).catch((thrown: unknown) => {
             if (current.current !== at) return;
@@ -520,6 +528,7 @@ export function useGraphArena({
     settled,
     pinned,
     ...history,
+    refused: refusal,
     apply,
     collapse,
     pin,

@@ -24,19 +24,22 @@ const ICONS: Record<StatusLine["level"], string> = {
   info: "M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13ZM8 7.5v3.75M8 4.8v.05",
 };
 
-/** Renders nothing for a result that is whole and current. */
+/**
+ * Shows nothing for a result that is whole and current. An empty element stays all the same: screen
+ * readers announce what changes inside a live region, not one that arrives with its text.
+ */
 export function GraphStatusBanner({ meta, refused, theme = "light", className, style }: GraphStatusBannerProps) {
   const ready = useCoreReady();
   const lines = ready ? statusLines(meta, refused) : [];
-  if (lines.length === 0) return null;
+  if (lines.length === 0) return <div aria-live="polite" />;
   return (
-    <div className={className} aria-label="Result status" role="group" style={{ display: "grid", gap: 8, fontSize: 14, lineHeight: "20px", ...style }}>
+    <div className={className} aria-live="polite" aria-label="Result status" role="group" style={{ display: "grid", gap: 8, fontSize: 14, lineHeight: "20px", ...style }}>
       {lines.map(({ key, level, text }) => {
         const colors = CHROME[theme].status[level];
         return (
           <div
             key={key}
-            role={level === "error" ? "alert" : "status"}
+            role={level === "error" ? "alert" : undefined}
             data-level={level}
             style={{ display: "flex", gap: 8, padding: "8px 12px", border: `1px solid ${colors.border}`, borderRadius: 8, background: colors.background, color: colors.text }}
           >

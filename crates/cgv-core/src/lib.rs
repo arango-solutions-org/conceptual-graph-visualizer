@@ -150,9 +150,9 @@ struct RepaintIn {
 #[derive(Deserialize)]
 struct StatusIn {
     #[serde(default)]
-    meta: Option<detail::StatusMeta>,
+    meta: Value,
     #[serde(default)]
-    refused: Option<detail::Refusal>,
+    refused: Value,
 }
 
 #[derive(Deserialize)]
@@ -210,7 +210,7 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
         }
         "graphStatus" => {
             let v: StatusIn = parse(input)?;
-            text(&detail::graph_status(v.meta, v.refused))
+            text(&detail::graph_status(&v.meta, &v.refused))
         }
         "describeElement" => {
             let v: DescribeIn = parse(input)?;

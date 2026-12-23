@@ -724,7 +724,7 @@ for (const which of ["worker", "allowed"]) {
   for (const [label, words, role] of [["Partial", "No answer from ledger", "status"], ["Withheld", "2 sources withheld by policy", "status"], ["Stale", "Out of date: crm (2026-11-30)", "status"], ["Refused", "No connected source holds transfers before 2020.", "alert"]]) {
     await result.selectOption({ label });
     await banner.getByText(words).waitFor({ timeout: 5000 }).catch(() => {});
-    check((await banner.getByRole(role).count()) === 1 && (await banner.innerText()).trim() === words, `${where}: ${label.toLowerCase()}: "${words}"`);
+    check((await banner.getByRole("alert").count()) === (role === "alert" ? 1 : 0) && (await banner.innerText()).trim() === words, `${where}: ${label.toLowerCase()}: "${words}"`);
     await shot(page, `12-arena-${which}-${label.toLowerCase()}`);
   }
   await button("Undo").click();

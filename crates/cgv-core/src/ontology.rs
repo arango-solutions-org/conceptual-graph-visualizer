@@ -6,7 +6,8 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 
 /// The parts of the ontology model the core reads. Unknown fields are ignored.
 #[derive(Debug, Clone, Deserialize)]
@@ -30,7 +31,7 @@ pub struct OntologyRef {
 #[serde(rename_all = "camelCase")]
 pub struct ClassDef {
     pub iri: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "text_or_none")]
     pub label: Option<String>,
     #[serde(default)]
     pub confidence: Option<f64>,
@@ -38,6 +39,14 @@ pub struct ClassDef {
     pub synthesized: Option<bool>,
     #[serde(default)]
     pub label_property: Option<String>,
+}
+
+/// A label only names things on screen: one that is not text must not stop a graph from opening.
+fn text_or_none<'de, D: Deserializer<'de>>(from: D) -> Result<Option<String>, D::Error> {
+    Ok(match Value::deserialize(from)? {
+        Value::String(text) => Some(text),
+        _ => None,
+    })
 }
 
 fn one() -> f64 {
@@ -58,7 +67,7 @@ pub struct SubClassEdge {
 #[derive(Debug, Clone, Deserialize)]
 pub struct PropertyDef {
     pub iri: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "text_or_none")]
     pub label: Option<String>,
     #[serde(default)]
     pub domain: Vec<String>,

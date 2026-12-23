@@ -125,16 +125,18 @@ const [edge, setEdge] = useState<string | null>(null);
 - Sources come from `provenance.citations`. The fields read are `sourceId`, `kind`, `nativeQuery`,
   `nativeLanguage`, `sparql`, `sourceObjects`, `rowCount`, `asOf`, `copyOf` and `withheld`, in camel
   or snake case. A query is headed "SQL" or "AQL" only if `nativeLanguage` says so.
-- Of a citation marked `withheld`, nothing but that is shown. It has still reached the browser, so
-  leave out what the reader may not see. A citation with none of the fields is counted.
+- Of a citation marked `withheld`, nothing but that is shown. Beside one, `source` and `copyOf` are shown
+  only if another citation names the same source. It has still reached the browser, so
+  leave out what the reader may not see. A citation with none of the fields is counted. A field of the wrong type is passed
+  over.
 
 ## What a result leaves out
 
-`GraphStatusBanner` says when the picture is not the whole, current answer, and renders nothing when
-it is:
+`GraphStatusBanner` says when the picture is not the whole, current answer, and shows nothing when
+it is. Keep it mounted: screen readers announce changes to an element that is already there.
 
 ```tsx
-<GraphStatusBanner meta={arena.graph?.view.meta} refused={receipt?.refused} theme={theme} />
+<GraphStatusBanner meta={arena.graph?.view.meta} refused={arena.refused} theme={theme} />
 ```
 
 | `meta` | Shown |
@@ -146,9 +148,13 @@ it is:
 | `truncated` | Showing 200 of 1,204 (row limit) |
 
 For an arena, send `meta` with the delta it belongs to: each one replaces the last, and undo brings
-the one before back. A canvas with no nodes shows these lines instead of `emptyMessage`, so a
-refusal never looks like an empty result. With `emptyMessage=""` it shows nothing, for a page that
-has its own message.
+the one before back. A delta that the arena itself refuses changes nothing, `meta` included:
+`arena.refused` says why, until a later change goes through.
+
+A canvas with no nodes shows these lines instead of `emptyMessage`, so that a refusal does not look
+like an empty result. Give it `refused={arena.refused}` too. With `emptyMessage=""` it shows nothing,
+for a page that has its own message. A field of `meta` that cannot be read is named, without what it
+holds.
 
 ## Selecting several nodes
 

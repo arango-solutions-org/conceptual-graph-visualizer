@@ -9,6 +9,8 @@ import { call } from "./wasm.js";
 
 export type StatusNotice =
   | { kind: "refused"; level: "error"; code: string; message: string }
+  /** Fields of `meta` that could not be read, by name; one of them may have been a refusal. */
+  | { kind: "unread"; level: "error"; fields: string[] }
   /** Sources that gave no answer; none listed if the host did not say which. */
   | { kind: "failed"; level: "warning"; sources: string[] }
   /** Sources kept from this reader by a policy: how many, never which. */
@@ -68,7 +70,7 @@ interface ElementFacts {
   properties: PropertyDetail[];
   source?: string;
   citations: Citation[];
-  /** Citations with nothing in them that this version reads. */
+  /** Citations, and parts of the provenance, in which this version can read nothing. */
   unreadCitations: number;
 }
 

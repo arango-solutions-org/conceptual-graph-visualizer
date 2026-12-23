@@ -511,6 +511,15 @@ status("an arena's refusal on top of the result's own",
        {"/ok/notices/0/code": "ADMISSION_REFUSED", "/ok/notices/1/code": "UNANSWERABLE"},
        {"refusal": {"code": "UNANSWERABLE", "message": "No source holds this."}}, {**REFUSED, "nodes": 5001, "nodeLimit": 5000})
 
+status("each field is read on its own, and what a bad one holds is not repeated",
+       {"/ok/refused": True, "/ok/notices": [
+           {"kind": "refused", "level": "error", "code": "", "message": "No source holds this."},
+           {"kind": "unread", "level": "error", "fields": ["admissionRefusal", "withheldSources", "truncated"]},
+           {"kind": "failed", "level": "warning", "sources": ["crm"]}]},
+       {"refusal": {"message": "No source holds this."}, "admissionRefusal": {}, "failedSources": ["crm"], "withheldSources": "hr-salaries",
+        "truncated": {"shown": 1, "total": None}})
+status("a meta that is not an object", {"/ok/complete": False, "/ok/notices": [{"kind": "unread", "level": "error", "fields": ["meta"]}]}, "partial")
+
 # What is known about one element.
 DETAIL_ONTOLOGY = {"ref": TAXONOMY["ref"], "classes": [{"iri": "Account", "label": "Account"}, {"iri": "Bank"}],
                    "subClassEdges": [], "properties": [
@@ -550,9 +559,25 @@ detail("a withheld citation tells nothing else", {"/ok/citations": [{"withheld":
        node={"id": "a", "label": "A", "provenance": {"citations": [
            {"source_id": "hr", "native_query": "FOR p IN salaries RETURN p", "withheld": True},
            {"source_id": "withheld", "kind": "withheld", "sparql": "", "row_count": 0}]}})
-detail("citations that cannot be read are counted", {"/ok/citations": [{"sourceId": "crm"}], "/ok/unreadCitations": 3},
+detail("citations that cannot be read are counted", {"/ok/citations": [{"sourceId": "crm"}], "/ok/unreadCitations": 2},
        node={"id": "a", "label": "A", "provenance": {"citations": [
-           {"source_id": "crm", "native_query": ""}, {"query": "q"}, "crm", {"source_id": "crm", "row_count": "many"}]}})
+           {"source_id": "crm", "native_query": ""}, {"query": "q"}, "crm"]}})
+detail("one odd field does not lose the rest of a citation",
+       {"/ok/unreadCitations": 0, "/ok/citations": [{"sourceId": "crm", "nativeQuery": "SELECT 1", "sourceObjects": ["account"]}]},
+       node={"id": "a", "label": "A", "provenance": {"citations": [
+           {"source_id": "crm", "sourceId": "crm", "native_query": "SELECT 1", "row_count": -1, "as_of": 20261130, "source_objects": "account"}]}})
+detail("nothing beside a withheld citation gives its name away",
+       {"/ok/source": None, "/ok/citations": [{"withheld": True}, {"sourceId": "mirror"}, {"sourceId": "backup", "copyOf": "mirror"}]},
+       node={"id": "a", "label": "A", "provenance": {"source": "hr-salaries", "citations": [
+           {"source_id": "hr-salaries", "native_query": "SELECT pay FROM salaries", "withheld": "yes"},
+           {"source_id": "mirror", "copy_of": "hr-salaries"}, {"source_id": "backup", "copy_of": "mirror"}]}})
+detail("provenance that is not what it should be is counted, not fatal", {"/ok/label": "A", "/ok/citations": [], "/ok/unreadCitations": 2},
+       node={"id": "a", "label": "A", "provenance": {"source": {"name": "crm"}, "citations": {"source_id": "crm"}}})
+detail("provenance as text", {"/ok/unreadCitations": 1}, node={"id": "a", "label": "A", "provenance": "crm"})
+cases.append({"name": "detail: a label that is not text is passed over", "op": "describeElement",
+              "input": {"ontology": {"ref": TAXONOMY["ref"], "classes": [{"iri": "Account", "label": {"en": "Account"}}]},
+                        "node": {"id": "a", "label": "A", "class": "Account"}},
+              "expect": {"/ok/classes": [{"iri": "Account", "label": "Account", "known": True}]}})
 detail("an edge is named by its property",
        {"/ok/kind": "edge", "/ok/label": "Held at", "/ok/sourceId": "a", "/ok/targetId": "b", "/ok/synthetic": True,
         "/ok/citations/0/nativeQuery": "FOR e IN held_at RETURN e"},

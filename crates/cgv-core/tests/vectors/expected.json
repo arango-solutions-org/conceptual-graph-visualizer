@@ -468,6 +468,14 @@
     "name": "status: an arena's refusal on top of the result's own"
   },
   {
+    "answer": "{\"ok\":{\"refused\":true,\"complete\":false,\"notices\":[{\"kind\":\"refused\",\"level\":\"error\",\"code\":\"\",\"message\":\"No source holds this.\"},{\"kind\":\"unread\",\"level\":\"error\",\"fields\":[\"admissionRefusal\",\"withheldSources\",\"truncated\"]},{\"kind\":\"failed\",\"level\":\"warning\",\"sources\":[\"crm\"]}]}}",
+    "name": "status: each field is read on its own, and what a bad one holds is not repeated"
+  },
+  {
+    "answer": "{\"ok\":{\"refused\":false,\"complete\":false,\"notices\":[{\"kind\":\"unread\",\"level\":\"error\",\"fields\":[\"meta\"]}]}}",
+    "name": "status: a meta that is not an object"
+  },
+  {
     "answer": "{\"ok\":{\"kind\":\"node\",\"id\":\"a7\",\"label\":\"Account 7\",\"classes\":[{\"iri\":\"Account\",\"label\":\"Account\",\"known\":true}],\"ephemeral\":false,\"properties\":[{\"iri\":\"name\",\"label\":\"Name\",\"known\":true,\"state\":\"present\",\"value\":\"Account 7\"},{\"iri\":\"riskScore\",\"label\":\"Risk score\",\"known\":true,\"state\":\"partial\"},{\"iri\":\"branch\",\"label\":\"branch\",\"known\":false,\"state\":\"null\"},{\"iri\":\"limit\",\"label\":\"limit\",\"known\":false,\"state\":\"present\",\"value\":0}],\"citations\":[],\"unreadCitations\":0}}",
     "name": "detail: the three states stay apart, the ontology's order first"
   },
@@ -488,8 +496,28 @@
     "name": "detail: a withheld citation tells nothing else"
   },
   {
-    "answer": "{\"ok\":{\"kind\":\"node\",\"id\":\"a\",\"label\":\"A\",\"classes\":[],\"ephemeral\":false,\"properties\":[],\"citations\":[{\"sourceId\":\"crm\"}],\"unreadCitations\":3}}",
+    "answer": "{\"ok\":{\"kind\":\"node\",\"id\":\"a\",\"label\":\"A\",\"classes\":[],\"ephemeral\":false,\"properties\":[],\"citations\":[{\"sourceId\":\"crm\"}],\"unreadCitations\":2}}",
     "name": "detail: citations that cannot be read are counted"
+  },
+  {
+    "answer": "{\"ok\":{\"kind\":\"node\",\"id\":\"a\",\"label\":\"A\",\"classes\":[],\"ephemeral\":false,\"properties\":[],\"citations\":[{\"sourceId\":\"crm\",\"nativeQuery\":\"SELECT 1\",\"sourceObjects\":[\"account\"]}],\"unreadCitations\":0}}",
+    "name": "detail: one odd field does not lose the rest of a citation"
+  },
+  {
+    "answer": "{\"ok\":{\"kind\":\"node\",\"id\":\"a\",\"label\":\"A\",\"classes\":[],\"ephemeral\":false,\"properties\":[],\"citations\":[{\"withheld\":true},{\"sourceId\":\"mirror\"},{\"sourceId\":\"backup\",\"copyOf\":\"mirror\"}],\"unreadCitations\":0}}",
+    "name": "detail: nothing beside a withheld citation gives its name away"
+  },
+  {
+    "answer": "{\"ok\":{\"kind\":\"node\",\"id\":\"a\",\"label\":\"A\",\"classes\":[],\"ephemeral\":false,\"properties\":[],\"citations\":[],\"unreadCitations\":2}}",
+    "name": "detail: provenance that is not what it should be is counted, not fatal"
+  },
+  {
+    "answer": "{\"ok\":{\"kind\":\"node\",\"id\":\"a\",\"label\":\"A\",\"classes\":[],\"ephemeral\":false,\"properties\":[],\"citations\":[],\"unreadCitations\":1}}",
+    "name": "detail: provenance as text"
+  },
+  {
+    "answer": "{\"ok\":{\"kind\":\"node\",\"id\":\"a\",\"label\":\"A\",\"classes\":[{\"iri\":\"Account\",\"label\":\"Account\",\"known\":true}],\"ephemeral\":false,\"properties\":[],\"citations\":[],\"unreadCitations\":0}}",
+    "name": "detail: a label that is not text is passed over"
   },
   {
     "answer": "{\"ok\":{\"kind\":\"edge\",\"id\":\"e\",\"sourceId\":\"a\",\"targetId\":\"b\",\"label\":\"Held at\",\"property\":\"heldAt\",\"synthetic\":true,\"properties\":[],\"citations\":[{\"nativeQuery\":\"FOR e IN held_at RETURN e\",\"nativeLanguage\":\"AQL\"}],\"unreadCitations\":0}}",

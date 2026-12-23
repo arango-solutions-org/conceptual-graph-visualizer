@@ -7,16 +7,20 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::ontology::Ontology;
 use crate::resolve::{attribute_state, State};
 
-#[derive(Debug, Clone, Deserialize)]
-pub struct Refusal {
-    code: String,
-    message: String,
+/// A refusal counts with either of its two parts.
+#[derive(Debug, Deserialize)]
+struct Refusal {
+    #[serde(default)]
+    code: Option<String>,
+    #[serde(default)]
+    message: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -36,26 +40,6 @@ struct Truncation {
     reason: Option<String>,
 }
 
-#[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StatusMeta {
-    #[serde(default)]
-    partial: Option<bool>,
-    #[serde(default)]
-    failed_sources: Option<Vec<String>>,
-    /// How many, never which: naming one would tell what the policy withholds.
-    #[serde(default)]
-    withheld_sources: Option<u32>,
-    #[serde(default)]
-    stale_sources: Option<Vec<StaleSource>>,
-    #[serde(default)]
-    truncated: Option<Truncation>,
-    #[serde(default)]
-    refusal: Option<Refusal>,
-    #[serde(default)]
-    admission_refusal: Option<Refusal>,
-}
-
 #[derive(Debug, Serialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Notice {
@@ -63,6 +47,12 @@ pub enum Notice {
         level: &'static str,
         code: String,
         message: String,
+    },
+    /// Parts of the status that could not be read, by name. What they hold is not repeated: it may
+    /// name what a policy withholds.
+    Unread {
+        level: &'static str,
+        fields: Vec<&'static str>,
     },
     /// Some sources gave no answer. `sources` is empty if the host did not say which.
     Failed {
@@ -96,45 +86,84 @@ pub struct Status {
     notices: Vec<Notice>,
 }
 
+/// The fields of a status, each read on its own, so that a bad one hides no other.
+struct Fields<'a> {
+    meta: Option<&'a Map<String, Value>>,
+    unread: Vec<&'static str>,
+}
+
+impl Fields<'_> {
+    fn parse<T: DeserializeOwned>(&mut self, name: &'static str, value: &Value) -> Option<T> {
+        if value.is_null() {
+            return None;
+        }
+        let read = serde_json::from_value(value.clone()).ok();
+        if read.is_none() {
+            self.unread.push(name);
+        }
+        read
+    }
+
+    fn get<T: DeserializeOwned>(&mut self, name: &'static str) -> Option<T> {
+        let value = self.meta.and_then(|meta| meta.get(name))?;
+        self.parse(name, value)
+    }
+
+    fn refusal(&mut self, name: &'static str, value: &Value) -> Option<Notice> {
+        let Refusal { code, message } = self.parse(name, value)?;
+        if code.is_none() && message.is_none() {
+            self.unread.push(name);
+            return None;
+        }
+        Some(Notice::Refused { level: "error", code: code.unwrap_or_default(), message: message.unwrap_or_default() })
+    }
+}
+
 /// `refused` is a refusal the view does not carry, such as an arena's answer to a delta.
-pub fn graph_status(meta: Option<StatusMeta>, refused: Option<Refusal>) -> Status {
-    let meta = meta.unwrap_or_default();
+pub fn graph_status(meta: &Value, refused: &Value) -> Status {
+    let mut fields = Fields { meta: meta.as_object(), unread: Vec::new() };
+    if !meta.is_object() && !meta.is_null() {
+        fields.unread.push("meta");
+    }
     let mut notices = Vec::new();
-    for Refusal { code, message } in [refused, meta.refusal, meta.admission_refusal].into_iter().flatten() {
-        let notice = Notice::Refused { level: "error", code, message };
-        if !notices.contains(&notice) {
+    let of_meta = |name| meta.get(name).unwrap_or(&Value::Null);
+    for (name, value) in
+        [("refused", refused), ("refusal", of_meta("refusal")), ("admissionRefusal", of_meta("admissionRefusal"))]
+    {
+        if let Some(notice) = fields.refusal(name, value).filter(|notice| !notices.contains(notice)) {
             notices.push(notice);
         }
     }
     let refused = !notices.is_empty();
+
+    let partial = fields.get::<bool>("partial") == Some(true);
     let mut sources: Vec<String> = Vec::new();
-    for source in meta.failed_sources.unwrap_or_default() {
+    for source in fields.get::<Vec<String>>("failedSources").unwrap_or_default() {
         if !sources.contains(&source) {
             sources.push(source);
         }
     }
-    if !sources.is_empty() || meta.partial == Some(true) {
+    let withheld = fields.get::<u32>("withheldSources").unwrap_or(0);
+    let stale = fields.get::<Vec<StaleSource>>("staleSources").unwrap_or_default();
+    let truncated = fields.get::<Truncation>("truncated").filter(|cut| cut.shown < cut.total);
+
+    // Next to a refusal: what could not be read may be one.
+    if !fields.unread.is_empty() {
+        notices.push(Notice::Unread { level: "error", fields: fields.unread });
+    }
+    if !sources.is_empty() || partial {
         notices.push(Notice::Failed { level: "warning", sources });
     }
-    if let Some(count) = meta.withheld_sources.filter(|count| *count > 0) {
-        notices.push(Notice::Withheld { level: "warning", count });
+    if withheld > 0 {
+        notices.push(Notice::Withheld { level: "warning", count: withheld });
     }
-    let stale = meta.stale_sources.unwrap_or_default();
     if !stale.is_empty() {
         notices.push(Notice::Stale { level: "warning", sources: stale });
     }
-    if let Some(Truncation { shown, total, reason }) = meta.truncated.filter(|cut| cut.shown < cut.total) {
+    if let Some(Truncation { shown, total, reason }) = truncated {
         notices.push(Notice::Truncated { level: "info", shown, total, reason });
     }
     Status { refused, complete: notices.is_empty(), notices }
-}
-
-#[derive(Debug, Default, Deserialize)]
-pub struct Provenance {
-    #[serde(default)]
-    source: Option<String>,
-    #[serde(default)]
-    citations: Option<Vec<Value>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -158,7 +187,7 @@ pub struct NodeIn {
     #[serde(default)]
     attribute_state: Option<BTreeMap<String, String>>,
     #[serde(default)]
-    provenance: Option<Provenance>,
+    provenance: Value,
 }
 
 #[derive(Debug, Deserialize)]
@@ -178,15 +207,14 @@ pub struct EdgeIn {
     #[serde(default)]
     attribute_state: Option<BTreeMap<String, String>>,
     #[serde(default)]
-    provenance: Option<Provenance>,
+    provenance: Value,
 }
 
-/// Where a value came from. Read from a citation's own fields, in camel or snake case; others are
-/// ignored.
-#[derive(Debug, Default, Clone, Deserialize, Serialize, PartialEq)]
-#[serde(default, rename_all = "camelCase")]
+/// Where a value came from.
+#[derive(Debug, Default, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct Citation {
-    #[serde(alias = "source_id", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     source_id: Option<String>,
     /// The kind of store, such as `arangodb`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -195,42 +223,99 @@ pub struct Citation {
     #[serde(skip_serializing_if = "Option::is_none")]
     sparql: Option<String>,
     /// The query as the store ran it.
-    #[serde(alias = "native_query", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     native_query: Option<String>,
     /// Its language, such as `SQL` or `AQL`. Never guessed from the text.
-    #[serde(alias = "native_language", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     native_language: Option<String>,
     /// The tables or collections it read.
-    #[serde(alias = "source_objects", skip_serializing_if = "Option::is_none")]
-    source_objects: Option<Vec<String>>,
-    #[serde(alias = "as_of", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    source_objects: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     as_of: Option<String>,
-    #[serde(alias = "row_count", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     row_count: Option<u64>,
     /// The source this one is a copy of.
-    #[serde(alias = "copy_of", skip_serializing_if = "Option::is_none")]
-    copy_of: Option<String>,
-    /// A policy keeps the source from this reader: said here, or by a `kind` of `withheld`.
-    /// Nothing else is then passed on.
     #[serde(skip_serializing_if = "Option::is_none")]
-    withheld: Option<bool>,
+    copy_of: Option<String>,
+    /// A policy keeps the source from this reader. Nothing else is then passed on.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    withheld: bool,
 }
 
 impl Citation {
-    /// What of it may be shown; None if there is nothing in it that this version reads.
-    fn shown(mut self) -> Option<Self> {
-        if self.withheld == Some(true) || self.kind.as_deref() == Some("withheld") {
-            return Some(Self { withheld: Some(true), ..Self::default() });
+    /// Reads each field on its own, in camel or snake case, so that an odd one, such as a row count
+    /// of -1 for "unknown", does not lose the query beside it. None if nothing in it is read.
+    fn read(value: &Value) -> Option<Self> {
+        let fields = value.as_object()?;
+        let get = |camel: &str, snake: &str| fields.get(camel).filter(|v| !v.is_null()).or_else(|| fields.get(snake));
+        let text = |camel: &str, snake: &str| {
+            get(camel, snake).and_then(Value::as_str).filter(|text| !text.trim().is_empty()).map(str::to_string)
+        };
+        let kind = text("kind", "kind");
+        // Anything but a plain no withholds: a mark that cannot be read must not disclose.
+        let marked = !matches!(fields.get("withheld"), None | Some(Value::Null | Value::Bool(false)));
+        if marked || kind.as_deref().is_some_and(|kind| kind.eq_ignore_ascii_case("withheld")) {
+            return Some(Self { withheld: true, ..Self::default() });
         }
-        self.withheld = None;
-        for text in [&mut self.sparql, &mut self.native_query] {
-            if text.as_deref().is_some_and(|text| text.trim().is_empty()) {
-                *text = None;
+        let citation = Self {
+            source_id: text("sourceId", "source_id"),
+            kind,
+            sparql: text("sparql", "sparql"),
+            native_query: text("nativeQuery", "native_query"),
+            native_language: text("nativeLanguage", "native_language"),
+            source_objects: match get("sourceObjects", "source_objects") {
+                Some(Value::String(one)) => vec![one.clone()],
+                Some(Value::Array(many)) => many.iter().filter_map(Value::as_str).map(str::to_string).collect(),
+                _ => Vec::new(),
+            },
+            as_of: text("asOf", "as_of"),
+            row_count: get("rowCount", "row_count").and_then(Value::as_u64),
+            copy_of: text("copyOf", "copy_of"),
+            withheld: false,
+        };
+        (citation != Self::default()).then_some(citation)
+    }
+}
+
+/// What an element's provenance says: its source, its citations, and how much could not be read.
+fn provenance(value: &Value) -> (Option<String>, Vec<Citation>, usize) {
+    let mut unread = 0;
+    let mut citations: Vec<Citation> = Vec::new();
+    if !value.is_null() && !value.is_object() {
+        unread += 1;
+    }
+    let mut source = match value.get("source") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(source)) => Some(source.clone()),
+        Some(_) => {
+            unread += 1;
+            None
+        }
+    };
+    match value.get("citations") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(all)) => {
+            for one in all {
+                match Citation::read(one) {
+                    // Several withheld sources stay several; the same query twice is one.
+                    Some(citation) if citation.withheld || !citations.contains(&citation) => citations.push(citation),
+                    Some(_) => {}
+                    None => unread += 1,
+                }
             }
         }
-        self.source_objects = self.source_objects.filter(|objects| !objects.is_empty());
-        (self != Self::default()).then_some(self)
+        Some(_) => unread += 1,
     }
+    // Beside a withheld citation, a name that no open citation gives may be the withheld one's.
+    if citations.iter().any(|citation| citation.withheld) {
+        let open: BTreeSet<String> = citations.iter().filter_map(|citation| citation.source_id.clone()).collect();
+        source = source.filter(|name| open.contains(name));
+        for citation in &mut citations {
+            citation.copy_of = citation.copy_of.take().filter(|name| open.contains(name));
+        }
+    }
+    (source, citations, unread)
 }
 
 #[derive(Debug, Serialize)]
@@ -258,7 +343,7 @@ pub struct Facts {
     #[serde(skip_serializing_if = "Option::is_none")]
     source: Option<String>,
     citations: Vec<Citation>,
-    /// Citations with no field that this version reads. Said, not dropped in silence.
+    /// Citations, and parts of the provenance, in which this version can read nothing. Said, not dropped in silence.
     unread_citations: usize,
 }
 
@@ -301,7 +386,7 @@ fn facts(
     ontology: &Ontology,
     attributes: Option<&Map<String, Value>>,
     states: Option<&BTreeMap<String, String>>,
-    provenance: Option<Provenance>,
+    provenance_in: &Value,
 ) -> Facts {
     let mut keys: BTreeSet<&str> = BTreeSet::new();
     keys.extend(attributes.iter().flat_map(|a| a.keys()).map(String::as_str));
@@ -337,18 +422,8 @@ fn facts(
         })
         .collect();
 
-    let Provenance { source, citations } = provenance.unwrap_or_default();
-    let mut read: Vec<Citation> = Vec::new();
-    let mut unread_citations = 0;
-    for value in citations.unwrap_or_default() {
-        match serde_json::from_value::<Citation>(value).ok().and_then(Citation::shown) {
-            // Several withheld sources stay several; the same query twice is one.
-            Some(citation) if citation.withheld.is_some() || !read.contains(&citation) => read.push(citation),
-            Some(_) => {}
-            None => unread_citations += 1,
-        }
-    }
-    Facts { properties, source, citations: read, unread_citations }
+    let (source, citations, unread_citations) = provenance(provenance_in);
+    Facts { properties, source, citations, unread_citations }
 }
 
 pub fn describe_node(ontology: &Ontology, node: NodeIn) -> Detail {
@@ -368,7 +443,7 @@ pub fn describe_node(ontology: &Ontology, node: NodeIn) -> Detail {
         ephemeral: node.identity_kind.as_deref() == Some("ephemeral"),
         review: node.review,
         check: node.check,
-        facts: facts(ontology, node.attributes.as_ref(), node.attribute_state.as_ref(), node.provenance),
+        facts: facts(ontology, node.attributes.as_ref(), node.attribute_state.as_ref(), &node.provenance),
     }
 }
 
@@ -384,6 +459,6 @@ pub fn describe_edge(ontology: &Ontology, edge: EdgeIn) -> Detail {
         label,
         property: edge.property,
         synthetic: edge.synthetic.unwrap_or(false),
-        facts: facts(ontology, edge.attributes.as_ref(), edge.attribute_state.as_ref(), edge.provenance),
+        facts: facts(ontology, edge.attributes.as_ref(), edge.attribute_state.as_ref(), &edge.provenance),
     }
 }

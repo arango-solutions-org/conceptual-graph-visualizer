@@ -6,7 +6,7 @@
 // visibility and position all come from the columns. What it adds is the state of the view:
 // what the pointer is on, what is selected, what is pinned, and which labels have room.
 
-import type { ThemeMode } from "@cgv/core";
+import type { RefusalInfo, ThemeMode } from "@cgv/core";
 import { MultiDirectedGraph } from "graphology";
 import { forwardRef, useEffect, useImperativeHandle, useRef, type CSSProperties } from "react";
 import Sigma from "sigma";
@@ -51,6 +51,8 @@ export interface GraphCanvasProps extends InteractionCallbacks {
    * or is incomplete, that is shown instead, unless this is "".
    */
   emptyMessage?: string;
+  /** `useGraphArena`'s `refused`: a refusal that `meta` does not carry, for a canvas with no nodes. */
+  refused?: RefusalInfo | null;
   className?: string;
   style?: CSSProperties;
   /**
@@ -95,6 +97,8 @@ const LARGEST_SCALE = 1.25;
 const EASE = 0.14;
 /** The selected edge is at least this many pixels wide, however far out the zoom. */
 const SELECTED_EDGE = 4;
+/** How far its width may be off, as a part of it, before it is worked out again. */
+const SCALE_SLACK = 0.1;
 const NO_PINS: ReadonlySet<string> = new Set();
 
 /** With more nodes selected than this, their labels wait for room like any other: placing each takes
@@ -160,6 +164,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     pinned = NO_PINS,
     nodeScale = "screen",
     emptyMessage = "Nothing to draw.",
+    refused = null,
     selectedEdge = null,
     className,
     style,
@@ -306,7 +311,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     // Its width is in pixels, so it has to be worked out again when the scale has changed.
     renderer.on("afterRender", () => {
       const edge = selectedEdgeRef.current;
-      if (edge === null || !graph.hasEdge(edge) || renderer.scaleSize(1) === edgeScale) return;
+      // While many nodes are dropped, sigma looks at an empty graph (see dropUnseen).
+      if (edge === null || renderer.getGraph() !== graph || !graph.hasEdge(edge)) return;
+      // Not for every small step of a view that is easing: each costs another drawing.
+      if (Math.abs(renderer.scaleSize(1) / edgeScale - 1) < SCALE_SLACK) return;
       renderer.refresh({ partialGraph: { edges: [edge] }, skipIndexation: true, schedule: true });
     });
     applyTheme(renderer, current.columns.theme);
@@ -601,7 +609,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
   if (resolved && nodeCount === 0) {
     // Its own key: sigma empties the element it drew in, after React has reused it.
-    return <GraphEmpty key="empty" meta={resolved.view.meta} message={emptyMessage} className={className} style={style} />;
+    return <GraphEmpty key="empty" meta={resolved.view.meta} refused={refused} message={emptyMessage} className={className} style={style} />;
   }
   return <div key="canvas" ref={containerRef} className={className} style={{ width: "100%", height: "100%", ...style }} />;
 });
