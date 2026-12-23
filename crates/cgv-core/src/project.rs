@@ -1,0 +1,620 @@
+//! From the rows of a SPARQL SELECT to the graph behind them.
+//!
+//! `arango-sparql-py` answers a `graph` run with rows that bind every variable and with the
+//! query's triple patterns (its `GraphShape`). The patterns say what a row means:
+//! `?loan :borrowedBy ?member` is an edge, `?member :name ?n` a value, `?loan a :Loan` a class.
+//! [`project`] applies them to each row and gives every entity its conceptual identity, so the same
+//! entities stored in another physical layout, or reached by browsing, are the same nodes.
+//!
+//! Nothing is guessed from a field's name or a value's looks. A store's document id never leaves:
+//! an entity without a declared key gets an ephemeral id, and a value that may be a document id
+//! but that neither the service nor the ontology explains is reported instead of shown.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+
+use crate::arena::{EDGE_LIMIT, NODE_LIMIT};
+use crate::identity::{find_root_class, mint_conceptual_edge_id, mint_conceptual_id};
+use crate::ontology::{Ontology, OntologyIndex, PropertyDef};
+
+const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+/// What a store calls its own ids. As an identity key they would put one in a node's id.
+const PHYSICAL_KEYS: [&str; 4] = ["_id", "_key", "_from", "_to"];
+
+type Row = Map<String, Value>;
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectIn {
+    ontology: Ontology,
+    /// The service's answer to a `graph` run, as it came.
+    result: RunResult,
+    /// The rows of the table that the graph is drawn beside. Only what is behind them is kept.
+    #[serde(default)]
+    rows: Option<Vec<Row>>,
+    #[serde(default)]
+    tenant_id: Option<String>,
+    /// Which source this is. Goes into locators and provenance.
+    #[serde(default)]
+    source_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RunResult {
+    #[serde(default)]
+    bindings: Vec<Row>,
+    #[serde(default)]
+    truncated: bool,
+    /// Columns whose values are all literals of one datatype.
+    #[serde(default)]
+    terms: BTreeMap<String, Value>,
+    #[serde(default)]
+    graph: Option<Shape>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Shape {
+    #[serde(default)]
+    patterns: Vec<Pattern>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Term {
+    Var(String),
+    Iri(String),
+    Literal(String),
+}
+
+#[derive(Debug, Deserialize)]
+struct Pattern {
+    subject: Term,
+    predicate: Term,
+    object: Term,
+    /// What the service's schema says the predicate is, when it says.
+    #[serde(default)]
+    kind: Option<String>,
+    /// For a pattern in an OPTIONAL or a UNION branch: it holds for a row that binds one variable
+    /// of each group.
+    #[serde(default)]
+    when: Vec<Vec<String>>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Type,
+    Relationship,
+    Property,
+    /// Nobody says.
+    Open,
+}
+
+/// One entity of the store, with everything the rows say about it.
+#[derive(Default)]
+struct Entity {
+    asserted: BTreeSet<String>,
+    /// From the domain and range of the properties it is used with. Counts only without the above.
+    implied: BTreeSet<String>,
+    /// By property, then by the value's text: each value once, and in the same order whatever
+    /// order the rows came in.
+    values: BTreeMap<String, BTreeMap<String, Value>>,
+    /// Properties that it has, with a value that could not be taken over.
+    unloaded: BTreeSet<String>,
+}
+
+impl Entity {
+    fn classes(&self) -> &BTreeSet<String> {
+        if self.asserted.is_empty() {
+            &self.implied
+        } else {
+            &self.asserted
+        }
+    }
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Unidentified {
+    /// The class whose key is missing, or null for entities with no class.
+    class: Option<String>,
+    /// The declared keys that the rows do not give one value for. Empty if none is declared.
+    keys: Vec<String>,
+    count: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Ambiguous {
+    property: String,
+    count: usize,
+}
+
+/// What was not taken over as it is, so that a host can say so or ask a fuller query.
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Report {
+    rows: usize,
+    /// Entities with an ephemeral id. They do not match the same entity reached another way.
+    unidentified: Vec<Unidentified>,
+    /// Properties that neither the service nor the ontology explains, with values that may be
+    /// ids of the store. Those values are left out.
+    ambiguous: Vec<Ambiguous>,
+    /// Entities bound to something that is not an id.
+    unread_entities: usize,
+    /// Classes whose declared key is one of the store's own fields. It is not used.
+    physical_keys: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Projection {
+    nodes: Vec<Value>,
+    edges: Vec<Value>,
+    meta: Value,
+    report: Report,
+}
+
+fn bound<'a>(row: &'a Row, name: &str) -> Option<&'a Value> {
+    row.get(name).filter(|value| !value.is_null())
+}
+
+/// `scheme:rest`. A document id has its slash before any colon, so it is never one.
+fn is_iri(text: &str) -> bool {
+    let Some((scheme, rest)) = text.split_once(':') else { return false };
+    scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+        && !rest.is_empty()
+        && !rest.contains(char::is_whitespace)
+}
+
+/// An IRI that names the entity itself. `arango:` ones are made from a document id.
+fn names_entity(text: &str) -> bool {
+    is_iri(text) && !text.starts_with("arango:")
+}
+
+/// `collection/key`, or anything else that could tell where the store keeps something.
+fn may_be_store_id(text: &str) -> bool {
+    let document = text.split_once('/').is_some_and(|(collection, key)| {
+        !collection.is_empty()
+            && collection.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '-'))
+            && !key.is_empty()
+            && !key.contains(|c: char| c == '/' || c.is_whitespace())
+    });
+    document || is_iri(text)
+}
+
+fn local_name(iri: &str) -> &str {
+    iri.rsplit(['#', '/', ':']).find(|part| !part.is_empty()).unwrap_or(iri)
+}
+
+struct Reader<'a> {
+    index: &'a OntologyIndex<'a>,
+    properties: BTreeMap<&'a str, &'a PropertyDef>,
+    terms: &'a BTreeMap<String, Value>,
+    /// Variables that are the subject of a pattern: RDF has no literal subjects.
+    subjects: BTreeSet<&'a str>,
+    entities: BTreeMap<String, Entity>,
+    links: BTreeSet<(String, String, String)>,
+    ambiguous: BTreeMap<String, BTreeSet<(String, String)>>,
+    unread: BTreeSet<String>,
+}
+
+impl<'a> Reader<'a> {
+    fn kind(&self, pattern: &Pattern, predicate: &str) -> Kind {
+        match pattern.kind.as_deref() {
+            Some("type") => return Kind::Type,
+            Some("relationship") => return Kind::Relationship,
+            Some("property") => return Kind::Property,
+            _ => {}
+        }
+        if predicate == RDF_TYPE {
+            return Kind::Type;
+        }
+        match self.properties.get(predicate).and_then(|p| p.kind.as_deref()) {
+            Some("object") => return Kind::Relationship,
+            Some("datatype") => return Kind::Property,
+            _ => {}
+        }
+        match &pattern.object {
+            Term::Iri(_) => Kind::Relationship,
+            Term::Var(name) if self.subjects.contains(name.as_str()) => Kind::Relationship,
+            Term::Var(name) if self.terms.contains_key(name) => Kind::Property,
+            Term::Literal(_) => Kind::Property,
+            Term::Var(_) => Kind::Open,
+        }
+    }
+
+    /// The id of the entity a term stands for in this row.
+    fn entity(&mut self, term: &Term, row: &Row) -> Option<String> {
+        match term {
+            Term::Iri(iri) => Some(iri.clone()),
+            Term::Literal(_) => None,
+            Term::Var(name) => match bound(row, name)? {
+                Value::String(id) if !id.is_empty() => Some(id.clone()),
+                other => {
+                    self.unread.insert(format!("{name} {other}"));
+                    None
+                }
+            },
+        }
+    }
+
+    /// The one class that a property's domain or range names, if the ontology has it.
+    fn implied(&self, classes: impl Fn(&PropertyDef) -> &[String], property: &str) -> Option<String> {
+        match self.properties.get(property).map(|p| classes(p)) {
+            Some([only]) if self.index.class(only).is_some() => Some(only.clone()),
+            _ => None,
+        }
+    }
+
+    fn note(&mut self, id: &str) -> &mut Entity {
+        self.entities.entry(id.to_string()).or_default()
+    }
+
+    fn read(&mut self, pattern: &Pattern, row: &Row) {
+        if !pattern.when.iter().all(|group| group.iter().any(|name| bound(row, name).is_some())) {
+            return;
+        }
+        let predicate = match &pattern.predicate {
+            Term::Iri(iri) => iri.clone(),
+            Term::Var(name) => match bound(row, name) {
+                Some(Value::String(iri)) => iri.clone(),
+                _ => return,
+            },
+            Term::Literal(_) => return,
+        };
+        let Some(subject) = self.entity(&pattern.subject, row) else { return };
+        self.note(&subject);
+        let kind = self.kind(pattern, &predicate);
+        if kind == Kind::Type {
+            let class = match &pattern.object {
+                Term::Iri(iri) => Some(iri.clone()),
+                Term::Var(name) => bound(row, name).and_then(Value::as_str).map(str::to_string),
+                Term::Literal(_) => None,
+            };
+            if let Some(class) = class.filter(|class| !class.is_empty()) {
+                self.note(&subject).asserted.insert(class);
+            }
+            return;
+        }
+        if kind != Kind::Open {
+            if let Some(class) = self.implied(|p| &p.domain, &predicate) {
+                self.note(&subject).implied.insert(class);
+            }
+        }
+        if kind == Kind::Relationship {
+            let Some(object) = self.entity(&pattern.object, row) else { return };
+            let class = self.implied(|p| &p.range, &predicate);
+            self.note(&object).implied.extend(class);
+            self.links.insert((subject, predicate, object));
+            return;
+        }
+        let value = match &pattern.object {
+            Term::Var(name) => match bound(row, name) {
+                Some(value) => value.clone(),
+                None => return,
+            },
+            Term::Iri(iri) => Value::String(iri.clone()),
+            // The pattern gives a constant's text but not its datatype: 0.8 or "0.8".
+            Term::Literal(text) if self.is_text(&predicate) => Value::String(text.clone()),
+            Term::Literal(_) => {
+                self.note(&subject).unloaded.insert(predicate);
+                return;
+            }
+        };
+        if let (Kind::Open, Some(text)) = (kind, value.as_str().filter(|text| may_be_store_id(text))) {
+            self.ambiguous.entry(predicate.clone()).or_default().insert((subject.clone(), text.to_string()));
+            self.note(&subject).unloaded.insert(predicate);
+            return;
+        }
+        self.note(&subject).values.entry(predicate).or_default().insert(value.to_string(), value);
+    }
+
+    fn is_text(&self, property: &str) -> bool {
+        self.properties.get(property).is_some_and(|p| {
+            !p.range.is_empty()
+                && p.range.iter().all(|range| {
+                    matches!(range.as_str(), "string" | "xsd:string" | "http://www.w3.org/2001/XMLSchema#string")
+                })
+        })
+    }
+}
+
+/// How the instances of a class are identified: the root its ids are minted under, and the keys the
+/// root declares, or else the nearest ancestor that declares any.
+struct KeyRule {
+    root: String,
+    keys: Vec<String>,
+}
+
+fn key_rule(index: &OntologyIndex, edges: &[(String, String)], class: &str) -> KeyRule {
+    let root = find_root_class(edges, class);
+    let keys_of = |iri: &str| index.class(iri).map(|c| c.key_fields.clone()).unwrap_or_default();
+    let mut keys = keys_of(&root);
+    let mut level = BTreeSet::from([class.to_string()]);
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    while keys.is_empty() && !level.is_empty() {
+        keys = level.iter().map(|iri| keys_of(iri)).find(|keys| !keys.is_empty()).unwrap_or_default();
+        let next = level
+            .iter()
+            .flat_map(|iri| index.parent_edges(iri))
+            .map(|edge| edge.super_class.clone())
+            .collect::<Vec<_>>();
+        seen.append(&mut level);
+        level = next.into_iter().filter(|iri| !seen.contains(iri)).collect();
+    }
+    KeyRule { root, keys }
+}
+
+/// The one value an entity has for a key. Several do not identify it.
+fn single(entity: &Entity, key: &str) -> Option<Value> {
+    let values = entity.values.get(key).filter(|values| values.len() == 1)?;
+    match values.values().next()? {
+        Value::Array(items) if items.len() == 1 => Some(items[0].clone()),
+        value => Some(value.clone()),
+    }
+}
+
+/// A node in the making: one or more of the store's entities that are the same thing.
+struct Draft {
+    /// The class its id was minted under.
+    root: String,
+    entity: Entity,
+    identity_kind: &'static str,
+    keys: Map<String, Value>,
+    /// The IRI that names it, if that is its id.
+    iri: Option<String>,
+}
+
+/// The rows of `result` that are behind the table's rows.
+fn behind(bindings: Vec<Row>, table: Option<&Vec<Row>>) -> Vec<Row> {
+    let Some(table) = table else { return bindings };
+    let columns: BTreeSet<&String> = table.iter().flat_map(Map::keys).collect();
+    let key = |row: &Row| {
+        let cells: Vec<&Value> = columns.iter().map(|name| row.get(*name).unwrap_or(&Value::Null)).collect();
+        json!(cells).to_string()
+    };
+    let shown: BTreeSet<String> = table.iter().map(key).collect();
+    bindings.into_iter().filter(|row| shown.contains(&key(row))).collect()
+}
+
+pub fn project(input: ProjectIn) -> Projection {
+    let ProjectIn { ontology, result, rows: table, tenant_id, source_id } = input;
+    let RunResult { bindings, truncated, terms, graph } = result;
+    let index = OntologyIndex::new(&ontology);
+    let limit = bindings.len();
+    let rows = behind(bindings, table.as_ref());
+    let has_shape = graph.is_some();
+    let patterns = graph.map(|shape| shape.patterns).unwrap_or_default();
+
+    let mut reader = Reader {
+        index: &index,
+        properties: ontology.properties.iter().map(|p| (p.iri.as_str(), p)).collect(),
+        terms: &terms,
+        subjects: patterns
+            .iter()
+            .filter_map(|p| match &p.subject {
+                Term::Var(name) => Some(name.as_str()),
+                _ => None,
+            })
+            .collect(),
+        entities: BTreeMap::new(),
+        links: BTreeSet::new(),
+        ambiguous: BTreeMap::new(),
+        unread: BTreeSet::new(),
+    };
+    for row in &rows {
+        for pattern in &patterns {
+            reader.read(pattern, row);
+        }
+    }
+    let Reader { entities, links, ambiguous, unread, properties, .. } = reader;
+
+    // Identity.
+    let edges: Vec<(String, String)> =
+        ontology.sub_class_edges.iter().map(|e| (e.sub_class.clone(), e.super_class.clone())).collect();
+    let mut rules: BTreeMap<String, KeyRule> = BTreeMap::new();
+    let mut physical: BTreeSet<String> = BTreeSet::new();
+    let mut unidentified: BTreeMap<(Option<String>, Vec<String>), usize> = BTreeMap::new();
+    let mut ids: BTreeMap<String, String> = BTreeMap::new();
+    let mut drafts: BTreeMap<String, Draft> = BTreeMap::new();
+    for (store_id, entity) in entities {
+        for class in entity.classes() {
+            if !rules.contains_key(class) {
+                let mut rule = key_rule(&index, &edges, class);
+                if rule.keys.iter().any(|key| PHYSICAL_KEYS.contains(&local_name(key))) {
+                    physical.insert(class.clone());
+                    rule.keys.clear();
+                }
+                rules.insert(class.clone(), rule);
+            }
+        }
+        // Of several classes, one that has a key, and always the same one.
+        let chosen = entity
+            .classes()
+            .iter()
+            .map(|class| (class, &rules[class]))
+            .min_by_key(|(class, rule)| (rule.keys.is_empty(), &rule.root, &rule.keys, *class));
+        let (root, keys) = chosen.map_or(("Unclassed", &[][..]), |(_, rule)| (rule.root.as_str(), &rule.keys[..]));
+        let mut held = Map::new();
+        for key in keys {
+            if let Some(value) = single(&entity, key) {
+                held.insert(key.clone(), value);
+            }
+        }
+        // The store's id only as a hash: the same entity is the same node on the next query.
+        let seed = json!([source_id, store_id]).to_string();
+        let (mut id, mut identity_kind) = mint_conceptual_id(root, keys, &held, tenant_id.as_deref(), Some(&seed));
+        let mut iri = None;
+        if identity_kind != "canonical" {
+            held.clear();
+            if names_entity(&store_id) {
+                id = store_id.clone();
+                iri = Some(store_id.clone());
+                // With a declared key, browsing would find it under another id.
+                if keys.is_empty() {
+                    identity_kind = "canonical";
+                }
+            }
+        }
+        if identity_kind != "canonical" {
+            let missing = keys.iter().filter(|key| single(&entity, key).is_none()).cloned().collect();
+            *unidentified.entry((chosen.map(|(class, _)| class.clone()), missing)).or_default() += 1;
+        }
+        ids.insert(store_id, id.clone());
+        match drafts.get_mut(&id) {
+            None => {
+                drafts.insert(id, Draft { root: root.to_string(), entity, identity_kind, keys: held, iri });
+            }
+            Some(draft) => {
+                draft.entity.asserted.extend(entity.asserted);
+                draft.entity.implied.extend(entity.implied);
+                draft.entity.unloaded.extend(entity.unloaded);
+                for (property, values) in entity.values {
+                    draft.entity.values.entry(property).or_default().extend(values);
+                }
+            }
+        }
+    }
+    let links: BTreeSet<(String, String, String)> =
+        links.into_iter().map(|(s, p, o)| (ids[&s].clone(), p, ids[&o].clone())).collect();
+
+    let report = Report {
+        rows: rows.len(),
+        unidentified: unidentified
+            .into_iter()
+            .map(|((class, keys), count)| Unidentified { class, keys, count })
+            .collect(),
+        ambiguous: ambiguous
+            .into_iter()
+            .map(|(property, values)| Ambiguous { property, count: values.len() })
+            .collect(),
+        unread_entities: unread.len(),
+        physical_keys: physical.into_iter().collect(),
+    };
+
+    let mut meta = json!({ "abstractionLevel": "instance", "seedless": true });
+    if truncated {
+        // The service stopped there, so how many there are is not known.
+        meta["truncated"] = json!({ "shown": limit, "reason": "row limit" });
+    }
+    if drafts.len() > NODE_LIMIT || links.len() > EDGE_LIMIT {
+        meta["admissionRefusal"] = json!({
+            "code": "ADMISSION_REFUSED",
+            "message": format!(
+                "This result has {} nodes and {} edges. The limit is {NODE_LIMIT} nodes and {EDGE_LIMIT} edges.",
+                drafts.len(),
+                links.len()
+            ),
+        });
+        return Projection { nodes: Vec::new(), edges: Vec::new(), meta, report };
+    }
+    if drafts.is_empty() && !rows.is_empty() {
+        // Rows without a graph are not an empty graph.
+        let message = if has_shape {
+            "This result has rows but no entities to draw."
+        } else {
+            "This result does not say how its rows are connected."
+        };
+        meta["refusal"] = json!({ "code": "NO_GRAPH", "message": message });
+    }
+
+    let provenance = source_id.as_ref().map(|source| json!({ "source": source }));
+    let mut expected: BTreeMap<Vec<String>, Vec<&str>> = BTreeMap::new();
+    let nodes = drafts
+        .iter()
+        .map(|(id, draft)| {
+            let entity = &draft.entity;
+            let classes: Vec<String> = entity.classes().iter().cloned().collect();
+            let asserted: Vec<&str> = classes.iter().map(String::as_str).collect();
+            let resolution = index.resolve_effective_class(&asserted);
+            let mut attributes = Map::new();
+            for (property, values) in &entity.values {
+                let mut all: Vec<Value> = values.values().cloned().collect();
+                let value = if all.len() == 1 { all.remove(0) } else { Value::Array(all) };
+                attributes.insert(property.clone(), value);
+            }
+            // What its class can have and the rows do not hold is not known, which is not the same as
+            // not there: a query need not ask, and an OPTIONAL can fail on another of its patterns.
+            let asked = expected.entry(classes.clone()).or_insert_with(|| {
+                let has = |p: &&PropertyDef| {
+                    p.kind.as_deref() == Some("datatype")
+                        && p.domain.iter().any(|d| asserted.iter().any(|class| index.is_subclass_of(class, d)))
+                };
+                properties.values().copied().filter(has).map(|p| p.iri.as_str()).collect()
+            });
+            let states: Map<String, Value> = asked
+                .iter()
+                .copied()
+                .chain(entity.unloaded.iter().map(String::as_str))
+                .filter(|property| !attributes.contains_key(*property))
+                .map(|property| (property.to_string(), json!("partial")))
+                .collect();
+
+            let text = |value: &Value| value.as_str().map_or_else(|| value.to_string(), str::to_string);
+            let named = resolution
+                .chain
+                .iter()
+                .filter_map(|class| index.class(class)?.label_property.as_deref())
+                .find_map(|property| attributes.get(property).filter(|v| !v.is_array() && !v.is_object()))
+                .map(text);
+            let class_label = classes.first().map(|first| {
+                let class = resolution.primary_class.as_deref().unwrap_or(first);
+                let label = index.class(class).and_then(|c| c.label.clone()).filter(|label| !label.is_empty());
+                label.unwrap_or_else(|| local_name(class).to_string())
+            });
+            let label = named
+                .or_else(|| {
+                    (!draft.keys.is_empty()).then(|| draft.keys.values().map(text).collect::<Vec<_>>().join(", "))
+                })
+                .or_else(|| draft.iri.as_deref().map(|iri| local_name(iri).to_string()))
+                .or(class_label)
+                .unwrap_or_else(|| "Unidentified".to_string());
+
+            let mut node = json!({ "id": id, "label": label, "identityKind": draft.identity_kind });
+            match &classes[..] {
+                [] => {}
+                [only] => node["class"] = json!(only),
+                several => node["classes"] = json!(several),
+            }
+            if !attributes.is_empty() {
+                node["attributes"] = Value::Object(attributes);
+            }
+            if !states.is_empty() {
+                node["attributeState"] = Value::Object(states);
+            }
+            // The class that the keys belong to. A node can also have classes with other keys.
+            let keyed = |class: &&String| rules.get(*class).is_some_and(|r| r.root == draft.root && !r.keys.is_empty());
+            let class = resolution.primary_class.as_ref().filter(keyed).or_else(|| classes.iter().find(keyed));
+            if let (false, Some(class)) = (draft.keys.is_empty(), class) {
+                node["locator"] = json!({ "classIri": class, "keys": draft.keys });
+                if let Some(source) = &source_id {
+                    node["locator"]["sourceId"] = json!(source);
+                }
+            }
+            if let Some(provenance) = &provenance {
+                node["provenance"] = provenance.clone();
+            }
+            node
+        })
+        .collect();
+    let mut edges: Vec<Value> = links
+        .iter()
+        .map(|(source, property, target)| {
+            let mut edge = json!({
+                "id": mint_conceptual_edge_id(property, source, target, None),
+                "source": source,
+                "target": target,
+                "property": property,
+            });
+            if let Some(label) = properties.get(property.as_str()).and_then(|p| p.label.as_ref()) {
+                edge["label"] = json!(label);
+            }
+            if let Some(provenance) = &provenance {
+                edge["provenance"] = provenance.clone();
+            }
+            edge
+        })
+        .collect();
+    edges.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
+    Projection { nodes, edges, meta, report }
+}

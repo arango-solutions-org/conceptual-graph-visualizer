@@ -20,6 +20,7 @@ from cgv_backend.identity import (
     mint_conceptual_edge_id,
     mint_conceptual_id,
 )
+from cgv_backend.projector import project_sparql_result
 from cgv_backend.protocol import GraphEdge, GraphNode, GraphView, OntologyModel
 from cgv_backend.validator import load_spec_schema, validate_spec
 
@@ -104,6 +105,19 @@ def test_canonicalize_graph_view(given: dict[str, Any], want: dict[str, Any]) ->
     assert [int(node.label) for node in ordered.nodes] == want["nodeOrder"]
     assert [int(edge.label or -1) for edge in ordered.edges] == want["edgeOrder"]
     assert len(view.edges) - len(ordered.edges) == want["droppedEdges"]
+
+
+@pytest.mark.parametrize(("given", "want"), _recorded("projectSparqlResult"))
+def test_project_sparql_result(given: dict[str, Any], want: dict[str, Any]) -> None:
+    projection = project_sparql_result(
+        OntologyModel.model_validate(given["ontology"]),
+        given["result"],
+        rows=given.get("rows"),
+        tenant_id=given.get("tenantId"),
+        source_id=given.get("sourceId"),
+    )
+    got = projection.model_dump(by_alias=True, exclude_unset=True)
+    assert got == want
 
 
 def test_nan_and_infinities_reach_the_core_as_null_as_they_do_from_a_browser() -> None:

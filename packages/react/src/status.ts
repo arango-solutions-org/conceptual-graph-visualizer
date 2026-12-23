@@ -19,7 +19,11 @@ export function statusText(notice: StatusNotice): string {
     case "stale":
       return `Out of date: ${list.format(notice.sources.map(({ source, asOf }) => (asOf ? `${source} (${asOf})` : source)))}`;
     case "truncated":
-      return `Showing ${notice.shown.toLocaleString("en-US")} of ${notice.total.toLocaleString("en-US")}${notice.reason ? ` (${notice.reason})` : ""}`;
+      return `Showing ${
+        notice.total === undefined
+          ? `the first ${notice.shown.toLocaleString("en-US")}`
+          : `${notice.shown.toLocaleString("en-US")} of ${notice.total.toLocaleString("en-US")}`
+      }${notice.reason ? ` (${notice.reason})` : ""}`;
   }
 }
 

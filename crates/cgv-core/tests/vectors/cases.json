@@ -17806,7 +17806,7 @@
     "withheldSources": "hr-salaries",
     "truncated": {
      "shown": 1,
-     "total": null
+     "total": "many"
     }
    },
    "refused": null
@@ -17835,6 +17835,31 @@
      "sources": [
       "crm"
      ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "status: cut short, and nobody knows of how many",
+  "op": "graphStatus",
+  "input": {
+   "meta": {
+    "truncated": {
+     "shown": 200,
+     "total": null,
+     "reason": "row limit"
+    }
+   },
+   "refused": null
+  },
+  "expect": {
+   "/ok/complete": false,
+   "/ok/notices": [
+    {
+     "kind": "truncated",
+     "level": "info",
+     "shown": 200,
+     "reason": "row limit"
     }
    ]
   }
@@ -19088,6 +19113,4640 @@
   },
   "expect": {
    "/error": "describeElement takes a node or an edge"
+  }
+ },
+ {
+  "name": "project: accounts in one collection",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "customer": "customers/C-1",
+      "customerId": "C-1",
+      "fullName": "Ada Lovelace",
+      "accountId": "A-100",
+      "name": "Household",
+      "checking": "accounts/A-100",
+      "savings": null
+     },
+     {
+      "customer": "customers/C-1",
+      "customerId": "C-1",
+      "fullName": "Ada Lovelace",
+      "accountId": "A-200",
+      "name": "Rainy day",
+      "checking": null,
+      "savings": "accounts/A-200"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#CheckingAccount"
+       },
+       "kind": "type",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "accountId"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#name"
+       },
+       "object": {
+        "var": "name"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#hasCustomer"
+       },
+       "object": {
+        "var": "customer"
+       },
+       "kind": "relationship",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#SavingsAccount"
+       },
+       "kind": "type",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "accountId"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#name"
+       },
+       "object": {
+        "var": "name"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#hasCustomer"
+       },
+       "object": {
+        "var": "customer"
+       },
+       "kind": "relationship",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Customer"
+       },
+       "kind": "type"
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#customerId"
+       },
+       "object": {
+        "var": "customerId"
+       },
+       "kind": "property"
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#fullName"
+       },
+       "object": {
+        "var": "fullName"
+       },
+       "kind": "property"
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes/0/id": "urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-100",
+   "/ok/nodes/0/class": "https://example.org/bank#CheckingAccount",
+   "/ok/nodes/0/label": "Household",
+   "/ok/nodes/0/attributeState": {
+    "https://example.org/bank#limit": "partial"
+   },
+   "/ok/nodes/0/locator": {
+    "classIri": "https://example.org/bank#CheckingAccount",
+    "keys": {
+     "https://example.org/bank#accountId": "A-100"
+    }
+   },
+   "/ok/nodes/1/class": "https://example.org/bank#SavingsAccount",
+   "/ok/nodes/2/label": "C-1",
+   "/ok/nodes/3": null,
+   "/ok/edges/0/source": "urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-100",
+   "/ok/edges/0/target": "urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Customer:https%3A%2F%2Fexample.org%2Fbank%23customerId=C-1",
+   "/ok/edges/0/label": "hasCustomer",
+   "/ok/edges/1/source": "urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-200",
+   "/ok/edges/2": null,
+   "/ok/meta": {
+    "abstractionLevel": "instance",
+    "seedless": true
+   },
+   "/ok/report": {
+    "rows": 2,
+    "unidentified": [],
+    "ambiguous": [],
+    "unreadEntities": 0,
+    "physicalKeys": []
+   }
+  }
+ },
+ {
+  "name": "project: a collection for each kind",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "customer": "Customer/C-1",
+      "customerId": "C-1",
+      "fullName": "Ada Lovelace",
+      "accountId": "A-100",
+      "name": "Household",
+      "checking": "CheckingAccount/A-100",
+      "savings": null
+     },
+     {
+      "customer": "Customer/C-1",
+      "customerId": "C-1",
+      "fullName": "Ada Lovelace",
+      "accountId": "A-200",
+      "name": "Rainy day",
+      "checking": null,
+      "savings": "SavingsAccount/A-200"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#CheckingAccount"
+       },
+       "kind": "type",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "accountId"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#name"
+       },
+       "object": {
+        "var": "name"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#hasCustomer"
+       },
+       "object": {
+        "var": "customer"
+       },
+       "kind": "relationship",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#SavingsAccount"
+       },
+       "kind": "type",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "accountId"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#name"
+       },
+       "object": {
+        "var": "name"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#hasCustomer"
+       },
+       "object": {
+        "var": "customer"
+       },
+       "kind": "relationship",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Customer"
+       },
+       "kind": "type"
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#customerId"
+       },
+       "object": {
+        "var": "customerId"
+       },
+       "kind": "property"
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#fullName"
+       },
+       "object": {
+        "var": "fullName"
+       },
+       "kind": "property"
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes/0/id": "urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-100",
+   "/ok/nodes/0/class": "https://example.org/bank#CheckingAccount",
+   "/ok/nodes/0/label": "Household",
+   "/ok/nodes/0/attributeState": {
+    "https://example.org/bank#limit": "partial"
+   },
+   "/ok/nodes/0/locator": {
+    "classIri": "https://example.org/bank#CheckingAccount",
+    "keys": {
+     "https://example.org/bank#accountId": "A-100"
+    }
+   },
+   "/ok/nodes/1/class": "https://example.org/bank#SavingsAccount",
+   "/ok/nodes/2/label": "C-1",
+   "/ok/nodes/3": null,
+   "/ok/edges/0/source": "urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-100",
+   "/ok/edges/0/target": "urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Customer:https%3A%2F%2Fexample.org%2Fbank%23customerId=C-1",
+   "/ok/edges/0/label": "hasCustomer",
+   "/ok/edges/1/source": "urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-200",
+   "/ok/edges/2": null,
+   "/ok/meta": {
+    "abstractionLevel": "instance",
+    "seedless": true
+   },
+   "/ok/report": {
+    "rows": 2,
+    "unidentified": [],
+    "ambiguous": [],
+    "unreadEntities": 0,
+    "physicalKeys": []
+   }
+  }
+ },
+ {
+  "name": "project: rows in another order",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "customer": "customers/C-1",
+      "customerId": "C-1",
+      "fullName": "Ada Lovelace",
+      "accountId": "A-200",
+      "name": "Rainy day",
+      "checking": null,
+      "savings": "accounts/A-200"
+     },
+     {
+      "customer": "customers/C-1",
+      "customerId": "C-1",
+      "fullName": "Ada Lovelace",
+      "accountId": "A-100",
+      "name": "Household",
+      "checking": "accounts/A-100",
+      "savings": null
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#CheckingAccount"
+       },
+       "kind": "type",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "accountId"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#name"
+       },
+       "object": {
+        "var": "name"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#hasCustomer"
+       },
+       "object": {
+        "var": "customer"
+       },
+       "kind": "relationship",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#SavingsAccount"
+       },
+       "kind": "type",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "accountId"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#name"
+       },
+       "object": {
+        "var": "name"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#hasCustomer"
+       },
+       "object": {
+        "var": "customer"
+       },
+       "kind": "relationship",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Customer"
+       },
+       "kind": "type"
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#customerId"
+       },
+       "object": {
+        "var": "customerId"
+       },
+       "kind": "property"
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#fullName"
+       },
+       "object": {
+        "var": "fullName"
+       },
+       "kind": "property"
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes/0/id": "urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-100",
+   "/ok/nodes/0/class": "https://example.org/bank#CheckingAccount",
+   "/ok/nodes/0/label": "Household",
+   "/ok/nodes/0/attributeState": {
+    "https://example.org/bank#limit": "partial"
+   },
+   "/ok/nodes/0/locator": {
+    "classIri": "https://example.org/bank#CheckingAccount",
+    "keys": {
+     "https://example.org/bank#accountId": "A-100"
+    }
+   },
+   "/ok/nodes/1/class": "https://example.org/bank#SavingsAccount",
+   "/ok/nodes/2/label": "C-1",
+   "/ok/nodes/3": null,
+   "/ok/edges/0/source": "urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-100",
+   "/ok/edges/0/target": "urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Customer:https%3A%2F%2Fexample.org%2Fbank%23customerId=C-1",
+   "/ok/edges/0/label": "hasCustomer",
+   "/ok/edges/1/source": "urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-200",
+   "/ok/edges/2": null,
+   "/ok/meta": {
+    "abstractionLevel": "instance",
+    "seedless": true
+   },
+   "/ok/report": {
+    "rows": 2,
+    "unidentified": [],
+    "ambiguous": [],
+    "unreadEntities": 0,
+    "physicalKeys": []
+   }
+  }
+ },
+ {
+  "name": "project: only what is behind the table's rows",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "customer": "customers/C-1",
+      "customerId": "C-1",
+      "fullName": "Ada Lovelace",
+      "accountId": "A-100",
+      "name": "Household",
+      "checking": "accounts/A-100",
+      "savings": null
+     },
+     {
+      "customer": "customers/C-1",
+      "customerId": "C-1",
+      "fullName": "Ada Lovelace",
+      "accountId": "A-200",
+      "name": "Rainy day",
+      "checking": null,
+      "savings": "accounts/A-200"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#CheckingAccount"
+       },
+       "kind": "type",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "accountId"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#name"
+       },
+       "object": {
+        "var": "name"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#hasCustomer"
+       },
+       "object": {
+        "var": "customer"
+       },
+       "kind": "relationship",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#SavingsAccount"
+       },
+       "kind": "type",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "accountId"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#name"
+       },
+       "object": {
+        "var": "name"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#hasCustomer"
+       },
+       "object": {
+        "var": "customer"
+       },
+       "kind": "relationship",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Customer"
+       },
+       "kind": "type"
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#customerId"
+       },
+       "object": {
+        "var": "customerId"
+       },
+       "kind": "property"
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#fullName"
+       },
+       "object": {
+        "var": "fullName"
+       },
+       "kind": "property"
+      }
+     ],
+     "widened": true
+    }
+   },
+   "rows": [
+    {
+     "name": "Rainy day"
+    }
+   ]
+  },
+  "expect": {
+   "/ok/nodes/0/label": "Rainy day",
+   "/ok/nodes/2": null,
+   "/ok/edges/1": null,
+   "/ok/report/rows": 1
+  }
+ },
+ {
+  "name": "project: a tenant and a source",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "customer": "customers/C-1",
+      "customerId": "C-1",
+      "fullName": "Ada Lovelace",
+      "accountId": "A-100",
+      "name": "Household",
+      "checking": "accounts/A-100",
+      "savings": null
+     },
+     {
+      "customer": "customers/C-1",
+      "customerId": "C-1",
+      "fullName": "Ada Lovelace",
+      "accountId": "A-200",
+      "name": "Rainy day",
+      "checking": null,
+      "savings": "accounts/A-200"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#CheckingAccount"
+       },
+       "kind": "type",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "accountId"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#name"
+       },
+       "object": {
+        "var": "name"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#hasCustomer"
+       },
+       "object": {
+        "var": "customer"
+       },
+       "kind": "relationship",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#SavingsAccount"
+       },
+       "kind": "type",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "accountId"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#name"
+       },
+       "object": {
+        "var": "name"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#hasCustomer"
+       },
+       "object": {
+        "var": "customer"
+       },
+       "kind": "relationship",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Customer"
+       },
+       "kind": "type"
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#customerId"
+       },
+       "object": {
+        "var": "customerId"
+       },
+       "kind": "property"
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#fullName"
+       },
+       "object": {
+        "var": "fullName"
+       },
+       "kind": "property"
+      }
+     ],
+     "widened": true
+    }
+   },
+   "tenantId": "acme",
+   "sourceId": "bank-eu"
+  },
+  "expect": {
+   "/ok/nodes/0/locator/sourceId": "bank-eu",
+   "/ok/nodes/0/provenance": {
+    "source": "bank-eu"
+   },
+   "/ok/edges/0/provenance": {
+    "source": "bank-eu"
+   },
+   "/ok/nodes/0/id": "urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:tenant=acme:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-100"
+  }
+ },
+ {
+  "name": "project: an OPTIONAL that did not match adds nothing",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "a": "accounts/1",
+      "id": "A-1",
+      "n": null,
+      "c": null
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Account"
+       }
+      },
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "id"
+       }
+      },
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#name"
+       },
+       "object": {
+        "var": "n"
+       },
+       "when": [
+        [
+         "n"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#hasCustomer"
+       },
+       "object": {
+        "var": "c"
+       },
+       "when": [
+        [
+         "c"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "c"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Customer"
+       },
+       "when": [
+        [
+         "c"
+        ]
+       ]
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes/0/attributeState": {
+    "https://example.org/bank#limit": "partial",
+    "https://example.org/bank#name": "partial"
+   },
+   "/ok/nodes/1": null,
+   "/ok/edges": [],
+   "/ok/nodes/0/label": "A-1"
+  }
+ },
+ {
+  "name": "project: without its key an entity is ephemeral, and the store's id stays inside",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "a": "accounts/1"
+     },
+     {
+      "a": "accounts/1"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Account"
+       }
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes/0/identityKind": "ephemeral",
+   "/ok/nodes/0/label": "Account",
+   "/ok/nodes/0/locator": null,
+   "/ok/nodes/1/id": null,
+   "/ok/report/unidentified": [
+    {
+     "class": "https://example.org/bank#Account",
+     "keys": [
+      "https://example.org/bank#accountId"
+     ],
+     "count": 1
+    }
+   ]
+  }
+ },
+ {
+  "name": "project: two values of a key identify nothing",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "a": "accounts/1",
+      "id": "A-2"
+     },
+     {
+      "a": "accounts/1",
+      "id": "A-1"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Account"
+       }
+      },
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "id"
+       }
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes/0/identityKind": "ephemeral",
+   "/ok/nodes/0/attributes": {
+    "https://example.org/bank#accountId": [
+     "A-1",
+     "A-2"
+    ]
+   },
+   "/ok/nodes/1": null
+  }
+ },
+ {
+  "name": "project: two records with one key are one node",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "a": "x/1",
+      "b": "y/1",
+      "i": "A-1",
+      "n": "Household",
+      "m": "Holiday"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#CheckingAccount"
+       }
+      },
+      {
+       "subject": {
+        "var": "b"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#SavingsAccount"
+       }
+      },
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "i"
+       }
+      },
+      {
+       "subject": {
+        "var": "b"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "i"
+       }
+      },
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#name"
+       },
+       "object": {
+        "var": "n"
+       }
+      },
+      {
+       "subject": {
+        "var": "b"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#name"
+       },
+       "object": {
+        "var": "m"
+       }
+      },
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#replaces"
+       },
+       "object": {
+        "var": "b"
+       }
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes/0/attributes": {
+    "https://example.org/bank#accountId": "A-1",
+    "https://example.org/bank#name": [
+     "Holiday",
+     "Household"
+    ]
+   },
+   "/ok/nodes/0/classes": [
+    "https://example.org/bank#CheckingAccount",
+    "https://example.org/bank#SavingsAccount"
+   ],
+   "/ok/nodes/0/label": "A-1",
+   "/ok/nodes/1": null,
+   "/ok/edges/0/source": "urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-1",
+   "/ok/edges/0/target": "urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-1",
+   "/ok/edges/0/label": null,
+   "/ok/edges/1": null
+  }
+ },
+ {
+  "name": "project: a store's own field is not an identity",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "d": "desks/7",
+      "k": "7"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "d"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Desk"
+       }
+      },
+      {
+       "subject": {
+        "var": "d"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#_key"
+       },
+       "object": {
+        "var": "k"
+       },
+       "kind": "property"
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes/0/identityKind": "ephemeral",
+   "/ok/report/physicalKeys": [
+    "https://example.org/bank#Desk"
+   ],
+   "/ok/report/unidentified": [
+    {
+     "class": "https://example.org/bank#Desk",
+     "keys": [],
+     "count": 1
+    }
+   ]
+  }
+ },
+ {
+  "name": "project: an IRI names an entity whose class has no key",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "b": "https://example.org/id/leeds"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "b"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Branch"
+       }
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes/0/id": "https://example.org/id/leeds",
+   "/ok/nodes/0/identityKind": "canonical",
+   "/ok/nodes/0/label": "leeds",
+   "/ok/nodes/0/locator": null,
+   "/ok/report/unidentified": []
+  }
+ },
+ {
+  "name": "project: a class comes from a property's domain and range, not from a field called type",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "a": "accounts/1",
+      "c": "customers/1",
+      "t": "Branch"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#hasCustomer"
+       },
+       "object": {
+        "var": "c"
+       }
+      },
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#type"
+       },
+       "object": {
+        "var": "t"
+       }
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes/0/class": "https://example.org/bank#Account",
+   "/ok/nodes/1/class": "https://example.org/bank#Customer",
+   "/ok/nodes/0/attributes": {
+    "https://example.org/bank#type": "Branch"
+   }
+  }
+ },
+ {
+  "name": "project: a class the ontology does not have stays as it is",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "v": "vaults/1"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "v"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Vault"
+       }
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes/0/class": "https://example.org/bank#Vault",
+   "/ok/nodes/0/label": "Vault",
+   "/ok/nodes/0/identityKind": "ephemeral"
+  }
+ },
+ {
+  "name": "project: a value that may be a store's id is reported, not shown",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "b": "branches/1",
+      "s": "terminals/9",
+      "n": "On hold"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "b"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Branch"
+       }
+      },
+      {
+       "subject": {
+        "var": "b"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#seenAt"
+       },
+       "object": {
+        "var": "s"
+       }
+      },
+      {
+       "subject": {
+        "var": "b"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#note"
+       },
+       "object": {
+        "var": "n"
+       }
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes/0/attributes": {
+    "https://example.org/bank#note": "On hold"
+   },
+   "/ok/nodes/0/attributeState": {
+    "https://example.org/bank#seenAt": "partial"
+   },
+   "/ok/nodes/1": null,
+   "/ok/edges": [],
+   "/ok/report/ambiguous": [
+    {
+     "property": "https://example.org/bank#seenAt",
+     "count": 1
+    }
+   ]
+  }
+ },
+ {
+  "name": "project: a constant is a value only where its type is known",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "a": "accounts/1"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Account"
+       }
+      },
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#name"
+       },
+       "object": {
+        "literal": "Household"
+       }
+      },
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#limit"
+       },
+       "object": {
+        "literal": "500"
+       }
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes/0/attributes": {
+    "https://example.org/bank#name": "Household"
+   },
+   "/ok/nodes/0/attributeState/https:~1~1example.org~1bank#limit": "partial"
+  }
+ },
+ {
+  "name": "project: cut at the row limit",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "customer": "customers/C-1",
+      "customerId": "C-1",
+      "fullName": "Ada Lovelace",
+      "accountId": "A-100",
+      "name": "Household",
+      "checking": "accounts/A-100",
+      "savings": null
+     },
+     {
+      "customer": "customers/C-1",
+      "customerId": "C-1",
+      "fullName": "Ada Lovelace",
+      "accountId": "A-200",
+      "name": "Rainy day",
+      "checking": null,
+      "savings": "accounts/A-200"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#CheckingAccount"
+       },
+       "kind": "type",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "accountId"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#name"
+       },
+       "object": {
+        "var": "name"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#hasCustomer"
+       },
+       "object": {
+        "var": "customer"
+       },
+       "kind": "relationship",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#SavingsAccount"
+       },
+       "kind": "type",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "accountId"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#name"
+       },
+       "object": {
+        "var": "name"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#hasCustomer"
+       },
+       "object": {
+        "var": "customer"
+       },
+       "kind": "relationship",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Customer"
+       },
+       "kind": "type"
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#customerId"
+       },
+       "object": {
+        "var": "customerId"
+       },
+       "kind": "property"
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#fullName"
+       },
+       "object": {
+        "var": "fullName"
+       },
+       "kind": "property"
+      }
+     ],
+     "widened": true
+    },
+    "truncated": true
+   }
+  },
+  "expect": {
+   "/ok/meta/truncated": {
+    "shown": 2,
+    "reason": "row limit"
+   },
+   "/ok/nodes/0/label": "Household"
+  }
+ },
+ {
+  "name": "project: no rows is an empty graph",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#CheckingAccount"
+       },
+       "kind": "type",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "accountId"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#name"
+       },
+       "object": {
+        "var": "name"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "checking"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#hasCustomer"
+       },
+       "object": {
+        "var": "customer"
+       },
+       "kind": "relationship",
+       "when": [
+        [
+         "checking"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#SavingsAccount"
+       },
+       "kind": "type",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "accountId"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#name"
+       },
+       "object": {
+        "var": "name"
+       },
+       "kind": "property",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "savings"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#hasCustomer"
+       },
+       "object": {
+        "var": "customer"
+       },
+       "kind": "relationship",
+       "when": [
+        [
+         "savings"
+        ]
+       ]
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Customer"
+       },
+       "kind": "type"
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#customerId"
+       },
+       "object": {
+        "var": "customerId"
+       },
+       "kind": "property"
+      },
+      {
+       "subject": {
+        "var": "customer"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#fullName"
+       },
+       "object": {
+        "var": "fullName"
+       },
+       "kind": "property"
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes": [],
+   "/ok/meta/refusal": null
+  }
+ },
+ {
+  "name": "project: rows without a graph shape are refused",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "customer": "customers/C-1",
+      "customerId": "C-1",
+      "fullName": "Ada Lovelace",
+      "accountId": "A-100",
+      "name": "Household",
+      "checking": "accounts/A-100",
+      "savings": null
+     },
+     {
+      "customer": "customers/C-1",
+      "customerId": "C-1",
+      "fullName": "Ada Lovelace",
+      "accountId": "A-200",
+      "name": "Rainy day",
+      "checking": null,
+      "savings": "accounts/A-200"
+     }
+    ],
+    "graph": null
+   }
+  },
+  "expect": {
+   "/ok/nodes": [],
+   "/ok/meta/refusal/code": "NO_GRAPH"
+  }
+ },
+ {
+  "name": "project: rows with no entity are refused",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "a": 7
+     },
+     {
+      "a": 7
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "a"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Account"
+       }
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes": [],
+   "/ok/meta/refusal/code": "NO_GRAPH",
+   "/ok/report/unreadEntities": 1
   }
  },
  {

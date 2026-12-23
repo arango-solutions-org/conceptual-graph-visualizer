@@ -35,7 +35,9 @@ pub struct StaleSource {
 #[derive(Debug, Deserialize)]
 struct Truncation {
     shown: u64,
-    total: u64,
+    /// Not known when the source stopped at a limit.
+    #[serde(default)]
+    total: Option<u64>,
     #[serde(default)]
     reason: Option<String>,
 }
@@ -70,7 +72,8 @@ pub enum Notice {
     Truncated {
         level: &'static str,
         shown: u64,
-        total: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        total: Option<u64>,
         #[serde(skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
     },
@@ -145,7 +148,7 @@ pub fn graph_status(meta: &Value, refused: &Value) -> Status {
     }
     let withheld = fields.get::<u32>("withheldSources").unwrap_or(0);
     let stale = fields.get::<Vec<StaleSource>>("staleSources").unwrap_or_default();
-    let truncated = fields.get::<Truncation>("truncated").filter(|cut| cut.shown < cut.total);
+    let truncated = fields.get::<Truncation>("truncated").filter(|cut| cut.total.is_none_or(|total| cut.shown < total));
 
     // Next to a refusal: what could not be read may be one.
     if !fields.unread.is_empty() {

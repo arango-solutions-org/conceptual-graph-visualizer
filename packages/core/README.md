@@ -44,6 +44,22 @@ At 5,000 nodes and 15,000 edges a repaint takes about 6 ms this way, against abo
 through `resolveVisualState`. A graph that changes has to be opened again.
 [`@cgv/react`](../react/README.md) does this for a React host.
 
+## Drawing a SPARQL result
+
+`projectSparqlResult(ontology, result)` turns the answer of `arango-sparql-py`'s `/execute` to a
+run with `graph: true` into a `GraphView`:
+
+```ts
+const { nodes, edges, meta, report } = projectSparqlResult(ontology, result, { rows: tableRows, sourceId: "bank" });
+```
+
+Classes come from the query's patterns, or else from the ontology's domains and ranges. Ids are
+minted from the declared keys (`keyFields`), so another query, or the same data in another
+physical layout, gives the same nodes. Select the keys to get canonical ids: an entity without
+them gets an ephemeral id, and `report.unidentified` names the keys that are missing. Values that
+may be document ids are left out and counted in `report.ambiguous`. Rows that are not a graph
+come back as `meta.refusal`.
+
 ## Values cross as JSON
 
 Inputs and answers pass through JSON. `undefined` fields are left out, `NaN` and infinities

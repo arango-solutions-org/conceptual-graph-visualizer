@@ -211,7 +211,10 @@ resolved size and leaves pinned nodes in place. It does not change what
 `GraphShape` into `GraphNode` and `GraphEdge` deltas. Class comes from the
 query pattern or the ontology, never from a sniffed field. Unknown classes
 are not-evaluated. A node minted here matches a node of the same conceptual
-identity reached by browsing.
+identity reached by browsing. An entity whose declared key the rows lack is
+ephemeral and reported with the missing keys. A value that may be a store
+id, and that neither the service nor the ontology explains, is reported and
+not shown.
 
 `ArangoSparqlBackend` implements `ConceptualBackend` for one ArangoDB
 source: `list_sources`, `get_ontology`, `load` at `classSummary` and

@@ -15,6 +15,16 @@ export interface ProvenanceInfo {
   citations?: ReadonlyArray<Record<string, unknown>>;
 }
 
+/**
+ * What a follow-up query needs to find a node again: its class and declared keys, by IRI.
+ * Never a document id or a collection name.
+ */
+export interface EntityLocator {
+  classIri: string;
+  keys: Record<string, unknown>;
+  sourceId?: string;
+}
+
 export interface GraphNode {
   /** Conceptual node identity (canonical IRI or explicit ephemeral id — never a physical _id). */
   id: string;
@@ -30,6 +40,7 @@ export interface GraphNode {
   attributeState?: Record<string, AttributeState>;
   provenance?: ProvenanceInfo;
   identityKind?: IdentityKind;
+  locator?: EntityLocator;
 }
 
 export interface GraphEdge {
@@ -50,7 +61,8 @@ export interface GraphEdge {
 
 export interface TruncationInfo {
   shown: number;
-  total: number;
+  /** Left out when the source stopped at a limit and nobody knows how many there are. */
+  total?: number;
   reason: string;
 }
 

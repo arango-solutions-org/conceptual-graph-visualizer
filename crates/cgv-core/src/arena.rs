@@ -489,7 +489,10 @@ fn merge_node(node: &mut ArenaNode, delta: &DeltaNode) {
     if let Some(states) = &delta.attribute_state {
         for (key, state) in states {
             let supplied = delta.attributes.as_ref().is_some_and(|attributes| attributes.contains_key(key));
-            if !supplied {
+            // "Not loaded here" does not unload what an earlier delta brought.
+            let known =
+                state == "partial" && (node.attributes.contains_key(key) || node.attribute_state.contains_key(key));
+            if !supplied && !known {
                 node.attribute_state.insert(key.clone(), state.clone());
             }
         }
