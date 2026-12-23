@@ -75,6 +75,8 @@ h1, h2, h3 { font-weight: 500; }
   color: var(--muted-foreground); pointer-events: none;
 }
 
+.banner { flex: none; padding: 12px 12px 0; }
+
 .toolbar {
   position: relative; z-index: 2; flex: none;
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 12px;
@@ -101,11 +103,7 @@ h1, h2, h3 { font-weight: 500; }
 }
 .card h2 { font-size: 16px; line-height: 24px; letter-spacing: -0.4px; }
 
-.node-class { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground-on-card); font-size: 13px; line-height: 18px; }
-.node-class .badge { margin-left: auto; }
 .node-name { font-size: 18px; line-height: 28px; letter-spacing: -0.45px; overflow-wrap: anywhere; }
-.node-id { display: flex; align-items: center; gap: 4px; font: 13px/18px var(--font-family-mono); color: var(--muted-foreground-on-card); }
-.node-id span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
 
 .badge {
@@ -116,11 +114,6 @@ h1, h2, h3 { font-weight: 500; }
 
 .section-title { display: flex; justify-content: space-between; margin: 16px 0 4px; font-size: 13px; line-height: 18px; }
 .section-title .count { font-weight: 400; color: var(--muted-foreground-on-card); font-variant-numeric: tabular-nums; }
-
-.properties > div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-top: 1px solid var(--border); }
-.properties dt { color: var(--muted-foreground-on-card); }
-.properties dd { text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.properties dd.absent { color: var(--muted-foreground-on-card); }
 
 .links { list-style: none; }
 .link-row {

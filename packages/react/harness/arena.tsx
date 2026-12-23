@@ -1,21 +1,24 @@
 /// <reference types="vite/client" />
 // The arena page: the same made-up data, browsed a neighbourhood at a time. The graph lives in
 // an arena in the core and the layout runs in steps, on a worker where the page allows one.
-// Expand, collapse, drag to pin, select one or several, a right-click menu, undo and redo.
+// Expand, collapse, drag to pin, select one or several, details with their sources, a right-click
+// menu, what the result leaves out, undo and redo.
 
 import "@fontsource-variable/inter";
 import "@fontsource-variable/geist-mono";
 
-import type { ArenaEdgeDelta, ArenaNodeDelta, ContextMenuItem, GraphEdge, GraphNode, GraphView, ThemeMode } from "@cgv/core";
+import type { ArenaEdgeDelta, ArenaNodeDelta, ContextMenuItem, GraphEdge, GraphNode, GraphView, RefusalInfo, ThemeMode } from "@cgv/core";
 import wasmUrl from "@cgv/core/cgv_core.wasm?url";
-import { ChevronDown, CircleMinus, CirclePlus, Copy, LocateFixed, Maximize2, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
+import { ChevronDown, CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import {
   GraphCanvas,
   GraphContextMenu,
+  GraphDetailPanel,
   GraphLegend,
+  GraphStatusBanner,
   isForceLayout,
   loadCore,
   useCoreReady,
@@ -30,7 +33,7 @@ import "./tokens.css";
 import "./arena.css";
 import logoReversed from "./assets/arango-logo-reversed.svg";
 import logo from "./assets/arango-logo.svg";
-import { accountSpec, actions, answer, makeView, ontology, specs as otherSpecs } from "./data.js";
+import { accountSpec, actions, answer, makeView, RESULTS, ontology, specs as otherSpecs } from "./data.js";
 import { NodePanel, SelectionPanel } from "./NodePanel.js";
 
 const specs = { "Accounts by risk": accountSpec, ...otherSpecs };
@@ -72,6 +75,10 @@ declare global {
       screen: (id: string) => { x: number; y: number } | null;
       select: (id: string | null) => void;
       selected: string[];
+      selectedEdge: string | null;
+      /** A point on an edge, relative to the page. */
+      edgeMiddle: (id: string) => { x: number; y: number } | null;
+      edgeList: () => Array<{ id: string; source: string; target: string }>;
       ids: () => string[];
       edgeEnds: () => Array<{ source: string; target: string }>;
     };
@@ -185,10 +192,22 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   /** The selected node, if there is just one. */
   const selected = chosen.size === 1 ? [...chosen][0]! : null;
-  const setSelected = useCallback((id: string | null) => setChosen(new Set(id === null ? [] : [id])), []);
+  const [edgeId, setEdgeId] = useState<string | null>(null);
+  const setSelected = useCallback((id: string | null) => {
+    setChosen(new Set(id === null ? [] : [id]));
+    setEdgeId(null);
+  }, []);
+  const selectEdge = useCallback((id: string) => {
+    setChosen(new Set());
+    setEdgeId(id);
+  }, []);
+  // An edge is selected on its own.
+  useEffect(() => {
+    if (chosen.size > 0) setEdgeId(null);
+  }, [chosen]);
   /** What was asked for, and what was selected before it. */
   const [menu, setMenu] = useState<(ContextRequest & { before: ReadonlySet<string> }) | null>(null);
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<RefusalInfo | null>(null);
 
   const full = useMemo(() => makeView(size), [size]);
   const index = useMemo(() => indexOf(full), [full]);
@@ -226,7 +245,7 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
         upsertEdges: [...edges.values()].map(edgeDelta),
         anchorSeedIds: anchors,
       });
-      setRefusal(receipt?.refused?.message ?? null);
+      setRefusal(receipt?.refused ?? null);
     },
     [shown, index, arena.apply],
   );
@@ -278,6 +297,11 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
     if (arena.graph && [...chosen].some((id) => !shown.has(id))) setChosen(new Set([...chosen].filter((id) => shown.has(id))));
   }, [chosen, shown, arena.graph]);
 
+  const shownEdges = useMemo(() => new Set(arena.graph?.view.edges.map((edge) => edge.id) ?? []), [arena.graph]);
+  const edge = edgeId !== null && shownEdges.has(edgeId) ? index.edges.get(edgeId) : undefined;
+  const meta = arena.graph?.view.meta;
+  const result = !meta ? "whole" : meta.refusal ? "refused" : meta.partial ? "partial" : meta.withheldSources ? "withheld" : meta.staleSources ? "stale" : "whole";
+
   useEffect(() => {
     window.__cgvArena = {
       positions: () => [...(canvas.current?.positions() ?? [])].map(([id, at]) => [id, at.x, at.y]),
@@ -296,10 +320,17 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
       },
       select: setSelected,
       selected: [...chosen],
+      selectedEdge: edge?.id ?? null,
+      edgeMiddle: (id) => {
+        const [found, box] = [index.edges.get(id), document.querySelector(".canvas")?.getBoundingClientRect()];
+        const [from, to] = [found && canvas.current?.nodeViewport(found.source), found && canvas.current?.nodeViewport(found.target)];
+        return from && to && box ? { x: box.left + (from.x + to.x) / 2, y: box.top + (from.y + to.y) / 2 } : null;
+      },
+      edgeList: () => arena.graph?.view.edges.map(({ id, source, target }) => ({ id, source, target })) ?? [],
       ids: () => arena.graph?.view.nodes.map((node) => node.id) ?? [],
       edgeEnds: () => arena.graph?.view.edges.map(({ source, target }) => ({ source, target })) ?? [],
     };
-  }, [arena.graph, arena.settled, arena.canUndo, arena.canRedo, arena.pinned, arena.usingWorker, arena.error, chosen, setSelected]);
+  }, [arena.graph, arena.settled, arena.canUndo, arena.canRedo, arena.pinned, arena.usingWorker, arena.error, chosen, setSelected, edge, index]);
 
   const menuNode = menu?.target === "node" ? index.nodes.get(menu.id) : undefined;
   const menuEdge = menu?.target === "edge" ? index.edges.get(menu.id) : undefined;
@@ -366,6 +397,7 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
     }
     if (menuEdge) {
       return [
+        { id: "details", label: "Show details", icon: <Info size={16} />, run: () => selectEdge(menuEdge.id) },
         ...[...new Set([menuEdge.source, menuEdge.target])].map((id) => ({ id: `go:${id}`, label: `Go to ${nameOf(id)}`, icon: <LocateFixed size={16} />, run: () => void goTo(id) })),
         copy(menuEdge.id),
       ];
@@ -407,6 +439,7 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
             <button type="button" className="button" onClick={addAll}><Plus />Add all {full.nodes.length.toLocaleString("en-US")}</button>
           )}
         </div>
+        <GraphStatusBanner className="banner" meta={meta ?? null} refused={refusal} theme={theme} />
         <div className="canvas">
           <GraphCanvas
             ref={canvas}
@@ -420,6 +453,8 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
             onSelect={(id, { add: more }) => (more ? toggle(id) : setSelected(id))}
             onSelectBox={(ids) => setChosen(new Set([...chosen, ...ids]))}
             onClearSelection={() => setSelected(null)}
+            selectedEdge={edge?.id ?? null}
+            onSelectEdge={selectEdge}
             onNodeDrop={arena.pin}
             onContextMenu={(request) => {
               if (request.target === "node" && !chosen.has(request.id)) setSelected(request.id);
@@ -451,7 +486,7 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
         )}
         {!arena.error && (
           <p className="status" id="status" role="status">
-            {refusal ?? `${shown.size.toLocaleString("en-US")} of ${full.nodes.length.toLocaleString("en-US")} nodes, ${(arena.graph?.view.edges.length ?? 0).toLocaleString("en-US")} edges${arena.settled ? "" : ", arranging"}`}
+            {`${shown.size.toLocaleString("en-US")} of ${full.nodes.length.toLocaleString("en-US")} nodes, ${(arena.graph?.view.edges.length ?? 0).toLocaleString("en-US")} edges${arena.settled ? "" : ", arranging"}`}
           </p>
         )}
       </main>
@@ -470,6 +505,10 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
             onClear={() => setSelected(null)}
             onSelect={setSelected}
           />
+        ) : edge ? (
+          <section className="card" aria-label="Edge">
+            <GraphDetailPanel element={edge} ontology={ontology} theme={theme} nameOf={nameOf} onSelectNode={(id) => void goTo(id)} />
+          </section>
         ) : <NodePanel
           node={selected ? index.nodes.get(selected) : undefined}
           graph={arena.graph}
@@ -487,6 +526,8 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
           <summary>Settings</summary>
           <div className="settings">
             <Select label="Style" value={specName} options={Object.keys(specs)} onChange={setSpecName} />
+            <Select label="Result" value={result} options={RESULTS.map(({ id, label }) => [id, label] as const)}
+              onChange={(id) => void arena.apply({ meta: { ...RESULTS.find((each) => each.id === id)!.meta } })}  />
             {isForceLayout(layout) && (
               <>
                 <Select label="Gravity" value={gravity} options={[["strong", "Strong"], ["ordinary", "Ordinary"]]} onChange={setGravity} />

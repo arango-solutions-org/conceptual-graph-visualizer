@@ -13,6 +13,7 @@ import {
   type DisplaySpec,
   type GraphDelta,
   type GraphView,
+  type GraphViewMeta,
   type OntologyModel,
   type ThemeMode,
   type UndoState,
@@ -73,7 +74,10 @@ export interface GraphArenaInput {
 }
 
 export interface GraphArena extends UndoState {
-  /** What to draw, or null before the first answer. Pass it to `GraphCanvas` with `incremental`. */
+  /**
+   * What to draw, or null before the first answer. Pass it to `GraphCanvas` with `incremental`.
+   * Its `view.meta` is the `meta` of the last delta that had one, for `GraphStatusBanner`.
+   */
   graph: ResolvedGraph | null;
   /** Layout frames for `GraphCanvas`'s `positions`. */
   positions: PositionStream;
@@ -122,6 +126,8 @@ function toResolved(frame: Awaited<ReturnType<GraphWorkerClient["resolve"]>>): R
       source: frame.ids[frame.index[2 * k]!]!,
       target: frame.ids[frame.index[2 * k + 1]!]!,
     })),
+    // As the host gave it, so that a banner follows undo and redo too.
+    ...(frame.meta ? { meta: frame.meta as unknown as GraphViewMeta } : {}),
   };
   const order = { nodeOrder: frame.ids.map((_, i) => i), edgeOrder: frame.edgeIds.map((_, i) => i), droppedEdges: 0 };
   return { view, order, columns };

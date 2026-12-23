@@ -420,6 +420,90 @@
     "name": "palette: account taxonomy, arangoDark"
   },
   {
+    "answer": "{\"ok\":{\"refused\":false,\"complete\":true,\"notices\":[]}}",
+    "name": "status: a whole answer has nothing to tell"
+  },
+  {
+    "answer": "{\"ok\":{\"refused\":false,\"complete\":true,\"notices\":[]}}",
+    "name": "status: no meta at all"
+  },
+  {
+    "answer": "{\"ok\":{\"refused\":false,\"complete\":false,\"notices\":[{\"kind\":\"failed\",\"level\":\"warning\",\"sources\":[\"crm\",\"ledger\"]}]}}",
+    "name": "status: sources that gave no answer, each once"
+  },
+  {
+    "answer": "{\"ok\":{\"refused\":false,\"complete\":false,\"notices\":[{\"kind\":\"failed\",\"level\":\"warning\",\"sources\":[]}]}}",
+    "name": "status: partial with no source named"
+  },
+  {
+    "answer": "{\"ok\":{\"refused\":false,\"complete\":false,\"notices\":[{\"kind\":\"failed\",\"level\":\"warning\",\"sources\":[\"crm\"]}]}}",
+    "name": "status: a failed source counts though partial is not set"
+  },
+  {
+    "answer": "{\"ok\":{\"refused\":false,\"complete\":false,\"notices\":[{\"kind\":\"withheld\",\"level\":\"warning\",\"count\":2}]}}",
+    "name": "status: withheld says how many, never which"
+  },
+  {
+    "answer": "{\"ok\":{\"refused\":false,\"complete\":false,\"notices\":[{\"kind\":\"stale\",\"level\":\"warning\",\"sources\":[{\"source\":\"crm\",\"asOf\":\"2026-11-30\"},{\"source\":\"ledger\"}]}]}}",
+    "name": "status: stale, with and without a date"
+  },
+  {
+    "answer": "{\"ok\":{\"refused\":false,\"complete\":false,\"notices\":[{\"kind\":\"truncated\",\"level\":\"info\",\"shown\":200,\"total\":1204,\"reason\":\"row limit\"}]}}",
+    "name": "status: cut short"
+  },
+  {
+    "answer": "{\"ok\":{\"refused\":false,\"complete\":true,\"notices\":[]}}",
+    "name": "status: nothing was cut"
+  },
+  {
+    "answer": "{\"ok\":{\"refused\":true,\"complete\":false,\"notices\":[{\"kind\":\"refused\",\"level\":\"error\",\"code\":\"UNANSWERABLE\",\"message\":\"No source holds this.\"},{\"kind\":\"failed\",\"level\":\"warning\",\"sources\":[]},{\"kind\":\"withheld\",\"level\":\"warning\",\"count\":1},{\"kind\":\"stale\",\"level\":\"warning\",\"sources\":[{\"source\":\"crm\"}]},{\"kind\":\"truncated\",\"level\":\"info\",\"shown\":1,\"total\":2}]}}",
+    "name": "status: the most serious first"
+  },
+  {
+    "answer": "{\"ok\":{\"refused\":true,\"complete\":false,\"notices\":[{\"kind\":\"refused\",\"level\":\"error\",\"code\":\"ADMISSION_REFUSED\",\"message\":\"This graph would pass the limit of 5000 nodes.\"}]}}",
+    "name": "status: one refusal told twice is one notice"
+  },
+  {
+    "answer": "{\"ok\":{\"refused\":true,\"complete\":false,\"notices\":[{\"kind\":\"refused\",\"level\":\"error\",\"code\":\"ADMISSION_REFUSED\",\"message\":\"This graph would pass the limit of 5000 nodes.\"},{\"kind\":\"refused\",\"level\":\"error\",\"code\":\"UNANSWERABLE\",\"message\":\"No source holds this.\"}]}}",
+    "name": "status: an arena's refusal on top of the result's own"
+  },
+  {
+    "answer": "{\"ok\":{\"kind\":\"node\",\"id\":\"a7\",\"label\":\"Account 7\",\"classes\":[{\"iri\":\"Account\",\"label\":\"Account\",\"known\":true}],\"ephemeral\":false,\"properties\":[{\"iri\":\"name\",\"label\":\"Name\",\"known\":true,\"state\":\"present\",\"value\":\"Account 7\"},{\"iri\":\"riskScore\",\"label\":\"Risk score\",\"known\":true,\"state\":\"partial\"},{\"iri\":\"branch\",\"label\":\"branch\",\"known\":false,\"state\":\"null\"},{\"iri\":\"limit\",\"label\":\"limit\",\"known\":false,\"state\":\"present\",\"value\":0}],\"citations\":[],\"unreadCitations\":0}}",
+    "name": "detail: the three states stay apart, the ontology's order first"
+  },
+  {
+    "answer": "{\"ok\":{\"kind\":\"node\",\"id\":\"a7\",\"label\":\"a7\",\"classes\":[],\"ephemeral\":true,\"properties\":[],\"citations\":[],\"unreadCitations\":0}}",
+    "name": "detail: a node with nothing but an id"
+  },
+  {
+    "answer": "{\"ok\":{\"kind\":\"node\",\"id\":\"b\",\"label\":\"B\",\"classes\":[{\"iri\":\"Bank\",\"label\":\"Bank\",\"known\":true},{\"iri\":\"Mystery\",\"label\":\"Mystery\",\"known\":false}],\"ephemeral\":false,\"properties\":[],\"citations\":[],\"unreadCitations\":0}}",
+    "name": "detail: classes the ontology does not know, or gives no label"
+  },
+  {
+    "answer": "{\"ok\":{\"kind\":\"node\",\"id\":\"a\",\"label\":\"A\",\"classes\":[],\"ephemeral\":false,\"properties\":[],\"source\":\"crm\",\"citations\":[{\"sourceId\":\"crm\",\"kind\":\"postgres\",\"sparql\":\"SELECT ?a\",\"nativeQuery\":\"SELECT id FROM account\",\"nativeLanguage\":\"SQL\",\"sourceObjects\":[\"account\"],\"asOf\":\"2026-11-30\",\"rowCount\":1,\"copyOf\":\"ledger\"}],\"unreadCitations\":0}}",
+    "name": "detail: citations in camel or snake case, once each"
+  },
+  {
+    "answer": "{\"ok\":{\"kind\":\"node\",\"id\":\"a\",\"label\":\"A\",\"classes\":[],\"ephemeral\":false,\"properties\":[],\"citations\":[{\"withheld\":true},{\"withheld\":true}],\"unreadCitations\":0}}",
+    "name": "detail: a withheld citation tells nothing else"
+  },
+  {
+    "answer": "{\"ok\":{\"kind\":\"node\",\"id\":\"a\",\"label\":\"A\",\"classes\":[],\"ephemeral\":false,\"properties\":[],\"citations\":[{\"sourceId\":\"crm\"}],\"unreadCitations\":3}}",
+    "name": "detail: citations that cannot be read are counted"
+  },
+  {
+    "answer": "{\"ok\":{\"kind\":\"edge\",\"id\":\"e\",\"sourceId\":\"a\",\"targetId\":\"b\",\"label\":\"Held at\",\"property\":\"heldAt\",\"synthetic\":true,\"properties\":[],\"citations\":[{\"nativeQuery\":\"FOR e IN held_at RETURN e\",\"nativeLanguage\":\"AQL\"}],\"unreadCitations\":0}}",
+    "name": "detail: an edge is named by its property"
+  },
+  {
+    "answer": "{\"ok\":{\"kind\":\"edge\",\"id\":\"e\",\"sourceId\":\"a\",\"targetId\":\"b\",\"label\":null,\"property\":null,\"synthetic\":false,\"properties\":[],\"citations\":[],\"unreadCitations\":0}}",
+    "name": "detail: an edge with no label or property"
+  },
+  {
+    "answer": "{\"error\":\"describeElement takes a node or an edge\"}",
+    "name": "detail: neither a node nor an edge"
+  },
+  {
     "answer": "{\"error\":\"unknown operation \\\"nope\\\"\"}",
     "name": "unknown operation is an error, not a crash"
   }

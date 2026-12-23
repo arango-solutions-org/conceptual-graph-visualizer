@@ -17,6 +17,8 @@ import { buildGraph, paintGraph, syncGraph, type CanvasGraph, type EdgeAttribute
 import { CHROME } from "./chrome.js";
 import { fadeColor } from "./color.js";
 import { FADED_EDGE, FADED_NODE, focusOn, type Focus } from "./focus.js";
+import { edgeAt } from "./edgeAt.js";
+import { GraphEmpty } from "./GraphEmpty.js";
 import { drawNodeHover } from "./hover.js";
 import { bindBoxSelect, bindContextMenu, bindInteractions, bindNodeDrag, type ContextRequest, type InteractionCallbacks, type NodeDrag } from "./interaction.js";
 import { createLabelLayer } from "./labels.js";
@@ -34,6 +36,8 @@ export interface GraphCanvasProps extends InteractionCallbacks {
    * selection. Escape gives up the box. Without this, such a drag pans.
    */
   onSelectBox?: (ids: string[]) => void;
+  /** The selected edge's id, drawn thicker and in the selection's colour. */
+  selectedEdge?: string | null;
   /** Nodes held in place, such as `useGraphArena`'s `pinned`; drawn with a dot in the middle. */
   pinned?: ReadonlySet<string>;
   /**
@@ -42,7 +46,10 @@ export interface GraphCanvasProps extends InteractionCallbacks {
    * and nodes that a layout kept apart stay apart on screen.
    */
   nodeScale?: "screen" | "graph";
-  /** Shown instead of the canvas when the view has no nodes. */
+  /**
+   * Shown instead of the canvas when the view has no nodes. If its `meta` says that it was refused
+   * or is incomplete, that is shown instead, unless this is "".
+   */
   emptyMessage?: string;
   className?: string;
   style?: CSSProperties;
@@ -86,6 +93,8 @@ type Renderer = Sigma<NodeAttributes, EdgeAttributes>;
 const LARGEST_SCALE = 1.25;
 /** How much of the way the view box goes toward the graph on each frame. */
 const EASE = 0.14;
+/** The selected edge is at least this many pixels wide, however far out the zoom. */
+const SELECTED_EDGE = 4;
 const NO_PINS: ReadonlySet<string> = new Set();
 
 /** With more nodes selected than this, their labels wait for room like any other: placing each takes
@@ -151,6 +160,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     pinned = NO_PINS,
     nodeScale = "screen",
     emptyMessage = "Nothing to draw.",
+    selectedEdge = null,
     className,
     style,
     incremental = false,
@@ -158,6 +168,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     onSelect,
     onClearSelection,
     onHover,
+    onSelectEdge,
     onSelectBox,
     onNodeDrop,
     onContextMenu,
@@ -185,7 +196,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     return held;
   };
   const callbacksRef = useRef<InteractionCallbacks>({});
-  callbacksRef.current = { onSelect, onClearSelection, onHover };
+  callbacksRef.current = { onSelect, onClearSelection, onHover, onSelectEdge };
   const dropRef = useRef(onNodeDrop);
   dropRef.current = onNodeDrop;
   const contextRef = useRef(onContextMenu);
@@ -194,6 +205,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   boxRef.current = onSelectBox;
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
+  const selectedEdgeRef = useRef(selectedEdge);
+  selectedEdgeRef.current = selectedEdge;
   const pinnedRef = useRef(pinned);
   pinnedRef.current = pinned;
   /** What the pointer is on, with its neighbours. */
@@ -235,6 +248,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         return id === focus?.node ? 2 : focus?.near.has(id) || chosenRef.current.ids.has(id) ? 1 : 0;
       },
     }));
+    /** The scale that the selected edge's width was last worked out for. */
+    let edgeScale = 0;
     const renderer: Renderer = new Sigma<NodeAttributes, EdgeAttributes>(graph, container, {
       // A canvas can be hidden while its graph changes. Sigma would otherwise throw.
       allowInvalidContainer: true,
@@ -276,6 +291,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         return out;
       },
       edgeReducer: (edge, data) => {
+        if (edge === selectedEdgeRef.current) {
+          edgeScale = sigmaRef.current?.scaleSize(1) || 1;
+          return { ...data, color: chrome().selected, size: Math.max(data.size, SELECTED_EDGE / edgeScale), zIndex: 2 };
+        }
         const focus = hoverRef.current ?? chosenRef.current.focus;
         if (!focus || !graph.hasEdge(edge)) return data;
         const touches = graph.source(edge) === focus.node || graph.target(edge) === focus.node;
@@ -284,6 +303,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       },
     });
     renderer.on("afterRender", labels.draw);
+    // Its width is in pixels, so it has to be worked out again when the scale has changed.
+    renderer.on("afterRender", () => {
+      const edge = selectedEdgeRef.current;
+      if (edge === null || !graph.hasEdge(edge) || renderer.scaleSize(1) === edgeScale) return;
+      renderer.refresh({ partialGraph: { edges: [edge] }, skipIndexation: true, schedule: true });
+    });
     applyTheme(renderer, current.columns.theme);
     sigmaRef.current = renderer;
     // Registered before the interactions, which redraw: the focus has to be set by then.
@@ -295,20 +320,21 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     });
     let killed = false;
     bindInteractions(renderer, graph, () => {
-      const { onHover, onSelect, onClearSelection } = callbacksRef.current;
+      const { onHover, onSelect, onClearSelection, onSelectEdge } = callbacksRef.current;
       const hearing: InteractionCallbacks = { ...(onHover ? { onHover } : {}) };
       // Letting go after a menu or a box is not a click.
       if (menu.asked() || box.drew()) return hearing;
       return {
         ...hearing,
         ...(onClearSelection ? { onClearSelection } : {}),
+        ...(onSelectEdge ? { onSelectEdge } : {}),
         onSelect: (id, how) => {
           // Nor does moving one of several selected nodes choose it alone.
           if (dragRef.current?.moved() && (how.add || chosenRef.current.ids.size > 1)) return;
           onSelect?.(id, how);
         },
       };
-    });
+    }, (point) => edgeAt(graph, point, (at) => renderer.graphToViewport(at), (size) => renderer.scaleSize(size)));
     // The box is placed from the canvas's corner. Only if nothing else positions the canvas: a value
     // set here wins over the host's class.
     if (getComputedStyle(container).position === "static") container.style.position = "relative";
@@ -541,7 +567,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   useEffect(() => {
     if (graphRef.current) chosenRef.current = chosenIn(graphRef.current, selected);
     sigmaRef.current?.refresh();
-  }, [selected, pinned]);
+  }, [selected, selectedEdge, pinned]);
 
   useImperativeHandle(ref, () => ({
     fitAll: () => {
@@ -574,12 +600,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   }), [nodeScale]);
 
   if (resolved && nodeCount === 0) {
-    return (
-      // Its own key: sigma empties the element it drew in, after React has reused it.
-      <div key="empty" className={className} style={style} role="status">
-        {emptyMessage}
-      </div>
-    );
+    // Its own key: sigma empties the element it drew in, after React has reused it.
+    return <GraphEmpty key="empty" meta={resolved.view.meta} message={emptyMessage} className={className} style={style} />;
   }
   return <div key="canvas" ref={containerRef} className={className} style={{ width: "100%", height: "100%", ...style }} />;
 });

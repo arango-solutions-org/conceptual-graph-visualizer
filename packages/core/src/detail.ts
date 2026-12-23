@@ -1,0 +1,103 @@
+/**
+ * What to tell the reader about a result, and about one node or edge of it.
+ * The rules live in the Rust core; those are typed calls here.
+ */
+
+import { type OntologyModel } from "./ontology.js";
+import { type AttributeState, type GraphEdge, type GraphNode, type GraphViewMeta, type RefusalInfo, type StaleSourceInfo } from "./view.js";
+import { call } from "./wasm.js";
+
+export type StatusNotice =
+  | { kind: "refused"; level: "error"; code: string; message: string }
+  /** Sources that gave no answer; none listed if the host did not say which. */
+  | { kind: "failed"; level: "warning"; sources: string[] }
+  /** Sources kept from this reader by a policy: how many, never which. */
+  | { kind: "withheld"; level: "warning"; count: number }
+  | { kind: "stale"; level: "warning"; sources: StaleSourceInfo[] }
+  | { kind: "truncated"; level: "info"; shown: number; total: number; reason?: string };
+
+export interface GraphStatus {
+  /** The host or the arena said no: what is drawn, if anything, is not the answer. */
+  refused: boolean;
+  /** Nothing to tell. False means the picture is not the whole, current answer. */
+  complete: boolean;
+  /** The most serious first. */
+  notices: StatusNotice[];
+}
+
+/**
+ * What a view's `meta` says about how far to trust the picture. `refused` is a refusal the view
+ * does not carry, such as the one in an arena's receipt.
+ */
+export function graphStatus(meta?: Partial<GraphViewMeta> | null, refused?: RefusalInfo | null): GraphStatus {
+  return call("graphStatus", { meta: meta ?? null, refused: refused ?? null });
+}
+
+/** One source behind an element, as read from a record in `provenance.citations`. */
+export interface Citation {
+  sourceId?: string;
+  /** The kind of store, such as `arangodb`. */
+  kind?: string;
+  /** The conceptual query the source answered. */
+  sparql?: string;
+  /** The query as the store ran it. */
+  nativeQuery?: string;
+  /** Its language, such as `SQL` or `AQL`, if the citation says. Never guessed. */
+  nativeLanguage?: string;
+  /** The tables or collections it read. */
+  sourceObjects?: string[];
+  asOf?: string;
+  rowCount?: number;
+  copyOf?: string;
+  /** A policy keeps the source from this reader; nothing else is then set. */
+  withheld?: true;
+}
+
+export interface PropertyDetail {
+  iri: string;
+  label: string;
+  /** The ontology has this property. */
+  known: boolean;
+  /** Known, known to be empty, or not loaded. */
+  state: AttributeState;
+  value?: unknown;
+}
+
+interface ElementFacts {
+  /** In the ontology's order, then the ones it does not have, by name. */
+  properties: PropertyDetail[];
+  source?: string;
+  citations: Citation[];
+  /** Citations with nothing in them that this version reads. */
+  unreadCitations: number;
+}
+
+export interface NodeDetail extends ElementFacts {
+  kind: "node";
+  id: string;
+  label: string;
+  classes: Array<{ iri: string; label: string; known: boolean }>;
+  /** The id was made up for this view and does not name the thing elsewhere. */
+  ephemeral: boolean;
+  review?: string;
+  check?: string;
+}
+
+export interface EdgeDetail extends ElementFacts {
+  kind: "edge";
+  id: string;
+  sourceId: string;
+  targetId: string;
+  /** Its own label, or its property's; null if it has neither. */
+  label: string | null;
+  property: string | null;
+  synthetic: boolean;
+}
+
+export function describeNode(node: GraphNode, ontology: OntologyModel): NodeDetail {
+  return call("describeElement", { ontology, node });
+}
+
+export function describeEdge(edge: GraphEdge, ontology: OntologyModel): EdgeDetail {
+  return call("describeElement", { ontology, edge });
+}

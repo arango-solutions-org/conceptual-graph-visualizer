@@ -31,6 +31,8 @@ pub struct OntologyRef {
 pub struct ClassDef {
     pub iri: String,
     #[serde(default)]
+    pub label: Option<String>,
+    #[serde(default)]
     pub confidence: Option<f64>,
     #[serde(default)]
     pub synthesized: Option<bool>,
@@ -56,6 +58,8 @@ pub struct SubClassEdge {
 #[derive(Debug, Clone, Deserialize)]
 pub struct PropertyDef {
     pub iri: String,
+    #[serde(default)]
+    pub label: Option<String>,
     #[serde(default)]
     pub domain: Vec<String>,
     #[serde(default)]

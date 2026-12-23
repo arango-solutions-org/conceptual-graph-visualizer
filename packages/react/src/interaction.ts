@@ -4,7 +4,7 @@
 import { edgeAt } from "./edgeAt.js";
 import type { CanvasGraph } from "./graph.js";
 
-type ClickEvent = { event?: { original?: object; preventSigmaDefault?(): void } };
+type ClickEvent = { event?: { x: number; y: number; original?: object; preventSigmaDefault?(): void } };
 type NodeEvent = { node: string } & ClickEvent;
 
 export interface NodeEventSource {
@@ -21,6 +21,8 @@ export interface InteractionCallbacks {
   onSelect?: (id: string, how: { add: boolean }) => void;
   /** The empty stage was clicked, without a key that adds to the selection. */
   onClearSelection?: () => void;
+  /** An edge was clicked, or the stage within reach of one: its id. Without this, that clears. */
+  onSelectEdge?: (id: string) => void;
   onHover?: (id: string | null) => void;
 }
 
@@ -321,6 +323,7 @@ export function bindInteractions(
   renderer: NodeEventSource,
   graph: CanvasGraph,
   callbacks: () => InteractionCallbacks,
+  edgeNear: (point: { x: number; y: number }) => string | null = () => null,
 ): void {
   renderer.on("enterNode", ({ node }) => {
     if (graph.hasNode(node)) graph.setNodeAttribute(node, "highlighted", true);
@@ -346,6 +349,10 @@ export function bindInteractions(
     if (adds(e ?? {})) e?.event?.preventSigmaDefault?.();
   });
   renderer.on("clickStage", (e) => {
-    if (!adds(e ?? {})) callbacks().onClearSelection?.();
+    if (adds(e ?? {})) return;
+    const { onSelectEdge, onClearSelection } = callbacks();
+    const edge = onSelectEdge && e?.event ? edgeNear(e.event) : null;
+    if (edge !== null) onSelectEdge?.(edge);
+    else onClearSelection?.();
   });
 }

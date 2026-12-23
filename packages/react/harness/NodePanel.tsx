@@ -1,11 +1,11 @@
-// What is known about the selected node: its class, properties, and neighbours, on screen or not.
+// What is known about the selected node or edge, and a node's neighbours, on screen or not.
 // For several, which they are and what can be done with all of them.
 
 import type { GraphEdge, GraphNode, NodeShape, OntologyModel } from "@cgv/core";
-import { Check, Copy, Maximize2, Minimize2, Pin, PinOff } from "lucide-react";
+import { Maximize2, Minimize2, Pin, PinOff } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { ShapeSwatch, type ResolvedGraph } from "../src/index.js";
+import { GraphDetailPanel, ShapeSwatch, type ResolvedGraph } from "../src/index.js";
 
 interface Look {
   shape: NodeShape;
@@ -28,12 +28,6 @@ function looksOf(graph: ResolvedGraph | null): Map<string, Look> {
   return looks;
 }
 
-function valueText(value: unknown): string {
-  if (typeof value === "number") return value.toLocaleString("en-US");
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  return typeof value === "string" ? value : JSON.stringify(value);
-}
-
 const FIRST_LINKS = 6;
 
 export function NodePanel({ node, graph, ontology, nodes, touching, pinned, onExpand, onCollapse, onUnpin, onGoTo }: {
@@ -50,30 +44,18 @@ export function NodePanel({ node, graph, ontology, nodes, touching, pinned, onEx
   onGoTo: (id: string) => void;
 }) {
   const [all, setAll] = useState(false);
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    setAll(false);
-    setCopied(false);
-  }, [node?.id]);
+  useEffect(() => setAll(false), [node?.id]);
   const looks = useMemo(() => looksOf(graph), [graph]);
 
   if (!node) {
     return (
       <section className="card" aria-label="Node">
-        <p className="quiet">Select a node to see its details.</p>
+        <p className="quiet">Select a node or an edge to see its details.</p>
       </section>
     );
   }
 
-  const classLabel = node.class ? (ontology.classes.find((c) => c.iri === node.class)?.label ?? `${node.class} (unknown class)`) : "No class";
   const propertyLabel = (iri: string) => ontology.properties.find((p) => p.iri === iri)?.label ?? iri;
-  const title = typeof node.attributes?.["name"] === "string" ? node.attributes["name"] : node.label;
-  const properties = [
-    ...Object.entries(node.attributes ?? {}).map(([key, value]) => ({ key, text: value === null ? "Not set" : valueText(value), absent: value === null })),
-    ...Object.entries(node.attributeState ?? {})
-      .filter(([key, state]) => state === "partial" && !(key in (node.attributes ?? {})))
-      .map(([key]) => ({ key, text: "Not loaded", absent: true })),
-  ].filter(({ key }) => key !== "name");
   const links = (touching.get(node.id) ?? [])
     .filter((edge) => edge.source !== edge.target)
     .map((edge) => {
@@ -84,41 +66,16 @@ export function NodePanel({ node, graph, ontology, nodes, touching, pinned, onEx
     .sort((a, b) => Number(b.shown) - Number(a.shown) || a.how.localeCompare(b.how) || a.name.localeCompare(b.name));
   const neighbours = new Set(links.map((link) => link.other));
   const onScreen = [...neighbours].filter((id) => looks.has(id)).length;
-  const look = looks.get(node.id);
-
-  const copy = () => {
-    void navigator.clipboard?.writeText(node.id).then(() => setCopied(true), () => setCopied(false));
-  };
 
   return (
     <section className="card" aria-label="Node">
-      <div className="node-class">
-        {look && <ShapeSwatch {...look} opacity={1} />}
-        {classLabel}
-        {pinned && <span className="badge">Pinned</span>}
-      </div>
-      <h2 className="node-name">{title}</h2>
-      <div className="node-id">
-        <span title={node.id}>{node.id}</span>
-        <button type="button" className="button small icon" aria-label={copied ? "Copied" : "Copy ID"} title={copied ? "Copied" : "Copy ID"} onClick={copy}>
-          {copied ? <Check /> : <Copy />}
-        </button>
-      </div>
-      <div className="actions">
-        <button type="button" className="button primary" disabled={onScreen === neighbours.size} onClick={() => onExpand(node.id)}><Maximize2 />Expand</button>
-        <button type="button" className="button secondary" disabled={onScreen === 0} onClick={() => onCollapse(node.id)}><Minimize2 />Collapse</button>
-        {pinned && <button type="button" className="button secondary" onClick={() => onUnpin(node.id)}><PinOff />Unpin</button>}
-      </div>
-      {properties.length > 0 && (
-        <dl className="properties">
-          {properties.map(({ key, text, absent }) => (
-            <div key={key}>
-              <dt>{propertyLabel(key)}</dt>
-              <dd className={absent ? "absent" : undefined}>{text}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      <GraphDetailPanel element={node} ontology={ontology} graph={graph} badge={pinned && <span className="badge">Pinned</span>}>
+        <div className="actions">
+          <button type="button" className="button primary" disabled={onScreen === neighbours.size} onClick={() => onExpand(node.id)}><Maximize2 />Expand</button>
+          <button type="button" className="button secondary" disabled={onScreen === 0} onClick={() => onCollapse(node.id)}><Minimize2 />Collapse</button>
+          {pinned && <button type="button" className="button secondary" onClick={() => onUnpin(node.id)}><PinOff />Unpin</button>}
+        </div>
+      </GraphDetailPanel>
       <h3 className="section-title">
         Neighbors <span className="count">{onScreen} of {neighbours.size} shown</span>
       </h3>

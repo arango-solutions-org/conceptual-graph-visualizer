@@ -478,6 +478,90 @@ for theme in ("dark", "light", "arango", "arangoDark"):
                   "input": {"ontology": TAXONOMY, "theme": theme},
                   "expect": {"/ok/Account/depth": 0, "/ok/Account/shape": "circle", "/ok/TierOneCustomer/depth": 2}})
 
+# What a banner says about a result. Nothing said means the picture is whole.
+def status(name, expect, meta=None, refused=None):
+    cases.append({"name": f"status: {name}", "op": "graphStatus",
+                  "input": {"meta": meta, "refused": refused}, "expect": expect})
+
+REFUSED = {"code": "ADMISSION_REFUSED", "message": "This graph would pass the limit of 5000 nodes."}
+status("a whole answer has nothing to tell", {"/ok/refused": False, "/ok/complete": True, "/ok/notices": []},
+       {"abstractionLevel": "instance", "partial": False, "failedSources": [], "withheldSources": 0, "staleSources": []})
+status("no meta at all", {"/ok/complete": True, "/ok/notices": []})
+status("sources that gave no answer, each once",
+       {"/ok/complete": False, "/ok/notices": [{"kind": "failed", "level": "warning", "sources": ["crm", "ledger"]}]},
+       {"partial": True, "failedSources": ["crm", "ledger", "crm"]})
+status("partial with no source named", {"/ok/notices": [{"kind": "failed", "level": "warning", "sources": []}]}, {"partial": True})
+status("a failed source counts though partial is not set", {"/ok/notices/0/sources": ["crm"]}, {"failedSources": ["crm"]})
+status("withheld says how many, never which",
+       {"/ok/notices": [{"kind": "withheld", "level": "warning", "count": 2}]}, {"withheldSources": 2})
+status("stale, with and without a date",
+       {"/ok/notices": [{"kind": "stale", "level": "warning", "sources": [{"source": "crm", "asOf": "2026-11-30"}, {"source": "ledger"}]}]},
+       {"staleSources": [{"source": "crm", "asOf": "2026-11-30"}, {"source": "ledger"}]})
+status("cut short", {"/ok/notices": [{"kind": "truncated", "level": "info", "shown": 200, "total": 1204, "reason": "row limit"}]},
+       {"truncated": {"shown": 200, "total": 1204, "reason": "row limit"}})
+status("nothing was cut", {"/ok/complete": True}, {"truncated": {"shown": 200, "total": 200, "reason": "row limit"}})
+status("the most serious first",
+       {"/ok/refused": True, "/ok/notices/0/kind": "refused", "/ok/notices/1/kind": "failed", "/ok/notices/2/kind": "withheld",
+        "/ok/notices/3/kind": "stale", "/ok/notices/4/kind": "truncated"},
+       {"truncated": {"shown": 1, "total": 2}, "staleSources": [{"source": "crm"}], "withheldSources": 1, "partial": True,
+        "refusal": {"code": "UNANSWERABLE", "message": "No source holds this."}})
+status("one refusal told twice is one notice",
+       {"/ok/notices": [{"kind": "refused", "level": "error", **REFUSED}]}, {"admissionRefusal": REFUSED}, REFUSED)
+status("an arena's refusal on top of the result's own",
+       {"/ok/notices/0/code": "ADMISSION_REFUSED", "/ok/notices/1/code": "UNANSWERABLE"},
+       {"refusal": {"code": "UNANSWERABLE", "message": "No source holds this."}}, {**REFUSED, "nodes": 5001, "nodeLimit": 5000})
+
+# What is known about one element.
+DETAIL_ONTOLOGY = {"ref": TAXONOMY["ref"], "classes": [{"iri": "Account", "label": "Account"}, {"iri": "Bank"}],
+                   "subClassEdges": [], "properties": [
+                       {"iri": "name", "label": "Name", "domain": ["Account"]},
+                       {"iri": "riskScore", "label": "Risk score", "domain": ["Account"]},
+                       {"iri": "heldAt", "label": "Held at", "domain": ["Account"]}]}
+
+def detail(name, expect, **element):
+    cases.append({"name": f"detail: {name}", "op": "describeElement",
+                  "input": {"ontology": DETAIL_ONTOLOGY, **element}, "expect": expect})
+
+detail("the three states stay apart, the ontology's order first",
+       {"/ok/kind": "node", "/ok/label": "Account 7", "/ok/classes": [{"iri": "Account", "label": "Account", "known": True}],
+        "/ok/properties": [
+            {"iri": "name", "label": "Name", "known": True, "state": "present", "value": "Account 7"},
+            {"iri": "riskScore", "label": "Risk score", "known": True, "state": "partial"},
+            {"iri": "branch", "label": "branch", "known": False, "state": "null"},
+            {"iri": "limit", "label": "limit", "known": False, "state": "present", "value": 0}],
+        "/ok/citations": [], "/ok/unreadCitations": 0},
+       node={"id": "a7", "label": "Account 7", "class": "Account", "attributes": {"limit": 0, "branch": None, "name": "Account 7"},
+             "attributeState": {"riskScore": "partial"}})
+detail("a node with nothing but an id", {"/ok/label": "a7", "/ok/classes": [], "/ok/properties": [], "/ok/ephemeral": True},
+       node={"id": "a7", "label": "", "identityKind": "ephemeral"})
+detail("classes the ontology does not know, or gives no label",
+       {"/ok/classes": [{"iri": "Bank", "label": "Bank", "known": True}, {"iri": "Mystery", "label": "Mystery", "known": False}]},
+       node={"id": "b", "label": "B", "classes": ["Bank", "Mystery", "Bank"]})
+detail("citations in camel or snake case, once each",
+       {"/ok/source": "crm", "/ok/unreadCitations": 0, "/ok/citations": [
+           {"sourceId": "crm", "kind": "postgres", "sparql": "SELECT ?a", "nativeQuery": "SELECT id FROM account", "nativeLanguage": "SQL",
+            "sourceObjects": ["account"], "asOf": "2026-11-30", "rowCount": 1, "copyOf": "ledger"}]},
+       node={"id": "a", "label": "A", "provenance": {"source": "crm", "citations": [
+           {"source_id": "crm", "kind": "postgres", "sparql": "SELECT ?a", "native_query": "SELECT id FROM account", "native_language": "SQL",
+            "source_objects": ["account"], "as_of": "2026-11-30", "row_count": 1, "copy_of": "ledger", "resolution_events": []},
+           {"sourceId": "crm", "kind": "postgres", "sparql": "SELECT ?a", "nativeQuery": "SELECT id FROM account", "nativeLanguage": "SQL",
+            "sourceObjects": ["account"], "asOf": "2026-11-30", "rowCount": 1, "copyOf": "ledger"}]}})
+detail("a withheld citation tells nothing else", {"/ok/citations": [{"withheld": True}, {"withheld": True}]},
+       node={"id": "a", "label": "A", "provenance": {"citations": [
+           {"source_id": "hr", "native_query": "FOR p IN salaries RETURN p", "withheld": True},
+           {"source_id": "withheld", "kind": "withheld", "sparql": "", "row_count": 0}]}})
+detail("citations that cannot be read are counted", {"/ok/citations": [{"sourceId": "crm"}], "/ok/unreadCitations": 3},
+       node={"id": "a", "label": "A", "provenance": {"citations": [
+           {"source_id": "crm", "native_query": ""}, {"query": "q"}, "crm", {"source_id": "crm", "row_count": "many"}]}})
+detail("an edge is named by its property",
+       {"/ok/kind": "edge", "/ok/label": "Held at", "/ok/sourceId": "a", "/ok/targetId": "b", "/ok/synthetic": True,
+        "/ok/citations/0/nativeQuery": "FOR e IN held_at RETURN e"},
+       edge={"id": "e", "source": "a", "target": "b", "property": "heldAt", "synthetic": True,
+             "provenance": {"citations": [{"nativeQuery": "FOR e IN held_at RETURN e", "nativeLanguage": "AQL"}]}})
+detail("an edge with no label or property", {"/ok/label": None, "/ok/property": None, "/ok/synthetic": False},
+       edge={"id": "e", "source": "a", "target": "b"})
+detail("neither a node nor an edge", {"/error": "describeElement takes a node or an edge"})
+
 cases.append({"name": "unknown operation is an error, not a crash", "op": "nope", "input": {},
               "expect": {"/error": "unknown operation \"nope\""}})
 

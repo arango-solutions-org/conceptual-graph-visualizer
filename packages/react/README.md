@@ -105,6 +105,51 @@ It lists your `commands`, then an expand entry for each relationship the ontolog
 class, then the `actions` declared for its type. For several nodes it lists what all of them allow.
 The menu runs no query: `onChoose` says what was chosen. Actions are read only.
 
+## Details and sources
+
+`GraphDetailPanel` shows what is known about one node or edge: its class or relationship, its
+properties, and the sources behind it, each with the query that was run. It is read only. Your own
+buttons go in as `children`.
+
+```tsx
+const [edge, setEdge] = useState<string | null>(null);
+
+<GraphCanvas graph={arena.graph} selectedEdge={edge} onSelectEdge={setEdge} onClearSelection={() => setEdge(null)} />
+{edge && <GraphDetailPanel element={edgesById.get(edge)} ontology={ontology} theme={theme} nameOf={nameOf} onSelectNode={goTo} />}
+```
+
+- `element` is the `GraphNode` or `GraphEdge` as you hold it. The canvas's own `graph.view` has ids
+  and labels only.
+- With `onSelectEdge`, a click within 6 pixels of an edge selects it. A node under the pointer comes first.
+- A property with no value reads "Not set", and one that was not fetched "Not loaded".
+- Sources come from `provenance.citations`. The fields read are `sourceId`, `kind`, `nativeQuery`,
+  `nativeLanguage`, `sparql`, `sourceObjects`, `rowCount`, `asOf`, `copyOf` and `withheld`, in camel
+  or snake case. A query is headed "SQL" or "AQL" only if `nativeLanguage` says so.
+- Of a citation marked `withheld`, nothing but that is shown. It has still reached the browser, so
+  leave out what the reader may not see. A citation with none of the fields is counted.
+
+## What a result leaves out
+
+`GraphStatusBanner` says when the picture is not the whole, current answer, and renders nothing when
+it is:
+
+```tsx
+<GraphStatusBanner meta={arena.graph?.view.meta} refused={receipt?.refused} theme={theme} />
+```
+
+| `meta` | Shown |
+|---|---|
+| `refusal`, `admissionRefusal` | The message, first and as an alert |
+| `partial`, `failedSources` | No answer from crm |
+| `withheldSources` | 2 sources withheld by policy. A count, never names. |
+| `staleSources` | Out of date: crm (2026-11-30). You decide what is stale. |
+| `truncated` | Showing 200 of 1,204 (row limit) |
+
+For an arena, send `meta` with the delta it belongs to: each one replaces the last, and undo brings
+the one before back. A canvas with no nodes shows these lines instead of `emptyMessage`, so a
+refusal never looks like an empty result. With `emptyMessage=""` it shows nothing, for a page that
+has its own message.
+
 ## Selecting several nodes
 
 `selected` takes one id or a set of them. A click with Shift, or Ctrl (Cmd on a Mac),

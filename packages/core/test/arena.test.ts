@@ -97,6 +97,29 @@ describe("GraphWorkerClient", () => {
     client.dispose();
   });
 
+  it("keeps where an edge came from, and says with the drawing what the result leaves out", async () => {
+    const client = await GraphWorkerClient.create(readFileSync(new URL("../src/cgv_core.wasm", import.meta.url)));
+    const handle = await client.open(ontology);
+    const citations = [{ source_id: "ledger", native_query: "FOR t IN transfers RETURN t" }];
+    await client.applyDelta(handle, {
+      upsertNodes: [{ id: "a" }, { id: "b" }],
+      upsertEdges: [{ id: "e", source: "a", target: "b", provenance: { source: "ledger", citations } }],
+    });
+    const metaNow = async () => (await client.resolve(handle, spec("grid"), "dark", { resolved: true })).meta;
+    assert.equal(await metaNow(), null);
+    await client.applyDelta(handle, { meta: { partial: true, failedSources: ["crm"] } });
+    assert.deepEqual(await metaNow(), { partial: true, failedSources: ["crm"] });
+    await client.undo(handle);
+    assert.equal(await metaNow(), null);
+    // The edge's citations go and come back with it.
+    await client.undo(handle);
+    const [edge] = (await client.redo(handle)).delta!.upsertEdges;
+    assert.deepEqual([edge!["citations"], edge!["provenanceSource"]], [citations, "ledger"]);
+    assert.equal("meta" in (await client.resolve(handle, spec("grid"), "dark")), false);
+    await client.close(handle);
+    client.dispose();
+  });
+
   it("throws when columns cannot be read, and returns an empty column only when it is empty", async () => {
     const wasm = readFileSync(new URL("../src/cgv_core.wasm", import.meta.url));
     const client = await GraphWorkerClient.create(wasm);

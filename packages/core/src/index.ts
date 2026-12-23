@@ -8,4 +8,5 @@ export * from "./resolve.js";
 export * from "./identity.js";
 export * from "./actions.js";
 export * from "./arena.js";
+export * from "./detail.js";
 export { init, initSync, isReady, coreVersion, readArenaColumns, type ArenaColumnBuffers, type WasmBytes } from "./wasm.js";
