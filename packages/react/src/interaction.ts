@@ -1,6 +1,7 @@
 // Hover and selection, wired to anything that emits Sigma's node events. Kept apart from the
 // component so the wiring can be tested with a stand-in renderer, without WebGL.
 
+import { edgeAt } from "./edgeAt.js";
 import type { CanvasGraph } from "./graph.js";
 
 type NodeEvent = { node: string };
@@ -50,6 +51,8 @@ export interface NodeDrag {
   dragging: () => string | null;
   /** The same, once the pointer has moved far enough to be a drag. */
   holding: () => string | null;
+  /** Lets go of a node that has not moved yet, as when the press turns out to ask for a menu. */
+  cancel: () => void;
 }
 
 /** The pointer has to go this many pixels before a press on a node is a drag and not a click. */
@@ -121,7 +124,93 @@ export function bindNodeDrag(
   };
   renderer.on("upNode", stop);
   renderer.on("upStage", stop);
-  return { dragging: () => dragged, holding: () => (moved ? dragged : null) };
+  const cancel = () => {
+    if (!dragged || moved) return;
+    dragged = null;
+    cursor("");
+  };
+  return { dragging: () => dragged, holding: () => (moved ? dragged : null), cancel };
+}
+
+/** A menu was asked for: what on, and where, in pixels from the window's top left. */
+export type ContextRequest = { x: number; y: number } & ({ target: "node" | "edge"; id: string } | { target: "canvas" });
+
+/** Enough of Sigma to tell what a right-click or a long press is on. */
+export interface ContextSource {
+  on(event: "rightClickNode" | "downNode", handler: (e: { node: string; event: PressPoint }) => void): unknown;
+  on(event: "rightClickStage" | "downStage", handler: (e: { event: PressPoint }) => void): unknown;
+  on(event: "moveBody", handler: (e: { event: PointerPoint }) => void): unknown;
+  on(event: "upNode" | "upStage", handler: () => void): unknown;
+  graphToViewport(at: { x: number; y: number }): { x: number; y: number };
+  scaleSize(size: number): number;
+  getContainer(): Pick<HTMLElement, "getBoundingClientRect" | "addEventListener" | "removeEventListener">;
+}
+
+/** How long a finger rests before it asks for a menu. */
+const LONG_PRESS_MS = 500;
+
+/**
+ * Reports a right-click, or a long press with one finger, on a node, an edge, or neither. While
+ * `callback` gives nothing, the browser's own menu opens as usual. Until the next press, the same
+ * button or finger then neither pans nor counts as a click: `asked` says so.
+ */
+export function bindContextMenu(
+  renderer: ContextSource,
+  graph: CanvasGraph,
+  callback: () => ((request: ContextRequest) => void) | undefined,
+): { asked: () => boolean; stop: () => void } {
+  const container = renderer.getContainer();
+  const onDom = (event: Event) => {
+    if (callback()) event.preventDefault();
+  };
+  container.addEventListener("contextmenu", onDom);
+  let asked = false;
+  const ask = ({ x, y }: PressPoint, node: string | null) => {
+    const tell = callback();
+    if (!tell) return;
+    asked = true;
+    const box = container.getBoundingClientRect();
+    const at = { x: box.left + x, y: box.top + y };
+    if (node !== null) return tell({ ...at, target: "node", id: node });
+    const edge = edgeAt(graph, { x, y }, (p) => renderer.graphToViewport(p), (size) => renderer.scaleSize(size));
+    tell(edge === null ? { ...at, target: "canvas" } : { ...at, target: "edge", id: edge });
+  };
+  renderer.on("rightClickNode", ({ node, event }) => ask(event, node));
+  renderer.on("rightClickStage", ({ event }) => ask(event, null));
+
+  let press: { x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
+  const stop = () => {
+    if (press) clearTimeout(press.timer);
+    press = null;
+  };
+  const down = (event: PressPoint, node: string | null) => {
+    stop();
+    asked = false;
+    const touches = (event.original as { touches?: { length: number } } | undefined)?.touches;
+    if (touches?.length !== 1) return;
+    const { x, y } = event;
+    const timer = setTimeout(() => {
+      press = null;
+      // An update can remove the node while it is held.
+      if (node === null || graph.hasNode(node)) ask({ x, y }, node);
+    }, LONG_PRESS_MS);
+    press = { x, y, timer };
+  };
+  renderer.on("downNode", ({ node, event }) => down(event, node));
+  renderer.on("downStage", ({ event }) => down(event, null));
+  renderer.on("moveBody", ({ event }) => {
+    if (asked) event.preventSigmaDefault();
+    if (press && Math.hypot(event.x - press.x, event.y - press.y) >= DRAG_DISTANCE) stop();
+  });
+  renderer.on("upNode", stop);
+  renderer.on("upStage", stop);
+  return {
+    asked: () => asked,
+    stop: () => {
+      stop();
+      container.removeEventListener("contextmenu", onDom);
+    },
+  };
 }
 
 export function bindInteractions(

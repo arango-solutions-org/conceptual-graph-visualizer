@@ -1049,3 +1049,116 @@ fn a_force_layout_opens_up_a_graph_that_was_arranged_on_a_line() {
         }
     }
 }
+
+#[test]
+fn a_choice_of_layout_or_style_takes_its_turn_in_the_history() {
+    let (handle, _) = sized_star(20, 10, false);
+    let settled = apart(handle, 1000);
+    let remember = |before: &str, after: &str, layout: bool| {
+        let input = json!({ "handle": handle, "before": before, "after": after, "layout": layout });
+        assert_eq!(ok(&call("rememberView", &input))["canUndo"], true);
+    };
+    let arrange = |algorithm: &str| {
+        ok(&call("arrangeArena", &json!({ "handle": handle, "algorithm": algorithm })));
+        places(handle)
+    };
+    let travel = |op: &str| call(op, &json!({ "handle": handle }))["ok"].clone();
+
+    remember("force", "grid", true);
+    let grid = arrange("grid");
+    assert_ne!(grid, settled);
+    grow(handle, "b", "a00", 2);
+    arrange("grid");
+    remember("plain", "risk", false);
+
+    // Newest first: the style, the added nodes, the layout.
+    let undone = travel("undoArena");
+    assert_eq!(undone["view"], "plain");
+    let undone = travel("undoArena");
+    assert!(undone.get("view").is_none());
+    assert_eq!(undone["delta"]["removeNodeIds"], json!(["b00", "b01"]));
+    let undone = travel("undoArena");
+    assert_eq!(undone["view"], "force");
+    // Back where the force layout had come to rest, and still at rest.
+    assert_eq!(places(handle), settled);
+    assert_eq!(apart(handle, 1), settled);
+
+    assert_eq!(travel("redoArena")["view"], "grid");
+    assert_eq!(arrange("grid"), grid);
+    assert_eq!(travel("redoArena")["delta"]["upsertNodes"].as_array().unwrap().len(), 3);
+    assert_eq!(travel("redoArena")["view"], "risk");
+    assert_eq!(travel("redoArena")["delta"], Value::Null);
+    close(handle);
+}
+
+/// Where the nodes are now.
+fn places(handle: u64) -> BTreeMap<String, (f64, f64)> {
+    let described = call("describeArena", &json!({ "handle": handle }));
+    ok(&described)["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| (n["id"].as_str().unwrap().to_string(), (n["x"].as_f64().unwrap(), n["y"].as_f64().unwrap())))
+        .collect()
+}
+
+#[test]
+fn a_new_layout_moves_every_node_even_while_new_ones_are_being_placed() {
+    let (handle, _) = sized_star(20, 10, false);
+    let settled = apart(handle, 1000);
+    grow(handle, "b", "a00", 3);
+    apart(handle, 1);
+    ok(&call("rememberView", &json!({ "handle": handle, "before": 1, "after": 2, "layout": true })));
+    let step = json!({ "handle": handle, "algorithm": "linLog", "ticks": 200 });
+    ok(&call("stepLayout", &step));
+    let now = places(handle);
+    let moved = settled.iter().filter(|(id, at)| now[*id] != **at).count();
+    assert!(moved > settled.len() / 2, "only {moved} of {} moved", settled.len());
+    close(handle);
+}
+
+#[test]
+fn keep_leaves_an_arrangement_alone_until_the_graph_changes() {
+    let (handle, mut spec) = sized_star(20, 10, false);
+    let grid = json!({ "handle": handle, "algorithm": "grid", "keep": true });
+    ok(&call("arrangeArena", &grid));
+    let before = places(handle);
+    // Larger nodes alone move nothing, unless asked to.
+    spec["styles"]["defaults"]["nodeSize"] = json!(30);
+    ok(&call("resolveArena", &json!({ "handle": handle, "spec": spec })));
+    ok(&call("arrangeArena", &grid));
+    assert_eq!(places(handle), before);
+    ok(&call("arrangeArena", &json!({ "handle": handle, "algorithm": "grid" })));
+    let before = places(handle);
+    // An undone change of the graph is a change too, and so is another layout in between.
+    grow(handle, "b", "a00", 10);
+    ok(&call("arrangeArena", &grid));
+    assert_ne!(places(handle)["a05"], before["a05"]);
+    ok(&call("undoArena", &json!({ "handle": handle })));
+    ok(&call("arrangeArena", &grid));
+    assert_eq!(places(handle), before);
+    ok(&call("arrangeArena", &json!({ "handle": handle, "algorithm": "circular", "keep": true })));
+    assert_ne!(places(handle), before);
+    close(handle);
+}
+
+#[test]
+fn undoing_a_style_puts_back_the_arrangement_made_for_it() {
+    let (handle, mut spec) = sized_star(20, 40, false);
+    let grid = json!({ "handle": handle, "algorithm": "grid", "keep": true });
+    ok(&call("arrangeArena", &grid));
+    let large = places(handle);
+    ok(&call("rememberView", &json!({ "handle": handle, "before": "large", "after": "small" })));
+    spec["styles"]["defaults"]["nodeSize"] = json!(10);
+    ok(&call("resolveArena", &json!({ "handle": handle, "spec": spec })));
+    // A new node has the graph arranged again, now for the small nodes.
+    grow(handle, "b", "a00", 1);
+    ok(&call("arrangeArena", &grid));
+    ok(&call("undoArena", &json!({ "handle": handle })));
+    ok(&call("arrangeArena", &grid));
+    assert_ne!(places(handle), large);
+    ok(&call("undoArena", &json!({ "handle": handle })));
+    ok(&call("arrangeArena", &grid));
+    assert_eq!(places(handle), large);
+    close(handle);
+}

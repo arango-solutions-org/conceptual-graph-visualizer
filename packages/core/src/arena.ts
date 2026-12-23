@@ -110,6 +110,8 @@ export interface UndoReceipt extends UndoState {
   } | null;
   nodeCount: number;
   edgeCount: number;
+  /** The settings to restore, if the change was one from `rememberView`. */
+  view?: unknown;
 }
 
 interface WorkerLike {
@@ -309,9 +311,11 @@ export class GraphWorkerClient {
   /**
    * Arranges the whole graph in one step. Every free node moves to its place, with room for the
    * size it was last resolved at; pinned nodes stay. A force layout stepped afterwards starts a
-   * new run from there. Like layout steps, this is not a change that `undo` takes back.
+   * new run from there. Like layout steps, this is not a change that `undo` takes back; `rememberView`
+   * makes it one. With `keep`, nothing moves if the nodes still stand as this arrangement left
+   * them, even if a new spec has changed their sizes since.
    */
-  async arrange(handle: number, algorithm: ArenaArrangement, options: { seed?: number } = {}): Promise<ArenaFrame> {
+  async arrange(handle: number, algorithm: ArenaArrangement, options: { seed?: number; keep?: boolean } = {}): Promise<ArenaFrame> {
     const { ok, columns } = await this.raw("arrangeArena", { handle, algorithm, ...options }, true);
     const body = ok as { ids: string[]; edgeIds: string[]; tick: number; settled: boolean };
     return { ids: body.ids, edgeIds: body.edgeIds, tick: body.tick, settled: body.settled, ...(columns as ArenaColumnBuffers) };
@@ -343,13 +347,22 @@ export class GraphWorkerClient {
   }
 
   /**
-   * Undoes the latest delta, collapse, pin, or unpin. Layout steps and repaints are not undone:
+   * Undoes the latest delta, collapse, pin, unpin, or `rememberView`. Layout steps and repaints are not undone:
    * a node that survives keeps the position the layout gave it, except that undoing a pin or
    * unpin puts the node back where it was. Up to 100 changes are kept. As after a delta that
    * changes the node set, columns are rebuilt by the next resolve, step, or pin.
    */
   async undo(handle: number): Promise<UndoReceipt> {
     return (await this.raw("undoArena", { handle }, false)).ok as UndoReceipt;
+  }
+
+  /**
+   * Puts a change of the host's own settings, such as the chosen layout or style, into the
+   * history. `undo` and `redo` give `before` or `after` back as `view`, for the host to apply.
+   * With `layout`, call it before the new layout runs: undoing it also puts the nodes back.
+   */
+  async rememberView(handle: number, change: { before: unknown; after: unknown; layout?: boolean }): Promise<UndoState> {
+    return (await this.raw("rememberView", { handle, ...change }, false)).ok as UndoState;
   }
 
   /** Redoes the latest undo. Any new change since then ends redo. */

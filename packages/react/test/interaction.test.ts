@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { fitState, focusState, FOCUS_RATIO } from "../src/camera.js";
 import { buildGraph } from "../src/graph.js";
-import { bindInteractions, bindNodeDrag, type NodeDragSource, type NodeEventSource } from "../src/interaction.js";
+import { edgeAt } from "../src/edgeAt.js";
+import { bindContextMenu, bindInteractions, bindNodeDrag, type ContextRequest, type ContextSource, type NodeDragSource, type NodeEventSource } from "../src/interaction.js";
 import { conformance, ID, resolve, withHidden } from "./fixtures.js";
 
 /** A stand-in for Sigma that captures the handlers, so events are fired by hand without WebGL. */
@@ -214,4 +215,75 @@ test("only the main button drags, and a hold starts with the first real movement
   handlers.get("upNode")!();
   assert.equal(drag.holding(), null);
   assert.deepEqual(holds, [true, false]);
+});
+
+test("the edge under a point is the nearest one within reach, dashed or thin", () => {
+  const graph = conformanceGraph();
+  graph.updateEachNodeAttributes((_, a) => ({ ...a, x: 0, y: 500 }));
+  const edge = graph.edges()[0]!;
+  const [source, target] = graph.extremities(edge);
+  graph.mergeNodeAttributes(source, { x: 0, y: 0 });
+  graph.mergeNodeAttributes(target, { x: 100, y: 0 });
+  const at = (x: number, y: number, width?: number) => edgeAt(graph, { x, y }, (p) => p, () => width ?? 1);
+  assert.equal(at(50, 5), edge);
+  assert.equal(at(50, 9), null);
+  assert.equal(at(50, 9, 10), edge, "a wide line reaches further");
+  assert.equal(at(-20, 0), null, "past its end is not on it");
+  graph.setNodeAttribute(target, "hidden", true);
+  assert.equal(at(50, 0), null, "an edge of a hidden node is not drawn");
+});
+
+test("a right-click or a long press says what it is on, and where in the window", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const graph = conformanceGraph();
+  const handlers = new Map<string, (e?: unknown) => void>();
+  let onDom: (e: { preventDefault: () => void }) => void = () => {};
+  const renderer = {
+    on: (event: string, handler: (e?: unknown) => void) => handlers.set(event, handler),
+    graphToViewport: (p: unknown) => p,
+    scaleSize: (size: number) => size,
+    getContainer: () => ({
+      getBoundingClientRect: () => ({ left: 10, top: 20 }),
+      addEventListener: (_: string, handler: typeof onDom) => { onDom = handler; },
+      removeEventListener: (_: string, handler: typeof onDom) => { if (handler === onDom) onDom = () => {}; },
+    }),
+  };
+  const asked: ContextRequest[] = [];
+  let listening = true;
+  const menu = bindContextMenu(renderer as unknown as ContextSource, graph, () => (listening ? (request) => asked.push(request) : undefined));
+  const fire = (event: string, e?: unknown) => handlers.get(event)!(e);
+  const far = { x: 9999, y: 9999 };
+  const finger = { original: { touches: [{}] } };
+
+  fire("rightClickNode", { node: ID.A1, event: { x: 1, y: 2 } });
+  fire("rightClickStage", { event: far });
+  assert.deepEqual(asked.splice(0), [{ x: 11, y: 22, target: "node", id: ID.A1 }, { x: 10009, y: 10019, target: "canvas" }]);
+
+  // Held; then moved, lifted, or pressed with a mouse.
+  fire("downNode", { node: ID.A1, event: { x: 1, y: 2, ...finger } });
+  t.mock.timers.tick(600);
+  assert.equal(asked.splice(0).length, 1);
+  let panned = true;
+  fire("moveBody", { event: { x: 60, y: 60, preventSigmaDefault: () => { panned = false; } } });
+  assert.equal(panned, false, "the finger that asked does not pan");
+  assert.equal(menu.asked(), true);
+  fire("downStage", { event: { ...far, ...finger } });
+  fire("moveBody", { event: { x: 9999, y: 9980, preventSigmaDefault: () => assert.fail("a press that asked for nothing pans") } });
+  t.mock.timers.tick(600);
+  fire("downStage", { event: { ...far, ...finger } });
+  fire("upStage");
+  t.mock.timers.tick(600);
+  fire("downNode", { node: ID.A1, event: { x: 1, y: 2, original: { button: 0 } } });
+  t.mock.timers.tick(600);
+  assert.deepEqual(asked, []);
+
+  let prevented = 0;
+  const dom = { preventDefault: () => { prevented += 1; } };
+  onDom(dom);
+  listening = false;
+  onDom(dom);
+  listening = true;
+  menu.stop();
+  onDom(dom);
+  assert.equal(prevented, 1, "without a listener the browser's own menu opens");
 });

@@ -191,6 +191,7 @@ resolved state.
 
 `cgv-core` keeps a mutable `GraphArena` across paints: upsert, expand,
 collapse, pin, prune, and undo are deltas, not a new graph document.
+A choice of layout or style takes its turn in the same undo history.
 Layout runs off the main thread in a Web Worker. The worker exchanges
 binary `TypedArray` columns (`Float32Array` positions and sizes,
 `Uint32Array` colors), not a JSON snapshot of the graph.
