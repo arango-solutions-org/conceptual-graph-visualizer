@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { fitState, focusState, FOCUS_RATIO } from "../src/camera.js";
 import { buildGraph } from "../src/graph.js";
 import { edgeAt } from "../src/edgeAt.js";
-import { bindContextMenu, bindInteractions, bindNodeDrag, type ContextRequest, type ContextSource, type NodeDragSource, type NodeEventSource } from "../src/interaction.js";
+import { bindBoxSelect, bindContextMenu, bindInteractions, bindNodeDrag, type ContextRequest, type BoxSource, type ContextSource, type Rect, type NodeDragSource, type NodeEventSource } from "../src/interaction.js";
 import { conformance, ID, resolve, withHidden } from "./fixtures.js";
 
 /** A stand-in for Sigma that captures the handlers, so events are fired by hand without WebGL. */
@@ -286,4 +286,52 @@ test("a right-click or a long press says what it is on, and where in the window"
   menu.stop();
   onDom(dom);
   assert.equal(prevented, 1, "without a listener the browser's own menu opens");
+});
+
+test("a key held on a click adds to the selection, and two quick ones do not zoom", () => {
+  const handlers = new Map<string, (e?: unknown) => void>();
+  const renderer = { on: (event: string, handler: (e?: unknown) => void) => handlers.set(event, handler), refresh() {} };
+  const heard: unknown[] = [];
+  bindInteractions(renderer as unknown as NodeEventSource, conformanceGraph(), () => ({
+    onSelect: (id, { add }) => heard.push([id, add]),
+    onClearSelection: () => heard.push("clear"),
+  }));
+  let zooms = 2;
+  const event = (keys: object) => ({ original: keys, preventSigmaDefault: () => { zooms -= 1; } });
+  handlers.get("clickNode")!({ node: ID.A1, event: event({}) });
+  handlers.get("clickNode")!({ node: ID.A2, event: event({ metaKey: true }) });
+  handlers.get("doubleClickNode")!({ node: ID.A3, event: event({ shiftKey: true }) });
+  handlers.get("doubleClickNode")!({ node: ID.A3, event: event({}) });
+  handlers.get("clickStage")!({ event: event({ shiftKey: true }) });
+  handlers.get("clickStage")!({ event: event({}) });
+  assert.deepEqual(heard, [[ID.A1, false], [ID.A2, true], [ID.A3, true], "clear"]);
+  assert.equal(zooms, 1);
+});
+
+test("Shift and a drag on the stage select the nodes in the box; other drags pan", () => {
+  const graph = conformanceGraph();
+  graph.updateEachNodeAttributes((_, a) => ({ ...a, x: 500, y: 500 }));
+  graph.mergeNodeAttributes(ID.A1, { x: 10, y: 10 });
+  graph.mergeNodeAttributes(ID.A2, { x: 20, y: 30, hidden: true });
+  const handlers = new Map<string, (e?: unknown) => void>();
+  const renderer = { on: (event: string, handler: (e?: unknown) => void) => handlers.set(event, handler), graphToViewport: (p: unknown) => p };
+  const found: string[][] = [];
+  const drawn: Array<Rect | null> = [];
+  let panned = 0;
+  const box = bindBoxSelect(renderer as unknown as BoxSource, graph, () => (ids) => found.push(ids), (rect) => drawn.push(rect));
+  const drag = (original: object, to: number) => {
+    panned = 1;
+    handlers.get("downStage")!({ event: { x: 50, y: 50, original } });
+    handlers.get("moveBody")!({ event: { x: to, y: to, preventSigmaDefault: () => { panned = 0; } } });
+    handlers.get("upStage")!();
+  };
+  drag({ button: 0, shiftKey: true }, 0);
+  assert.deepEqual(found, [[ID.A1]], "not the hidden one, nor those outside");
+  assert.deepEqual(drawn, [{ left: 0, top: 0, width: 50, height: 50 }, null]);
+  assert.deepEqual([panned, box.drew()], [0, true]);
+  drag({ button: 0 }, 0);
+  assert.deepEqual([panned, box.drew()], [1, false]);
+  drag({ button: 0, shiftKey: true }, 51);
+  assert.equal(box.drew(), false, "a click that shifts by a pixel draws nothing");
+  assert.equal(found.length, 1);
 });

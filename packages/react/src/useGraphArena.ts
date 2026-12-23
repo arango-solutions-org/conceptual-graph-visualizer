@@ -96,6 +96,8 @@ export interface GraphArena extends UndoState {
   /** Removes the neighbours of a node that hang off it alone. */
   collapse: (id: string) => Promise<void>;
   pin: (id: string, at: { x: number; y: number }) => Promise<void>;
+  /** Pins several nodes, by id, as one change. */
+  pinAll: (at: Record<string, { x: number; y: number }>) => Promise<void>;
   unpin: (ids: string[]) => Promise<void>;
   undo: () => Promise<void>;
   redo: () => Promise<void>;
@@ -463,21 +465,25 @@ export function useGraphArena({
   const collapse = useCallback(async (id: string) => {
     await change((at) => at.client.collapseNeighborhood(at.handle, id), true);
   }, [change]);
-  const pin = useCallback(async (id: string, at: { x: number; y: number }) => {
+  const pinAll = useCallback(async (places: Record<string, { x: number; y: number }>) => {
     await change(async (open) => {
-      const answer = await open.client.pinPositions(open.handle, { [id]: at });
+      const answer = await open.client.pinPositions(open.handle, places);
       // The newest frame is from before the pin.
       const frame = positions.latest();
-      const i = frame?.ids.indexOf(id) ?? -1;
-      if (frame && i >= 0) {
+      if (frame) {
         const [x, y] = [Array.from(frame.x), Array.from(frame.y)];
-        x[i] = at.x;
-        y[i] = at.y;
+        frame.ids.forEach((id, i) => {
+          const at = places[id];
+          if (!at) return;
+          x[i] = at.x;
+          y[i] = at.y;
+        });
         positions.emit({ ids: frame.ids, x, y });
       }
       return answer;
     }, false);
   }, [change, positions]);
+  const pin = useCallback((id: string, at: { x: number; y: number }) => pinAll({ [id]: at }), [pinAll]);
   const unpin = useCallback(async (ids: string[]) => {
     await change((at) => at.client.unpinNodes(at.handle, ids), false);
   }, [change]);
@@ -511,6 +517,7 @@ export function useGraphArena({
     apply,
     collapse,
     pin,
+    pinAll,
     unpin,
     undo,
     redo,

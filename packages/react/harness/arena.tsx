@@ -1,14 +1,14 @@
 /// <reference types="vite/client" />
 // The arena page: the same made-up data, browsed a neighbourhood at a time. The graph lives in
 // an arena in the core and the layout runs in steps, on a worker where the page allows one.
-// Expand, collapse, drag to pin, a right-click menu, undo and redo.
+// Expand, collapse, drag to pin, select one or several, a right-click menu, undo and redo.
 
 import "@fontsource-variable/inter";
 import "@fontsource-variable/geist-mono";
 
 import type { ArenaEdgeDelta, ArenaNodeDelta, ContextMenuItem, GraphEdge, GraphNode, GraphView, ThemeMode } from "@cgv/core";
 import wasmUrl from "@cgv/core/cgv_core.wasm?url";
-import { ChevronDown, Copy, LocateFixed, Maximize2, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, Sun, Trash2, Undo2 } from "lucide-react";
+import { ChevronDown, CircleMinus, CirclePlus, Copy, LocateFixed, Maximize2, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -31,7 +31,7 @@ import "./arena.css";
 import logoReversed from "./assets/arango-logo-reversed.svg";
 import logo from "./assets/arango-logo.svg";
 import { accountSpec, actions, answer, makeView, ontology, specs as otherSpecs } from "./data.js";
-import { NodePanel } from "./NodePanel.js";
+import { NodePanel, SelectionPanel } from "./NodePanel.js";
 
 const specs = { "Accounts by risk": accountSpec, ...otherSpecs };
 
@@ -71,6 +71,7 @@ declare global {
       /** Where a node is on screen, relative to the page. */
       screen: (id: string) => { x: number; y: number } | null;
       select: (id: string | null) => void;
+      selected: string[];
       ids: () => string[];
       edgeEnds: () => Array<{ source: string; target: string }>;
     };
@@ -181,8 +182,12 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
   const [layout, setLayout] = useState<ArenaLayout>("barnesHut");
   const [speed, setSpeed] = useState("1");
   const [gravity, setGravity] = useState<"strong" | "ordinary">("strong");
-  const [selected, setSelected] = useState<string | null>(null);
-  const [menu, setMenu] = useState<ContextRequest | null>(null);
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  /** The selected node, if there is just one. */
+  const selected = chosen.size === 1 ? [...chosen][0]! : null;
+  const setSelected = useCallback((id: string | null) => setChosen(new Set(id === null ? [] : [id])), []);
+  /** What was asked for, and what was selected before it. */
+  const [menu, setMenu] = useState<(ContextRequest & { before: ReadonlySet<string> }) | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
 
   const full = useMemo(() => makeView(size), [size]);
@@ -226,13 +231,12 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
     [shown, index, arena.apply],
   );
 
-  const expand = useCallback(
-    (id: string) => {
-      const around = (index.touching.get(id) ?? []).map((edge) => (edge.source === id ? edge.target : edge.source));
-      return add([id, ...around], [id]);
-    },
-    [index, add],
+  /** The nodes one edge away from any of `ids`, on screen or not. */
+  const around = useCallback(
+    (ids: readonly string[]) => [...new Set(ids.flatMap((id) => (index.touching.get(id) ?? []).map((edge) => (edge.source === id ? edge.target : edge.source))))],
+    [index],
   );
+  const expand = useCallback((...ids: string[]) => add([...new Set([...ids, ...around(ids)])], ids), [around, add]);
 
   const begin = useCallback(async () => {
     const bank = full.nodes.find((node) => node.class === "Bank")!.id;
@@ -258,6 +262,7 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
   // Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y redo (Cmd on a Mac).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") return setSelected(null);
       if (!(event.ctrlKey || event.metaKey)) return;
       const key = event.key.toLowerCase();
       if (key === "z" && !event.shiftKey) void arena.undo();
@@ -267,11 +272,11 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [arena.undo, arena.redo]);
+  }, [arena.undo, arena.redo, setSelected]);
 
   useEffect(() => {
-    if (selected && arena.graph && !shown.has(selected)) setSelected(null);
-  }, [selected, shown, arena.graph]);
+    if (arena.graph && [...chosen].some((id) => !shown.has(id))) setChosen(new Set([...chosen].filter((id) => shown.has(id))));
+  }, [chosen, shown, arena.graph]);
 
   useEffect(() => {
     window.__cgvArena = {
@@ -290,18 +295,24 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
         return at && box ? { x: box.left + at.x, y: box.top + at.y } : null;
       },
       select: setSelected,
+      selected: [...chosen],
       ids: () => arena.graph?.view.nodes.map((node) => node.id) ?? [],
       edgeEnds: () => arena.graph?.view.edges.map(({ source, target }) => ({ source, target })) ?? [],
     };
-  }, [arena.graph, arena.settled, arena.canUndo, arena.canRedo, arena.pinned, arena.usingWorker, arena.error]);
+  }, [arena.graph, arena.settled, arena.canUndo, arena.canRedo, arena.pinned, arena.usingWorker, arena.error, chosen, setSelected]);
 
   const menuNode = menu?.target === "node" ? index.nodes.get(menu.id) : undefined;
   const menuEdge = menu?.target === "edge" ? index.edges.get(menu.id) : undefined;
+  /** The menu's nodes: all that are selected, if it was opened on one of them. */
+  const menuNodes = useMemo(
+    () => !menuNode ? [] : chosen.has(menuNode.id) ? [...chosen].flatMap((id) => index.nodes.get(id) ?? []) : [menuNode],
+    [menuNode, chosen, index],
+  );
   const context = useMemo<GraphMenuContext>(
-    () => menuNode ? { target: "node", nodes: [menuNode] }
+    () => menuNodes.length > 0 ? { target: "node", nodes: menuNodes }
       : menuEdge ? { target: "edge", ...(menuEdge.property ? { edgeProperty: menuEdge.property } : {}) }
       : { target: "canvas" },
-    [menuNode, menuEdge],
+    [menuNodes, menuEdge],
   );
   const menuGone = (menuNode && !shown.has(menuNode.id)) || (menuEdge && !(shown.has(menuEdge.source) && shown.has(menuEdge.target)));
   useEffect(() => {
@@ -313,21 +324,41 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
   const addAll = () => void add(full.nodes.map((node) => node.id), []);
   const copy = (id: string): GraphMenuCommand => ({ id: "copy", label: "Copy ID", icon: <Copy size={16} />, run: () => void navigator.clipboard?.writeText(id).catch(() => {}) });
   const nameOf = (id: string) => index.nodes.get(id)?.label ?? id;
+  const pinHere = (ids: readonly string[]) => {
+    const at = canvas.current?.positions();
+    if (at) void arena.pinAll(Object.fromEntries(ids.flatMap((id) => { const place = at.get(id); return place ? [[id, place]] : []; })));
+  };
+  const canExpand = (ids: readonly string[]) => around(ids).some((id) => !shown.has(id));
+  const toggle = (id: string) => setChosen((was) => {
+    const next = new Set(was);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
   const commandsFor = (): GraphMenuCommand[] => {
+    if (menu && menuNode && menuNodes.length > 1) {
+      const ids = menuNodes.map((node) => node.id);
+      const loose = ids.filter((id) => !arena.pinned.has(id));
+      return [
+        { id: "expand", label: "Expand", icon: <Maximize2 size={16} />, disabled: !canExpand(ids), disabledReason: "All neighbors are shown", run: () => void expand(...ids) },
+        loose.length > 0
+          ? { id: "pin", label: "Pin", icon: <Pin size={16} />, run: () => pinHere(loose) }
+          : { id: "unpin", label: "Unpin", icon: <PinOff size={16} />, run: () => void arena.unpin(ids) },
+        { id: "deselect", label: "Remove from selection", icon: <CircleMinus size={16} />, run: () => toggle(menuNode.id) },
+        { id: "remove", label: "Remove from view", icon: <Trash2 size={16} />, run: () => void arena.apply({ removeNodeIds: ids }) },
+      ];
+    }
     if (menuNode) {
       const { id } = menuNode;
-      const around = new Set((index.touching.get(id) ?? []).map((edge) => (edge.source === id ? edge.target : edge.source)).filter((other) => other !== id));
-      const near = [...around].filter((other) => shown.has(other)).length;
+      const near = around([id]).filter((other) => other !== id && shown.has(other)).length;
       const pinned = arena.pinned.has(id);
+      const before = menu?.before ?? chosen;
       return [
-        { id: "expand", label: "Expand", icon: <Maximize2 size={16} />, disabled: near === around.size, disabledReason: "All neighbors are shown", run: () => void expand(id) },
+        ...(before.size > 0 && !before.has(id) ? [{ id: "select", label: "Add to selection", icon: <CirclePlus size={16} />, run: () => setChosen(new Set([...before, id])) }] : []),
+        { id: "expand", label: "Expand", icon: <Maximize2 size={16} />, disabled: !canExpand([id]), disabledReason: "All neighbors are shown", run: () => void expand(id) },
         { id: "collapse", label: "Collapse", icon: <Minimize2 size={16} />, disabled: near === 0, disabledReason: "No neighbors are shown", run: () => void arena.collapse(id) },
         pinned
           ? { id: "unpin", label: "Unpin", icon: <PinOff size={16} />, run: () => void arena.unpin([id]) }
-          : { id: "pin", label: "Pin", icon: <Pin size={16} />, run: () => {
-              const at = canvas.current?.positions().get(id);
-              if (at) void arena.pin(id, at);
-            } },
+          : { id: "pin", label: "Pin", icon: <Pin size={16} />, run: () => pinHere([id]) },
         { id: "center", label: "Center", icon: <LocateFixed size={16} />, run: () => canvas.current?.focusNode(id) },
         copy(id),
         { id: "remove", label: "Remove from view", icon: <Trash2 size={16} />, run: () => void arena.apply({ removeNodeIds: [id] }) },
@@ -341,13 +372,14 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
     }
     return [
       { id: "fit", label: "Fit to screen", icon: <Scan size={16} />, run: () => canvas.current?.fitAll() },
+      ...(shown.size > 0 ? [{ id: "select", label: "Select all", icon: <SquareDashedMousePointer size={16} />, run: () => setChosen(shown) }] : []),
       ...(arena.pinned.size > 0 ? [{ id: "unpin", label: "Unpin all", icon: <PinOff size={16} />, run: () => void arena.unpin([...arena.pinned]) }] : []),
       ...(remaining > 0 ? [{ id: "all", label: `Add all ${full.nodes.length.toLocaleString("en-US")}`, icon: <Plus size={16} />, run: addAll }] : []),
     ];
   };
-  /** Where a relationship leads from the menu's node. */
+  /** Where a relationship leads from the menu's nodes. */
   const along = (property: string | undefined) =>
-    (index.touching.get(menuNode?.id ?? "") ?? []).filter((edge) => edge.source === menuNode?.id && edge.property === property).map((edge) => edge.target);
+    menuNodes.flatMap(({ id }) => (index.touching.get(id) ?? []).filter((edge) => edge.source === id && edge.property === property).map((edge) => edge.target));
   const refine = (item: ContextMenuItem): ContextMenuItem | null => {
     if (item.kind !== "expand" || item.disabled) return item;
     const ends = along(item.propertyIri);
@@ -356,8 +388,10 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
   };
   const choose = (item: ContextMenuItem) => {
     if (menu === null || menu.target === "canvas") return;
-    if (item.kind === "expand") void add(along(item.propertyIri), [menu.id]);
-    else void add(answer(item.id, menu.id, full.edges), menuEdge ? [menuEdge.target] : [menu.id]);
+    const from = menuEdge ? [menuEdge.target] : menuNodes.map((node) => node.id);
+    const found = item.kind === "expand" ? along(item.propertyIri)
+      : (menuEdge ? [menuEdge.id] : from).flatMap((id) => answer(item.id, id, full.edges));
+    void add([...new Set(found)], from);
   };
   const empty = started.current && arena.graph !== null && shown.size === 0;
   return (
@@ -380,15 +414,16 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
             incremental
             nodeScale="graph"
             positions={arena.positions}
-            selected={selected}
+            selected={chosen}
             pinned={arena.pinned}
             emptyMessage=""
-            onSelect={setSelected}
+            onSelect={(id, { add: more }) => (more ? toggle(id) : setSelected(id))}
+            onSelectBox={(ids) => setChosen(new Set([...chosen, ...ids]))}
             onClearSelection={() => setSelected(null)}
             onNodeDrop={arena.pin}
             onContextMenu={(request) => {
-              if (request.target === "node") setSelected(request.id);
-              setMenu(request);
+              if (request.target === "node" && !chosen.has(request.id)) setSelected(request.id);
+              setMenu({ ...request, before: chosen });
             }}
           />
         </div>
@@ -403,7 +438,8 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
             onChoose={choose}
             onClose={() => setMenu(null)}
             theme={theme}
-            {...(menuNode ? { title: menuNode.label }
+            {...(menuNodes.length > 1 ? { title: `${menuNodes.length.toLocaleString("en-US")} nodes` }
+              : menuNode ? { title: menuNode.label }
               : menuEdge ? { title: `${nameOf(menuEdge.source)} ${edgeDelta(menuEdge).label?.toLowerCase() || "linked to"} ${nameOf(menuEdge.target)}` } : {})}
           />
         )}
@@ -420,7 +456,21 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
         )}
       </main>
       <aside className="inspector" aria-label="Details">
-        <NodePanel
+        {chosen.size > 1 ? (
+          <SelectionPanel
+            ids={chosen}
+            graph={arena.graph}
+            ontology={ontology}
+            nodes={index.nodes}
+            canExpand={canExpand([...chosen])}
+            allPinned={[...chosen].every((id) => arena.pinned.has(id))}
+            onExpand={() => void expand(...chosen)}
+            onPin={() => pinHere([...chosen].filter((id) => !arena.pinned.has(id)))}
+            onUnpin={() => void arena.unpin([...chosen])}
+            onClear={() => setSelected(null)}
+            onSelect={setSelected}
+          />
+        ) : <NodePanel
           node={selected ? index.nodes.get(selected) : undefined}
           graph={arena.graph}
           ontology={ontology}
@@ -431,7 +481,7 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
           onCollapse={(id) => void arena.collapse(id)}
           onUnpin={(id) => void arena.unpin([id])}
           onGoTo={(id) => void goTo(id)}
-        />
+        />}
         {shown.size > 0 && <section className="card"><GraphLegend graph={arena.graph} ontology={ontology} style={{ color: "inherit" }} /></section>}
         <details className="card">
           <summary>Settings</summary>

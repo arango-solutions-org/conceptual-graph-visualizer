@@ -4,20 +4,30 @@
 import { edgeAt } from "./edgeAt.js";
 import type { CanvasGraph } from "./graph.js";
 
-type NodeEvent = { node: string };
+type ClickEvent = { event?: { original?: object; preventSigmaDefault?(): void } };
+type NodeEvent = { node: string } & ClickEvent;
 
 export interface NodeEventSource {
-  on(event: "enterNode" | "leaveNode" | "clickNode", handler: (e: NodeEvent) => void): unknown;
-  on(event: "clickStage", handler: () => void): unknown;
+  on(event: "enterNode" | "leaveNode" | "clickNode" | "doubleClickNode", handler: (e: NodeEvent) => void): unknown;
+  on(event: "clickStage", handler: (e?: ClickEvent) => void): unknown;
   refresh(): void;
 }
 
 export interface InteractionCallbacks {
-  /** A node was clicked: its id as the view gave it. */
-  onSelect?: (id: string) => void;
-  /** The empty stage was clicked. */
+  /**
+   * A node was clicked: its id as the view gave it. `add` is true with Shift, Ctrl or Cmd held:
+   * add it to the selection, or take it out if it is there.
+   */
+  onSelect?: (id: string, how: { add: boolean }) => void;
+  /** The empty stage was clicked, without a key that adds to the selection. */
   onClearSelection?: () => void;
   onHover?: (id: string | null) => void;
+}
+
+/** Shift, Ctrl or Cmd: keep what is selected. */
+function adds({ event }: ClickEvent): boolean {
+  const { shiftKey, ctrlKey, metaKey } = (event?.original ?? {}) as { shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean };
+  return Boolean(shiftKey || ctrlKey || metaKey);
 }
 
 export interface PointerPoint {
@@ -53,6 +63,8 @@ export interface NodeDrag {
   holding: () => string | null;
   /** Lets go of a node that has not moved yet, as when the press turns out to ask for a menu. */
   cancel: () => void;
+  /** The latest press on a node moved it. */
+  moved: () => boolean;
 }
 
 /** The pointer has to go this many pixels before a press on a node is a drag and not a click. */
@@ -129,7 +141,7 @@ export function bindNodeDrag(
     dragged = null;
     cursor("");
   };
-  return { dragging: () => dragged, holding: () => (moved ? dragged : null), cancel };
+  return { dragging: () => dragged, holding: () => (moved ? dragged : null), cancel, moved: () => moved };
 }
 
 /** A menu was asked for: what on, and where, in pixels from the window's top left. */
@@ -213,6 +225,75 @@ export function bindContextMenu(
   };
 }
 
+/** Enough of Sigma to draw a box on the stage. */
+export interface BoxSource {
+  on(event: "downStage", handler: (e: { event: PressPoint }) => void): unknown;
+  on(event: "downNode", handler: () => void): unknown;
+  on(event: "moveBody", handler: (e: { event: PointerPoint }) => void): unknown;
+  on(event: "upNode" | "upStage", handler: () => void): unknown;
+  graphToViewport(at: { x: number; y: number }): { x: number; y: number };
+}
+
+export interface Rect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Shift and a drag on the stage draw a box. `callback` hears the nodes whose middle is in it, and
+ * `draw` the box in pixels as it grows, then null. While `callback` gives nothing, the drag pans.
+ * `drawing` is true from the press to the release. `drew` says whether the latest press drew a box,
+ * so that its release is not a click.
+ */
+export function bindBoxSelect(
+  renderer: BoxSource,
+  graph: CanvasGraph,
+  callback: () => ((ids: string[]) => void) | undefined,
+  draw: (box: Rect | null) => void,
+): { drawing: () => boolean; drew: () => boolean } {
+  let from: { x: number; y: number } | null = null;
+  let box: Rect | null = null;
+  let drew = false;
+  renderer.on("downNode", () => {
+    drew = false;
+  });
+  renderer.on("downStage", ({ event }) => {
+    drew = false;
+    const { button, shiftKey } = (event.original ?? {}) as { button?: number; shiftKey?: boolean };
+    from = button === 0 && shiftKey && callback() ? { x: event.x, y: event.y } : null;
+  });
+  renderer.on("moveBody", ({ event }) => {
+    if (!from) return;
+    event.preventSigmaDefault();
+    if (!box && Math.hypot(event.x - from.x, event.y - from.y) < DRAG_DISTANCE) return;
+    box = {
+      left: Math.min(from.x, event.x), top: Math.min(from.y, event.y),
+      width: Math.abs(event.x - from.x), height: Math.abs(event.y - from.y),
+    };
+    drew = true;
+    draw(box);
+  });
+  const finish = () => {
+    const drawn = box;
+    from = null;
+    box = null;
+    if (!drawn) return;
+    draw(null);
+    const inside: string[] = [];
+    graph.forEachNode((id, { x, y, hidden }) => {
+      const at = renderer.graphToViewport({ x, y });
+      const [right, down] = [at.x - drawn.left, at.y - drawn.top];
+      if (!hidden && right >= 0 && right <= drawn.width && down >= 0 && down <= drawn.height) inside.push(id);
+    });
+    if (inside.length > 0) callback()?.(inside);
+  };
+  renderer.on("upNode", finish);
+  renderer.on("upStage", finish);
+  return { drawing: () => from !== null, drew: () => drew };
+}
+
 export function bindInteractions(
   renderer: NodeEventSource,
   graph: CanvasGraph,
@@ -228,10 +309,17 @@ export function bindInteractions(
     renderer.refresh();
     callbacks().onHover?.(null);
   });
-  renderer.on("clickNode", ({ node }) => {
-    callbacks().onSelect?.(node);
+  renderer.on("clickNode", (e) => {
+    callbacks().onSelect?.(e.node, { add: adds(e) });
   });
-  renderer.on("clickStage", () => {
-    callbacks().onClearSelection?.();
+  // Sigma takes two quick clicks for a double click and zooms, even on two different nodes. While
+  // adding to a selection they are two clicks.
+  renderer.on("doubleClickNode", (e) => {
+    if (!adds(e)) return;
+    e.event?.preventSigmaDefault?.();
+    callbacks().onSelect?.(e.node, { add: true });
+  });
+  renderer.on("clickStage", (e) => {
+    if (!adds(e ?? {})) callbacks().onClearSelection?.();
   });
 }

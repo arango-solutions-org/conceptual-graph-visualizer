@@ -10,7 +10,8 @@
 // On the arena page it checks, on a worker and on the main thread, that the layout runs in
 // steps and comes to rest, that expand, collapse, drag-to-pin, undo, and redo work, that a
 // choice of layout or style is undone in its turn, that a right-click opens a menu for the node,
-// the edge or the canvas it is on, that a change moves the nodes already on screen only a little,
+// the edge or the canvas it is on, that Shift-clicks and a box select several nodes to act on at
+// once, that a change moves the nodes already on screen only a little,
 // that the picture holds still under someone who has zoomed in, and that light and dark mode
 // move no node.
 //
@@ -505,6 +506,67 @@ for (const which of ["worker", "allowed"]) {
   await page.waitForFunction(() => window.__cgvArena.pinned.length === 0, null, { timeout: 5000 });
   check(true, `${where}: removing a node from the menu is undone, and so is the pin before it`);
   await rest();
+
+  // Several nodes: Shift-clicks in quick succession, a box, and one command for all of them.
+  await button("Fit to screen").click();
+  await page.waitForTimeout(300);
+  const chosenNow = () => page.evaluate(() => window.__cgvArena.selected);
+  const trio = (await page.evaluate(() => window.__cgvArena.ids())).filter((id) => id.startsWith("urn:cgv:Account:")).slice(0, 3);
+  const spots = await Promise.all(trio.map(screenOf));
+  const bank = (await page.evaluate(() => window.__cgvArena.ids())).find((id) => id.includes("bank-"));
+  const bankAt = await screenOf(bank);
+  await page.mouse.click(spots[0].x, spots[0].y);
+  await page.keyboard.down("Shift");
+  await page.mouse.click(spots[1].x, spots[1].y);
+  await page.mouse.click(spots[2].x, spots[2].y);
+  await page.keyboard.up("Shift");
+  await page.waitForTimeout(400);
+  const bankStill = await screenOf(bank);
+  check(same((await chosenNow()).sort(), [...trio].sort()) && Math.hypot(bankStill.x - bankAt.x, bankStill.y - bankAt.y) < 1, `${where}: quick Shift-clicks select several nodes and do not zoom`);
+  await shot(page, `11-arena-${which}-several`);
+  await page.mouse.click(spots[1].x, spots[1].y, { button: "right" });
+  const shared = await menu.getByRole("menuitem").allInnerTexts();
+  check(shared.includes("Expand Owned by") && !shared.includes("Collapse") && (await menu.getAttribute("aria-label")) === "3 nodes", `${where}: a right-click on one of them opens a menu for all (${shared.join(", ")})`);
+  await shot(page, `11-arena-${which}-several-menu`);
+  await item("Pin").click();
+  await page.waitForFunction(() => window.__cgvArena.pinned.length === 3, null, { timeout: 5000 });
+  await rest();
+  await button("Undo").click();
+  await page.waitForFunction(() => window.__cgvArena.pinned.length === 0, null, { timeout: 5000 });
+  check((await chosenNow()).length === 3, `${where}: pinning three nodes is one step to undo`);
+  await rest();
+  await page.keyboard.press("Escape");
+  check((await chosenNow()).length === 0, `${where}: Escape clears the selection`);
+  // A box over the left half of the canvas, from an empty corner to the middle of the bottom edge.
+  const area = await page.locator(".canvas").boundingBox();
+  const middle = area.x + area.width / 2;
+  await page.waitForTimeout(800); // The view follows the layout for a moment after it rests.
+  const before2 = await screenOf(bank);
+  await page.keyboard.down("Shift");
+  await page.mouse.move(area.x + 3, area.y + 3);
+  await page.mouse.down();
+  await page.mouse.move(middle, area.y + area.height - 3, { steps: 6 });
+  await shot(page, `11-arena-${which}-box`);
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  const boxed = await chosenNow();
+  const left = await page.evaluate((x) => window.__cgvArena.ids().filter((id) => window.__cgvArena.screen(id).x <= x), middle);
+  const after2 = await screenOf(bank);
+  check(boxed.length > 1 && same([...boxed].sort(), left.sort()) && Math.hypot(after2.x - before2.x, after2.y - before2.y) < 1 && (await page.evaluate(() => String(getSelection()))) === "",
+    `${where}: Shift and a drag select the ${boxed.length} nodes in the box, without panning`);
+  // Dragging one of them moves that one and keeps the selection.
+  const one = boxed.find((id) => id.startsWith("urn:cgv:Account:"));
+  const grip = await screenOf(one);
+  await page.mouse.move(grip.x, grip.y);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 30, grip.y + 20, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForFunction((id) => window.__cgvArena.pinned.includes(id), one, { timeout: 5000 });
+  check((await chosenNow()).length === boxed.length, `${where}: dragging one of them keeps the selection`);
+  await button("Undo").click();
+  await page.waitForFunction(() => window.__cgvArena.pinned.length === 0, null, { timeout: 5000 });
+  await rest();
+  await page.keyboard.press("Escape");
 
   // A layout chosen while the last one is still running, with a new style on its way: undo goes
   // back to about where the nodes were, not to the new layout.

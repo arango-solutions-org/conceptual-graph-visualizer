@@ -18,7 +18,7 @@ import { CHROME } from "./chrome.js";
 import { fadeColor } from "./color.js";
 import { FADED_EDGE, FADED_NODE, focusOn, type Focus } from "./focus.js";
 import { drawNodeHover } from "./hover.js";
-import { bindContextMenu, bindInteractions, bindNodeDrag, type ContextRequest, type InteractionCallbacks, type NodeDrag } from "./interaction.js";
+import { bindBoxSelect, bindContextMenu, bindInteractions, bindNodeDrag, type ContextRequest, type InteractionCallbacks, type NodeDrag } from "./interaction.js";
 import { createLabelLayer } from "./labels.js";
 import type { PositionFrame, PositionStream } from "./positions.js";
 import { NodeShapeProgram } from "./shapeProgram.js";
@@ -27,8 +27,13 @@ import { approach, atLeast, extentOf, reducedMotion, type ViewBox } from "./view
 export interface GraphCanvasProps extends InteractionCallbacks {
   /** From `useConceptualGraph`. Null draws nothing yet. */
   graph: ResolvedGraph | null;
-  /** The selected node's id; drawn highlighted. */
-  selected?: string | null;
+  /** The selected node's id, or the ids of several; drawn with a ring. */
+  selected?: string | ReadonlySet<string> | null;
+  /**
+   * Shift and a drag on the empty canvas drew a box around these nodes: add them to the
+   * selection. Without this, such a drag pans.
+   */
+  onSelectBox?: (ids: string[]) => void;
   /** Nodes held in place, such as `useGraphArena`'s `pinned`; drawn with a dot in the middle. */
   pinned?: ReadonlySet<string>;
   /**
@@ -82,6 +87,17 @@ const LARGEST_SCALE = 1.25;
 /** How much of the way the view box goes toward the graph on each frame. */
 const EASE = 0.14;
 const NO_PINS: ReadonlySet<string> = new Set();
+
+interface Chosen {
+  ids: ReadonlySet<string>;
+  /** The selected node with its neighbours, if there is just one. */
+  focus: Focus | null;
+}
+
+function chosenIn(graph: CanvasGraph, selected: string | ReadonlySet<string> | null): Chosen {
+  const ids: ReadonlySet<string> = selected === null ? new Set() : typeof selected === "string" ? new Set([selected]) : selected;
+  return { ids, focus: ids.size === 1 ? focusOn(graph, [...ids][0]!) : null };
+}
 
 /** The box the fitted camera should show, for a canvas of this size. */
 function targetBox(renderer: Renderer, graph: CanvasGraph, nodeScale: "screen" | "graph"): ViewBox | null {
@@ -138,6 +154,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     onSelect,
     onClearSelection,
     onHover,
+    onSelectBox,
     onNodeDrop,
     onContextMenu,
   },
@@ -169,14 +186,15 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   dropRef.current = onNodeDrop;
   const contextRef = useRef(onContextMenu);
   contextRef.current = onContextMenu;
+  const boxRef = useRef(onSelectBox);
+  boxRef.current = onSelectBox;
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
   const pinnedRef = useRef(pinned);
   pinnedRef.current = pinned;
   /** What the pointer is on, with its neighbours. */
   const hoverRef = useRef<Focus | null>(null);
-  /** The selected node, with its neighbours. */
-  const chosenRef = useRef<Focus | null>(null);
+  const chosenRef = useRef<Chosen>({ ids: new Set(), focus: null });
   /** Draws on the next frame and moves the view box a step; keeps going until it arrives. */
   const drawRef = useRef<() => void>(() => {});
   /** Starts moving the view box, if the graph has outgrown it or shrunk. */
@@ -202,15 +220,15 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     graphRef.current = graph;
     paintedRef.current = current;
     hoverRef.current = null;
-    chosenRef.current = focusOn(graph, selectedRef.current);
+    chosenRef.current = chosenIn(graph, selectedRef.current);
     const chrome = () => CHROME[paintedRef.current?.columns.theme ?? current.columns.theme];
     const labels = createLabelLayer(() => sigmaRef.current, () => ({
       chrome: chrome(),
-      focus: hoverRef.current?.node ?? chosenRef.current?.node ?? null,
+      focus: hoverRef.current?.node ?? chosenRef.current.focus?.node ?? null,
       hovered: hoverRef.current !== null,
       priority: (id) => {
-        const focus = hoverRef.current ?? chosenRef.current;
-        return id === focus?.node ? 2 : focus?.near.has(id) ? 1 : 0;
+        const focus = hoverRef.current ?? chosenRef.current.focus;
+        return id === focus?.node ? 2 : focus?.near.has(id) || chosenRef.current.ids.has(id) ? 1 : 0;
       },
     }));
     const renderer: Renderer = new Sigma<NodeAttributes, EdgeAttributes>(graph, container, {
@@ -237,21 +255,24 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       nodeReducer: (node, data) => {
         const [hover, chosen] = [hoverRef.current, chosenRef.current];
         const out = { ...data } as typeof data & { zIndex?: number; forceLabel?: boolean };
-        if (node === chosen?.node) out.ringColor = chrome().selected;
+        if (chosen.ids.has(node)) out.ringColor = chrome().selected;
         if (pinnedRef.current.has(node)) out.pinColor = chrome().background;
-        const focus = hover ?? chosen;
+        const focus = hover ?? chosen.focus;
         if (focus?.near.has(node)) {
           out.forceLabel = true;
           out.zIndex = node === focus.node ? 2 : 1;
-        } else if (hover) {
+        } else if (hover && !chosen.ids.has(node)) {
           out.color = fadeColor(data.color, FADED_NODE);
           out.borderColor = fadeColor(data.borderColor, FADED_NODE);
           out.label = null;
+        } else if (chosen.ids.has(node)) {
+          out.forceLabel = true;
+          out.zIndex = 1;
         }
         return out;
       },
       edgeReducer: (edge, data) => {
-        const focus = hoverRef.current ?? chosenRef.current;
+        const focus = hoverRef.current ?? chosenRef.current.focus;
         if (!focus || !graph.hasEdge(edge)) return data;
         const touches = graph.source(edge) === focus.node || graph.target(edge) === focus.node;
         if (touches) return { ...data, zIndex: 1 };
@@ -270,9 +291,34 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     });
     let killed = false;
     bindInteractions(renderer, graph, () => {
-      const { onHover } = callbacksRef.current;
-      // Lifting the finger that asked for a menu is not a click.
-      return menu.asked() ? { ...(onHover ? { onHover } : {}) } : callbacksRef.current;
+      const { onHover, onSelect, onClearSelection } = callbacksRef.current;
+      const hearing: InteractionCallbacks = { ...(onHover ? { onHover } : {}) };
+      // Letting go after a menu or a box is not a click.
+      if (menu.asked() || box.drew()) return hearing;
+      return {
+        ...hearing,
+        ...(onClearSelection ? { onClearSelection } : {}),
+        onSelect: (id, how) => {
+          // Nor does moving one of several selected nodes choose it alone.
+          if (dragRef.current?.moved() && (how.add || chosenRef.current.ids.size > 1)) return;
+          onSelect?.(id, how);
+        },
+      };
+    });
+    let outline: HTMLElement | null = null;
+    const box = bindBoxSelect(renderer, graph, () => boxRef.current, (rect) => {
+      if (!rect) {
+        outline?.remove();
+        outline = null;
+        return;
+      }
+      if (!outline) {
+        outline = document.createElement("div");
+        const color = chrome().selected;
+        Object.assign(outline.style, { position: "absolute", pointerEvents: "none", boxSizing: "border-box", border: `1px solid ${color}`, background: `color-mix(in srgb, ${color} 10%, transparent)` });
+        container.append(outline);
+      }
+      for (const side of ["left", "top", "width", "height"] as const) outline.style[side] = `${rect[side]}px`;
     });
     /** Puts nodes that were held through a layout frame where that frame has them. */
     const catchUp = () => {
@@ -316,12 +362,13 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     let frame = 0;
     /** Where the view box goes next, or null if it should stay. */
     const nextBox = (): { box: ViewBox; arrived: boolean } | null => {
-      // Someone who has moved the camera, or is holding a node, is looking at something.
-      if (!isFitted(renderer.getCamera().getState()) || dragRef.current?.dragging()) return null;
-      const box = renderer.getCustomBBox() as ViewBox | null;
+      // Someone who has moved the camera, or is holding a node or drawing a box, is looking at
+      // something.
+      if (!isFitted(renderer.getCamera().getState()) || dragRef.current?.dragging() || box.drawing()) return null;
+      const now = renderer.getCustomBBox() as ViewBox | null;
       const target = targetBox(renderer, graph, nodeScale);
       if (!target) return null;
-      const next = box ? approach(box, target, reducedMotion() ? 1 : EASE) : target;
+      const next = now ? approach(now, target, reducedMotion() ? 1 : EASE) : target;
       return { box: next, arrived: next === target };
     };
     const tick = () => {
@@ -399,6 +446,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     return () => {
       killed = true;
       menu.stop();
+      outline?.remove();
       cancelAnimationFrame(frame);
       drawRef.current = () => {};
       easeRef.current = () => {};
@@ -449,7 +497,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     if (themeChanged) applyTheme(renderer, resolved.columns.theme);
     // The neighbours may have changed, and the node itself may be gone.
     hoverRef.current = focusOn(graph, hoverRef.current?.node ?? null);
-    chosenRef.current = focusOn(graph, selectedRef.current);
+    chosenRef.current = chosenIn(graph, selectedRef.current);
     // Now, not on the next frame: a changed setting empties sigma's index until it renders, and
     // another repaint before then would throw.
     renderer.refresh();
@@ -469,7 +517,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   }, [positions]);
 
   useEffect(() => {
-    if (graphRef.current) chosenRef.current = focusOn(graphRef.current, selected);
+    if (graphRef.current) chosenRef.current = chosenIn(graphRef.current, selected);
     sigmaRef.current?.refresh();
   }, [selected, pinned]);
 
