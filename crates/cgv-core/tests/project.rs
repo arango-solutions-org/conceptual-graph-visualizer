@@ -57,6 +57,9 @@ fn two_results_about_one_entity_are_one_node_in_an_arena() {
     assert_eq!(node["label"], "Household");
     assert_eq!(node["attributes"], json!({ "accountId": "A-1", "name": "Household", "limit": 500 }));
     assert_eq!(node["attributeState"], json!({ "accountId": "present", "name": "present", "limit": "present" }));
+    // A host may still call it something else.
+    let renamed = json!({ "handle": handle, "upsertNodes": [{ "id": node["id"], "label": "Ours" }] });
+    assert_eq!(ok("applyDelta", &renamed)["upserted"][0]["label"], "Ours");
     assert_eq!(ok("describeArena", &json!({ "handle": handle }))["nodes"].as_array().unwrap().len(), 1);
     ok("closeArena", &json!({ "handle": handle }));
 }

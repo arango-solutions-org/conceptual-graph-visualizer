@@ -8,7 +8,7 @@
 //!
 //! Nothing is guessed from a field's name or a value's looks. A store's document id never leaves:
 //! an entity without a declared key gets an ephemeral id, and a value that may be a document id
-//! but that neither the service nor the ontology explains is reported instead of shown.
+//! but that the ontology does not explain is reported instead of shown.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -213,6 +213,8 @@ fn local_name(iri: &str) -> &str {
 struct Reader<'a> {
     index: &'a OntologyIndex<'a>,
     properties: BTreeMap<&'a str, &'a PropertyDef>,
+    /// Properties that a class names as its key or label.
+    named: BTreeSet<&'a str>,
     terms: &'a BTreeMap<String, Value>,
     /// Variables that are the subject of a pattern: RDF has no literal subjects.
     subjects: BTreeSet<&'a str>,
@@ -241,6 +243,7 @@ impl<'a> Reader<'a> {
             Some("object") if pattern.kind.as_deref() == Some("property") => {}
             Some("object") => return Kind::Relationship,
             Some("datatype") => return Kind::Property,
+            None if self.named.contains(predicate) => return Kind::Property,
             _ => {}
         }
         match &pattern.object {
@@ -356,9 +359,8 @@ impl<'a> Reader<'a> {
         match datatype.unwrap_or(range) {
             "string" => Some(Value::String(text.to_string())),
             "boolean" => text.parse().ok().map(Value::Bool),
-            "number" | "integer" | "int" | "long" | "decimal" | "double" | "float" => {
-                serde_json::from_str::<Number>(text).ok().map(Value::Number)
-            }
+            "integer" | "int" | "long" => text.parse::<i64>().ok().map(Value::from),
+            "number" | "decimal" | "double" | "float" => serde_json::from_str::<Number>(text).ok().map(Value::Number),
             _ => None,
         }
     }
@@ -439,6 +441,12 @@ pub fn project(input: ProjectIn) -> Projection {
     let mut reader = Reader {
         index: &index,
         properties: ontology.properties.iter().map(|p| (p.iri.as_str(), p)).collect(),
+        named: ontology
+            .classes
+            .iter()
+            .flat_map(|class| class.key_fields.iter().chain(&class.label_property))
+            .map(String::as_str)
+            .collect(),
         terms: &terms,
         subjects: patterns
             .iter()
@@ -480,12 +488,12 @@ pub fn project(input: ProjectIn) -> Projection {
                 rules.insert(class.clone(), rule);
             }
         }
-        // Of several classes, one whose keys it has, and always the same one.
+        // Of several classes, one whose keys it has, and rather one that the rows state: asking for
+        // one more property must not change an id.
         let lacks = |rule: &KeyRule| rule.keys.is_empty() || rule.keys.iter().any(|key| single(&entity, key).is_none());
-        let chosen = known
-            .iter()
-            .map(|class| (*class, &rules[*class]))
-            .min_by_key(|(class, rule)| (lacks(rule), rule.keys.is_empty(), &rule.root, &rule.keys, *class));
+        let chosen = known.iter().map(|class| (*class, &rules[*class])).min_by_key(|(class, rule)| {
+            (lacks(rule), rule.keys.is_empty(), !entity.asserted.contains(*class), &rule.root, &rule.keys, *class)
+        });
         let (root, keys) = chosen.map_or(("Unclassed", &[][..]), |(_, rule)| (rule.root.as_str(), &rule.keys[..]));
         let mut held = Map::new();
         for key in keys {
@@ -590,9 +598,11 @@ pub fn project(input: ProjectIn) -> Projection {
                 };
                 properties.values().copied().filter(has).map(|p| p.iri.as_str()).collect()
             });
+            let names = resolution.chain.iter().filter_map(|class| index.class(class)?.label_property.as_deref());
             let states: Map<String, Value> = asked
                 .iter()
                 .copied()
+                .chain(names)
                 .chain(entity.unloaded.iter().map(String::as_str))
                 .filter(|property| !attributes.contains_key(*property))
                 .map(|property| (property.to_string(), json!("partial")))

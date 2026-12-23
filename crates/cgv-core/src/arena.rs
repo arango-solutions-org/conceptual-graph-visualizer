@@ -459,7 +459,7 @@ fn blank_node(id: &str) -> ArenaNode {
 
 /// Merges a delta into a node. An existing placed node keeps its coordinates.
 fn merge_node(node: &mut ArenaNode, delta: &DeltaNode, name_properties: &[String]) {
-    // A node that has its name keeps it when a delta that did not load the name brings a stand-in.
+    // A node that has its name keeps it when a delta that says it did not load the name brings a stand-in.
     let named = name_properties.iter().any(|property| {
         !node.label.is_empty()
             && node.attributes.get(property).is_some_and(|name| {
@@ -467,6 +467,7 @@ fn merge_node(node: &mut ArenaNode, delta: &DeltaNode, name_properties: &[String
                 text == node.label
             })
             && !delta.attributes.as_ref().is_some_and(|attributes| attributes.contains_key(property))
+            && delta.attribute_state.as_ref().and_then(|states| states.get(property)).is_some_and(|s| s == "partial")
     });
     if let Some(label) = delta.label.as_ref().filter(|_| !named) {
         node.label = label.clone();

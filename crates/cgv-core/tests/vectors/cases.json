@@ -24796,7 +24796,7 @@
         "iri": "https://example.org/bank#vat"
        },
        "object": {
-        "literal": "77"
+        "literal": "077"
        },
        "kind": "property"
       },
@@ -24819,6 +24819,310 @@
   },
   "expect": {
    "/ok/nodes/0/id": "urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Party:https%3A%2F%2Fexample.org%2Fbank%23vat=77&https%3A%2F%2Fexample.org%2Fbank%23country=DE"
+  }
+ },
+ {
+  "name": "project: one more property, the key of another class, does not change an id",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Party",
+      "label": "Party",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Company",
+      "label": "Company",
+      "keyFields": [
+       "https://example.org/bank#vat",
+       "https://example.org/bank#country"
+      ],
+      "labelProperty": "https://example.org/bank#trade"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#Company",
+      "superClass": "https://example.org/bank#Party",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#country",
+      "label": "country",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Company"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#vat",
+      "label": "vat",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Company"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#integer"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "c": "customers/1",
+      "i": "C-1",
+      "a": "A-1"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "c"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Customer"
+       },
+       "kind": "type"
+      },
+      {
+       "subject": {
+        "var": "c"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#customerId"
+       },
+       "object": {
+        "var": "i"
+       },
+       "kind": "property"
+      },
+      {
+       "subject": {
+        "var": "c"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#accountId"
+       },
+       "object": {
+        "var": "a"
+       },
+       "kind": "property"
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes/0/id": "urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Customer:https%3A%2F%2Fexample.org%2Fbank%23customerId=C-1",
+   "/ok/nodes/0/locator/classIri": "https://example.org/bank#Customer"
+  }
+ },
+ {
+  "name": "project: a key and a label with no definition of their own are read",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Part",
+      "label": "Part",
+      "keyFields": [
+       "https://example.org/bank#sku"
+      ],
+      "labelProperty": "https://example.org/bank#title"
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "p": "parts/1",
+      "s": "AB/12",
+      "t": "Nut 3/4"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "p"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Part"
+       }
+      },
+      {
+       "subject": {
+        "var": "p"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#sku"
+       },
+       "object": {
+        "var": "s"
+       },
+       "kind": "property"
+      },
+      {
+       "subject": {
+        "var": "p"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#title"
+       },
+       "object": {
+        "var": "t"
+       },
+       "kind": "property"
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes/0/identityKind": "canonical",
+   "/ok/nodes/0/label": "Nut 3/4",
+   "/ok/report/ambiguous": []
   }
  },
  {

@@ -763,7 +763,16 @@ COMPANY_FACTS = {"/ok/nodes/0/identityKind": "canonical", "/ok/nodes/0/label": "
 projected("a company called a company", COMPANY_FACTS, COMPANY, [pattern("?c a Company", "type"), *COMPANY_KEYS])
 projected("a company called a party is the same node", COMPANY_FACTS, COMPANY, [pattern("?c a Party", "type"), *COMPANY_KEYS])
 projected("a key given as a constant", {"/ok/nodes/0/id": COMPANY_FACTS["/ok/nodes/0/id"]}, [{"c": "parties/1"}],
-          [pattern("?c a Company", "type"), pattern('?c vat "77"', "property"), pattern('?c country "DE"', "property")])
+          [pattern("?c a Company", "type"), pattern('?c vat "077"', "property"), pattern('?c country "DE"', "property")])
+projected("one more property, the key of another class, does not change an id",
+          {"/ok/nodes/0/id": bank_id("Customer", "customerId", "C-1"), "/ok/nodes/0/locator/classIri": BANK + "Customer"},
+          [{"c": "customers/1", "i": "C-1", "a": "A-1"}],
+          [pattern("?c a Customer", "type"), pattern("?c customerId ?i", "property"), pattern("?c accountId ?a", "property")])
+projected("a key and a label with no definition of their own are read",
+          {"/ok/nodes/0/identityKind": "canonical", "/ok/nodes/0/label": "Nut 3/4", "/ok/report/ambiguous": []},
+          [{"p": "parts/1", "s": "AB/12", "t": "Nut 3/4"}],
+          [pattern("?p a Part"), pattern("?p sku ?s", "property"), pattern("?p title ?t", "property")],
+          ontology={"ref": BANK_ONTOLOGY["ref"], "classes": [bank_class("Part", ["sku"], labelProperty=BANK + "title")]})
 projected("an empty key is a missing one",
           {"/ok/nodes/0/identityKind": "ephemeral", "/ok/report/unidentified/0/keys": [BANK + "accountId"]},
           [{"a": "accounts/1", "i": ""}], [pattern("?a a Account", "type"), pattern("?a accountId ?i", "property")])
