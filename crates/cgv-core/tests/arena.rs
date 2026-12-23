@@ -1101,3 +1101,43 @@ fn places(handle: u64) -> BTreeMap<String, (f64, f64)> {
         .map(|n| (n["id"].as_str().unwrap().to_string(), (n["x"].as_f64().unwrap(), n["y"].as_f64().unwrap())))
         .collect()
 }
+
+#[test]
+fn a_new_layout_moves_every_node_even_while_new_ones_are_being_placed() {
+    let (handle, _) = sized_star(20, 10, false);
+    let settled = apart(handle, 1000);
+    grow(handle, "b", "a00", 3);
+    apart(handle, 1);
+    ok(&call("rememberView", &json!({ "handle": handle, "before": 1, "after": 2, "layout": true })));
+    let step = json!({ "handle": handle, "algorithm": "linLog", "ticks": 200 });
+    ok(&call("stepLayout", &step));
+    let now = places(handle);
+    let moved = settled.iter().filter(|(id, at)| now[*id] != **at).count();
+    assert!(moved > settled.len() / 2, "only {moved} of {} moved", settled.len());
+    close(handle);
+}
+
+#[test]
+fn keep_leaves_an_arrangement_alone_until_the_graph_changes() {
+    let (handle, mut spec) = sized_star(20, 10, false);
+    let grid = json!({ "handle": handle, "algorithm": "grid", "keep": true });
+    ok(&call("arrangeArena", &grid));
+    let before = places(handle);
+    // Larger nodes alone move nothing, unless asked to.
+    spec["styles"]["defaults"]["nodeSize"] = json!(30);
+    ok(&call("resolveArena", &json!({ "handle": handle, "spec": spec })));
+    ok(&call("arrangeArena", &grid));
+    assert_eq!(places(handle), before);
+    ok(&call("arrangeArena", &json!({ "handle": handle, "algorithm": "grid" })));
+    let before = places(handle);
+    // An undone change of the graph is a change too, and so is another layout in between.
+    grow(handle, "b", "a00", 10);
+    ok(&call("arrangeArena", &grid));
+    assert_ne!(places(handle)["a05"], before["a05"]);
+    ok(&call("undoArena", &json!({ "handle": handle })));
+    ok(&call("arrangeArena", &grid));
+    assert_eq!(places(handle), before);
+    ok(&call("arrangeArena", &json!({ "handle": handle, "algorithm": "circular", "keep": true })));
+    assert_ne!(places(handle), before);
+    close(handle);
+}

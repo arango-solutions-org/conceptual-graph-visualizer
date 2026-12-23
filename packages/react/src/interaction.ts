@@ -143,7 +143,7 @@ export interface ContextSource {
   on(event: "upNode" | "upStage", handler: () => void): unknown;
   graphToViewport(at: { x: number; y: number }): { x: number; y: number };
   scaleSize(size: number): number;
-  getContainer(): Pick<HTMLElement, "getBoundingClientRect" | "addEventListener">;
+  getContainer(): Pick<HTMLElement, "getBoundingClientRect" | "addEventListener" | "removeEventListener">;
 }
 
 /** How long a finger rests before it asks for a menu. */
@@ -151,21 +151,24 @@ const LONG_PRESS_MS = 500;
 
 /**
  * Reports a right-click, or a long press with one finger, on a node, an edge, or neither. While
- * `callback` gives nothing, the browser's own menu opens as usual. Returns what stops a press
- * that is under way.
+ * `callback` gives nothing, the browser's own menu opens as usual. Until the next press, the same
+ * button or finger then neither pans nor counts as a click: `asked` says so.
  */
 export function bindContextMenu(
   renderer: ContextSource,
   graph: CanvasGraph,
   callback: () => ((request: ContextRequest) => void) | undefined,
-): () => void {
+): { asked: () => boolean; stop: () => void } {
   const container = renderer.getContainer();
-  container.addEventListener("contextmenu", (event) => {
+  const onDom = (event: Event) => {
     if (callback()) event.preventDefault();
-  });
+  };
+  container.addEventListener("contextmenu", onDom);
+  let asked = false;
   const ask = ({ x, y }: PressPoint, node: string | null) => {
     const tell = callback();
     if (!tell) return;
+    asked = true;
     const box = container.getBoundingClientRect();
     const at = { x: box.left + x, y: box.top + y };
     if (node !== null) return tell({ ...at, target: "node", id: node });
@@ -182,6 +185,7 @@ export function bindContextMenu(
   };
   const down = (event: PressPoint, node: string | null) => {
     stop();
+    asked = false;
     const touches = (event.original as { touches?: { length: number } } | undefined)?.touches;
     if (touches?.length !== 1) return;
     const { x, y } = event;
@@ -195,11 +199,18 @@ export function bindContextMenu(
   renderer.on("downNode", ({ node, event }) => down(event, node));
   renderer.on("downStage", ({ event }) => down(event, null));
   renderer.on("moveBody", ({ event }) => {
+    if (asked) event.preventSigmaDefault();
     if (press && Math.hypot(event.x - press.x, event.y - press.y) >= DRAG_DISTANCE) stop();
   });
   renderer.on("upNode", stop);
   renderer.on("upStage", stop);
-  return stop;
+  return {
+    asked: () => asked,
+    stop: () => {
+      stop();
+      container.removeEventListener("contextmenu", onDom);
+    },
+  };
 }
 
 export function bindInteractions(

@@ -245,11 +245,12 @@ test("a right-click or a long press says what it is on, and where in the window"
     getContainer: () => ({
       getBoundingClientRect: () => ({ left: 10, top: 20 }),
       addEventListener: (_: string, handler: typeof onDom) => { onDom = handler; },
+      removeEventListener: (_: string, handler: typeof onDom) => { if (handler === onDom) onDom = () => {}; },
     }),
   };
   const asked: ContextRequest[] = [];
   let listening = true;
-  bindContextMenu(renderer as unknown as ContextSource, graph, () => (listening ? (request) => asked.push(request) : undefined));
+  const menu = bindContextMenu(renderer as unknown as ContextSource, graph, () => (listening ? (request) => asked.push(request) : undefined));
   const fire = (event: string, e?: unknown) => handlers.get(event)!(e);
   const far = { x: 9999, y: 9999 };
   const finger = { original: { touches: [{}] } };
@@ -262,8 +263,12 @@ test("a right-click or a long press says what it is on, and where in the window"
   fire("downNode", { node: ID.A1, event: { x: 1, y: 2, ...finger } });
   t.mock.timers.tick(600);
   assert.equal(asked.splice(0).length, 1);
+  let panned = true;
+  fire("moveBody", { event: { x: 60, y: 60, preventSigmaDefault: () => { panned = false; } } });
+  assert.equal(panned, false, "the finger that asked does not pan");
+  assert.equal(menu.asked(), true);
   fire("downStage", { event: { ...far, ...finger } });
-  fire("moveBody", { event: { x: 9999, y: 9980 } });
+  fire("moveBody", { event: { x: 9999, y: 9980, preventSigmaDefault: () => assert.fail("a press that asked for nothing pans") } });
   t.mock.timers.tick(600);
   fire("downStage", { event: { ...far, ...finger } });
   fire("upStage");
@@ -276,6 +281,9 @@ test("a right-click or a long press says what it is on, and where in the window"
   const dom = { preventDefault: () => { prevented += 1; } };
   onDom(dom);
   listening = false;
+  onDom(dom);
+  listening = true;
+  menu.stop();
   onDom(dom);
   assert.equal(prevented, 1, "without a listener the browser's own menu opens");
 });

@@ -134,6 +134,8 @@ struct Arena {
     /// The nodes are where an arrangement put them. The next force run frees all but the pinned,
     /// even if nodes have come since that would otherwise find room around the placed ones.
     arranged: bool,
+    /// The arrangement the nodes stand in, with its seed. None once the graph has changed.
+    standing: Option<(Arrangement, u32)>,
     /// The spec and theme of the last `resolveArena`. When a step or pin finds the node set
     /// changed, the columns are repainted with them, so no row is left unstyled.
     paint: Option<Paint>,
@@ -166,6 +168,7 @@ struct LaidOut {
     places: Vec<Place>,
     sim: Option<Sim>,
     arranged: bool,
+    standing: Option<(Arrangement, u32)>,
 }
 
 struct Place {
@@ -186,7 +189,12 @@ impl LaidOut {
             provisional: node.provisional,
             arranging: node.arranging,
         };
-        Self { places: arena.nodes.values().map(place).collect(), sim: arena.sim.take(), arranged: arena.arranged }
+        Self {
+            places: arena.nodes.values().map(place).collect(),
+            sim: arena.sim.take(),
+            arranged: arena.arranged,
+            standing: arena.standing,
+        }
     }
 
     fn put_back(self, arena: &mut Arena) {
@@ -199,6 +207,7 @@ impl LaidOut {
         }
         arena.sim = self.sim;
         arena.arranged = self.arranged;
+        arena.standing = self.standing;
     }
 }
 
@@ -414,6 +423,8 @@ struct ArrangeIn {
     algorithm: String,
     #[serde(default)]
     seed: Option<i64>,
+    #[serde(default)]
+    keep: bool,
 }
 
 fn union_class(classes: &mut Vec<String>, class: &str) {
@@ -543,6 +554,7 @@ pub fn open(input: &str) -> Result<Value, String> {
             columns: None,
             sim: None,
             arranged: false,
+            standing: None,
             paint: None,
             undo: Vec::new(),
             redo: Vec::new(),
@@ -871,7 +883,15 @@ pub fn remember_view(input: &str) -> Result<Value, String> {
     let mut change = Change::new(false);
     change.view = Some((parsed.before, parsed.after));
     if parsed.layout {
-        change.layout = Some(LaidOut::take(arena));
+        let laid_out = LaidOut::take(arena);
+        // The nodes a run was placing are not new to the next one. Marked so with their run gone,
+        // they would have it hold every other node.
+        for id in laid_out.sim.iter().flat_map(|sim| &sim.ids) {
+            if let Some(node) = arena.nodes.get_mut(id) {
+                node.arranging = false;
+            }
+        }
+        change.layout = Some(laid_out);
     }
     remember(arena, change);
     Ok(json!({ "canUndo": !arena.undo.is_empty(), "canRedo": !arena.redo.is_empty() }))
@@ -881,6 +901,9 @@ pub fn remember_view(input: &str) -> Result<Value, String> {
 fn remember(arena: &mut Arena, change: Change) {
     if change.is_empty() {
         return;
+    }
+    if change.view.is_none() {
+        arena.standing = None;
     }
     arena.redo.clear();
     arena.undo.push(change);
@@ -972,6 +995,9 @@ fn restore(arena: &mut Arena, change: Change) -> (Change, Value) {
     let Change { nodes, edges, anchors, meta, moves, view, layout } = change;
     let mut inverse = Change::new(moves);
     inverse.view = view.map(|(before, after)| (after, before));
+    if inverse.view.is_none() {
+        arena.standing = None;
+    }
     if let Some(laid_out) = layout {
         inverse.layout = Some(LaidOut::take(arena));
         laid_out.put_back(arena);
@@ -1121,6 +1147,7 @@ pub fn step_layout(input: &str) -> Result<Value, String> {
     let seed = parsed.seed.unwrap_or(42) as u32;
     let mut registry = registry();
     let arena = registry.open.get_mut(&parsed.handle).ok_or_else(|| missing(parsed.handle))?;
+    arena.standing = None;
     let (tick, settled) = match name {
         "radial" => {
             place_specific(arena, Algorithm::Radial, seed)?;
@@ -1152,12 +1179,17 @@ pub fn step_layout(input: &str) -> Result<Value, String> {
 
 /// Arranges the whole graph in one step, pinned nodes excepted. Unlike `stepLayout`'s `radial`
 /// and `layeredDag`, which place only nodes without a position, this moves every free node. A
-/// force layout stepped after this starts a new run from here.
+/// force layout stepped after this starts a new run from here. With `keep`, it moves nothing if
+/// the nodes still stand as this arrangement left them, whatever sizes a new spec gave them.
 pub fn arrange_arena(input: &str) -> Result<Value, String> {
     let parsed: ArrangeIn = parse(input)?;
     let how = Arrangement::parse(&parsed.algorithm)?;
+    let seed = parsed.seed.unwrap_or(42) as u32;
     let mut registry = registry();
     let arena = registry.open.get_mut(&parsed.handle).ok_or_else(|| missing(parsed.handle))?;
+    if parsed.keep && arena.standing == Some((how, seed)) {
+        return frame(arena, 1, true);
+    }
     repaint_stale(arena)?;
     let room = node_room(arena);
     let items: Vec<Item> = arena
@@ -1167,7 +1199,7 @@ pub fn arrange_arena(input: &str) -> Result<Value, String> {
         .map(|(node, room)| Item { id: &node.id, room, pin: node.pinned.then_some((node.x, node.y)) })
         .collect();
     let edges = edge_records(arena);
-    let placed = arrange::arrange(&items, &edge_refs(&edges), how, parsed.seed.unwrap_or(42) as u32);
+    let placed = arrange::arrange(&items, &edge_refs(&edges), how, seed);
     for (id, x, y) in placed {
         let node = arena.nodes.get_mut(&id).expect("arranged");
         node.x = x;
@@ -1178,6 +1210,7 @@ pub fn arrange_arena(input: &str) -> Result<Value, String> {
     }
     arena.sim = None;
     arena.arranged = true;
+    arena.standing = Some((how, seed));
     frame(arena, 1, true)
 }
 

@@ -92,7 +92,7 @@ export function GraphContextMenu({
       const now = document.activeElement;
       if (before instanceof HTMLElement && before.isConnected && (now === menu || now === document.body || now === null)) before.focus({ preventScroll: true });
     };
-  }, [at]);
+  }, [at.x, at.y]);
 
   useEffect(() => {
     const dismiss = () => close.current();

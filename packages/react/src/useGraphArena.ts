@@ -172,8 +172,15 @@ export function useGraphArena({
   onViewRef.current = onView;
   /** The settings last seen, and the arena they were seen with. */
   const seen = useRef<{ at: Opened; view: string; layout: string } | null>(null);
+  /** The settings the arena's history has as the current ones. */
+  const recorded = useRef<string | null>(null);
+  /** Changed settings on their way into the history. */
+  const unrecorded = useRef(0);
   /** Settings given to `onView` that have not come back as `view` yet. */
   const coming = useRef<string[]>([]);
+  /** Counts them. Set along with the host's own state, so the effect that looks for them runs even
+   *  if an undo and a redo have left `view` as it was. */
+  const [given, setGiven] = useState(0);
   const pinnedRef = useRef<ReadonlySet<string>>(pinned);
 
   const notePinned = useCallback((ids: readonly string[], flags: Uint8Array) => {
@@ -231,6 +238,7 @@ export function useGraphArena({
     refused.current = false;
     unlaid.current = false;
     coming.current = [];
+    unrecorded.current = 0;
     void (async () => {
       let client: GraphWorkerClient | null = null;
       try {
@@ -319,14 +327,22 @@ export function useGraphArena({
       waited = 0;
       state.again = false;
       let arranged = false;
-      void enqueue<ArenaFrame>(at, async () => {
+      let early = false;
+      void enqueue<ArenaFrame | null>(at, async () => {
+        // The layout has changed while this step was in the queue, and the history has yet to
+        // hear of it, or the host of an undo. Stepping now would lose where the nodes are.
+        if (coming.current.length > 0 || unrecorded.current > 0) {
+          early = true;
+          return null;
+        }
         const { layout: algorithm, ticksPerFrame: ticks, strongGravity: strong, preventOverlap: apart } = live.current;
         if (isForceLayout(algorithm)) {
           return at.client.stepLayout(at.handle, { ticks, algorithm, strongGravity: strong, preventOverlap: apart });
         }
         arranged = true;
-        return at.client.arrange(at.handle, algorithm);
+        return at.client.arrange(at.handle, algorithm, { keep: true });
       }).then((stepped) => {
+        if (early && state === loop.current) return void requestAnimationFrame(frame);
         if (state !== loop.current || !stepped) return stop();
         notePinned(stepped.ids, stepped.flags);
         const to = { ids: stepped.ids, x: stepped.x, y: stepped.y };
@@ -364,19 +380,31 @@ export function useGraphArena({
     const now = { at: opened, view: viewText, layout: JSON.stringify([layout, strongGravity, preventOverlap]) };
     const was = seen.current;
     seen.current = now;
-    if (!was || was.at !== opened || was.view === viewText) return;
     const back = coming.current.lastIndexOf(viewText);
     if (back >= 0) {
       coming.current.splice(0, back + 1);
       return;
     }
+    if (!was || was.at !== opened) {
+      recorded.current = viewText;
+      return;
+    }
+    if (was.view === viewText) return;
+    unrecorded.current++;
     void enqueue(opened, async () => {
+      // An undo that was already in the queue may have changed what this comes after.
+      const before = recorded.current ?? was.view;
+      const relaid = was.layout !== now.layout || before !== was.view;
+      recorded.current = viewText;
+      if (before === viewText) return;
       // As text, which comes back as it was: the core may put the keys of an object in another order.
-      const change = { before: was.view, after: viewText, layout: was.layout !== now.layout };
+      const change = { before, after: viewText, layout: relaid };
       const state = await opened.client.rememberView(opened.handle, change);
       if (current.current === opened) setHistory({ canUndo: state.canUndo, canRedo: state.canRedo });
+    }).finally(() => {
+      if (current.current === opened) unrecorded.current--;
     });
-  }, [opened, viewText, layout, strongGravity, preventOverlap, enqueue]);
+  }, [opened, viewText, layout, strongGravity, preventOverlap, given, enqueue]);
 
   // A new spec or theme restyles; nothing moves.
   useEffect(() => {
@@ -453,8 +481,12 @@ export function useGraphArena({
       const answer = await at.client[way](at.handle);
       if (typeof answer.view === "string" && onViewRef.current && current.current === at) {
         const text = answer.view;
+        recorded.current = text;
+        // Someone has chosen again since they asked for this: that choice stands.
+        if (unrecorded.current > 0) return answer;
         if ((coming.current.at(-1) ?? seen.current?.view) !== text) coming.current.push(text);
         onViewRef.current(JSON.parse(text));
+        setGiven((n) => n + 1);
       }
       return answer;
     }, true);

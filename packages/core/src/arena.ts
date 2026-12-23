@@ -312,9 +312,10 @@ export class GraphWorkerClient {
    * Arranges the whole graph in one step. Every free node moves to its place, with room for the
    * size it was last resolved at; pinned nodes stay. A force layout stepped afterwards starts a
    * new run from there. Like layout steps, this is not a change that `undo` takes back; `rememberView`
-   * makes it one.
+   * makes it one. With `keep`, nothing moves if the nodes still stand as this arrangement left
+   * them, even if a new spec has changed their sizes since.
    */
-  async arrange(handle: number, algorithm: ArenaArrangement, options: { seed?: number } = {}): Promise<ArenaFrame> {
+  async arrange(handle: number, algorithm: ArenaArrangement, options: { seed?: number; keep?: boolean } = {}): Promise<ArenaFrame> {
     const { ok, columns } = await this.raw("arrangeArena", { handle, algorithm, ...options }, true);
     const body = ok as { ids: string[]; edgeIds: string[]; tick: number; settled: boolean };
     return { ids: body.ids, edgeIds: body.edgeIds, tick: body.tick, settled: body.settled, ...(columns as ArenaColumnBuffers) };

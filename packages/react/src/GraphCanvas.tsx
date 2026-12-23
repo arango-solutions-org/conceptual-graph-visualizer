@@ -269,7 +269,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       if (!dragRef.current?.dragging()) hoverRef.current = null;
     });
     let killed = false;
-    bindInteractions(renderer, graph, () => callbacksRef.current);
+    bindInteractions(renderer, graph, () => {
+      const { onHover } = callbacksRef.current;
+      // Lifting the finger that asked for a menu is not a click.
+      return menu.asked() ? { ...(onHover ? { onHover } : {}) } : callbacksRef.current;
+    });
     /** Puts nodes that were held through a layout frame where that frame has them. */
     const catchUp = () => {
       const frame = positionsRef.current?.latest();
@@ -299,7 +303,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       if (!held) catchUp();
     });
 
-    const stopPress = bindContextMenu(renderer, graph, () => {
+    const menu = bindContextMenu(renderer, graph, () => {
       const tell = contextRef.current;
       return tell && ((request) => {
         dragRef.current?.cancel();
@@ -394,7 +398,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
     return () => {
       killed = true;
-      stopPress();
+      menu.stop();
       cancelAnimationFrame(frame);
       drawRef.current = () => {};
       easeRef.current = () => {};

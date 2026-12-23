@@ -345,10 +345,72 @@ for (const which of ["worker", "allowed"]) {
   await page.waitForTimeout(300);
   await rest();
   check(Math.max(...moves(atRest(gridded.positions), atRest((await arena()).positions))) < 0.001, `${where}: redo brings the layout back`);
+  await button("Redo").click();
+  await page.waitForFunction(() => document.querySelector(".settings select").value === "Restyled by hand", null, { timeout: 5000 });
+  await page.waitForTimeout(700);
+  await rest();
+  check(Math.max(...moves(atRest(gridded.positions), atRest((await arena()).positions))) < 0.001, `${where}: redoing the change of style moves no node`);
+  await button("Undo").click();
+  await page.waitForFunction(() => document.querySelector(".settings select").value === "Accounts by risk", null, { timeout: 5000 });
   await button("Undo").click();
   await page.waitForFunction(() => document.querySelector(".toolbar select").value === "barnesHut", null, { timeout: 5000 });
   await page.waitForTimeout(300);
   await rest();
+
+  // Both settings changed at once and in quick succession, then a choice made while an undo is
+  // still on its way.
+  const pick = (choices) => page.evaluate(async (list) => {
+    for (const [where, value, undo] of list) {
+      if (undo) window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true }));
+      const select = document.querySelector(where);
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      if (!undo) await new Promise((r) => setTimeout(r, 5));
+    }
+  }, choices);
+  const calm = atRest((await arena()).positions);
+  await pick([[".settings select", "Restyled by hand"], [".toolbar select", "grid"]]);
+  await page.waitForTimeout(700);
+  await rest();
+  await button("Undo").click();
+  await page.waitForTimeout(700);
+  await rest();
+  const quick = Math.max(...moves(calm, atRest((await arena()).positions)));
+  check((await layoutNow()) === "barnesHut" && quick < 0.001, `${where}: a layout chosen right after a style is undone to where the nodes were (${quick.toFixed(4)} off)`);
+  await page.getByLabel(/^Layout/).selectOption("circular");
+  await page.waitForTimeout(700);
+  await rest();
+  await pick([[".toolbar select", "grid", true]]);
+  await page.waitForTimeout(700);
+  await rest();
+  const chosen = await layoutNow();
+  await button("Undo").click();
+  await page.waitForTimeout(700);
+  await rest();
+  check(chosen === "grid" && (await layoutNow()) === "barnesHut", `${where}: a layout chosen while an undo is on its way stands, and is undone in turn (${chosen}, ${await layoutNow()})`);
+  await button("Undo").click();
+  await page.waitForFunction(() => document.querySelector(".settings select").value === "Accounts by risk", null, { timeout: 5000 });
+  await rest();
+
+  // Undo and redo in one go leave the settings as they were; the next choice is
+  // still recorded, even if it is the one that was just undone.
+  await page.evaluate(() => {
+    for (const shiftKey of [false, true]) window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, shiftKey }));
+  });
+  await page.getByLabel(/^Layout/).selectOption("random");
+  await page.waitForTimeout(700);
+  await rest();
+  await page.getByLabel(/^Layout/).selectOption("circular");
+  await page.waitForTimeout(700);
+  await rest();
+  const steps = [];
+  for (let i = 0; i < 2; i++) {
+    await button("Undo").click();
+    await page.waitForTimeout(300);
+    steps.push(await layoutNow());
+  }
+  await rest();
+  check(same(steps, ["random", "barnesHut"]), `${where}: after a quick undo and redo, each new layout is undone in turn (${steps.join(", ")})`);
 
   // The right-click menu.
   const menu = page.getByRole("menu");
@@ -396,12 +458,41 @@ for (const which of ["worker", "allowed"]) {
   await page.mouse.click(stage.x + 5, stage.y + 5);
   check((await menu.count()) === 0, `${where}: a click elsewhere closes the menu`);
 
+  // Ctrl-click on a Mac holds the main button: moving before letting go must not pan.
+  const still = await screenOf(account);
+  await page.keyboard.down("Control");
+  await page.mouse.move(still.x, still.y);
+  await page.mouse.down();
+  await page.evaluate(({ x, y }) => document.elementFromPoint(x, y).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, ctrlKey: true, clientX: x, clientY: y })), still);
+  await page.mouse.move(still.x + 60, still.y - 40, { steps: 4 });
+  const opened = await menu.count();
+  await page.mouse.up();
+  await page.keyboard.up("Control");
+  await page.waitForTimeout(300);
+  const after = await screenOf(account);
+  check(opened === 1 && Math.hypot(after.x - still.x, after.y - still.y) < 1, `${where}: a press that opened a menu does not pan`);
+  await page.keyboard.press("Escape");
+
+  // A finger held on the empty canvas keeps the selection. It is lifted like a tap.
+  const picked2 = await page.getByLabel("Node", { exact: true }).innerText();
+
   // A finger held on a node.
   const touch = await page.context().newCDPSession(page);
   const held2 = await screenOf(account);
   await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: held2.x, y: held2.y }] });
   await page.waitForTimeout(700);
   const byTouch = await item("Unpin").count();
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForTimeout(200);
+  await page.keyboard.press("Escape");
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [corner] });
+  await page.waitForTimeout(700);
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForTimeout(200);
+  check((await page.getByLabel("Node", { exact: true }).innerText()) === picked2 && (await item("Fit to screen").count()) === 1, `${where}: a long press on the canvas keeps the selection`);
+  await page.keyboard.press("Escape");
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: held2.x, y: held2.y }] });
+  await page.waitForTimeout(700);
   await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await page.waitForTimeout(200);
   check(byTouch === 1 && (await menu.count()) === 1, `${where}: a long press opens the menu, and it stays when the finger lifts`);
@@ -413,6 +504,44 @@ for (const which of ["worker", "allowed"]) {
   await button("Undo").click();
   await page.waitForFunction(() => window.__cgvArena.pinned.length === 0, null, { timeout: 5000 });
   check(true, `${where}: removing a node from the menu is undone, and so is the pin before it`);
+  await rest();
+
+  // A layout chosen while the last one is still running, with a new style on its way: undo goes
+  // back to about where the nodes were, not to the new layout.
+  await page.getByRole("button", { name: /^Add all/ }).click();
+  await page.waitForFunction(() => window.__cgvArena.nodes > 250, null, { timeout: 15000 });
+  await page.waitForTimeout(100);
+  // Both are read in the page, frame by frame: the run goes on between two calls from here.
+  const midway = atRest(await page.evaluate(async () => {
+    const set = (where, value) => {
+      const select = document.querySelector(where);
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    set(".settings select", "Restyled by hand");
+    await new Promise((r) => setTimeout(r, 5));
+    const at = window.__cgvArena.positions();
+    set(".toolbar select", "grid");
+    return at;
+  }));
+  await page.waitForTimeout(1000);
+  await rest();
+  const inGrid = atRest((await arena()).positions);
+  const restored = atRest(await page.evaluate(async () => {
+    const text = () => JSON.stringify(window.__cgvArena.positions());
+    const was = text();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true }));
+    for (let i = 0; i < 300 && text() === was; i++) await new Promise((r) => requestAnimationFrame(r));
+    return window.__cgvArena.positions();
+  }));
+  await page.waitForFunction(() => document.querySelector(".toolbar select").value === "barnesHut", null, { timeout: 5000 });
+  const mean = (list) => list.reduce((sum, d) => sum + d, 0) / list.length;
+  const [toMidway, toGrid] = [mean(moves(midway, restored)), mean(moves(inGrid, restored))];
+  check(toMidway * 2 < toGrid, `${where}: undoing a layout chosen in the middle of a run goes back to that run (${toMidway.toFixed(0)} from it, ${toGrid.toFixed(0)} from the grid)`);
+  await button("Undo").click();
+  await page.waitForFunction(() => document.querySelector(".settings select").value === "Accounts by risk", null, { timeout: 5000 });
+  await button("Undo").click();
+  await page.waitForFunction((n) => window.__cgvArena.nodes === n, several, { timeout: 5000 });
   await rest();
 
   // Everything at once: time to rest.
