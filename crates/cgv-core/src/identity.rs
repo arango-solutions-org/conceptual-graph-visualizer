@@ -39,7 +39,7 @@ fn normalise(value: &Value) -> Value {
 }
 
 /// Text form of a key value, or `None` when the value cannot identify anything.
-fn key_text(value: &Value) -> Option<String> {
+pub(crate) fn key_text(value: &Value) -> Option<String> {
     match normalise(value) {
         Value::String(s) if !s.is_empty() => Some(s),
         Value::Number(n) => Some(n.to_string()),

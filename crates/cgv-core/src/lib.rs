@@ -12,6 +12,7 @@ mod layout;
 pub mod ontology;
 pub mod order;
 pub mod palette;
+pub mod project;
 pub mod resolve;
 pub mod schema;
 pub mod session;
@@ -220,6 +221,7 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
                 _ => Err("describeElement takes a node or an edge".to_string()),
             }
         }
+        "projectSparqlResult" => text(&project::project(parse(input)?)),
         "canonicalOrder" => {
             let g: GraphIn = parse(input)?;
             let nodes: Vec<&str> = g.nodes.iter().map(AsRef::as_ref).collect();

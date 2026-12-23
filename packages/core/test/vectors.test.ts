@@ -10,6 +10,7 @@ import {
   isSubclassOf,
   mintConceptualEdgeId,
   mintConceptualId,
+  projectSparqlResult,
   resolveColumns,
   resolveEffectiveClass,
   resolveVisualState,
@@ -59,6 +60,7 @@ const typed: Record<string, (input: Case["input"]) => unknown> = {
     resolveColumns(i.spec, i.view, i.ontology, { theme: i.theme, frozenPositions: positions(i.frozenPositions) }),
   resolveEffectiveClass: (i) => resolveEffectiveClass(i.ontology, i.assertedClasses),
   isSubclassOf: (i) => isSubclassOf(i.ontology, i.candidateClass, i.ancestorClass),
+  projectSparqlResult: ({ ontology, result, ...options }) => projectSparqlResult(ontology, result, options),
   treeColorsPalette: (i) => Object.fromEntries(computeTreeColorsPalette(i.ontology, i.theme)),
 };
 

@@ -31,6 +31,7 @@ test("the banner says what is missing, and a refusal first and as an alert", () 
   assert.equal(html.match(/role="alert"/g)?.length, 1);
   assert.ok(html.indexOf('role="alert"') < html.indexOf("No answer"));
   assert.deepEqual(text(banner({ partial: true })), ["Some sources gave no answer"]);
+  assert.deepEqual(text(banner({ truncated: { shown: 10_000, reason: "row limit" } })), ["Showing the first 10,000 (row limit)"]);
   assert.deepEqual(text(banner({ refusal: { code: "UNANSWERABLE", message: "" } })), ["Refused (UNANSWERABLE)"]);
 });
 

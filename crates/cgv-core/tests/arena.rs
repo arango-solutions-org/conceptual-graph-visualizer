@@ -95,6 +95,22 @@ fn delta_promotes_partial_attributes_and_keeps_coordinates() {
 }
 
 #[test]
+fn a_delta_that_did_not_load_an_attribute_leaves_the_known_one() {
+    let handle = open();
+    let node = |fields: Value| {
+        let mut node = json!({ "id": "a", "label": "A" });
+        node.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
+        ok(&call("applyDelta", &json!({ "handle": handle, "upsertNodes": [node] })))["upserted"][0].clone()
+    };
+    node(json!({ "attributes": { "riskScore": 0.5 }, "attributeState": { "tier": "null" } }));
+    let partial = json!({ "riskScore": "partial", "tier": "partial", "name": "partial" });
+    let merged = node(json!({ "attributeState": partial }));
+    assert_eq!(merged["attributes"]["riskScore"], 0.5);
+    assert_eq!(merged["attributeState"], json!({ "riskScore": "present", "tier": "null", "name": "partial" }));
+    close(handle);
+}
+
+#[test]
 fn pinned_coordinates_survive_deltas_and_theme_repaints() {
     let handle = open();
     call(

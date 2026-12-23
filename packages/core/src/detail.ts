@@ -16,7 +16,7 @@ export type StatusNotice =
   /** Sources kept from this reader by a policy: how many, never which. */
   | { kind: "withheld"; level: "warning"; count: number }
   | { kind: "stale"; level: "warning"; sources: StaleSourceInfo[] }
-  | { kind: "truncated"; level: "info"; shown: number; total: number; reason?: string };
+  | { kind: "truncated"; level: "info"; shown: number; total?: number; reason?: string };
 
 export interface GraphStatus {
   /** The host or the arena said no: what is drawn, if anything, is not the answer. */

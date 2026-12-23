@@ -458,8 +458,18 @@ fn blank_node(id: &str) -> ArenaNode {
 }
 
 /// Merges a delta into a node. An existing placed node keeps its coordinates.
-fn merge_node(node: &mut ArenaNode, delta: &DeltaNode) {
-    if let Some(label) = &delta.label {
+fn merge_node(node: &mut ArenaNode, delta: &DeltaNode, name_properties: &[String]) {
+    // A node that has its name keeps it when a delta that says it did not load the name brings a stand-in.
+    let named = name_properties.iter().any(|property| {
+        !node.label.is_empty()
+            && node.attributes.get(property).is_some_and(|name| {
+                let text = name.as_str().map_or_else(|| name.to_string(), str::to_string);
+                text == node.label
+            })
+            && !delta.attributes.as_ref().is_some_and(|attributes| attributes.contains_key(property))
+            && delta.attribute_state.as_ref().and_then(|states| states.get(property)).is_some_and(|s| s == "partial")
+    });
+    if let Some(label) = delta.label.as_ref().filter(|_| !named) {
         node.label = label.clone();
     }
     if let Some(class) = &delta.class {
@@ -489,7 +499,10 @@ fn merge_node(node: &mut ArenaNode, delta: &DeltaNode) {
     if let Some(states) = &delta.attribute_state {
         for (key, state) in states {
             let supplied = delta.attributes.as_ref().is_some_and(|attributes| attributes.contains_key(key));
-            if !supplied {
+            // "Not loaded here" does not unload what an earlier delta brought.
+            let known =
+                state == "partial" && (node.attributes.contains_key(key) || node.attribute_state.contains_key(key));
+            if !supplied && !known {
                 node.attribute_state.insert(key.clone(), state.clone());
             }
         }
@@ -666,13 +679,16 @@ pub fn apply_delta(input: &str) -> Result<Value, String> {
             .retain(|_, edge| !removed.contains(edge.source.as_str()) && !removed.contains(edge.target.as_str()));
         arena.anchors.retain(|anchor| !removed.contains(anchor.as_str()));
     }
+    let name_properties: BTreeSet<String> =
+        arena.ontology.classes.iter().filter_map(|class| class.label_property.clone()).collect();
+    let name_properties: Vec<String> = name_properties.into_iter().collect();
     let mut upserted = Vec::new();
     for node in &delta.upsert_nodes {
         if let Some(existing) = arena.nodes.get_mut(&node.id) {
-            merge_node(existing, node);
+            merge_node(existing, node, &name_properties);
         } else {
             let mut created = blank_node(&node.id);
-            merge_node(&mut created, node);
+            merge_node(&mut created, node, &name_properties);
             arena.nodes.insert(node.id.clone(), created);
         }
         upserted.push(node_snapshot(&arena.nodes[&node.id]));

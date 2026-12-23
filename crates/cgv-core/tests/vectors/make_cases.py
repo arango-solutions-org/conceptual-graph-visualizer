@@ -517,7 +517,10 @@ status("each field is read on its own, and what a bad one holds is not repeated"
            {"kind": "unread", "level": "error", "fields": ["admissionRefusal", "withheldSources", "truncated"]},
            {"kind": "failed", "level": "warning", "sources": ["crm"]}]},
        {"refusal": {"message": "No source holds this."}, "admissionRefusal": {}, "failedSources": ["crm"], "withheldSources": "hr-salaries",
-        "truncated": {"shown": 1, "total": None}})
+        "truncated": {"shown": 1, "total": "many"}})
+status("cut short, and nobody knows of how many",
+       {"/ok/complete": False, "/ok/notices": [{"kind": "truncated", "level": "info", "shown": 200, "reason": "row limit"}]},
+       {"truncated": {"shown": 200, "total": None, "reason": "row limit"}})
 status("a meta that is not an object", {"/ok/complete": False, "/ok/notices": [{"kind": "unread", "level": "error", "fields": ["meta"]}]}, "partial")
 
 # What is known about one element.
@@ -598,6 +601,190 @@ detail("an edge is named by its property",
 detail("an edge with no label or property", {"/ok/label": None, "/ok/property": None, "/ok/synthetic": False},
        edge={"id": "e", "source": "a", "target": "b"})
 detail("neither a node nor an edge", {"/error": "describeElement takes a node or an edge"})
+
+# From SPARQL rows to a graph. Account-taxonomy layouts #4 (every account in `accounts`, its kind in a field) and
+# #5 (a collection for each kind), as arango-sparql-py answers the same query on each.
+BANK = "https://example.org/bank#"
+RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+
+
+def bank_class(name, keys=(), **fields):
+    return {"iri": BANK + name, "label": name, "keyFields": [BANK + key for key in keys], **fields}
+
+
+def bank_property(name, kind, domain, range_="http://www.w3.org/2001/XMLSchema#string"):
+    return {"iri": BANK + name, "label": name, "kind": kind, "domain": [BANK + domain], "range": [range_]}
+
+
+BANK_ONTOLOGY = {
+    "ref": {"system": "external", "ontology_id": "bank", "version": "1"},
+    "classes": [bank_class("Account", ["accountId"], labelProperty=BANK + "name"), bank_class("CheckingAccount"),
+                bank_class("SavingsAccount"), bank_class("Customer", ["customerId"]), bank_class("Branch"),
+                bank_class("Desk", ["_key"]), bank_class("Party"), bank_class("Company", ["vat", "country"], labelProperty=BANK + "trade")],
+    "subClassEdges": [{"subClass": BANK + kind, "superClass": BANK + "Account", "confidence": 1.0}
+                      for kind in ("CheckingAccount", "SavingsAccount")]
+    + [{"subClass": BANK + "Company", "superClass": BANK + "Party", "confidence": 1.0}],
+    "properties": [bank_property("accountId", "datatype", "Account"), bank_property("name", "datatype", "Account"),
+                   bank_property("limit", "datatype", "Account", "http://www.w3.org/2001/XMLSchema#decimal"),
+                   bank_property("customerId", "datatype", "Customer"), bank_property("country", "datatype", "Company"),
+                   bank_property("vat", "datatype", "Company", "http://www.w3.org/2001/XMLSchema#integer"), bank_property("fullName", "datatype", "Customer"),
+                   bank_property("hasCustomer", "object", "Account", BANK + "Customer")],
+}
+
+
+def term(text):
+    if text.startswith("?"):
+        return {"var": text[1:]}
+    if text.startswith('"'):
+        return {"literal": text.strip('"')}
+    return {"iri": RDF_TYPE if text == "a" else text if ":" in text else BANK + text}
+
+
+def pattern(triple, kind=None, when=None):
+    subject, predicate, obj = triple.split(" ")
+    return {"subject": term(subject), "predicate": term(predicate), "object": term(obj),
+            **({"kind": kind} if kind else {}), **({"when": when} if when else {})}
+
+
+def projected(name, expect, bindings, patterns, result=None, ontology=BANK_ONTOLOGY, widened=True, **fields):
+    shape = None if patterns is None else {"patterns": patterns, "widened": widened}
+    cases.append({"name": f"project: {name}", "op": "projectSparqlResult",
+                  "input": {"ontology": ontology, "result": {"bindings": bindings, "graph": shape, **(result or {})}, **fields},
+                  "expect": expect})
+
+
+def account_patterns(var, kind):
+    return [pattern(f"?{var} a {kind}", "type", [[var]]), pattern(f"?{var} accountId ?accountId", "property", [[var]]),
+            pattern(f"?{var} name ?name", "property", [[var]]), pattern(f"?{var} hasCustomer ?customer", "relationship", [[var]])]
+
+
+ACCOUNTS = [*account_patterns("checking", "CheckingAccount"), *account_patterns("savings", "SavingsAccount"),
+            pattern("?customer a Customer", "type"), pattern("?customer customerId ?customerId", "property"),
+            pattern("?customer fullName ?fullName", "property")]
+
+
+def account_rows(checking, savings, customer):
+    held = {"customer": f"{customer}/C-1", "customerId": "C-1", "fullName": "Ada Lovelace"}
+    return [{**held, "accountId": "A-100", "name": "Household", "checking": f"{checking}/A-100", "savings": None},
+            {**held, "accountId": "A-200", "name": "Rainy day", "checking": None, "savings": f"{savings}/A-200"}]
+
+
+def bank_id(cls, key, value):
+    return "urn:cgv:" + "".join(c if c.isalnum() or c in "-._~" else f"%{ord(c):02X}" for c in BANK + cls) + ":" \
+        + "".join(c if c.isalnum() or c in "-._~" else f"%{ord(c):02X}" for c in BANK + key) + "=" + value
+
+
+ONE_PICTURE = {
+    "/ok/nodes/0/id": bank_id("Account", "accountId", "A-100"), "/ok/nodes/0/class": BANK + "CheckingAccount",
+    "/ok/nodes/0/label": "Household", "/ok/nodes/0/attributeState": {BANK + "limit": "partial"},
+    "/ok/nodes/0/locator": {"classIri": BANK + "CheckingAccount", "keys": {BANK + "accountId": "A-100"}},
+    "/ok/nodes/1/class": BANK + "SavingsAccount", "/ok/nodes/2/label": "C-1", "/ok/nodes/3": None,
+    "/ok/edges/0/source": bank_id("Account", "accountId", "A-100"), "/ok/edges/0/target": bank_id("Customer", "customerId", "C-1"),
+    "/ok/edges/0/label": "hasCustomer", "/ok/edges/1/source": bank_id("Account", "accountId", "A-200"), "/ok/edges/2": None,
+    "/ok/meta": {"abstractionLevel": "instance", "seedless": True},
+    "/ok/report": {"rows": 2, "unidentified": [], "ambiguous": [], "unreadEntities": 0, "unreadClasses": 0, "physicalKeys": []},
+}
+ROWS_4 = account_rows("accounts", "accounts", "customers")
+projected("accounts in one collection", ONE_PICTURE, ROWS_4, ACCOUNTS)
+projected("a collection for each kind", ONE_PICTURE, account_rows("CheckingAccount", "SavingsAccount", "Customer"), ACCOUNTS)
+projected("rows in another order", ONE_PICTURE, ROWS_4[::-1], ACCOUNTS)
+projected("only what is behind the table's rows",
+          {"/ok/nodes/0/label": "Rainy day", "/ok/nodes/2": None, "/ok/edges/1": None, "/ok/report/rows": 1},
+          ROWS_4, ACCOUNTS, rows=[{"name": "Rainy day"}])
+projected("a tenant and a source",
+          {"/ok/nodes/0/locator/sourceId": "bank-eu", "/ok/nodes/0/provenance": {"source": "bank-eu"},
+           "/ok/edges/0/provenance": {"source": "bank-eu"},
+           "/ok/nodes/0/id": bank_id("Account", "accountId", "A-100").replace("Account:", "Account:tenant=acme:")},
+          ROWS_4, ACCOUNTS, tenantId="acme", sourceId="bank-eu")
+projected("an OPTIONAL that did not match adds nothing",
+          {"/ok/nodes/0/attributeState": {BANK + "limit": "partial", BANK + "name": "partial"}, "/ok/nodes/1": None, "/ok/edges": [],
+           "/ok/nodes/0/label": "A-1"},
+          [{"a": "accounts/1", "id": "A-1", "n": None, "c": None}],
+          [pattern("?a a Account"), pattern("?a accountId ?id"), pattern("?a name ?n", None, [["n"]]),
+           pattern("?a hasCustomer ?c", None, [["c"]]), pattern("?c a Customer", None, [["c"]])])
+projected("without its key an entity is ephemeral, and the store's id stays inside",
+          {"/ok/nodes/0/identityKind": "ephemeral", "/ok/nodes/0/label": "Account", "/ok/nodes/0/locator": None, "/ok/nodes/1/id": None,
+           "/ok/report/unidentified": [{"class": BANK + "Account", "keys": [BANK + "accountId"], "count": 1}]},
+          [{"a": "accounts/1"}, {"a": "accounts/1"}], [pattern("?a a Account")])
+projected("two values of a key identify nothing",
+          {"/ok/nodes/0/identityKind": "ephemeral", "/ok/nodes/0/attributes": {BANK + "accountId": ["A-1", "A-2"]}, "/ok/nodes/1": None},
+          [{"a": "accounts/1", "id": "A-2"}, {"a": "accounts/1", "id": "A-1"}],
+          [pattern("?a a Account"), pattern("?a accountId ?id")])
+projected("two records with one key are one node",
+          {"/ok/nodes/0/attributes": {BANK + "accountId": "A-1", BANK + "name": ["Holiday", "Household"]},
+           "/ok/nodes/0/classes": [BANK + "CheckingAccount", BANK + "SavingsAccount"], "/ok/nodes/0/label": "A-1",
+           "/ok/nodes/1": None, "/ok/edges/0/source": bank_id("Account", "accountId", "A-1"),
+           "/ok/edges/0/target": bank_id("Account", "accountId", "A-1"), "/ok/edges/0/label": None, "/ok/edges/1": None},
+          [{"a": "x/1", "b": "y/1", "i": "A-1", "n": "Household", "m": "Holiday"}],
+          [pattern("?a a CheckingAccount"), pattern("?b a SavingsAccount"), pattern("?a accountId ?i"), pattern("?b accountId ?i"),
+           pattern("?a name ?n"), pattern("?b name ?m"), pattern("?a replaces ?b")])
+projected("a store's own field is not an identity, and is not shown",
+          {"/ok/nodes/0/identityKind": "ephemeral", "/ok/nodes/0/attributes": None, "/ok/report/ambiguous/0/count": 1, "/ok/report/physicalKeys": [BANK + "Desk"],
+           "/ok/report/unidentified": [{"class": BANK + "Desk", "keys": [], "count": 1}]},
+          [{"d": "desks/7", "k": "7"}], [pattern("?d a Desk"), pattern("?d _key ?k", "property")])
+projected("an IRI names an entity whose class has no key",
+          {"/ok/nodes/0/id": "https://example.org/id/leeds", "/ok/nodes/0/identityKind": "canonical", "/ok/nodes/0/label": "leeds",
+           "/ok/nodes/0/locator": None, "/ok/report/unidentified": []},
+          [{"b": "https://example.org/id/leeds"}], [pattern("?b a Branch")])
+projected("a class comes from a property's domain and range, not from a field called type",
+          {"/ok/nodes/0/class": BANK + "Account", "/ok/nodes/1/class": BANK + "Customer", "/ok/nodes/0/attributes": {BANK + "type": "Branch"}},
+          [{"a": "accounts/1", "c": "customers/1", "t": "Branch"}], [pattern("?a hasCustomer ?c"), pattern("?a type ?t")])
+projected("a class the ontology does not have stays as it is",
+          {"/ok/nodes/0/class": BANK + "Vault", "/ok/nodes/0/label": "Vault", "/ok/nodes/0/identityKind": "ephemeral"},
+          [{"v": "vaults/1"}], [pattern("?v a Vault")])
+projected("a value that may be a store's id is reported, not shown",
+          {"/ok/nodes/0/attributes": {BANK + "note": "On hold"}, "/ok/nodes/0/attributeState": {BANK + "seenAt": "partial"}, "/ok/nodes/1": None,
+           "/ok/edges": [], "/ok/report/ambiguous": [{"property": BANK + "seenAt", "count": 1}]},
+          [{"b": "branches/1", "s": "terminals/9", "n": "On hold"}],
+          [pattern("?b a Branch"), pattern("?b seenAt ?s", "property"), pattern("?b note ?n", "property")])
+projected("a constant is a value only where its type is known",
+          {"/ok/nodes/0/attributes": {BANK + "limit": 500, BANK + "name": "Household"},
+           "/ok/nodes/0/attributeState/https:~1~1example.org~1bank#rate": "partial"},
+          [{"a": "accounts/1"}], [pattern("?a a Account"), pattern('?a name "Household"'), pattern('?a limit "500"'), pattern('?a rate "5"')])
+projected("an undeclared predicate that the query follows is an edge, though the service says property",
+          {"/ok/edges/0/property": BANK + "ownedBy", "/ok/edges/0/target": bank_id("Customer", "customerId", "C-9"), "/ok/edges/1": None,
+           "/ok/nodes/0/attributes": {BANK + "accountId": "A-1"}, "/ok/report/ambiguous": []},
+          [{"a": "accounts/1", "i": "A-1", "s": "customers/9", "c": "C-9"}],
+          [pattern("?a accountId ?i", "property"), pattern("?a ownedBy ?s", "property"), pattern("?s customerId ?c", "property")])
+projected("ids inside lists and objects are not shown",
+          {"/ok/nodes/0/attributes": {BANK + "tags": ["new", "vip"]}, "/ok/report/ambiguous": [
+              {"property": BANK + "owner", "count": 1}, {"property": BANK + "refs", "count": 1}]},
+          [{"b": "branches/1", "p": BANK + "refs", "o": ["customers/1"]}, {"b": "branches/1", "p": BANK + "owner", "o": {"_key": "7"}},
+           {"b": "branches/1", "p": BANK + "tags", "o": ["new", "vip"]}],
+          [pattern("?b a Branch"), pattern("?b ?p ?o")])
+projected("a stored field's value is not a class",
+          {"/ok/nodes/0/class": BANK + "Account", "/ok/nodes/0/identityKind": "canonical", "/ok/report/unreadClasses": 1},
+          [{"a": "accounts/1", "i": "A-1", "t": "checking"}], [pattern("?a a ?t", "type"), pattern("?a accountId ?i", "property")])
+COMPANY = [{"c": "parties/1", "v": 77, "l": "DE", "t": ""}]
+COMPANY_KEYS = [pattern("?c vat ?v", "property"), pattern("?c country ?l", "property"), pattern("?c trade ?t", "property")]
+COMPANY_FACTS = {"/ok/nodes/0/identityKind": "canonical", "/ok/nodes/0/label": "DE, 77", "/ok/report/unidentified": [],
+                 "/ok/nodes/0/locator": {"classIri": BANK + "Company", "keys": {BANK + "vat": 77, BANK + "country": "DE"}},
+                 "/ok/nodes/0/id": bank_id("Party", "vat", "77") + "&" + bank_id("", "country", "DE").split(":", 3)[3]}
+projected("a company called a company", COMPANY_FACTS, COMPANY, [pattern("?c a Company", "type"), *COMPANY_KEYS])
+projected("a company called a party is the same node", COMPANY_FACTS, COMPANY, [pattern("?c a Party", "type"), *COMPANY_KEYS])
+projected("a key given as a constant", {"/ok/nodes/0/id": COMPANY_FACTS["/ok/nodes/0/id"]}, [{"c": "parties/1"}],
+          [pattern("?c a Company", "type"), pattern('?c vat "077"', "property"), pattern('?c country "DE"', "property")])
+projected("one more property, the key of another class, does not change an id",
+          {"/ok/nodes/0/id": bank_id("Customer", "customerId", "C-1"), "/ok/nodes/0/locator/classIri": BANK + "Customer"},
+          [{"c": "customers/1", "i": "C-1", "a": "A-1"}],
+          [pattern("?c a Customer", "type"), pattern("?c customerId ?i", "property"), pattern("?c accountId ?a", "property")])
+projected("a key and a label with no definition of their own are read",
+          {"/ok/nodes/0/identityKind": "canonical", "/ok/nodes/0/label": "Nut 3/4", "/ok/report/ambiguous": []},
+          [{"p": "parts/1", "s": "AB/12", "t": "Nut 3/4"}],
+          [pattern("?p a Part"), pattern("?p sku ?s", "property"), pattern("?p title ?t", "property")],
+          ontology={"ref": BANK_ONTOLOGY["ref"], "classes": [bank_class("Part", ["sku"], labelProperty=BANK + "title")]})
+projected("an empty key is a missing one",
+          {"/ok/nodes/0/identityKind": "ephemeral", "/ok/report/unidentified/0/keys": [BANK + "accountId"]},
+          [{"a": "accounts/1", "i": ""}], [pattern("?a a Account", "type"), pattern("?a accountId ?i", "property")])
+projected("rows of a GROUP BY do not hold the graph", {"/ok/nodes": [], "/ok/meta/refusal/code": "NO_GRAPH", "/ok/report/rows": 1},
+          [{"c": "customers/1", "n": 3}], [pattern("?a hasCustomer ?c", "relationship")], widened=False)
+projected("cut at the row limit", {"/ok/meta/truncated": {"shown": 2, "reason": "row limit"}, "/ok/nodes/0/label": "Household"},
+          ROWS_4, ACCOUNTS, {"truncated": True})
+projected("no rows is an empty graph", {"/ok/nodes": [], "/ok/meta/refusal": None}, [], ACCOUNTS)
+projected("rows without a graph shape are refused", {"/ok/nodes": [], "/ok/meta/refusal/code": "NO_GRAPH"}, ROWS_4, None)
+projected("rows with no entity are refused",
+          {"/ok/nodes": [], "/ok/meta/refusal/code": "NO_GRAPH", "/ok/report/unreadEntities": 1},
+          [{"a": 7}, {"a": 7}], [pattern("?a a Account")])
 
 cases.append({"name": "unknown operation is an error, not a crash", "op": "nope", "input": {},
               "expect": {"/error": "unknown operation \"nope\""}})

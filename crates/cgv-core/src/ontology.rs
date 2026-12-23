@@ -39,6 +39,9 @@ pub struct ClassDef {
     pub synthesized: Option<bool>,
     #[serde(default)]
     pub label_property: Option<String>,
+    /// The properties that identify an instance (`owl:hasKey`).
+    #[serde(default, deserialize_with = "none_as_empty")]
+    pub key_fields: Vec<String>,
 }
 
 /// A label only names things on screen: one that is not text must not stop a graph from opening.
@@ -47,6 +50,10 @@ fn text_or_none<'de, D: Deserializer<'de>>(from: D) -> Result<Option<String>, D:
         Value::String(text) => Some(text),
         _ => None,
     })
+}
+
+fn none_as_empty<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<String>, D::Error> {
+    Ok(Option::deserialize(from)?.unwrap_or_default())
 }
 
 fn one() -> f64 {
@@ -69,8 +76,13 @@ pub struct PropertyDef {
     pub iri: String,
     #[serde(default, deserialize_with = "text_or_none")]
     pub label: Option<String>,
+    /// `object` for a relationship, `datatype` for a value.
+    #[serde(default, deserialize_with = "text_or_none")]
+    pub kind: Option<String>,
     #[serde(default)]
     pub domain: Vec<String>,
+    #[serde(default, deserialize_with = "none_as_empty")]
+    pub range: Vec<String>,
     #[serde(default)]
     pub nullable: Option<bool>,
 }

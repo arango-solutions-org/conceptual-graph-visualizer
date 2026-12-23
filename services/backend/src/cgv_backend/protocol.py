@@ -107,6 +107,16 @@ class ProvenanceInfo(BaseModel):
     citations: list[dict[str, Any]] | None = None
 
 
+class EntityLocator(BaseModel):
+    """What a follow-up query needs to find a node again. Never a document id or a collection."""
+
+    class_iri: str = Field(alias="classIri")
+    keys: dict[str, Any]
+    source_id: str | None = Field(default=None, alias="sourceId")
+
+    model_config = {"populate_by_name": True}
+
+
 class GraphNode(BaseModel):
     id: str
     label: str
@@ -118,6 +128,7 @@ class GraphNode(BaseModel):
     attribute_state: dict[str, AttributeState] | None = Field(default=None, alias="attributeState")
     provenance: ProvenanceInfo | None = None
     identity_kind: IdentityKind | None = Field(default="canonical", alias="identityKind")
+    locator: EntityLocator | None = None
 
     model_config = {"populate_by_name": True}
 
@@ -139,7 +150,7 @@ class GraphEdge(BaseModel):
 
 class TruncationInfo(BaseModel):
     shown: int
-    total: int
+    total: int | None = None
     reason: str
 
 

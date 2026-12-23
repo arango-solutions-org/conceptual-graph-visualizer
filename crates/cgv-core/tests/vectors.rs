@@ -50,6 +50,29 @@ fn every_case_meets_its_expectations_and_matches_the_recording() {
     assert_ne!(by_name("radial, five nodes, seed 42"), by_name("radial, five nodes, seed 7"));
     assert_eq!(by_name("conformance fixture, dark theme"), by_name("nodes and edges reversed"));
 
+    // Two physical layouts of the same accounts: one graph and, once resolved, one picture.
+    assert_eq!(by_name("project: accounts in one collection"), by_name("project: a collection for each kind"));
+    assert_eq!(by_name("project: accounts in one collection"), by_name("project: rows in another order"));
+    let picture = |n: &str| {
+        let case = cases.iter().find(|c| c["name"].as_str().unwrap().contains(n)).unwrap();
+        let projected: Value = serde_json::from_str(by_name(n).as_str().unwrap()).unwrap();
+        let spec = json!({
+            "specVersion": "1.0", "id": "s", "label": "S", "ontologyRef": case["input"]["ontology"]["ref"],
+            "palette": { "mode": "treeColors", "theme": "light", "seed": 42 }, "styles": {},
+            "layout": { "algorithm": "forceAtlas2", "seed": 42 },
+        });
+        let input = json!({ "spec": spec, "view": projected["ok"], "ontology": case["input"]["ontology"] });
+        cgv_core::call("resolveVisualState", &input.to_string())
+    };
+    let one_collection = picture("project: accounts in one collection");
+    assert!(one_collection.starts_with("{\"ok\""), "{one_collection}");
+    assert_eq!(one_collection, picture("project: a collection for each kind"));
+    for text in [one_collection.as_str(), by_name("project: accounts in one collection").as_str().unwrap()] {
+        for physical in ["accounts/", "customers/", "CheckingAccount/", "SavingsAccount/", "Customer/"] {
+            assert!(!text.contains(physical), "{physical} in {text}");
+        }
+    }
+
     let path = vectors_dir().join("expected.json");
     let text = serde_json::to_string_pretty(&answers).unwrap() + "\n";
     if env::var_os("CGV_BLESS").is_some() {
