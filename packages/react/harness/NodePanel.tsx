@@ -1,7 +1,8 @@
 // What is known about the selected node: its class, properties, and neighbours, on screen or not.
+// For several, which they are and what can be done with all of them.
 
 import type { GraphEdge, GraphNode, NodeShape, OntologyModel } from "@cgv/core";
-import { Check, Copy, Maximize2, Minimize2, PinOff } from "lucide-react";
+import { Check, Copy, Maximize2, Minimize2, Pin, PinOff } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { ShapeSwatch, type ResolvedGraph } from "../src/index.js";
@@ -137,6 +138,56 @@ export function NodePanel({ node, graph, ontology, nodes, touching, pinned, onEx
       </ul>
       {links.length > FIRST_LINKS && (
         <button type="button" className="button small" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${links.length}`}</button>
+      )}
+    </section>
+  );
+}
+
+export function SelectionPanel({ ids, graph, ontology, nodes, canExpand, allPinned, onExpand, onPin, onUnpin, onClear, onSelect }: {
+  ids: ReadonlySet<string>;
+  graph: ResolvedGraph | null;
+  ontology: OntologyModel;
+  nodes: ReadonlyMap<string, GraphNode>;
+  canExpand: boolean;
+  allPinned: boolean;
+  onExpand: () => void;
+  onPin: () => void;
+  onUnpin: () => void;
+  onClear: () => void;
+  onSelect: (id: string) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const looks = useMemo(() => looksOf(graph), [graph]);
+  const rows = [...ids]
+    .flatMap((id) => nodes.get(id) ?? [])
+    .map((node) => ({ id: node.id, name: node.label, how: ontology.classes.find((c) => c.iri === node.class)?.label ?? node.class ?? "No class" }))
+    .sort((a, b) => a.how.localeCompare(b.how) || a.name.localeCompare(b.name));
+  return (
+    <section className="card" aria-label="Selection">
+      <h2 className="node-name">{ids.size.toLocaleString("en-US")} nodes</h2>
+      <div className="actions">
+        <button type="button" className="button primary" disabled={!canExpand} onClick={onExpand}><Maximize2 />Expand</button>
+        {allPinned
+          ? <button type="button" className="button secondary" onClick={onUnpin}><PinOff />Unpin</button>
+          : <button type="button" className="button secondary" onClick={onPin}><Pin />Pin</button>}
+        <button type="button" className="button" onClick={onClear}>Clear</button>
+      </div>
+      <ul className="links">
+        {(all ? rows : rows.slice(0, FIRST_LINKS)).map((row) => {
+          const look = looks.get(row.id);
+          return (
+            <li key={row.id}>
+              <button type="button" className="link-row" title={row.name} onClick={() => onSelect(row.id)}>
+                {look && <ShapeSwatch {...look} opacity={1} />}
+                <span className="name">{row.name}</span>
+                <span className="how">{row.how}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {rows.length > FIRST_LINKS && (
+        <button type="button" className="button small" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${rows.length.toLocaleString("en-US")}`}</button>
       )}
     </section>
   );
