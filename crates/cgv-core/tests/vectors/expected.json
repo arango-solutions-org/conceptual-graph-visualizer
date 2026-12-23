@@ -648,6 +648,10 @@
     "name": "project: a class that follows from another one is left out"
   },
   {
+    "answer": "{\"ok\":{\"nodes\":[{\"attributes\":{\"https://example.org/bank#sku\":\"AB/12\",\"https://example.org/bank#title\":\"Nut 3/4\"},\"classes\":[\"https://example.org/bank#Part\",\"https://example.org/bank#Spare\"],\"id\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Part:https%3A%2F%2Fexample.org%2Fbank%23sku=AB%2F12\",\"identityKind\":\"canonical\",\"label\":\"Nut 3/4\",\"locator\":{\"classIri\":\"https://example.org/bank#Part\",\"keys\":{\"https://example.org/bank#sku\":\"AB/12\"}}}],\"edges\":[],\"meta\":{\"abstractionLevel\":\"instance\",\"seedless\":true},\"report\":{\"rows\":1,\"unidentified\":[],\"ambiguous\":[],\"unreadEntities\":0,\"unreadClasses\":0,\"physicalKeys\":[]}}}",
+    "name": "project: a class stays beside a subclass that the ontology does not define"
+  },
+  {
     "answer": "{\"ok\":{\"nodes\":[{\"attributeState\":{\"https://example.org/bank#limit\":\"partial\",\"https://example.org/bank#name\":\"partial\"},\"attributes\":{\"https://example.org/bank#accountId\":\"\"},\"class\":\"https://example.org/bank#Account\",\"id\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:ephemeral=d3a9dbc12a65ad14\",\"identityKind\":\"ephemeral\",\"label\":\"Account\"}],\"edges\":[],\"meta\":{\"abstractionLevel\":\"instance\",\"seedless\":true},\"report\":{\"rows\":1,\"unidentified\":[{\"class\":\"https://example.org/bank#Account\",\"keys\":[\"https://example.org/bank#accountId\"],\"count\":1}],\"ambiguous\":[],\"unreadEntities\":0,\"unreadClasses\":0,\"physicalKeys\":[]}}}",
     "name": "project: an empty key is a missing one"
   },

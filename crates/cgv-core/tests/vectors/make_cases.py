@@ -777,6 +777,12 @@ projected("a class that follows from another one is left out",
           {"/ok/nodes/0/class": BANK + "SavingsAccount", "/ok/nodes/0/classes": None},
           [{"a": "accounts/1", "i": "A-1"}],
           [pattern("?a a Account", "type"), pattern("?a a SavingsAccount", "type"), pattern("?a accountId ?i", "property")])
+projected("a class stays beside a subclass that the ontology does not define",
+          {"/ok/nodes/0/label": "Nut 3/4", "/ok/nodes/0/classes": [BANK + "Part", BANK + "Spare"]},
+          [{"p": "parts/1", "s": "AB/12", "t": "Nut 3/4"}],
+          [pattern("?p a Part", "type"), pattern("?p a Spare", "type"), pattern("?p sku ?s", "property"), pattern("?p title ?t", "property")],
+          ontology={"ref": BANK_ONTOLOGY["ref"], "classes": [bank_class("Part", ["sku"], labelProperty=BANK + "title")],
+                    "subClassEdges": [{"subClass": BANK + "Spare", "superClass": BANK + "Part", "confidence": 1}]})
 projected("an empty key is a missing one",
           {"/ok/nodes/0/identityKind": "ephemeral", "/ok/report/unidentified/0/keys": [BANK + "accountId"]},
           [{"a": "accounts/1", "i": ""}], [pattern("?a a Account", "type"), pattern("?a accountId ?i", "property")])

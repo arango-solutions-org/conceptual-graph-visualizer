@@ -13,7 +13,7 @@ from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from cgv_backend.adapters.arangodb.queries import Query, iri, union
+from cgv_backend.adapters.arangodb.queries import Query, fits, iri, union
 from cgv_backend.adapters.arangodb.service import SparqlService
 from cgv_backend.adapters.arangodb.turtle import Storage, read_turtle
 from cgv_backend.errors import BackendError
@@ -32,6 +32,7 @@ from cgv_backend.protocol import (
     OntologyModel,
     PropertyDef,
     QueryLanguage,
+    RefusalInfo,
     SourceRef,
     TruncationInfo,
 )
@@ -111,11 +112,19 @@ class _Schema:
                 todo.extend(step.get(current, []))
         return seen
 
-    def below(self, classes: Iterable[str]) -> list[str]:
-        """The classes and their subclasses that can be asked for."""
+    def askable(self, classes: Iterable[str]) -> list[str]:
+        """The classes and their subclasses that a query can name."""
         left_out = self.storage.only_a_parent | self.storage.unknown
         found = self._reach(classes, self._children) & self.classes.keys() - left_out
         return sorted(c for c in found if not self.classes[c].abstract)
+
+    def below(self, classes: Iterable[str]) -> list[str]:
+        """The classes to ask for to find every instance of these, each by its own class. One that
+        only stands for its subclasses has nothing to add."""
+        found = self.askable(classes)
+        return [
+            c for c in found if c not in self.storage.with_subclasses or len(self.askable([c])) == 1
+        ]
 
     def can_follow(self, prop: PropertyDef) -> bool:
         return not prop.unsupported_in_mvp and prop.iri not in self.storage.not_edges
@@ -150,9 +159,6 @@ class _Schema:
 
     def connects(self, prop: PropertyDef) -> tuple[list[str], list[str]]:
         return self.said(prop.domain), self.said(prop.range)
-
-    def ranges(self) -> dict[str, str]:
-        return {p.iri: p.range[0] for p in self.ontology.properties if len(p.range) == 1}
 
     def ends(self, classes: Iterable[str]) -> list[str]:
         """The classes to ask for to find every instance of these that can be identified."""
@@ -215,6 +221,8 @@ class _Gathering:
         self._requests = 0
         # Whether the caller has left out nodes itself.
         self.more = False
+        # Whether some of what the caller asked about was not there.
+        self.missing = False
         self._refusal: BackendError | None = None
         self._some_answer = False
         # What the source could not be asked about.
@@ -299,14 +307,14 @@ class _Gathering:
     def project(self) -> SparqlProjection:
         """The graph of all rows so far."""
         self.send()
-        return self._project((asked, len(asked.rows)) for asked in self._answered)
+        return self._project((asked.query, asked.rows) for asked in self._answered)
 
-    def _project(self, parts: Iterable[tuple[_Asked, int]]) -> SparqlProjection:
+    def _project(self, parts: Iterable[tuple[Query, list[dict[str, Any]]]]) -> SparqlProjection:
         rows: list[dict[str, Any]] = []
         patterns: list[dict[str, Any]] = []
-        for asked, count in parts:
-            rows.extend(asked.rows[:count])
-            patterns.extend(asked.query.patterns)
+        for query, found in parts:
+            rows.extend(found)
+            patterns.extend(query.patterns)
         ref = self._source.ref
         return project_sparql_result(
             self._schema.ontology,
@@ -338,9 +346,19 @@ class _Gathering:
         """Keeps as many nodes as fit: the same number of rows from the start of every listing, so
         that no class crowds out another. Returns their ids."""
 
+        def taken(counts: list[int]) -> list[list[dict[str, Any]]]:
+            """The rows of each listing about the first entities of any. Another class's listing
+            may have more to say of an entity, such as its key."""
+            shown = {
+                row[one.entity]
+                for one, count in zip(listings, counts, strict=True)
+                for row in one.asked.rows[:count]
+            }
+            return [[row for row in one.asked.rows if row[one.entity] in shown] for one in listings]
+
         def ids(counts: list[int]) -> set[str] | None:
             view = self._project(
-                (one.asked, count) for one, count in zip(listings, counts, strict=True)
+                (one.asked.query, rows) for one, rows in zip(listings, taken(counts), strict=True)
             )
             refused = view.meta is not None and view.meta.admission_refusal is not None
             return None if refused or len(view.nodes) > limit else {n.id for n in view.nodes}
@@ -362,15 +380,9 @@ class _Gathering:
                 found = ids(more)
                 if found is not None:
                     counts, chosen = more, found
-        shown = {
-            row[one.entity]
-            for one, count in zip(listings, counts, strict=True)
-            for row in one.asked.rows[:count]
-        }
-        for one, there in zip(listings, held, strict=True):
-            # Another class's listing may have more to say of an entity that is shown.
-            one.asked.rows = [row for row in one.asked.rows if row[one.entity] in shown]
-            one.asked.cut = one.asked.cut or len(one.asked.rows) < there
+        for one, rows, there in zip(listings, taken(counts), held, strict=True):
+            one.asked.rows = rows
+            one.asked.cut = one.asked.cut or len(rows) < there
         return chosen
 
     # What to ask.
@@ -431,7 +443,7 @@ class _Gathering:
         entity = query.entity()
         query.typed(entity, class_iri)
         names = self._keyed(query, entity, class_iri)
-        query.one_of(names, [found.keys for found in chunk], self._schema.ranges())
+        query.one_of(names, [found.keys for found in chunk], self._schema.storage.ranges)
         return query
 
     def _far(self, query: Query, entity: str, ends: list[str]) -> None:
@@ -486,11 +498,13 @@ class _Gathering:
         query.typed(entity, listing.class_iri)
         keys = [(key, query.value(entity, key, optional=True)) for key, _ in listing.keys]
         last = {key: listing.asked.rows[-1].get(name) for key, name in listing.keys}
+        ranges = self._schema.storage.ranges
         plain = all(
-            value is None or isinstance(value, (str, int, float)) for value in last.values()
+            value is None or (isinstance(value, (str, int, float)) and fits(value, ranges.get(key)))
+            for key, value in last.items()
         )
         if keys and plain and listing.asked.cut:
-            query.up_to(keys, last, self._schema.ranges())
+            query.up_to(keys, last, ranges)
         return query, [name for _, name in keys]
 
     def neighbours(
@@ -505,13 +519,16 @@ class _Gathering:
         """What the seeds, all of `class_iri`, are linked to.
 
         A class at both ends makes the service compare all of the one with all of the other. So
-        the far end's class is left out where the ontology names just one there, since the core
-        then knows it.
+        the far end's class is left out where the ontology names just one there that has a key,
+        since the core then knows it.
         """
         schema = self._schema
         near, far = schema.connects(prop) if outward else schema.connects(prop)[::-1]
         ends = schema.ends(far)
+        # Rows are pairs, in the order of their far ends. So many hold at least `limit` of those.
+        rows = min(limit * min(len(seeds), CHUNK), ROWS)
         near_said, far_said = (prop.domain, prop.range)[:: 1 if outward else -1]
+        implied = far_said == far and len(far) == 1 and bool(schema.keys(far[0]))
         if not outward and len(seeds) >= MANY:
             for chunk in _chunks(seeds):
                 for end in ends:
@@ -522,19 +539,19 @@ class _Gathering:
                     if near_said != near or len(near) > 1:
                         query.typed(seed, class_iri)
                     names = self._keyed(query, seed, class_iri)
-                    query.one_of(names, [found.keys for found in chunk], schema.ranges())
+                    query.one_of(names, [found.keys for found in chunk], schema.storage.ranges)
                     self._far(query, source, [end])
-                    self.ask(query, prop.iri, limit)
+                    self.ask(query, prop.iri, rows)
             return
         for chunk in _chunks(seeds):
-            for asked_for in [None] if far_said == far and len(far) == 1 else ends:
+            for asked_for in [None] if implied else ends:
                 query = self._named(class_iri, chunk)
                 seed, other = query.names[0], query.entity()
                 query.linked(*((seed, prop.iri, other) if outward else (other, prop.iri, seed)))
                 if asked_for is not None:
                     query.typed(other, asked_for)
                 self._far(query, other, ends if asked_for is None else [asked_for])
-                self.ask(query, prop.iri, limit)
+                self.ask(query, prop.iri, rows)
 
 
 def _only(view: SparqlProjection, ids: Collection[str], gathering: _Gathering) -> SparqlProjection:
@@ -549,7 +566,7 @@ def _only(view: SparqlProjection, ids: Collection[str], gathering: _Gathering) -
         cut = TruncationInfo(shown=len(nodes), reason="node limit")
         meta = meta.model_copy(update={"truncated": cut})
     report = view.report
-    if gathering.unavailable:
+    if gathering.unavailable or gathering.missing:
         meta = meta.model_copy(update={"partial": True})
         report = report.model_copy(update={"unavailable": sorted(gathering.unavailable)})
     return view.model_copy(update={"nodes": nodes, "edges": edges, "meta": meta, "report": report})
@@ -559,8 +576,13 @@ class ArangoSparqlBackend:
     """See the module. Nodes come back in the order of their conceptual ids."""
 
     def __init__(self, sources: Iterable[ArangoSource]) -> None:
-        self._sources = {source.ref.source_id: source for source in sources}
-        self._schemas: dict[str, _Schema] = {}
+        self._sources: dict[tuple[str, str | None], ArangoSource] = {}
+        for source in sources:
+            key = (source.ref.source_id, source.ref.tenant_id)
+            if key in self._sources:
+                raise ValueError(f"two sources are {source.ref.source_id} for the same tenant")
+            self._sources[key] = source
+        self._schemas: dict[tuple[str, str | None], _Schema] = {}
 
     def supported_query_languages(self) -> list[QueryLanguage]:
         return ["sparql"]
@@ -569,13 +591,13 @@ class ArangoSparqlBackend:
         return [source.ref for source in self._sources.values()]
 
     def _source(self, ref: SourceRef) -> ArangoSource:
-        source = self._sources.get(ref.source_id)
+        source = self._sources.get((ref.source_id, ref.tenant_id))
         if source is None:
             raise BackendError("UNKNOWN_SOURCE", f"There is no source {ref.source_id}.")
         return source
 
     def _schema(self, source: ArangoSource, timeout_ms: int) -> _Schema:
-        key = source.ref.source_id
+        key = (source.ref.source_id, source.ref.tenant_id)
         if key not in self._schemas:
             read, storage = read_turtle(source.service.turtle(timeout_ms), source.ref.ontology_ref)
             self._schemas[key] = _Schema(source.ontology or read, storage)
@@ -614,7 +636,7 @@ class ArangoSparqlBackend:
         class_iris: list[str] | None,
     ) -> GraphView:
         only = None if class_iris is None else set(class_iris)
-        askable = set(schema.below(schema.classes))
+        askable = set(schema.askable(schema.classes))
         uncounted = [
             c.iri
             for c in schema.ontology.classes
@@ -723,6 +745,9 @@ class ArangoSparqlBackend:
         known = {node.id: node for node in gathering.project().nodes}
         root = {id(s): self._mint(schema, s, source.tenant_id)[0] for s in request.seeds}
         frontier = [(s, known.get(root[id(s)])) for s in request.seeds]
+        if not seeds & known.keys():
+            raise BackendError("NODE_NOT_FOUND", "The source does not have this node any more.")
+        gathering.missing = not seeds <= known.keys()
         for _ in range(request.hops):
             before = gathering.sent()
             located: dict[str, list[EntityLocator]] = {}
@@ -784,6 +809,18 @@ class ArangoSparqlBackend:
             tenant_id=asked.ref.tenant_id,
             source_id=asked.ref.source_id,
         )
+        if rows and result.get("truncated"):
+            # The service cut the graph run short, in no order, so it may lack rows of the answer.
+            found = result.get("bindings") or []
+            names = sorted({name for row in rows for name in row})
+            held = {repr([row.get(name) for name in names]) for row in found}
+            if any(repr([row.get(name) for name in names]) not in held for row in rows):
+                refusal = RefusalInfo(
+                    code="TOO_MANY_ROWS",
+                    message="This query matches too much to draw the rows of its answer.",
+                )
+                meta = GraphViewMeta(refusal=refusal, seedless=True)
+                return view.model_copy(update={"nodes": [], "edges": [], "meta": meta})
         if len(view.nodes) <= limit:
             return view
         gathering.more = True

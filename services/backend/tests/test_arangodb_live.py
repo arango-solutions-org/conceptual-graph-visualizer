@@ -38,6 +38,7 @@ REF = SourceRef(
     ontologyRef=OntologyRef(system="external", ontology_id="bank", version="1"),
 )
 Backends = dict[str, ArangoSparqlBackend]
+Stores = dict[str, Any]
 
 
 @pytest.fixture(scope="module")
@@ -68,6 +69,19 @@ def backends() -> Iterator[Backends]:
     yield made
     for layout in TURTLE:
         system.delete_database(f"cgv_test_{layout}", ignore_missing=True)
+    arango.close()
+
+
+@pytest.fixture
+def stores(backends: Backends) -> Iterator[Stores]:
+    """The databases themselves."""
+    from arango import ArangoClient
+
+    arango = ArangoClient(hosts=URL)
+    yield {
+        layout: arango.db(f"cgv_test_{layout}", username="root", password=PASSWORD)
+        for layout in backends
+    }
     arango.close()
 
 
@@ -202,6 +216,22 @@ def test_expanding_one_way_along_one_relationship(backends: Backends) -> None:
     assert links(into) == [("A-0", "hasCustomer", "DE, 7"), ("A-1", "hasCustomer", "DE, 7")]
     alone = expand(backends, "DE, 7", direction="out")
     assert [n.label for n in alone.nodes] == ["DE, 7"] and alone.edges == []
+
+
+@pytest.mark.parametrize("number", ["9", "a\\u0041", 'x" \\ y'])
+def test_a_key_of_another_kind_than_declared_is_still_found(
+    backends: Backends, stores: Stores, number: str
+) -> None:
+    added = {"country": "XX", "customerNo": number, "fullName": "Text for a number"}
+    places = [stores["lpg"].collection("customers"), stores["pg"].collection("Customer")]
+    made = [place.insert(added) for place in places]
+    try:
+        view = expand(backends, f"XX, {number}")
+        assert [n.label for n in view.nodes] == [f"XX, {number}"]
+        assert (view.nodes[0].attributes or {})[NS + "fullName"] == "Text for a number"
+    finally:
+        for place, one in zip(places, made, strict=True):
+            place.delete(one)
 
 
 def test_expanding_further(backends: Backends) -> None:

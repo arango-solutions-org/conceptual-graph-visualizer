@@ -596,9 +596,13 @@ pub fn project(input: ProjectIn) -> Projection {
         .map(|(id, draft)| {
             let entity = &draft.entity;
             // A class that follows from another one adds nothing, and whether the rows state it
-            // depends on what was asked.
+            // depends on what was asked. One that the ontology does not define says too little for that.
             let follows = |class: &String| {
-                let below = |other: &&String| index.is_subclass_of(other, class) && !index.is_subclass_of(class, other);
+                let below = |other: &&String| {
+                    index.class(other).is_some()
+                        && index.is_subclass_of(other, class)
+                        && !index.is_subclass_of(class, other)
+                };
                 entity.classes().iter().any(|other| below(&other))
             };
             let classes: Vec<String> = entity.classes().iter().filter(|class| !follows(class)).cloned().collect();

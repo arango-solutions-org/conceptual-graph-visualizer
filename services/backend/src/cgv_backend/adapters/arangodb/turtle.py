@@ -59,6 +59,8 @@ class Storage:
     with_subclasses: set[str] = field(default_factory=set)
     # Relationships that are not stored as edges, so that they cannot be followed.
     not_edges: set[str] = field(default_factory=set)
+    # The datatype of each property that declares one. The service compares keys by it.
+    ranges: dict[str, str] = field(default_factory=dict)
     # Properties whose values come one to a row.
     one_to_a_row: set[str] = field(default_factory=set)
 
@@ -73,12 +75,14 @@ def _storage(graph: Graph) -> Storage:
         str(subject)
         for namespace in _MAPPING
         for subject, value in graph.subject_objects(URIRef(namespace + "multiValued"))
-        if str(value).strip().lower() == "true"
+        if str(value).strip().lower() in ("true", "1", "yes")
     }
     declared = {str(s) for s in graph.subjects(RDF.type, OWL.Class)}
     parents = {str(o) for s, o in graph.subject_objects(RDFS.subClassOf) if s != o}
     # The service looks for a collection of the class's name if the mapping names none. For a
     # parent there is mostly none, but if nothing is mapped there may as well be.
+    # A class of a triple store has its relationships in there too, and need not say so.
+    triples = any(says.get("mappingStyle") == "RPT" for says in said.values())
     some_mapped = any(iri in declared for iri in said)
     return Storage(
         only_a_parent={c for c in declared & parents if some_mapped and c not in said},
@@ -87,8 +91,14 @@ def _storage(graph: Graph) -> Storage:
         not_edges={
             str(s)
             for s in graph.subjects(RDF.type, OWL.ObjectProperty)
-            if "edgeCollectionName" not in said.get(str(s), {})
+            if not triples
+            and "edgeCollectionName" not in said.get(str(s), {})
             and said.get(str(s), {}).get("mappingStyle") != "RPT_EDGE"
+        },
+        ranges={
+            str(s): ranges[0]
+            for s in graph.subjects(RDF.type, OWL.DatatypeProperty)
+            if len(ranges := _iris(graph, s, RDFS.range)) == 1
         },
         one_to_a_row=one_to_a_row,
     )

@@ -16,7 +16,15 @@ from cgv_backend.errors import BackendError
 
 RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
 XSD = "http://www.w3.org/2001/XMLSchema#"
-_PLAIN = {XSD + name for name in ("string", "integer", "int", "long", "decimal", "double", "float")}
+_NUMBERS = {
+    XSD + name
+    for name in (
+        "integer", "int", "long", "short", "byte", "decimal", "double", "float",
+        "nonNegativeInteger", "positiveInteger", "nonPositiveInteger", "negativeInteger",
+        "unsignedLong", "unsignedInt", "unsignedShort", "unsignedByte",
+    )
+}  # fmt: skip
+_PLAIN = {XSD + "string", *_NUMBERS}
 
 Keys = Mapping[str, Any]
 
@@ -34,11 +42,30 @@ def literal(value: Any, datatype: str | None = None) -> str:
         return json.dumps(value, allow_nan=False)
     if not isinstance(value, str):
         raise BackendError("BAD_KEY", "A key is not a text, a number or a boolean.")
-    # JSON's escapes are SPARQL's too, except for the control characters it writes as \u00XX,
-    # which SPARQL reads the same way.
-    text = json.dumps(value, ensure_ascii=False)
+    # JSON's escapes are SPARQL's too. But SPARQL reads \uXXXX before all else, so that a backslash
+    # that is followed by such a text must itself be written that way.
+    text = json.dumps(value, ensure_ascii=False).replace("\\\\", "\\u005C" * 2)
     typed = datatype is not None and datatype.startswith(XSD) and datatype not in _PLAIN
     return f"{text}^^{iri(datatype)}" if typed and datatype else text
+
+
+def fits(value: Any, datatype: str | None) -> bool:
+    """Whether a value is of the kind that its property declares. The service finds no other when
+    it compares them."""
+    if datatype is None or not datatype.startswith(XSD):
+        return True
+    if isinstance(value, bool):
+        return datatype == XSD + "boolean"
+    if isinstance(value, (int, float)):
+        return datatype in _NUMBERS
+    return datatype not in _NUMBERS and datatype != XSD + "boolean"
+
+
+def _compared(value: Any, datatype: str | None) -> str:
+    """What a value is compared with: itself, or its text if it is not of the declared kind."""
+    if fits(value, datatype) or isinstance(value, str):
+        return literal(value, datatype if fits(value, datatype) else None)
+    return literal(literal(value))
 
 
 class Query:
@@ -95,15 +122,29 @@ class Query:
         self, names: Sequence[tuple[str, str]], wanted: Iterable[Keys], ranges: Mapping[str, str]
     ) -> None:
         """Keeps the rows whose key, given as (property, variable) pairs, is one of `wanted`."""
-        rows = [[literal(keys[p], ranges.get(p)) for p, _ in names] for keys in wanted]
         if len(names) == 1:
-            test = f"?{names[0][1]} IN ({', '.join(row[0] for row in rows)})"
+            key, name = names[0]
+            values = [keys[key] for keys in wanted]
+            tests = []
+            for test, group in (
+                (f"?{name}", [v for v in values if fits(v, ranges.get(key))]),
+                (f"STR(?{name})", [v for v in values if not fits(v, ranges.get(key))]),
+            ):
+                if group:
+                    some = (_compared(v, ranges.get(key)) for v in group)
+                    tests.append(f"{test} IN ({', '.join(some)})")
         else:
-            test = " || ".join(
-                "(" + " && ".join(f"?{v} = {k}" for (_, v), k in zip(names, row, strict=True)) + ")"
-                for row in rows
-            )
-        self._where.append(f"FILTER({test})")
+            tests = [
+                "("
+                + " && ".join(
+                    (f"?{name}" if fits(keys[key], ranges.get(key)) else f"STR(?{name})")
+                    + f" = {_compared(keys[key], ranges.get(key))}"
+                    for key, name in names
+                )
+                + ")"
+                for keys in wanted
+            ]
+        self._where.append(f"FILTER({' || '.join(tests)})")
 
     def up_to(
         self, names: Sequence[tuple[str, str]], last: Keys, ranges: Mapping[str, str]

@@ -25352,6 +25352,105 @@
   }
  },
  {
+  "name": "project: a class stays beside a subclass that the ontology does not define",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Part",
+      "label": "Part",
+      "keyFields": [
+       "https://example.org/bank#sku"
+      ],
+      "labelProperty": "https://example.org/bank#title"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#Spare",
+      "superClass": "https://example.org/bank#Part",
+      "confidence": 1
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "p": "parts/1",
+      "s": "AB/12",
+      "t": "Nut 3/4"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "p"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Part"
+       },
+       "kind": "type"
+      },
+      {
+       "subject": {
+        "var": "p"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Spare"
+       },
+       "kind": "type"
+      },
+      {
+       "subject": {
+        "var": "p"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#sku"
+       },
+       "object": {
+        "var": "s"
+       },
+       "kind": "property"
+      },
+      {
+       "subject": {
+        "var": "p"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#title"
+       },
+       "object": {
+        "var": "t"
+       },
+       "kind": "property"
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes/0/label": "Nut 3/4",
+   "/ok/nodes/0/classes": [
+    "https://example.org/bank#Part",
+    "https://example.org/bank#Spare"
+   ]
+  }
+ },
+ {
   "name": "project: an empty key is a missing one",
   "op": "projectSparqlResult",
   "input": {

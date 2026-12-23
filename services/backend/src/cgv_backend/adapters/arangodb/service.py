@@ -30,6 +30,8 @@ class SparqlService:
 
     def for_tenant(self, tenant_id: str | None) -> SparqlService:
         """The same service, asked for one tenant's records only."""
+        if tenant_id is not None and not (tenant_id.isascii() and tenant_id.isprintable()):
+            raise ValueError("a tenant id that is not plain ASCII cannot be sent to the service")
         already = self._client.headers.get(TENANT)
         if already is not None and already != tenant_id:
             raise ValueError("the client is set to another tenant than the source")
