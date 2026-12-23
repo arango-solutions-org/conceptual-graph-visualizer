@@ -309,6 +309,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         },
       };
     });
+    // The box is placed from the canvas's corner. Only if nothing else positions the canvas: a value
+    // set here wins over the host's class.
+    if (getComputedStyle(container).position === "static") container.style.position = "relative";
     let outline: HTMLElement | null = null;
     const box = bindBoxSelect(renderer, graph, () => boxRef.current, (rect) => {
       if (!rect) {
@@ -578,5 +581,5 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       </div>
     );
   }
-  return <div key="canvas" ref={containerRef} className={className} style={{ position: "relative", width: "100%", height: "100%", ...style }} />;
+  return <div key="canvas" ref={containerRef} className={className} style={{ width: "100%", height: "100%", ...style }} />;
 });

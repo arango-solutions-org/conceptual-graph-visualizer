@@ -574,6 +574,19 @@ for (const which of ["worker", "allowed"]) {
   const after2 = await screenOf(bank);
   check(boxed.length > 1 && same([...boxed].sort(), left.sort()) && Math.hypot(after2.x - before2.x, after2.y - before2.y) < 1 && (await page.evaluate(() => String(getSelection()))) === "",
     `${where}: Shift and a drag select the ${boxed.length} nodes in the box, without panning`);
+  // A release that never came, as when a dialog opens during the drag: no box, and no jump.
+  const steady = await screenOf(bank);
+  await page.keyboard.down("Shift");
+  await page.mouse.move(area.x + 3, area.y + 3);
+  await page.mouse.down();
+  await page.mouse.move(area.x + 300, area.y + 200, { steps: 4 });
+  await page.evaluate(() => window.addEventListener("mouseup", (event) => event.stopImmediatePropagation(), { capture: true, once: true }));
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await page.mouse.move(area.x + 310, area.y + 210, { steps: 3 });
+  await page.waitForTimeout(300);
+  const settledAfter = await screenOf(bank);
+  check((await outlines()) === 0 && same(await chosenNow(), boxed) && Math.hypot(settledAfter.x - steady.x, settledAfter.y - steady.y) < 1, `${where}: a box whose release was lost goes away, and the view stays`);
   // Dragging one of them moves that one and keeps the selection.
   const one = boxed.find((id) => id.startsWith("urn:cgv:Account:"));
   const grip = await screenOf(one);

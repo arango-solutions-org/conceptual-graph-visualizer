@@ -316,7 +316,8 @@ test("Shift and a drag on the stage select the nodes in the box; other drags pan
   graph.mergeNodeAttributes(ID.A1, { x: 10, y: 10 });
   graph.mergeNodeAttributes(ID.A2, { x: 20, y: 30, hidden: true });
   const handlers = new Map<string, (e?: unknown) => void>();
-  const renderer = { on: (event: string, handler: (e?: unknown) => void) => handlers.set(event, handler), graphToViewport: (p: unknown) => p };
+  const renderer = { on: (event: string, handler: (e?: unknown) => void) => handlers.set(event, handler), graphToViewport: (p: unknown) => p, getMouseCaptor: () => captor };
+  const captor = { isMouseDown: true };
   const found: string[][] = [];
   const drawn: Array<Rect | null> = [];
   let panned = 0;
@@ -352,7 +353,7 @@ test("Shift and a drag on the stage select the nodes in the box; other drags pan
   // The release never came: the next move without a button, or the next press, ends it.
   start();
   handlers.get("moveBody")!({ event: { x: 5, y: 5, original: { buttons: 0 }, preventSigmaDefault() {} } });
-  assert.deepEqual([drawn.at(-1), box.drawing()], [null, false]);
+  assert.deepEqual([drawn.at(-1), box.drawing(), captor.isMouseDown], [null, false, false]);
   start();
   drag({ button: 0 }, 0);
   assert.deepEqual([drawn.at(-1), panned, found.length], [null, 1, 1]);

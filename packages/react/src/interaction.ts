@@ -233,6 +233,7 @@ export interface BoxSource {
   on(event: "moveBody", handler: (e: { event: PointerPoint }) => void): unknown;
   on(event: "upNode" | "upStage", handler: () => void): unknown;
   graphToViewport(at: { x: number; y: number }): { x: number; y: number };
+  getMouseCaptor(): { isMouseDown: boolean };
 }
 
 export interface Rect {
@@ -277,8 +278,12 @@ export function bindBoxSelect(
   });
   renderer.on("moveBody", ({ event }) => {
     if (!from) return;
-    if ((event.original as { buttons?: number } | undefined)?.buttons === 0) return reset();
     event.preventSigmaDefault();
+    if ((event.original as { buttons?: number } | undefined)?.buttons === 0) {
+      // Sigma missed the release too, and would pan by the whole box on the next move.
+      renderer.getMouseCaptor().isMouseDown = false;
+      return reset();
+    }
     if (cancelled) return;
     if (!box && Math.hypot(event.x - from.x, event.y - from.y) < DRAG_DISTANCE) return;
     box = {
