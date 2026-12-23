@@ -7,6 +7,7 @@
 import { type DisplaySpec } from "./spec.js";
 import { type ResolvedColumns } from "./resolve.js";
 import { type OntologyModel } from "./ontology.js";
+import { type ProvenanceInfo } from "./view.js";
 import { call, readArenaColumns, type ArenaColumnBuffers, type WasmBytes } from "./wasm.js";
 
 export interface ArenaNodeDelta {
@@ -16,7 +17,7 @@ export interface ArenaNodeDelta {
   classes?: string[];
   attributes?: Record<string, unknown>;
   attributeState?: Record<string, "present" | "null" | "partial">;
-  provenance?: { source?: string; citations?: Array<Record<string, unknown>> };
+  provenance?: ProvenanceInfo;
   x?: number;
   y?: number;
 }
@@ -30,6 +31,7 @@ export interface ArenaEdgeDelta {
   attributes?: Record<string, unknown>;
   attributeState?: Record<string, "present" | "null" | "partial">;
   synthetic?: boolean;
+  provenance?: ProvenanceInfo;
 }
 
 export interface GraphDelta {
@@ -91,6 +93,8 @@ export interface ArenaFrame extends ArenaColumnBuffers {
    * `resolveColumns` gives, with nodes in the order of `ids` and edges in the order of `edgeIds`.
    */
   resolved?: ResolvedColumns;
+  /** With `resolved`: the `meta` the last delta that had one gave, or null. */
+  meta?: Record<string, unknown> | null;
 }
 
 /**
@@ -298,12 +302,12 @@ export class GraphWorkerClient {
    */
   async resolve(handle: number, spec: DisplaySpec, theme?: string, options: { resolved?: boolean } = {}): Promise<ArenaFrame> {
     const { ok, columns } = await this.raw("resolveArena", { handle, spec, theme, resolved: options.resolved ?? false }, true);
-    const body = ok as { ids: string[]; edgeIds: string[]; theme: string; resolved?: ResolvedColumns };
+    const body = ok as { ids: string[]; edgeIds: string[]; theme: string; resolved?: ResolvedColumns; meta?: Record<string, unknown> | null };
     return {
       ids: body.ids,
       edgeIds: body.edgeIds,
       theme: body.theme,
-      ...(body.resolved ? { resolved: body.resolved } : {}),
+      ...(body.resolved ? { resolved: body.resolved, meta: body.meta ?? null } : {}),
       ...(columns as ArenaColumnBuffers),
     };
   }

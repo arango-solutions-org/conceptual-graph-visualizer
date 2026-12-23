@@ -10,7 +10,8 @@
 // On the arena page it checks, on a worker and on the main thread, that the layout runs in
 // steps and comes to rest, that expand, collapse, drag-to-pin, undo, and redo work, that a
 // choice of layout or style is undone in its turn, that a right-click opens a menu for the node,
-// the edge or the canvas it is on, that Shift-clicks and a box select several nodes to act on at
+// the edge or the canvas it is on, that a click on an edge shows its details and sources, that a
+// result that is refused or incomplete says so, that Shift-clicks and a box select several nodes to act on at
 // once, that a change moves the nodes already on screen only a little,
 // that the picture holds still under someone who has zoomed in, and that light and dark mode
 // move no node.
@@ -647,6 +648,96 @@ for (const which of ["worker", "allowed"]) {
   await rest(60000);
   console.log(`info  ${where}: adding the rest (${(await arena()).nodes} nodes) and laying them out to rest: ${Date.now() - t0} ms`);
   await shot(page, `9-arena-${which}-all`);
+
+  // A click on an edge selects it; its details name its ends and its source.
+  await page.evaluate(() => window.__cgvArena.select(null));
+  await button("Fit to screen").click();
+  await page.waitForTimeout(300);
+  const onLine = await page.evaluate(() => {
+    const canvas = document.querySelector(".canvas").getBoundingClientRect();
+    const nodes = window.__cgvArena.ids().map((id) => window.__cgvArena.screen(id)).filter(Boolean);
+    const lines = window.__cgvArena.edgeList().map((edge) => ({ ...edge, from: window.__cgvArena.screen(edge.source), to: window.__cgvArena.screen(edge.target), at: window.__cgvArena.edgeMiddle(edge.id) }));
+    const away = (p, { from, to }) => {
+      const [dx, dy] = [to.x - from.x, to.y - from.y];
+      const t = Math.min(1, Math.max(0, ((p.x - from.x) * dx + (p.y - from.y) * dy) / (dx * dx + dy * dy || 1)));
+      return Math.hypot(p.x - from.x - t * dx, p.y - from.y - t * dy);
+    };
+    // The middle of a line that is clear of every node and of every other line.
+    const clear = lines.map((line) => ({
+      ...line,
+      room: Math.min(...nodes.map((node) => Math.hypot(node.x - line.at.x, node.y - line.at.y) - 14), ...lines.filter((other) => other.id !== line.id).map((other) => away(line.at, other))),
+    })).filter(({ at }) => at.x > canvas.left && at.x < canvas.right && at.y > canvas.top && at.y < canvas.bottom);
+    return clear.sort((a, b) => b.room - a.room)[0];
+  });
+  await page.mouse.click(onLine.at.x, onLine.at.y + 2);
+  await page.waitForTimeout(200);
+  const panel = page.getByLabel("Edge", { exact: true });
+  check((await arena()).selectedEdge === onLine.id && (await arena()).selected.length === 0, `${where}: a click beside an edge selects it (${onLine.id}, ${onLine.room.toFixed(0)} px of room)`);
+  // However small the graph is drawn, the selected edge stands out, and it does not swell with the zoom.
+  const lineWidth = () => page.evaluate(({ at, id, source, target }) => {
+    const layer = document.querySelector("canvas.sigma-edges");
+    const box = layer.getBoundingClientRect();
+    const middle = window.__cgvArena.edgeMiddle(id) ?? at;
+    const scale = layer.width / box.width;
+    const copy = Object.assign(document.createElement("canvas"), { width: 60 * scale, height: 60 * scale });
+    const context = copy.getContext("2d");
+    context.drawImage(layer, (middle.x - box.left - 30) * scale, (middle.y - box.top - 30) * scale, 60 * scale, 60 * scale, 0, 0, 60 * scale, 60 * scale);
+    const { data } = context.getImageData(0, 0, copy.width, copy.height);
+    let own = 0;
+    // The selection's colour in dark or light: lime or teal. No other line in the demo has either.
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 60 && ((data[i] > 170 && data[i + 1] > 230 && data[i + 2] < 180) || (data[i] < 20 && data[i + 1] > 75 && data[i + 1] < 100 && data[i + 2] > 95 && data[i + 2] < 125))) own++;
+    const [from, to] = [window.__cgvArena.screen(source), window.__cgvArena.screen(target)];
+    const [dx, dy] = [Math.abs(to.x - from.x), Math.abs(to.y - from.y)];
+    return ((own / scale ** 2) * Math.max(dx, dy)) / Math.hypot(dx, dy) / 60;
+  }, onLine);
+  const far = await lineWidth();
+  await page.mouse.move(onLine.at.x, onLine.at.y);
+  await page.mouse.wheel(0, -400);
+  await page.waitForTimeout(500);
+  const near = await lineWidth();
+  await button("Fit to screen").click();
+  await page.waitForTimeout(300);
+  check(far > 2.5 && far < 6 && near > 2.5 && near < 6, `${where}: the selected edge is wide enough to see, and stays so when zoomed in (${far.toFixed(1)} and ${near.toFixed(1)} px)`);
+  const said = await panel.innerText();
+  check(/From\s/.test(said) && /To\s/.test(said) && said.includes(onLine.id), `${where}: its details name its ends`);
+  await shot(page, `10-arena-${which}-edge`);
+  await panel.locator("dd button").first().click();
+  await page.waitForFunction((id) => window.__cgvArena.selected[0] === id, onLine.source, { timeout: 5000 }).catch(() => {});
+  check(same((await arena()).selected, [onLine.source]) && (await arena()).selectedEdge === null, `${where}: an end of it can be selected from there`);
+
+  // A node's sources open to the query that was run.
+  const scored = await page.evaluate(() => window.__cgvArena.ids().find((id) => id === "urn:cgv:Account:id=1005") ?? window.__cgvArena.ids().find((id) => id.startsWith("urn:cgv:Account")));
+  await page.evaluate((id) => window.__cgvArena.select(id), scored);
+  const sources = page.getByLabel("Sources", { exact: true });
+  const sql = sources.locator("details", { hasText: "FROM account" });
+  const closed = await sql.locator("pre").isVisible();
+  await sql.locator("summary").click();
+  check(!closed && (await sql.locator("pre").innerText()).includes("WHERE account_no = 1005") && (await sql.locator("summary").innerText()) === "SQL", `${where}: a node's source opens to its SQL`);
+  check((await sources.innerText()).includes("Withheld by policy"), `${where}: a withheld source is listed without its name`);
+  await shot(page, `11-arena-${which}-sources`);
+
+  // What the result leaves out is said, undone with the result, and moves nothing.
+  const banner = page.getByLabel("Result status", { exact: true });
+  const settledNow = atRest((await arena()).positions);
+  check((await banner.count()) === 0, `${where}: a whole result has no banner`);
+  const result = page.getByLabel(/^Result(?! status)/);
+  for (const [label, words, role] of [["Partial", "No answer from ledger", "status"], ["Withheld", "2 sources withheld by policy", "status"], ["Stale", "Out of date: crm (2026-11-30)", "status"], ["Refused", "No connected source holds transfers before 2020.", "alert"]]) {
+    await result.selectOption({ label });
+    await banner.getByText(words).waitFor({ timeout: 5000 }).catch(() => {});
+    check((await banner.getByRole("alert").count()) === (role === "alert" ? 1 : 0) && (await banner.innerText()).trim() === words, `${where}: ${label.toLowerCase()}: "${words}"`);
+    await shot(page, `12-arena-${which}-${label.toLowerCase()}`);
+  }
+  await button("Undo").click();
+  await banner.getByText("Out of date").waitFor({ timeout: 5000 }).catch(() => {});
+  check((await banner.innerText()).startsWith("Out of date"), `${where}: undo brings back the result before, with its banner`);
+  for (let i = 0; i < 3; i++) {
+    const was = await banner.innerText();
+    await button("Undo").click();
+    await page.waitForFunction((text) => document.querySelector('[aria-label="Result status"]')?.innerText !== text, was, { timeout: 5000 });
+  }
+  check((await banner.count()) === 0, `${where}: undoing the first of them takes the banner away`);
+  await rest();
+  check(Math.max(...moves(settledNow, atRest((await arena()).positions))) < 0.001, `${where}: none of that moved a node`);
 
   // Take them all away again. Sigma reads the whole graph for each drop it sees.
   const t1 = Date.now();

@@ -17521,6 +17521,1576 @@
   }
  },
  {
+  "name": "status: a whole answer has nothing to tell",
+  "op": "graphStatus",
+  "input": {
+   "meta": {
+    "abstractionLevel": "instance",
+    "partial": false,
+    "failedSources": [],
+    "withheldSources": 0,
+    "staleSources": []
+   },
+   "refused": null
+  },
+  "expect": {
+   "/ok/refused": false,
+   "/ok/complete": true,
+   "/ok/notices": []
+  }
+ },
+ {
+  "name": "status: no meta at all",
+  "op": "graphStatus",
+  "input": {
+   "meta": null,
+   "refused": null
+  },
+  "expect": {
+   "/ok/complete": true,
+   "/ok/notices": []
+  }
+ },
+ {
+  "name": "status: sources that gave no answer, each once",
+  "op": "graphStatus",
+  "input": {
+   "meta": {
+    "partial": true,
+    "failedSources": [
+     "crm",
+     "ledger",
+     "crm"
+    ]
+   },
+   "refused": null
+  },
+  "expect": {
+   "/ok/complete": false,
+   "/ok/notices": [
+    {
+     "kind": "failed",
+     "level": "warning",
+     "sources": [
+      "crm",
+      "ledger"
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "status: partial with no source named",
+  "op": "graphStatus",
+  "input": {
+   "meta": {
+    "partial": true
+   },
+   "refused": null
+  },
+  "expect": {
+   "/ok/notices": [
+    {
+     "kind": "failed",
+     "level": "warning",
+     "sources": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "status: a failed source counts though partial is not set",
+  "op": "graphStatus",
+  "input": {
+   "meta": {
+    "failedSources": [
+     "crm"
+    ]
+   },
+   "refused": null
+  },
+  "expect": {
+   "/ok/notices/0/sources": [
+    "crm"
+   ]
+  }
+ },
+ {
+  "name": "status: withheld says how many, never which",
+  "op": "graphStatus",
+  "input": {
+   "meta": {
+    "withheldSources": 2
+   },
+   "refused": null
+  },
+  "expect": {
+   "/ok/notices": [
+    {
+     "kind": "withheld",
+     "level": "warning",
+     "count": 2
+    }
+   ]
+  }
+ },
+ {
+  "name": "status: stale, with and without a date",
+  "op": "graphStatus",
+  "input": {
+   "meta": {
+    "staleSources": [
+     {
+      "source": "crm",
+      "asOf": "2026-11-30"
+     },
+     {
+      "source": "ledger"
+     }
+    ]
+   },
+   "refused": null
+  },
+  "expect": {
+   "/ok/notices": [
+    {
+     "kind": "stale",
+     "level": "warning",
+     "sources": [
+      {
+       "source": "crm",
+       "asOf": "2026-11-30"
+      },
+      {
+       "source": "ledger"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "status: cut short",
+  "op": "graphStatus",
+  "input": {
+   "meta": {
+    "truncated": {
+     "shown": 200,
+     "total": 1204,
+     "reason": "row limit"
+    }
+   },
+   "refused": null
+  },
+  "expect": {
+   "/ok/notices": [
+    {
+     "kind": "truncated",
+     "level": "info",
+     "shown": 200,
+     "total": 1204,
+     "reason": "row limit"
+    }
+   ]
+  }
+ },
+ {
+  "name": "status: nothing was cut",
+  "op": "graphStatus",
+  "input": {
+   "meta": {
+    "truncated": {
+     "shown": 200,
+     "total": 200,
+     "reason": "row limit"
+    }
+   },
+   "refused": null
+  },
+  "expect": {
+   "/ok/complete": true
+  }
+ },
+ {
+  "name": "status: the most serious first",
+  "op": "graphStatus",
+  "input": {
+   "meta": {
+    "truncated": {
+     "shown": 1,
+     "total": 2
+    },
+    "staleSources": [
+     {
+      "source": "crm"
+     }
+    ],
+    "withheldSources": 1,
+    "partial": true,
+    "refusal": {
+     "code": "UNANSWERABLE",
+     "message": "No source holds this."
+    }
+   },
+   "refused": null
+  },
+  "expect": {
+   "/ok/refused": true,
+   "/ok/notices/0/kind": "refused",
+   "/ok/notices/1/kind": "failed",
+   "/ok/notices/2/kind": "withheld",
+   "/ok/notices/3/kind": "stale",
+   "/ok/notices/4/kind": "truncated"
+  }
+ },
+ {
+  "name": "status: one refusal told twice is one notice",
+  "op": "graphStatus",
+  "input": {
+   "meta": {
+    "admissionRefusal": {
+     "code": "ADMISSION_REFUSED",
+     "message": "This graph would pass the limit of 5000 nodes."
+    }
+   },
+   "refused": {
+    "code": "ADMISSION_REFUSED",
+    "message": "This graph would pass the limit of 5000 nodes."
+   }
+  },
+  "expect": {
+   "/ok/notices": [
+    {
+     "kind": "refused",
+     "level": "error",
+     "code": "ADMISSION_REFUSED",
+     "message": "This graph would pass the limit of 5000 nodes."
+    }
+   ]
+  }
+ },
+ {
+  "name": "status: an arena's refusal on top of the result's own",
+  "op": "graphStatus",
+  "input": {
+   "meta": {
+    "refusal": {
+     "code": "UNANSWERABLE",
+     "message": "No source holds this."
+    }
+   },
+   "refused": {
+    "code": "ADMISSION_REFUSED",
+    "message": "This graph would pass the limit of 5000 nodes.",
+    "nodes": 5001,
+    "nodeLimit": 5000
+   }
+  },
+  "expect": {
+   "/ok/notices/0/code": "ADMISSION_REFUSED",
+   "/ok/notices/1/code": "UNANSWERABLE"
+  }
+ },
+ {
+  "name": "status: each field is read on its own, and what a bad one holds is not repeated",
+  "op": "graphStatus",
+  "input": {
+   "meta": {
+    "refusal": {
+     "message": "No source holds this."
+    },
+    "admissionRefusal": {},
+    "failedSources": [
+     "crm"
+    ],
+    "withheldSources": "hr-salaries",
+    "truncated": {
+     "shown": 1,
+     "total": null
+    }
+   },
+   "refused": null
+  },
+  "expect": {
+   "/ok/refused": true,
+   "/ok/notices": [
+    {
+     "kind": "refused",
+     "level": "error",
+     "code": "",
+     "message": "No source holds this."
+    },
+    {
+     "kind": "unread",
+     "level": "error",
+     "fields": [
+      "admissionRefusal",
+      "withheldSources",
+      "truncated"
+     ]
+    },
+    {
+     "kind": "failed",
+     "level": "warning",
+     "sources": [
+      "crm"
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "status: a meta that is not an object",
+  "op": "graphStatus",
+  "input": {
+   "meta": "partial",
+   "refused": null
+  },
+  "expect": {
+   "/ok/complete": false,
+   "/ok/notices": [
+    {
+     "kind": "unread",
+     "level": "error",
+     "fields": [
+      "meta"
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "detail: the three states stay apart, the ontology's order first",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a7",
+    "label": "Account 7",
+    "class": "Account",
+    "attributes": {
+     "limit": 0,
+     "branch": null,
+     "name": "Account 7"
+    },
+    "attributeState": {
+     "riskScore": "partial"
+    }
+   }
+  },
+  "expect": {
+   "/ok/kind": "node",
+   "/ok/label": "Account 7",
+   "/ok/classes": [
+    {
+     "iri": "Account",
+     "label": "Account",
+     "known": true
+    }
+   ],
+   "/ok/properties": [
+    {
+     "iri": "name",
+     "label": "Name",
+     "known": true,
+     "state": "present",
+     "value": "Account 7"
+    },
+    {
+     "iri": "riskScore",
+     "label": "Risk score",
+     "known": true,
+     "state": "partial"
+    },
+    {
+     "iri": "branch",
+     "label": "branch",
+     "known": false,
+     "state": "null"
+    },
+    {
+     "iri": "limit",
+     "label": "limit",
+     "known": false,
+     "state": "present",
+     "value": 0
+    }
+   ],
+   "/ok/citations": [],
+   "/ok/unreadCitations": 0
+  }
+ },
+ {
+  "name": "detail: a node with nothing but an id",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a7",
+    "label": "",
+    "identityKind": "ephemeral"
+   }
+  },
+  "expect": {
+   "/ok/label": "a7",
+   "/ok/classes": [],
+   "/ok/properties": [],
+   "/ok/ephemeral": true
+  }
+ },
+ {
+  "name": "detail: classes the ontology does not know, or gives no label",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "b",
+    "label": "B",
+    "classes": [
+     "Bank",
+     "Mystery",
+     "Bank"
+    ]
+   }
+  },
+  "expect": {
+   "/ok/classes": [
+    {
+     "iri": "Bank",
+     "label": "Bank",
+     "known": true
+    },
+    {
+     "iri": "Mystery",
+     "label": "Mystery",
+     "known": false
+    }
+   ]
+  }
+ },
+ {
+  "name": "detail: citations in camel or snake case, once each",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "provenance": {
+     "source": "crm",
+     "citations": [
+      {
+       "source_id": "crm",
+       "kind": "postgres",
+       "sparql": "SELECT ?a",
+       "native_query": "SELECT id FROM account",
+       "native_language": "SQL",
+       "source_objects": [
+        "account"
+       ],
+       "as_of": "2026-11-30",
+       "row_count": 1,
+       "copy_of": "ledger",
+       "resolution_events": []
+      },
+      {
+       "sourceId": "crm",
+       "kind": "postgres",
+       "sparql": "SELECT ?a",
+       "nativeQuery": "SELECT id FROM account",
+       "nativeLanguage": "SQL",
+       "sourceObjects": [
+        "account"
+       ],
+       "asOf": "2026-11-30",
+       "rowCount": 1,
+       "copyOf": "ledger"
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/source": "crm",
+   "/ok/unreadCitations": 0,
+   "/ok/citations": [
+    {
+     "sourceId": "crm",
+     "kind": "postgres",
+     "sparql": "SELECT ?a",
+     "nativeQuery": "SELECT id FROM account",
+     "nativeLanguage": "SQL",
+     "sourceObjects": [
+      "account"
+     ],
+     "asOf": "2026-11-30",
+     "rowCount": 1,
+     "copyOf": "ledger"
+    }
+   ]
+  }
+ },
+ {
+  "name": "detail: a withheld citation tells nothing else",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "provenance": {
+     "citations": [
+      {
+       "source_id": "hr",
+       "native_query": "FOR p IN salaries RETURN p",
+       "withheld": true
+      },
+      {
+       "source_id": "withheld",
+       "kind": "withheld",
+       "sparql": "",
+       "row_count": 0
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/citations": [
+    {
+     "withheld": true
+    },
+    {
+     "withheld": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "detail: citations that cannot be read are counted",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "provenance": {
+     "citations": [
+      {
+       "source_id": "crm",
+       "native_query": ""
+      },
+      {
+       "query": "q"
+      },
+      "crm"
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/citations": [
+    {
+     "sourceId": "crm"
+    }
+   ],
+   "/ok/unreadCitations": 2
+  }
+ },
+ {
+  "name": "detail: one odd field does not lose the rest of a citation",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "provenance": {
+     "citations": [
+      {
+       "source_id": "crm",
+       "sourceId": "crm",
+       "native_query": "SELECT 1",
+       "row_count": -1,
+       "as_of": 20261130,
+       "source_objects": "account"
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/unreadCitations": 0,
+   "/ok/citations": [
+    {
+     "sourceId": "crm",
+     "nativeQuery": "SELECT 1",
+     "sourceObjects": [
+      "account"
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "detail: nothing beside a withheld citation gives its name away",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "provenance": {
+     "source": "hr-salaries",
+     "citations": [
+      {
+       "source_id": "hr-salaries",
+       "native_query": "SELECT pay FROM salaries",
+       "withheld": "yes"
+      },
+      {
+       "source_id": "mirror",
+       "copy_of": "hr-salaries"
+      },
+      {
+       "source_id": "backup",
+       "copy_of": "mirror"
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/source": null,
+   "/ok/citations": [
+    {
+     "withheld": true
+    },
+    {
+     "sourceId": "mirror"
+    },
+    {
+     "sourceId": "backup",
+     "copyOf": "mirror"
+    }
+   ]
+  }
+ },
+ {
+  "name": "detail: provenance that is not what it should be is counted, not fatal",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "provenance": {
+     "source": {
+      "name": "crm"
+     },
+     "citations": "crm"
+    }
+   }
+  },
+  "expect": {
+   "/ok/label": "A",
+   "/ok/citations": [],
+   "/ok/unreadCitations": 2
+  }
+ },
+ {
+  "name": "detail: citations that cannot be read may hold a withheld one",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "provenance": {
+     "source": "hr-salaries",
+     "citations": "hr-salaries, withheld"
+    }
+   }
+  },
+  "expect": {
+   "/ok/source": null,
+   "/ok/unreadCitations": 1
+  }
+ },
+ {
+  "name": "detail: one citation without a list",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "provenance": {
+     "source": "hr-salaries",
+     "citations": {
+      "source_id": "hr-salaries",
+      "withheld": true
+     }
+    }
+   }
+  },
+  "expect": {
+   "/ok/source": null,
+   "/ok/citations": [
+    {
+     "withheld": true
+    }
+   ],
+   "/ok/unreadCitations": 0
+  }
+ },
+ {
+  "name": "detail: leaving out a copy's origin leaves no empty or double citation",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "provenance": {
+     "citations": [
+      {
+       "withheld": true
+      },
+      {
+       "copy_of": "hr-salaries"
+      },
+      {
+       "source_id": "crm",
+       "copy_of": "hr-salaries"
+      },
+      {
+       "source_id": "crm"
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/citations": [
+    {
+     "withheld": true
+    },
+    {
+     "sourceId": "crm"
+    }
+   ],
+   "/ok/unreadCitations": 1
+  }
+ },
+ {
+  "name": "detail: the spelling that fits is read, and a state that is not text is passed over",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "attributes": {
+     "name": null
+    },
+    "attributeState": {
+     "name": null
+    },
+    "provenance": {
+     "citations": [
+      {
+       "sourceId": 5,
+       "source_id": "crm",
+       "rowCount": -1,
+       "row_count": 3
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/citations": [
+    {
+     "sourceId": "crm",
+     "rowCount": 3
+    }
+   ],
+   "/ok/properties/0/state": "null",
+   "/ok/properties/0/iri": "name"
+  }
+ },
+ {
+  "name": "detail: provenance as text",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "provenance": "crm"
+   }
+  },
+  "expect": {
+   "/ok/unreadCitations": 1
+  }
+ },
+ {
+  "name": "detail: a label that is not text is passed over",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": {
+       "en": "Account"
+      }
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "class": "Account"
+   }
+  },
+  "expect": {
+   "/ok/classes": [
+    {
+     "iri": "Account",
+     "label": "Account",
+     "known": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "detail: an edge is named by its property",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "edge": {
+    "id": "e",
+    "source": "a",
+    "target": "b",
+    "property": "heldAt",
+    "synthetic": true,
+    "provenance": {
+     "citations": [
+      {
+       "nativeQuery": "FOR e IN held_at RETURN e",
+       "nativeLanguage": "AQL"
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/kind": "edge",
+   "/ok/label": "Held at",
+   "/ok/sourceId": "a",
+   "/ok/targetId": "b",
+   "/ok/synthetic": true,
+   "/ok/citations/0/nativeQuery": "FOR e IN held_at RETURN e"
+  }
+ },
+ {
+  "name": "detail: an edge with no label or property",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "edge": {
+    "id": "e",
+    "source": "a",
+    "target": "b"
+   }
+  },
+  "expect": {
+   "/ok/label": null,
+   "/ok/property": null,
+   "/ok/synthetic": false
+  }
+ },
+ {
+  "name": "detail: neither a node nor an edge",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/error": "describeElement takes a node or an edge"
+  }
+ },
+ {
   "name": "unknown operation is an error, not a crash",
   "op": "nope",
   "input": {},

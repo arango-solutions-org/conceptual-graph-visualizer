@@ -242,6 +242,10 @@ the layout unless the user asks.
   the element's provenance.
 - `<GraphStatusBanner/>` — partial leg, withheld source, stale `as_of`, and
   refusal. A refusal is visible. The canvas does not draw an empty success.
+  `GraphView.meta` carries these as `partial`, `failedSources`, `withheldSources`
+  (a count, never names), `staleSources` (the host decides what is stale), and
+  `refusal`. Which notices they make, and what an element's detail is, are core
+  rules (`graphStatus`, `describeElement`).
 - Edge picking as a first-class target, distinct from node picking.
 - Drag-to-pin: a dragged node writes its position back to the arena and
   the next paint keeps it.

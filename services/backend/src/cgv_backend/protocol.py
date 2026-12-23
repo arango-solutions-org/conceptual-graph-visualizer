@@ -132,6 +132,7 @@ class GraphEdge(BaseModel):
     synthetic: bool | None = None
     attributes: dict[str, Any] | None = None
     attribute_state: dict[str, AttributeState] | None = Field(default=None, alias="attributeState")
+    provenance: ProvenanceInfo | None = None
 
     model_config = {"populate_by_name": True}
 
@@ -147,6 +148,18 @@ class AdmissionRefusalInfo(BaseModel):
     message: str
 
 
+class RefusalInfo(BaseModel):
+    code: str
+    message: str
+
+
+class StaleSourceInfo(BaseModel):
+    source: str
+    as_of: str | None = Field(default=None, alias="asOf")
+
+    model_config = {"populate_by_name": True}
+
+
 class GraphViewMeta(BaseModel):
     abstraction_level: Literal["classSummary", "instance"] = Field(
         default="instance", alias="abstractionLevel"
@@ -155,6 +168,9 @@ class GraphViewMeta(BaseModel):
     failed_sources: list[str] | None = Field(default=None, alias="failedSources")
     truncated: TruncationInfo | None = None
     admission_refusal: AdmissionRefusalInfo | None = Field(default=None, alias="admissionRefusal")
+    refusal: RefusalInfo | None = None
+    withheld_sources: int | None = Field(default=None, ge=0, alias="withheldSources")
+    stale_sources: list[StaleSourceInfo] | None = Field(default=None, alias="staleSources")
     seedless: bool | None = None
 
     model_config = {"populate_by_name": True}

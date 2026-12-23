@@ -1,7 +1,7 @@
 // Made-up data for the harness: an account taxonomy, a graph of any size generated from a
 // seed, and a few specs that differ in ways worth seeing side by side.
 
-import type { ConceptualActionDef, DisplaySpec, GraphEdge, GraphNode, GraphView, OntologyModel } from "@cgv/core";
+import type { ConceptualActionDef, DisplaySpec, GraphEdge, GraphNode, GraphView, GraphViewMeta, OntologyModel, ProvenanceInfo } from "@cgv/core";
 
 export const ontology: OntologyModel = {
   ref: { system: "external", ontology_id: "harness-accounts", version: "v1" },
@@ -52,6 +52,38 @@ const personName = (i: number) => `${FIRST[i % FIRST.length]} ${LAST[i % LAST.le
 
 const ACCOUNT_CLASSES = ["CustomerAccount", "CustomerAccount", "CustomerAccount", "VendorAccount", "VendorAccount", "TierOneCustomer"];
 
+/** One citation, in the shape a federated query answers with. */
+const cite = (source: string, kind: string, language: string, object: string, query: string, sparql: string): Record<string, unknown> => ({
+  source_id: source, kind, native_language: language, source_objects: [object], native_query: query, sparql, row_count: 1, as_of: "2026-12-22",
+});
+
+function partySource(id: string, type: string): ProvenanceInfo {
+  return { citations: [cite("reference", "arangodb", "AQL", "parties", `FOR p IN parties\n  FILTER p._key == "${id}"\n  RETURN { name: p.name }`, `SELECT ?name WHERE {\n  ?party a :${type} ; :id "${id}" ; :name ?name\n}`)] };
+}
+
+function accountSource(number: number, scored: boolean): ProvenanceInfo {
+  return {
+    citations: [
+      cite("crm", "postgres", "SQL", "account", `SELECT name, owner_id, bank_id\nFROM account\nWHERE account_no = ${number}`, `SELECT ?name ?owner ?bank WHERE {\n  ?account :number ${number} ; :name ?name ;\n    :ownedBy ?owner ; :heldAt ?bank\n}`),
+      ...(scored ? [cite("risk", "arangodb", "AQL", "risk_scores", `FOR r IN risk_scores\n  FILTER r.account == ${number}\n  RETURN r.score`, `SELECT ?score WHERE {\n  ?account :number ${number} ; :riskScore ?score\n}`)] : []),
+      ...(number % 5 === 0 ? [{ source_id: "withheld", kind: "withheld", sparql: "", row_count: 0 }] : []),
+    ],
+  };
+}
+
+const transferSource = (key: number): ProvenanceInfo => ({
+  citations: [cite("ledger", "arangodb", "AQL", "transfers", `FOR t IN transfers\n  FILTER t._key == "${key}"\n  RETURN { from: t._from, to: t._to, amount: t.amount }`, "SELECT ?from ?to ?amount WHERE {\n  ?from :transfersTo ?to {| :amount ?amount |}\n}")],
+});
+
+/** What a result can say about itself. The arena page's settings switch between these. */
+export const RESULTS: ReadonlyArray<{ id: string; label: string; meta: GraphViewMeta }> = [
+  { id: "whole", label: "Complete", meta: { abstractionLevel: "instance" } },
+  { id: "partial", label: "Partial", meta: { abstractionLevel: "instance", partial: true, failedSources: ["ledger"] } },
+  { id: "withheld", label: "Withheld", meta: { abstractionLevel: "instance", withheldSources: 2 } },
+  { id: "stale", label: "Stale", meta: { abstractionLevel: "instance", staleSources: [{ source: "crm", asOf: "2026-11-30" }] } },
+  { id: "refused", label: "Refused", meta: { abstractionLevel: "instance", refusal: { code: "UNANSWERABLE", message: "No connected source holds transfers before 2020." } } },
+];
+
 /** A graph of about `size` nodes: accounts, their owners, a few banks, and some nodes the ontology cannot place. */
 export function makeView(size: number, seed = 11): GraphView {
   const random = mulberry32(seed);
@@ -64,12 +96,12 @@ export function makeView(size: number, seed = 11): GraphView {
 
   const bankIds = Array.from({ length: banks }, (_, i) => {
     const id = `urn:cgv:Party:id=bank-${i}`;
-    nodes.push({ id, label: bankName(i), class: "Bank", attributes: { name: bankName(i) } });
+    nodes.push({ id, label: bankName(i), class: "Bank", attributes: { name: bankName(i) }, provenance: partySource(`bank-${i}`, "Bank") });
     return id;
   });
   const personIds = Array.from({ length: people }, (_, i) => {
     const id = `urn:cgv:Party:id=person-${i}`;
-    nodes.push({ id, label: personName(i), class: "Person", attributes: { name: personName(i) } });
+    nodes.push({ id, label: personName(i), class: "Person", attributes: { name: personName(i) }, provenance: partySource(`person-${i}`, "Person") });
     return id;
   });
   const accountIds = Array.from({ length: accounts }, (_, i) => {
@@ -79,9 +111,10 @@ export function makeView(size: number, seed = 11): GraphView {
     if (scored < 0.75) node.attributes!.riskScore = Math.round(random() ** 2 * 100) / 100;
     else if (scored < 0.9) node.attributes!.riskScore = null;
     else node.attributeState = { riskScore: "partial" }; // not loaded yet, which is not the same as absent
+    node.provenance = accountSource(1000 + i, scored < 0.75);
     nodes.push(node);
-    edges.push({ id: `urn:cgv:edge:ownedBy:${i}`, source: id, target: pick(personIds), property: "ownedBy" });
-    edges.push({ id: `urn:cgv:edge:heldAt:${i}`, source: id, target: pick(bankIds), property: "heldAt" });
+    edges.push({ id: `urn:cgv:edge:ownedBy:${i}`, source: id, target: pick(personIds), property: "ownedBy", provenance: accountSource(1000 + i, false) });
+    edges.push({ id: `urn:cgv:edge:heldAt:${i}`, source: id, target: pick(bankIds), property: "heldAt", provenance: accountSource(1000 + i, false) });
     return id;
   });
   for (let i = 0; i < Math.round(accounts * 0.9); i++) {
@@ -94,6 +127,7 @@ export function makeView(size: number, seed = 11): GraphView {
       target,
       property: "transfersTo",
       attributes: { amount: Math.round(random() ** 3 * 50000) },
+      provenance: transferSource(i),
       ...(random() < 0.08 ? { synthetic: true } : {}),
     });
   }

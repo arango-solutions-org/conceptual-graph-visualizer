@@ -409,7 +409,7 @@ pub struct ResolvedVisualState {
 // ---------------------------------------------------------------------------------------
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum State {
+pub(crate) enum State {
     Present,
     Null,
     Partial,
@@ -423,7 +423,7 @@ enum Verdict {
 }
 
 /// An explicit state wins; otherwise a missing or null value is `Null`.
-fn attribute_state(
+pub(crate) fn attribute_state(
     attributes: Option<&Map<String, Value>>,
     states: Option<&BTreeMap<String, String>>,
     property: &str,

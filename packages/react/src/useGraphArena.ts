@@ -6,6 +6,7 @@
 // answer. Between changes, layout frames go to `positions` without rendering React.
 
 import {
+  type AdmissionRefusal,
   GraphWorkerClient,
   type ArenaArrangement,
   type ArenaFrame,
@@ -13,6 +14,7 @@ import {
   type DisplaySpec,
   type GraphDelta,
   type GraphView,
+  type GraphViewMeta,
   type OntologyModel,
   type ThemeMode,
   type UndoState,
@@ -73,7 +75,10 @@ export interface GraphArenaInput {
 }
 
 export interface GraphArena extends UndoState {
-  /** What to draw, or null before the first answer. Pass it to `GraphCanvas` with `incremental`. */
+  /**
+   * What to draw, or null before the first answer. Pass it to `GraphCanvas` with `incremental`.
+   * Its `view.meta` is the `meta` of the last delta that had one, for `GraphStatusBanner`.
+   */
   graph: ResolvedGraph | null;
   /** Layout frames for `GraphCanvas`'s `positions`. */
   positions: PositionStream;
@@ -87,6 +92,11 @@ export interface GraphArena extends UndoState {
   settled: boolean;
   /** Nodes held where they were put. */
   pinned: ReadonlySet<string>;
+  /**
+   * Why the last `apply` was refused, until nodes or edges next change. Nothing changed, so the
+   * graph's own `meta` does not say it: give this to `GraphStatusBanner` and `GraphCanvas`.
+   */
+  refused: AdmissionRefusal | null;
   /**
    * Adds, updates, or removes nodes and edges. Resolves to the receipt, which says if it was
    * refused, or to null if the call failed (see `error`). Like every change here, it may be
@@ -122,6 +132,8 @@ function toResolved(frame: Awaited<ReturnType<GraphWorkerClient["resolve"]>>): R
       source: frame.ids[frame.index[2 * k]!]!,
       target: frame.ids[frame.index[2 * k + 1]!]!,
     })),
+    // As the host gave it, so that a banner follows undo and redo too.
+    ...(frame.meta ? { meta: frame.meta as unknown as GraphViewMeta } : {}),
   };
   const order = { nodeOrder: frame.ids.map((_, i) => i), edgeOrder: frame.edgeIds.map((_, i) => i), droppedEdges: 0 };
   return { view, order, columns };
@@ -157,6 +169,7 @@ export function useGraphArena({
   const [opened, setOpened] = useState<Opened | null>(null);
   const [graph, setGraph] = useState<ResolvedGraph | null>(null);
   const [error, setError] = useState<Error | null>(null);
+  const [refusal, setRefusal] = useState<AdmissionRefusal | null>(null);
   const [settled, setSettled] = useState(true);
   const [history, setHistory] = useState<UndoState>({ canUndo: false, canRedo: false });
   const [pinned, setPinned] = useState<ReadonlySet<string>>(new Set());
@@ -235,6 +248,7 @@ export function useGraphArena({
     let mine: Opened | null = null;
     setOpened(null);
     setGraph(null);
+    setRefusal(null);
     setError(null);
     setHistory({ canUndo: false, canRedo: false });
     setSettled(true);
@@ -440,6 +454,7 @@ export function useGraphArena({
           setHistory({ canUndo: answer.canUndo, canRedo: answer.canRedo });
         }
         if (restyle) {
+          setRefusal((answer as DeltaReceipt).refused ?? null);
           // The change is made, whether or not it can be drawn: its answer stands.
           await redraw(at).catch((thrown: unknown) => {
             if (current.current !== at) return;
@@ -514,6 +529,7 @@ export function useGraphArena({
     settled,
     pinned,
     ...history,
+    refused: refusal,
     apply,
     collapse,
     pin,

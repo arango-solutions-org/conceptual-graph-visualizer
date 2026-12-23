@@ -46,6 +46,25 @@ test("clicking the stage clears the selection", () => {
   assert.equal(cleared, 1);
 });
 
+test("a click within reach of an edge selects it, and any other clears", () => {
+  const handlers = new Map<string, (e?: unknown) => void>();
+  const renderer = { on: (event: string, handler: (e?: unknown) => void) => handlers.set(event, handler), refresh: () => {} } as unknown as NodeEventSource;
+  const heard: string[] = [];
+  let hears = true;
+  bindInteractions(
+    renderer, conformanceGraph(),
+    () => ({ onClearSelection: () => heard.push("clear"), ...(hears ? { onSelectEdge: (id) => heard.push(id) } : {}) }),
+    ({ x }) => (x < 10 ? "e1" : null),
+  );
+  const click = (x: number, original = {}) => handlers.get("clickStage")!({ event: { x, y: 0, original } });
+  click(5);
+  click(50);
+  click(5, { shiftKey: true });
+  hears = false;
+  click(5);
+  assert.deepEqual(heard, ["e1", "clear", "clear"]);
+});
+
 test("hover highlights the node, redraws, and reports the id; leaving undoes it", () => {
   const graph = conformanceGraph();
   const { renderer, fire, refreshes } = fakeRenderer();

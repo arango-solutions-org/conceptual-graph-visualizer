@@ -67,6 +67,8 @@ struct ArenaEdge {
     attributes: Map<String, Value>,
     attribute_state: BTreeMap<String, String>,
     synthetic: Option<bool>,
+    citations: Vec<Value>,
+    provenance_source: Option<String>,
 }
 
 struct Packed {
@@ -286,7 +288,7 @@ struct ProvenanceIn {
     #[serde(default)]
     source: Option<String>,
     #[serde(default)]
-    citations: Vec<Value>,
+    citations: Option<Vec<Value>>,
 }
 
 #[derive(Deserialize)]
@@ -327,6 +329,8 @@ struct DeltaEdge {
     attribute_state: Option<BTreeMap<String, String>>,
     #[serde(default)]
     synthetic: Option<bool>,
+    #[serde(default)]
+    provenance: Option<ProvenanceIn>,
 }
 
 #[derive(Deserialize)]
@@ -494,7 +498,7 @@ fn merge_node(node: &mut ArenaNode, delta: &DeltaNode) {
         if let Some(source) = &provenance.source {
             node.source = Some(source.clone());
         }
-        for citation in &provenance.citations {
+        for citation in provenance.citations.iter().flatten() {
             if !node.citations.iter().any(|existing| existing == citation) {
                 node.citations.push(citation.clone());
             }
@@ -536,6 +540,8 @@ fn edge_from_delta(delta: &DeltaEdge) -> ArenaEdge {
         attributes: delta.attributes.clone().unwrap_or_default(),
         attribute_state: delta.attribute_state.clone().unwrap_or_default(),
         synthetic: delta.synthetic,
+        citations: delta.provenance.as_ref().and_then(|p| p.citations.clone()).unwrap_or_default(),
+        provenance_source: delta.provenance.as_ref().and_then(|p| p.source.clone()),
     }
 }
 
@@ -870,6 +876,8 @@ fn edge_snapshot(edge: &ArenaEdge) -> Value {
         "target": edge.target,
         "label": edge.label,
         "property": edge.property,
+        "citations": edge.citations,
+        "provenanceSource": edge.provenance_source,
     })
 }
 
@@ -1103,6 +1111,7 @@ pub fn resolve_arena(input: &str) -> Result<Value, String> {
     });
     if parsed.resolved {
         answer["resolved"] = json!(columns);
+        answer["meta"] = json!(arena.meta);
     }
     Ok(answer)
 }

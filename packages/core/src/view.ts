@@ -45,6 +45,7 @@ export interface GraphEdge {
   attributeState?: Record<string, AttributeState>;
   /** True when synthesized from a non-edge relationship (e.g. FOREIGN_KEY / JOIN_TABLE). */
   synthetic?: boolean;
+  provenance?: ProvenanceInfo;
 }
 
 export interface TruncationInfo {
@@ -53,9 +54,17 @@ export interface TruncationInfo {
   reason: string;
 }
 
-export interface AdmissionRefusalInfo {
+export interface RefusalInfo {
   code: string;
   message: string;
+}
+
+export type AdmissionRefusalInfo = RefusalInfo;
+
+export interface StaleSourceInfo {
+  source: string;
+  /** When its data was read, to show as it is. */
+  asOf?: string;
 }
 
 export interface GraphViewMeta {
@@ -65,6 +74,12 @@ export interface GraphViewMeta {
   failedSources?: string[];
   truncated?: TruncationInfo;
   admissionRefusal?: AdmissionRefusalInfo;
+  /** The question was refused, for any reason but the graph's size. */
+  refusal?: RefusalInfo;
+  /** How many sources a policy kept from this reader. Never which. */
+  withheldSources?: number;
+  /** Sources whose data the host holds to be out of date. */
+  staleSources?: StaleSourceInfo[];
   /** True when produced from a standalone query result with no browse session or seed node. */
   seedless?: boolean;
 }

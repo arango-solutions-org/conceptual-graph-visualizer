@@ -6,6 +6,7 @@
 
 pub mod arena;
 mod arrange;
+pub mod detail;
 pub mod identity;
 mod layout;
 pub mod ontology;
@@ -147,6 +148,23 @@ struct RepaintIn {
 }
 
 #[derive(Deserialize)]
+struct StatusIn {
+    #[serde(default)]
+    meta: Value,
+    #[serde(default)]
+    refused: Value,
+}
+
+#[derive(Deserialize)]
+struct DescribeIn {
+    ontology: ontology::Ontology,
+    #[serde(default)]
+    node: Option<detail::NodeIn>,
+    #[serde(default)]
+    edge: Option<detail::EdgeIn>,
+}
+
+#[derive(Deserialize)]
 struct PaletteIn {
     ontology: ontology::Ontology,
     #[serde(default)]
@@ -189,6 +207,18 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
             let v: ValidateIn = parse(input)?;
             let result = validate::validate_spec(&v.spec, v.ontology.as_ref());
             text(&result)
+        }
+        "graphStatus" => {
+            let v: StatusIn = parse(input)?;
+            text(&detail::graph_status(&v.meta, &v.refused))
+        }
+        "describeElement" => {
+            let v: DescribeIn = parse(input)?;
+            match (v.node, v.edge) {
+                (Some(node), None) => text(&detail::describe_node(&v.ontology, node)),
+                (None, Some(edge)) => text(&detail::describe_edge(&v.ontology, edge)),
+                _ => Err("describeElement takes a node or an edge".to_string()),
+            }
         }
         "canonicalOrder" => {
             let g: GraphIn = parse(input)?;
