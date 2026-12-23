@@ -27894,6 +27894,82 @@
   }
  },
  {
+  "name": "summary: of three relationships around one inverse none is lost",
+  "op": "classSummary",
+  "expect": {
+   "/ok/edges/0/property": "https://example.org/bank#a",
+   "/ok/edges/1/property": "https://example.org/bank#c",
+   "/ok/edges/2": null,
+   "/ok/report/unplaced": []
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [],
+      "instanceCount": 1204,
+      "uncoveredFraction": 0.25
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [],
+      "instanceCount": 0
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#a",
+      "label": "a",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "https://example.org/bank#Account"
+      ],
+      "inverseOf": "https://example.org/bank#b"
+     },
+     {
+      "iri": "https://example.org/bank#b",
+      "label": "b",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Account"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#c",
+      "label": "c",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Branch"
+      ],
+      "range": [
+       "https://example.org/bank#Account"
+      ],
+      "inverseOf": "https://example.org/bank#b"
+     }
+    ]
+   }
+  }
+ },
+ {
   "name": "summary: a relationship that does not say what it connects is reported",
   "op": "classSummary",
   "expect": {

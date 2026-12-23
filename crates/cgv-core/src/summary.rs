@@ -33,18 +33,9 @@ struct Report {
     unplaced: Vec<String>,
 }
 
-/// The property that is drawn for a pair of inverses: one that says what it connects, and of two
-/// such the smaller IRI.
-fn drawn_for<'a>(
-    property: &'a PropertyDef,
-    objects: &BTreeMap<&'a str, &'a PropertyDef>,
-    placed: impl Fn(&PropertyDef) -> bool,
-) -> &'a str {
-    let declared = property.inverse_of.as_deref().and_then(|iri| objects.get(iri).copied());
-    let declaring = || objects.values().copied().find(|p| p.inverse_of.as_deref() == Some(property.iri.as_str()));
-    let pair = [Some(property), declared.or_else(declaring)];
-    let chosen = pair.into_iter().flatten().min_by_key(|p| (!placed(p), p.iri.as_str()));
-    chosen.map_or(property.iri.as_str(), |p| p.iri.as_str())
+/// Whether either of two properties says that it is the inverse of the other.
+fn are_inverses(one: &PropertyDef, other: &PropertyDef) -> bool {
+    one.inverse_of.as_deref() == Some(other.iri.as_str()) || other.inverse_of.as_deref() == Some(one.iri.as_str())
 }
 
 pub fn class_summary(input: &SummaryIn) -> Summary {
@@ -87,10 +78,17 @@ pub fn class_summary(input: &SummaryIn) -> Summary {
     let placed = |property: &PropertyDef| names_one(&property.domain) && names_one(&property.range);
     let mut edges = BTreeMap::new();
     let mut unplaced = Vec::new();
-    for (iri, property) in &objects {
-        if drawn_for(property, &objects, placed) != *iri {
+    // Of two inverses one is drawn: rather one that says what it connects, then the smaller IRI. One
+    // that has no drawn inverse is drawn itself, so none is lost.
+    let mut in_turn: Vec<&PropertyDef> = objects.values().copied().collect();
+    in_turn.sort_by_key(|property| (!placed(property), property.iri.as_str()));
+    let mut drawn: Vec<&PropertyDef> = Vec::new();
+    for property in in_turn {
+        if drawn.iter().any(|other| are_inverses(property, other)) {
             continue;
         }
+        drawn.push(property);
+        let iri = property.iri.as_str();
         if !placed(property) {
             unplaced.push(iri.to_string());
             continue;

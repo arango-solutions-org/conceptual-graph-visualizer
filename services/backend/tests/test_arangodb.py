@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -12,7 +14,7 @@ from bank import NS, TURTLE
 
 from cgv_backend.adapters.arangodb import ArangoSource, ArangoSparqlBackend, SparqlService
 from cgv_backend.adapters.arangodb.queries import Query, iri, literal
-from cgv_backend.adapters.arangodb.turtle import ontology_from_turtle
+from cgv_backend.adapters.arangodb.turtle import read_turtle
 from cgv_backend.errors import BackendError
 from cgv_backend.protocol import (
     EntityLocator,
@@ -36,9 +38,9 @@ PREFIXES = f"""
 Answer = Callable[[httpx.Request], httpx.Response]
 
 
-def service(answer: Answer, turtle: str | None = TURTLE["lpg"], **more: Any) -> SparqlService:
+def service(answer: Answer, turtle: str | None = TURTLE["lpg"]) -> SparqlService:
     client = httpx.Client(transport=httpx.MockTransport(answer), base_url="http://source")
-    return SparqlService(client, turtle=turtle, **more)
+    return SparqlService(client, turtle=turtle)
 
 
 def backend(answer: Answer, turtle: str | None = TURTLE["lpg"]) -> ArangoSparqlBackend:
@@ -68,7 +70,8 @@ def refusal(ask: Callable[[], Any]) -> BackendError:
             "ANALYZER_NOT_INSTALLED",
         ),
         (httpx.Response(400, text="no collection secret_accounts"), "SOURCE_REFUSED"),
-        (httpx.Response(500), "SOURCE_REFUSED"),
+        (httpx.Response(500, text="secret_accounts"), "SOURCE_FAILED"),
+        (httpx.Response(504, json={"detail": {"code": "E_TIMEOUT"}}), "TIMEOUT"),
         (httpx.Response(200, text="<html>"), "SOURCE_UNREADABLE"),
         (httpx.Response(200, json=[]), "SOURCE_UNREADABLE"),
     ],
@@ -101,7 +104,7 @@ def test_what_is_sent() -> None:
         sent.append(request)
         return httpx.Response(200, json={"bindings": []})
 
-    asked = service(answer, "the turtle", tenant_id="t1")
+    asked = service(answer, "the turtle").for_tenant("t1")
     asked.execute("SELECT ?x", 1500, graph=True, params={"x": 1})
     assert sent[0].url.path == "/execute"
     assert sent[0].headers["X-Tenant-Id"] == "t1"
@@ -168,7 +171,9 @@ def test_up_to_a_key_of_two_parts() -> None:
         '(!BOUND(?x) || ?x < "DE" || (?x = "DE" && (!BOUND(?y) || ?y <= 7)))'
     )
     assert test({"a": None, "b": 7}) == "(!BOUND(?x) && (!BOUND(?y) || ?y <= 7))"
-    assert test({"a": "DE", "b": None}) == '(!BOUND(?x) || ?x < "DE" || (?x = "DE" && (!BOUND(?y))))'
+    assert (
+        test({"a": "DE", "b": None}) == '(!BOUND(?x) || ?x < "DE" || (?x = "DE" && (!BOUND(?y))))'
+    )
 
 
 # Requests that cannot be answered, none of which reach the source.
@@ -216,7 +221,7 @@ def test_other_requests_that_cannot_be_asked() -> None:
 
 
 def test_what_turtle_says_of_the_ontology() -> None:
-    ontology = ontology_from_turtle(TURTLE["lpg"], ONTOLOGY_REF)
+    ontology = read_turtle(TURTLE["lpg"], ONTOLOGY_REF)[0]
     classes = {c.iri.removeprefix(NS): c for c in ontology.classes}
     assert classes["CheckingAccount"].label == "Checking account"
     assert classes["Customer"].key_fields == [NS + "country", NS + "customerNo"]
@@ -238,28 +243,68 @@ FOUND = (
 :Checking a owl:Class ; rdfs:subClassOf :Account ; phys:collectionName "Checking" .
 :Savings a owl:Class ; rdfs:subClassOf :Account ; phys:collectionName "Savings" .
 :accountId a owl:DatatypeProperty ; rdfs:range xsd:string .
-:transfersTo a owl:ObjectProperty ; rdfs:domain :Any ; rdfs:range :Any .
+:transfersTo a owl:ObjectProperty ; rdfs:domain :Any ; rdfs:range :Any ;
+    phys:edgeCollectionName "transfersTo" .
 """
 )
 
 
-def test_a_found_ontology_with_gaps_is_still_asked_in_full() -> None:
-    asked: list[str] = []
+Rows = list[dict[str, Any]]
 
-    def answer(request: httpx.Request) -> httpx.Response:
+
+class Source:
+    """Answers each SELECT of a request on its own. Its first variables are q1e0, q1v1 and so on."""
+
+    def __init__(self, one: Callable[[str, list[str]], Rows | None], cap: int = 10_000) -> None:
+        self._one = one
+        self._cap = cap
+        self.requests: list[str] = []
+        self.selects: list[str] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
         text = json.loads(request.content)["sparql"]
-        asked.append(text)
-        names = text.split("WHERE")[0].replace("SELECT", "").replace("?", "").split()
-        row = {n: f"x{i}" for i, n in enumerate(names) if n.startswith("q1")}
-        return httpx.Response(200, json={"bindings": [row] if len(asked) == 1 else []})
+        self.requests.append(text)
+        rows: Rows = []
+        for part in re.findall(r"\{ (SELECT \?.*? LIMIT \d+) \}", text, re.DOTALL):
+            self.selects.append(part)
+            names = re.findall(r"\?(\w+)", part.split("WHERE")[0])
+            found = self._one(part, names)
+            if found is None:
+                return httpx.Response(400, text="collection not found")
+            rows += found[: int(part.rsplit(" ", 1)[1])]
+        cut = len(rows) > self._cap
+        return httpx.Response(200, json={"bindings": rows[: self._cap], "truncated": cut})
 
-    view = backend(answer, FOUND).load_subgraph(REF, LoadRequest())
-    listing, following = asked
-    assert f"a <{NS}Checking>" in listing and f"a <{NS}Savings>" in listing
-    assert f"a <{NS}Account>" not in listing
-    assert f"<{NS}accountId>" in listing
-    assert f"<{NS}transfersTo>" in following
-    assert len(view.nodes) == 1
+    def about(self, *texts: str) -> list[str]:
+        return [one for one in self.selects if all(text in one for text in texts)]
+
+
+def a(name: str) -> str:
+    return f"a <{NS}{name}>"
+
+
+def p(name: str) -> str:
+    return f" <{NS}{name}> ?"
+
+
+def test_a_found_ontology_with_gaps_is_still_asked_in_full() -> None:
+    def one(text: str, names: list[str]) -> Rows:
+        if a("Checking") in text and p("transfersTo") not in text:
+            return [{names[0]: "x1", names[1]: "A-1"}, {names[0]: "x2", names[1]: "A-2"}]
+        if a("Checking") in text:
+            return [{names[0]: "x1", names[1]: "x2"}, {names[0]: "x1", names[1]: "elsewhere"}]
+        return []
+
+    source = Source(one)
+    view = backend(source, FOUND).load_subgraph(REF, LoadRequest())
+    assert not source.about(a("Account"))
+    assert source.about(a("Savings"), p("accountId"))
+    # In the order of the listing, so that a cut falls on what comes after it.
+    link = source.about(p("transfersTo"))[0]
+    source_name, target_name = re.findall(r"\?(\w+)", link)[:2]
+    assert f"ORDER BY ?{source_name} ?{target_name} LIMIT" in link
+    assert len(view.nodes) == 2 and len(view.edges) == 1
+    assert view.meta is not None and view.meta.truncated is None and view.meta.partial is None
 
 
 def test_a_summary_says_which_relationships_it_could_not_place() -> None:
@@ -276,23 +321,248 @@ def test_a_summary_says_which_relationships_it_could_not_place() -> None:
 # Asking in batches.
 
 
-def test_a_batch_that_hits_the_services_cap_is_asked_again_one_by_one() -> None:
-    texts: list[str] = []
+def many(count: int) -> Callable[[str, list[str]], Rows]:
+    """As many instances of every class, each with a key of its own."""
+
+    def one(text: str, names: list[str]) -> Rows:
+        kind = re.findall(rf"a <{NS}(\w+)>", text)[0]
+        limit = int(text.rsplit(" ", 1)[1])
+        return [
+            {names[0]: f"{kind}/{i}", **{n: f"{kind}{i:06}" for n in names[1:2]}}
+            for i in range(min(count, limit))
+        ]
+
+    return one
+
+
+def test_a_batch_that_hits_the_services_cap_is_asked_again_in_parts() -> None:
+    source = Source(many(30), cap=60)
+    view = backend(source).load_subgraph(REF, LoadRequest(classIris=[NS + "Account"], limit=30))
+    listings = [text for text in source.requests if p("transfersTo") not in text]
+    assert [text.count("SELECT") - 1 for text in listings][:3] == [3, 1, 2]
+    assert len(view.nodes) == 30
+
+
+def test_a_load_that_the_core_would_refuse_whole_shows_its_first_part() -> None:
+    classes = [f"C{i}" for i in range(6)]
+    turtle = PREFIXES + "".join(
+        f':{c} a owl:Class ; phys:collectionName "{c}" ; owl:hasKey ( :k{c} ) .\n'
+        f":k{c} a owl:DatatypeProperty ; rdfs:domain :{c} ; rdfs:range xsd:string .\n"
+        for c in classes
+    )
+    asked = backend(Source(many(9_000)), turtle)
+    view = asked.load_subgraph(REF, LoadRequest(limit=9_000))
+    assert len(view.nodes) == 9_000
+    assert {n.label[:2] for n in view.nodes} == set(classes)
+    assert view.meta is not None and view.meta.truncated is not None
+
+
+def test_one_call_keeps_within_the_requests_that_the_service_allows() -> None:
+    turtle = PREFIXES + "".join(
+        [f':C{i} a owl:Class ; phys:collectionName "C{i}" .\n' for i in range(60)]
+        + [f':r{i} a owl:ObjectProperty ; phys:edgeCollectionName "r{i}" .\n' for i in range(60)]
+    )
+    source = Source(many(1))
+    view = backend(source, turtle).load_subgraph(REF, LoadRequest())
+    assert len(view.nodes) == 60
+    assert len(source.requests) == 50
+    assert view.meta is not None and view.meta.truncated is not None
+
+
+# What the source cannot be asked about.
+
+GAPS = (
+    PREFIXES
+    + """
+:Account a owl:Class ; owl:hasKey ( :accountId ) .
+:Checking a owl:Class ; rdfs:subClassOf :Account ; phys:collectionName "Checking" .
+:Branch a owl:Class .
+:Region a rdfs:Class .
+:accountId a owl:DatatypeProperty ; rdfs:domain :Account ; rdfs:range xsd:string .
+:tag a owl:DatatypeProperty ; rdfs:domain :Account ; phys:multiValued "true" .
+:transfersTo a owl:ObjectProperty ; rdfs:domain :Account ; rdfs:range :Account ;
+    phys:edgeCollectionName "transfersTo" .
+:branch a owl:ObjectProperty ; rdfs:domain :Account ; rdfs:range :Branch ;
+    phys:mappingStyle "FOREIGN_KEY" .
+"""
+)
+
+
+def chain(text: str, names: list[str]) -> Rows | None:
+    """A-0 to A-1 to A-2, all of them checking accounts."""
+    if a("Branch") in text or a("Account") in text:
+        return None
+    wanted = re.search(r"IN \((.*?)\)", text)
+    held = json.loads(f"[{wanted[1]}]") if wanted else ["A-0", "A-1", "A-2"]
+    if p("transfersTo") in text:
+        if re.search(rf"\?{names[0]} <{NS}transfersTo>", text) is None:
+            return []
+        last = names.index(next(n for n in names if "e" in n and n != names[0]))
+        out = []
+        for key in held:
+            at = int(key[2:])
+            if at < 2:
+                row = {names[0]: f"x{at}", names[1]: key, names[last]: f"x{at + 1}"}
+                out.append(row | {n: f"A-{at + 1}" for n in names[last + 1 :]})
+        return out
+    if p("tag") in text:
+        return [
+            {names[0]: f"x{k[2:]}", names[1]: k, names[2]: tag} for k in held for tag in ("a", "b")
+        ]
+    return [{names[0]: f"x{key[2:]}", names[1]: key} for key in held]
+
+
+def test_a_load_shows_what_there_is_and_says_what_it_could_not_ask() -> None:
+    source = Source(chain)
+    view = backend(source, GAPS).load_subgraph(REF, LoadRequest())
+    assert [n.label for n in view.nodes] == ["A-0", "A-1", "A-2"]
+    assert len(view.edges) == 2
+    assert all((n.attributes or {})[NS + "tag"] == ["a", "b"] for n in view.nodes)
+    assert view.meta is not None and view.meta.partial is True
+    report = view.model_dump(by_alias=True)["report"]
+    assert report["unavailable"] == [NS + "Branch", NS + "Region", NS + "branch"]
+    assert not source.about(p("branch")) and not source.about(a("Region"))
+
+
+def test_values_that_come_one_to_a_row_do_not_use_up_the_limit() -> None:
+    view = backend(Source(chain), GAPS).load_subgraph(REF, LoadRequest(limit=2))
+    assert [n.label for n in view.nodes] == ["A-0", "A-1"]
+    assert all((n.attributes or {})[NS + "tag"] == ["a", "b"] for n in view.nodes)
+
+
+def test_two_hops_through_a_parent_that_is_not_stored() -> None:
+    start = EntityLocator(classIri=NS + "Checking", keys={NS + "accountId": "A-0"})
+    request = ExpandRequest(seeds=[start], hops=2)
+    view = backend(Source(chain), GAPS).expand_nodes(REF, request)
+    assert [n.label for n in view.nodes] == ["A-0", "A-1", "A-2"]
+    assert {n.primary_class for n in view.nodes} == {NS + "Checking"}
+    assert view.model_dump(by_alias=True)["report"]["unavailable"] == [NS + "branch"]
+    along = ExpandRequest(seeds=[start], propertyIris=[NS + "branch"])
+    asked = backend(Source(chain), GAPS)
+    assert refusal(lambda: asked.expand_nodes(REF, along)).code == "UNSUPPORTED_PROPERTY"
+
+
+def test_what_the_mapping_says_can_be_asked() -> None:
+    ontology, storage = read_turtle(GAPS, ONTOLOGY_REF)
+    assert storage.only_a_parent == {NS + "Account"}
+    assert storage.unknown == {NS + "Region"}
+    assert storage.not_edges == {NS + "branch"}
+    assert storage.one_to_a_row == {NS + "tag"}
+    unsupported = {q.iri for q in ontology.properties if q.unsupported_in_mvp}
+    assert unsupported == {NS + "branch"}
+
+
+def test_a_union_of_classes_as_a_domain() -> None:
+    turtle = (
+        GAPS + ":owns a owl:ObjectProperty ; rdfs:domain [ owl:unionOf ( :Branch :Account ) ] ."
+    )
+    ontology, _ = read_turtle(turtle, ONTOLOGY_REF)
+    owns = next(q for q in ontology.properties if q.iri == NS + "owns")
+    assert owns.domain == [NS + "Account", NS + "Branch"]
+
+
+def test_neighbours_of_several_classes_are_known_by_their_class() -> None:
+    turtle = (
+        PREFIXES
+        + """
+:Account a owl:Class ; phys:collectionName "Account" ; owl:hasKey ( :accountId ) .
+:Person a owl:Class ; phys:collectionName "Person" ; owl:hasKey ( :taxId ) .
+:Company a owl:Class ; phys:collectionName "Company" ; owl:hasKey ( :taxId ) .
+:accountId a owl:DatatypeProperty ; rdfs:domain :Account ; rdfs:range xsd:string .
+:taxId a owl:DatatypeProperty ; rdfs:domain :Person, :Company ; rdfs:range xsd:string .
+:ownedBy a owl:ObjectProperty ; rdfs:domain :Account ; rdfs:range :Person, :Company ;
+    phys:edgeCollectionName "ownedBy" .
+"""
+    )
+
+    def one(text: str, names: list[str]) -> Rows:
+        if p("ownedBy") in text:
+            if a("Person") not in text:
+                return []
+            row = {n: "T-1" for n in names if "v" in n} | {names[0]: "x0", names[1]: "A-0"}
+            return [row | {next(n for n in names[1:] if "e" in n): "y1"}]
+        return [{names[0]: "x0", names[1]: "A-0"}] if a("Account") in text else []
+
+    start = EntityLocator(classIri=NS + "Account", keys={NS + "accountId": "A-0"})
+    view = backend(Source(one), turtle).expand_nodes(REF, ExpandRequest(seeds=[start]))
+    owner = next(n for n in view.nodes if n.label == "T-1")
+    assert (owner.primary_class, owner.identity_kind) == (NS + "Person", "canonical")
+
+
+# Queries, tenants and time.
+
+
+def test_a_query_with_a_limit_draws_only_what_its_answer_holds() -> None:
+    bodies: list[dict[str, Any]] = []
 
     def answer(request: httpx.Request) -> httpx.Response:
-        texts.append(json.loads(request.content)["sparql"])
-        return httpx.Response(200, json={"bindings": [], "truncated": "UNION" in texts[-1]})
+        body = json.loads(request.content)
+        bodies.append(body)
+        if not body["graph"]:
+            return httpx.Response(200, json={"bindings": [{"id": "A-2"}]})
+        rows = [{"a": f"x{i}", "id": f"A-{i}"} for i in range(4)]
+        pattern = {
+            "subject": {"var": "a"},
+            "predicate": {"iri": NS + "accountId"},
+            "object": {"var": "id"},
+            "kind": "property",
+        }
+        shape = {"patterns": [pattern], "widened": True}
+        return httpx.Response(200, json={"bindings": rows, "graph": shape})
 
-    backend(answer).load_subgraph(REF, LoadRequest())
-    assert ["UNION" in text for text in texts] == [True, False, False, False, False]
+    query = f"SELECT ?id WHERE {{ ?a <{NS}accountId> ?id }}"
+    limited = backend(answer).execute_query(REF, "sparql", query + " limit 1", {})
+    assert [n.label for n in limited.nodes] == ["A-2"]
+    assert [body["graph"] for body in bodies] == [False, True]
+    assert len(backend(answer).execute_query(REF, "sparql", query, {}).nodes) == 4
+    assert [body["graph"] for body in bodies] == [False, True, True]
 
 
-def test_a_class_that_cannot_be_counted_does_not_stop_the_others() -> None:
+def test_the_tenant_of_the_ids_is_the_tenant_that_is_read() -> None:
+    seen: list[str | None] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers.get("X-Tenant-Id"))
+        return nothing(request)
+
+    shared = service(answer)
+    refs = [REF.model_copy(update={"source_id": t, "tenant_id": t}) for t in ("acme", "demo")]
+    asked = ArangoSparqlBackend([ArangoSource(ref, shared) for ref in refs])
+    for ref in refs:
+        asked.load_subgraph(ref, LoadRequest())
+    assert list(dict.fromkeys(seen)) == ["acme", "demo"]
+
+    client = httpx.Client(base_url="http://source", headers={"X-Tenant-Id": "demo"})
+    for ref in (refs[0], REF):
+        with pytest.raises(ValueError, match="another tenant"):
+            ArangoSource(ref, SparqlService(client))
+
+
+def test_the_time_for_the_ontology_counts() -> None:
+    given: list[float] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        given.append(request.extensions["timeout"]["read"])
+        if request.url.path == "/schema/owl":
+            time.sleep(0.05)
+            return httpx.Response(200, json={"status": "ready", "turtle": TURTLE["lpg"]})
+        return nothing(request)
+
+    backend(answer, None).execute_query(REF, "sparql", "SELECT", {}, timeout_ms=1000)
+    assert given[0] == 1.0 and given[1] <= 0.95
+
+
+def test_a_class_that_cannot_be_counted_does_not_stop_the_others(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The refused class has a batch to itself.
+    monkeypatch.setattr("cgv_backend.adapters.arangodb.backend.BATCH", 3)
+
     def answer(request: httpx.Request) -> httpx.Response:
         text = json.loads(request.content)["sparql"]
         if "SavingsAccount" in text:
             return httpx.Response(400, text="collection not found")
-        return httpx.Response(200, json={"bindings": [{"n0": 5}]})
+        return httpx.Response(200, json={"bindings": [{f"n{i}": 5} for i in range(3)]})
 
     view = backend(answer).load_subgraph(REF, LoadRequest(abstractionLevel="classSummary"))
     states = {n.label: n.attribute_state for n in view.nodes}

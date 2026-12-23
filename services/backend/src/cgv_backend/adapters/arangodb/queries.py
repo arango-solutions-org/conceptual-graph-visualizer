@@ -105,7 +105,9 @@ class Query:
             )
         self._where.append(f"FILTER({test})")
 
-    def up_to(self, names: Sequence[tuple[str, str]], last: Keys, ranges: Mapping[str, str]) -> None:
+    def up_to(
+        self, names: Sequence[tuple[str, str]], last: Keys, ranges: Mapping[str, str]
+    ) -> None:
         """Keeps the rows that come no later than `last` in the order of their keys, as `names`
         gives them. One with no key comes first. Unlike naming each key, this costs nothing."""
         test = ""

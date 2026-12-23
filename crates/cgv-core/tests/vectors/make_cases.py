@@ -825,6 +825,11 @@ for which, pair in (("one of them says so", [HELD, {**HOLDS, "inverseOf": HELD["
 summary("of two inverses the one that says what it connects",
         {"/ok/edges/0/property": HOLDS["iri"], "/ok/edges/1": None, "/ok/report/unplaced": []},
         [{**HELD, "domain": [], "inverseOf": HOLDS["iri"]}, HOLDS])
+summary("of three relationships around one inverse none is lost",
+        {"/ok/edges/0/property": BANK + "a", "/ok/edges/1/property": BANK + "c", "/ok/edges/2": None, "/ok/report/unplaced": []},
+        [{**bank_property("a", "object", "Customer", BANK + "Account"), "inverseOf": BANK + "b"},
+         bank_property("b", "object", "Account", BANK + "Account"),
+         {**bank_property("c", "object", "Branch", BANK + "Account"), "inverseOf": BANK + "b"}])
 summary("a relationship that does not say what it connects is reported",
         {"/ok/edges": [], "/ok/report/unplaced": [HELD["iri"]]}, [{**HELD, "range": []}])
 summary("a class that the ontology does not have says nothing",

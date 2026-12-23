@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import logging
 from collections.abc import Mapping
 from typing import Any
@@ -12,20 +13,29 @@ from cgv_backend.errors import BackendError
 
 _log = logging.getLogger(__name__)
 
+TENANT = "X-Tenant-Id"
+
 
 class SparqlService:
     """One database, through a client that already carries its session.
 
     `client` has the service's base URL and the headers that open the database, such as the
-    `X-Arango-Session` token from the service's `/connect`.
+    `X-Arango-Session` token from the service's `/connect`. The tenant comes from the source.
     """
 
-    def __init__(
-        self, client: httpx.Client, *, turtle: str | None = None, tenant_id: str | None = None
-    ) -> None:
+    def __init__(self, client: httpx.Client, *, turtle: str | None = None) -> None:
         self._client = client
         self._turtle = turtle
-        self._headers = {"X-Tenant-Id": tenant_id} if tenant_id else {}
+        self._headers: dict[str, str] = {}
+
+    def for_tenant(self, tenant_id: str | None) -> SparqlService:
+        """The same service, asked for one tenant's records only."""
+        already = self._client.headers.get(TENANT)
+        if already is not None and already != tenant_id:
+            raise ValueError("the client is set to another tenant than the source")
+        out = copy.copy(self)
+        out._headers = {TENANT: tenant_id} if tenant_id else {}
+        return out
 
     def _send(
         self, method: str, path: str, timeout_ms: int, body: dict[str, Any] | None = None
@@ -48,6 +58,8 @@ class SparqlService:
             raise BackendError(
                 "RATE_LIMITED", "The source has had too many queries. Try again in a minute."
             )
+        if answer.status_code == 504:
+            raise BackendError("TIMEOUT", "The source stopped the query, because it took too long.")
         if answer.status_code >= 400:
             if "ANALYZER_NOT_INSTALLED" in answer.text:
                 raise BackendError(
@@ -56,6 +68,8 @@ class SparqlService:
                     detail=answer.text,
                 )
             _log.warning("%s was refused (%s): %s", path, answer.status_code, answer.text)
+            if answer.status_code >= 500:
+                raise BackendError("SOURCE_FAILED", "The source has failed.", detail=answer.text)
             raise BackendError(
                 "SOURCE_REFUSED", "The source refused the query.", detail=answer.text
             )

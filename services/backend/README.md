@@ -39,8 +39,11 @@ view = backend.load_subgraph(bank, LoadRequest(limit=200))
 - `expand_nodes` finds a node by its `locator`, so pass each seed's locator in `seeds`.
 - A view that stops at its limit says so in `meta.truncated`, without a total.
 - Failures are `BackendError`s. Show `message` to a reader; `detail` can name collections.
-- The time limit covers the whole request. Two hops from a node with thousands of neighbours can
-  need more than the default 15 seconds.
+- The time limit covers the whole request. One request makes at most 50 of the 100 calls a minute
+  that the service allows by default; what is left out then counts as truncated.
+- What the source cannot be asked about, such as a class without a collection or a relationship
+  that is not stored as edges, is listed in `report.unavailable`, and `meta.partial` is true.
+- The tenant is `SourceRef.tenantId`. It goes into the ids and to the service.
 - No HTTP endpoint of this package serves a backend yet.
 
 ## Setting up

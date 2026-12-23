@@ -1,11 +1,10 @@
-"""Reads an OWL ontology in Turtle as an `OntologyModel`.
-
-Of the physical mapping it only takes whether a class has a place in the database.
-"""
+"""Reads an OWL ontology in Turtle: the concepts as an `OntologyModel`, and of the physical mapping
+only what decides which queries the service can answer."""
 
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
 
 from rdflib import OWL, RDF, RDFS, Graph, URIRef
 from rdflib.collection import Collection
@@ -13,6 +12,13 @@ from rdflib.term import Node
 
 from cgv_backend.errors import BackendError
 from cgv_backend.protocol import ClassDef, OntologyModel, OntologyRef, PropertyDef, SubClassEdge
+
+# The service reads the mapping under any of these names.
+_MAPPING = (
+    "http://arangodb.com/schema/physical#",
+    "https://arango.solutions/phys#",
+    "https://arango-schema-mapper.example.org/phys#",
+)
 
 
 def _label(graph: Graph, iri: URIRef) -> str:
@@ -24,6 +30,15 @@ def _iris(graph: Graph, subject: Node, predicate: URIRef) -> list[str]:
     return sorted({str(o) for o in graph.objects(subject, predicate) if isinstance(o, URIRef)})
 
 
+def _classes(graph: Graph, subject: Node, predicate: URIRef) -> list[str]:
+    """The classes that a domain or range names, one by one or as a union."""
+    found = set(_iris(graph, subject, predicate))
+    for value in graph.objects(subject, predicate):
+        for members in graph.objects(value, OWL.unionOf):
+            found |= {str(m) for m in Collection(graph, members) if isinstance(m, URIRef)}
+    return sorted(found)
+
+
 def _keys(graph: Graph, iri: URIRef) -> list[str] | None:
     """The class's key. Of several, always the same one."""
     keys = [
@@ -32,19 +47,54 @@ def _keys(graph: Graph, iri: URIRef) -> list[str] | None:
     return min((key for key in keys if key), default=None)
 
 
-def _without_a_place(graph: Graph, classes: list[URIRef]) -> set[URIRef]:
-    """The classes that the mapping gives no place, such as a parent that the analyzer adds. The
-    service would look for a collection of that name. None, if there is no mapping here."""
-    mapped = {
-        subject
-        for subject, predicate, value in graph
-        if str(predicate).endswith("#collectionName")
-        or (str(predicate).endswith("#mappingStyle") and str(value) == "UNION")
+@dataclass
+class Storage:
+    """What the service can be asked. Nothing here says where anything is stored."""
+
+    # A parent class whose instances are all stored as its subclasses.
+    only_a_parent: set[str] = field(default_factory=set)
+    # Classes that the service does not know, since they are not `owl:Class`.
+    unknown: set[str] = field(default_factory=set)
+    # Classes that already stand for their subclasses in a query.
+    with_subclasses: set[str] = field(default_factory=set)
+    # Relationships that are not stored as edges, so that they cannot be followed.
+    not_edges: set[str] = field(default_factory=set)
+    # Properties whose values come one to a row.
+    one_to_a_row: set[str] = field(default_factory=set)
+
+
+def _storage(graph: Graph) -> Storage:
+    said: dict[str, dict[str, str]] = {}
+    for name in ("mappingStyle", "collectionName", "triplesCollection", "edgeCollectionName"):
+        for namespace in _MAPPING:
+            for subject, value in graph.subject_objects(URIRef(namespace + name)):
+                said.setdefault(str(subject), {}).setdefault(name, str(value))
+    one_to_a_row = {
+        str(subject)
+        for namespace in _MAPPING
+        for subject, value in graph.subject_objects(URIRef(namespace + "multiValued"))
+        if str(value).strip().lower() == "true"
     }
-    return set(classes) - mapped if mapped else set()
+    declared = {str(s) for s in graph.subjects(RDF.type, OWL.Class)}
+    parents = {str(o) for s, o in graph.subject_objects(RDFS.subClassOf) if s != o}
+    # The service looks for a collection of the class's name if the mapping names none. For a
+    # parent there is mostly none, but if nothing is mapped there may as well be.
+    some_mapped = any(iri in declared for iri in said)
+    return Storage(
+        only_a_parent={c for c in declared & parents if some_mapped and c not in said},
+        unknown={str(s) for s in graph.subjects(RDF.type, RDFS.Class)} - declared,
+        with_subclasses={c for c, says in said.items() if says.get("mappingStyle") == "UNION"},
+        not_edges={
+            str(s)
+            for s in graph.subjects(RDF.type, OWL.ObjectProperty)
+            if "edgeCollectionName" not in said.get(str(s), {})
+            and said.get(str(s), {}).get("mappingStyle") != "RPT_EDGE"
+        },
+        one_to_a_row=one_to_a_row,
+    )
 
 
-def ontology_from_turtle(turtle: str, ref: OntologyRef) -> OntologyModel:
+def read_turtle(turtle: str, ref: OntologyRef) -> tuple[OntologyModel, Storage]:
     graph = Graph()
     try:
         graph.parse(data=turtle, format="turtle")
@@ -59,19 +109,14 @@ def ontology_from_turtle(turtle: str, ref: OntologyRef) -> OntologyModel:
 
     classes = of_type(OWL.Class, RDFS.Class)
     known = {str(iri) for iri in classes}
-    placeless = _without_a_place(graph, classes)
     objects = of_type(OWL.ObjectProperty)
     properties = [(iri, "object") for iri in objects]
     properties += [(iri, "datatype") for iri in of_type(OWL.DatatypeProperty) if iri not in objects]
-    return OntologyModel(
+    storage = _storage(graph)
+    ontology = OntologyModel(
         ref=ref,
         classes=[
-            ClassDef(
-                iri=str(iri),
-                label=_label(graph, iri),
-                keyFields=_keys(graph, iri),
-                abstract=True if iri in placeless else None,
-            )
+            ClassDef(iri=str(iri), label=_label(graph, iri), keyFields=_keys(graph, iri))
             for iri in classes
         ],
         subClassEdges=[
@@ -85,10 +130,12 @@ def ontology_from_turtle(turtle: str, ref: OntologyRef) -> OntologyModel:
                 iri=str(iri),
                 label=_label(graph, iri),
                 kind="object" if kind == "object" else "datatype",
-                domain=_iris(graph, iri, RDFS.domain),
-                range=_iris(graph, iri, RDFS.range),
+                domain=_classes(graph, iri, RDFS.domain),
+                range=_classes(graph, iri, RDFS.range),
                 inverseOf=next(iter(_iris(graph, iri, OWL.inverseOf)), None),
+                unsupportedInMvp=True if str(iri) in storage.not_edges else None,
             )
             for iri, kind in properties
         ],
     )
+    return ontology, storage
