@@ -162,7 +162,11 @@ export function useGraphArena({
 
   // Read by queued work when it runs, not when it was queued.
   const live = useRef({ spec, theme, layout, ticksPerFrame, strongGravity, preventOverlap });
-  live.current = { spec, theme, layout, ticksPerFrame, strongGravity, preventOverlap };
+  // Once committed, and before the effects below. React can put a render aside half way, and a step
+  // must not run a layout that the history has yet to hear of.
+  useLayoutEffect(() => {
+    live.current = { spec, theme, layout, ticksPerFrame, strongGravity, preventOverlap };
+  });
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   // One loop per open arena. `again` asks a running loop to step on after it would settle,
   // for a change that arrived while its last step was under way.
@@ -373,7 +377,8 @@ export function useGraphArena({
   // below act on them.
   const viewText = view === undefined ? null : JSON.stringify(view);
   useLayoutEffect(() => {
-    if (!opened || viewText === null) {
+    // An arena that is closing takes no more changes.
+    if (!opened || current.current !== opened || viewText === null) {
       seen.current = null;
       return;
     }

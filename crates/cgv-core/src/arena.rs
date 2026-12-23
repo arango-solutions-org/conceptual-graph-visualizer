@@ -159,7 +159,8 @@ struct Change {
     moves: bool,
     /// The host's own settings: those to put back, and those in force until then.
     view: Option<(Value, Value)>,
-    /// How the graph was laid out, if the change was a choice of layout.
+    /// How the graph was laid out, if the change was a choice of layout or the nodes stood in an
+    /// arrangement.
     layout: Option<LaidOut>,
 }
 
@@ -882,7 +883,8 @@ pub fn remember_view(input: &str) -> Result<Value, String> {
     let arena = registry.open.get_mut(&parsed.handle).ok_or_else(|| missing(parsed.handle))?;
     let mut change = Change::new(false);
     change.view = Some((parsed.before, parsed.after));
-    if parsed.layout {
+    // An arrangement is made for the sizes of its nodes, so it goes with a style too.
+    if parsed.layout || arena.standing.is_some() {
         let laid_out = LaidOut::take(arena);
         // The nodes a run was placing are not new to the next one. Marked so with their run gone,
         // they would have it hold every other node.

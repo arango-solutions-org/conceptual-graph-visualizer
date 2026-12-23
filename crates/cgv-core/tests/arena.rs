@@ -1141,3 +1141,24 @@ fn keep_leaves_an_arrangement_alone_until_the_graph_changes() {
     assert_ne!(places(handle), before);
     close(handle);
 }
+
+#[test]
+fn undoing_a_style_puts_back_the_arrangement_made_for_it() {
+    let (handle, mut spec) = sized_star(20, 40, false);
+    let grid = json!({ "handle": handle, "algorithm": "grid", "keep": true });
+    ok(&call("arrangeArena", &grid));
+    let large = places(handle);
+    ok(&call("rememberView", &json!({ "handle": handle, "before": "large", "after": "small" })));
+    spec["styles"]["defaults"]["nodeSize"] = json!(10);
+    ok(&call("resolveArena", &json!({ "handle": handle, "spec": spec })));
+    // A new node has the graph arranged again, now for the small nodes.
+    grow(handle, "b", "a00", 1);
+    ok(&call("arrangeArena", &grid));
+    ok(&call("undoArena", &json!({ "handle": handle })));
+    ok(&call("arrangeArena", &grid));
+    assert_ne!(places(handle), large);
+    ok(&call("undoArena", &json!({ "handle": handle })));
+    ok(&call("arrangeArena", &grid));
+    assert_eq!(places(handle), large);
+    close(handle);
+}
