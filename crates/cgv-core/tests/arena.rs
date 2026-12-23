@@ -1049,3 +1049,55 @@ fn a_force_layout_opens_up_a_graph_that_was_arranged_on_a_line() {
         }
     }
 }
+
+#[test]
+fn a_choice_of_layout_or_style_takes_its_turn_in_the_history() {
+    let (handle, _) = sized_star(20, 10, false);
+    let settled = apart(handle, 1000);
+    let remember = |before: &str, after: &str, layout: bool| {
+        let input = json!({ "handle": handle, "before": before, "after": after, "layout": layout });
+        assert_eq!(ok(&call("rememberView", &input))["canUndo"], true);
+    };
+    let arrange = |algorithm: &str| {
+        ok(&call("arrangeArena", &json!({ "handle": handle, "algorithm": algorithm })));
+        places(handle)
+    };
+    let travel = |op: &str| call(op, &json!({ "handle": handle }))["ok"].clone();
+
+    remember("force", "grid", true);
+    let grid = arrange("grid");
+    assert_ne!(grid, settled);
+    grow(handle, "b", "a00", 2);
+    arrange("grid");
+    remember("plain", "risk", false);
+
+    // Newest first: the style, the added nodes, the layout.
+    let undone = travel("undoArena");
+    assert_eq!(undone["view"], "plain");
+    let undone = travel("undoArena");
+    assert!(undone.get("view").is_none());
+    assert_eq!(undone["delta"]["removeNodeIds"], json!(["b00", "b01"]));
+    let undone = travel("undoArena");
+    assert_eq!(undone["view"], "force");
+    // Back where the force layout had come to rest, and still at rest.
+    assert_eq!(places(handle), settled);
+    assert_eq!(apart(handle, 1), settled);
+
+    assert_eq!(travel("redoArena")["view"], "grid");
+    assert_eq!(arrange("grid"), grid);
+    assert_eq!(travel("redoArena")["delta"]["upsertNodes"].as_array().unwrap().len(), 3);
+    assert_eq!(travel("redoArena")["view"], "risk");
+    assert_eq!(travel("redoArena")["delta"], Value::Null);
+    close(handle);
+}
+
+/// Where the nodes are now.
+fn places(handle: u64) -> BTreeMap<String, (f64, f64)> {
+    let described = call("describeArena", &json!({ "handle": handle }));
+    ok(&described)["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| (n["id"].as_str().unwrap().to_string(), (n["x"].as_f64().unwrap(), n["y"].as_f64().unwrap())))
+        .collect()
+}

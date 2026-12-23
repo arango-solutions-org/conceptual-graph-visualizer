@@ -67,7 +67,43 @@ from overlapping (`preventOverlap`, on by default).
 | `random` | Scattered |
 
 All but the force layouts arrange the whole graph again after each change, and the nodes glide to
-their places. Pinned nodes stay put in every layout. Undo does not take a layout back.
+their places. Pinned nodes stay put in every layout.
+
+Undo and redo cover changes to the graph. To cover the choice of layout or style as well, pass the
+settings they come from as `view`, and take them back in `onView`:
+
+```tsx
+const [view, setView] = useState({ layout: "barnesHut", style: "risk" });
+const arena = useGraphArena({ wasm, ontology, spec: specs[view.style], layout: view.layout, view, onView: setView });
+```
+
+Undoing a layout puts every node back where it was.
+
+## The context menu
+
+`onContextMenu` hears a right-click, or a long press on a touch screen, and says whether it was on a
+node, an edge, or neither. `GraphContextMenu` opens there:
+
+```tsx
+const [menu, setMenu] = useState<ContextRequest | null>(null);
+
+<GraphCanvas graph={arena.graph} onContextMenu={setMenu} />
+{menu?.target === "node" && (
+  <GraphContextMenu
+    at={menu}
+    context={{ target: "node", nodes: [nodesById.get(menu.id)] }}
+    ontology={ontology}
+    actions={actions}
+    commands={[{ id: "collapse", label: "Collapse", run: () => arena.collapse(menu.id) }]}
+    onChoose={(item) => run(item, menu.id)}
+    onClose={() => setMenu(null)}
+  />
+)}
+```
+
+It lists your `commands`, then an expand entry for each relationship the ontology gives the node's
+class, then the `actions` declared for its type. For several nodes it lists what all of them allow.
+The menu runs no query: `onChoose` says what was chosen. Actions are read only.
 
 ## The state of the view
 
@@ -104,8 +140,8 @@ same wherever the same graph is drawn.
 
 Not drawn yet: icons (`icon` is resolved but there is no icon set), and hover information.
 
-Not built yet: selecting several nodes, context menus, and a ready-built browser
-file for hosts without a build step.
+Not built yet: selecting several nodes on the canvas, and a ready-built browser file
+for hosts without a build step.
 
 ## The harness
 

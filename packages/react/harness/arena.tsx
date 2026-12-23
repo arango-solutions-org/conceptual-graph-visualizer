@@ -1,32 +1,36 @@
 /// <reference types="vite/client" />
 // The arena page: the same made-up data, browsed a neighbourhood at a time. The graph lives in
 // an arena in the core and the layout runs in steps, on a worker where the page allows one.
-// Expand, collapse, drag to pin, undo and redo.
+// Expand, collapse, drag to pin, a right-click menu, undo and redo.
 
 import "@fontsource-variable/inter";
 import "@fontsource-variable/geist-mono";
 
-import type { ArenaEdgeDelta, ArenaNodeDelta, GraphEdge, GraphNode, GraphView, ThemeMode } from "@cgv/core";
+import type { ArenaEdgeDelta, ArenaNodeDelta, ContextMenuItem, GraphEdge, GraphNode, GraphView, ThemeMode } from "@cgv/core";
 import wasmUrl from "@cgv/core/cgv_core.wasm?url";
-import { ChevronDown, Moon, Plus, Redo2, Scan, Sun, Undo2 } from "lucide-react";
+import { ChevronDown, Copy, LocateFixed, Maximize2, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, Sun, Trash2, Undo2 } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import {
   GraphCanvas,
+  GraphContextMenu,
   GraphLegend,
   isForceLayout,
   loadCore,
   useCoreReady,
   useGraphArena,
   type ArenaLayout,
+  type ContextRequest,
   type GraphCanvasHandle,
+  type GraphMenuCommand,
+  type GraphMenuContext,
 } from "../src/index.js";
 import "./tokens.css";
 import "./arena.css";
 import logoReversed from "./assets/arango-logo-reversed.svg";
 import logo from "./assets/arango-logo.svg";
-import { accountSpec, makeView, ontology, specs as otherSpecs } from "./data.js";
+import { accountSpec, actions, answer, makeView, ontology, specs as otherSpecs } from "./data.js";
 import { NodePanel } from "./NodePanel.js";
 
 const specs = { "Accounts by risk": accountSpec, ...otherSpecs };
@@ -68,6 +72,7 @@ declare global {
       screen: (id: string) => { x: number; y: number } | null;
       select: (id: string | null) => void;
       ids: () => string[];
+      edgeEnds: () => Array<{ source: string; target: string }>;
     };
   }
 }
@@ -102,7 +107,7 @@ function indexOf(view: GraphView) {
       touching.set(end, list);
     }
   }
-  return { nodes, touching };
+  return { nodes, touching, edges: new Map(view.edges.map((edge) => [edge.id, edge])) };
 }
 
 function Select<T extends string>({ label, value, options, onChange, hideLabel = false }: {
@@ -164,12 +169,20 @@ const LAYOUTS: ReadonlyArray<readonly [ArenaLayout, string]> = [
   ["random", "Random"],
 ];
 
+/** The settings that undo covers. How fast the layout runs and light or dark mode are not among them. */
+interface Settings {
+  layout: ArenaLayout;
+  style: string;
+  gravity: "strong" | "ordinary";
+}
+
 function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: ThemeMode }) {
   const [specName, setSpecName] = useState<string>(Object.keys(specs)[0]!);
   const [layout, setLayout] = useState<ArenaLayout>("barnesHut");
   const [speed, setSpeed] = useState("1");
   const [gravity, setGravity] = useState<"strong" | "ordinary">("strong");
   const [selected, setSelected] = useState<string | null>(null);
+  const [menu, setMenu] = useState<ContextRequest | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
 
   const full = useMemo(() => makeView(size), [size]);
@@ -177,7 +190,16 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
   // New nodes arrive on rings around the node they came from, or on a circle; then the force
   // layout takes over.
   const spec = useMemo(() => (specs as typeof otherSpecs)[specName]!("circular"), [specName]);
-  const arena = useGraphArena({ wasm, ontology, spec, theme, layout, ticksPerFrame: Number(speed), strongGravity: gravity === "strong" });
+  const arena = useGraphArena({
+    wasm, ontology, spec, theme, layout, ticksPerFrame: Number(speed), strongGravity: gravity === "strong",
+    view: { layout, style: specName, gravity } satisfies Settings,
+    onView: (view) => {
+      const back = view as Settings;
+      setLayout(back.layout);
+      setSpecName(back.style);
+      setGravity(back.gravity);
+    },
+  });
   const canvas = useRef<GraphCanvasHandle>(null);
 
   const shown = useMemo(() => new Set(arena.graph?.view.nodes.map((node) => node.id) ?? []), [arena.graph]);
@@ -269,11 +291,74 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
       },
       select: setSelected,
       ids: () => arena.graph?.view.nodes.map((node) => node.id) ?? [],
+      edgeEnds: () => arena.graph?.view.edges.map(({ source, target }) => ({ source, target })) ?? [],
     };
   }, [arena.graph, arena.settled, arena.canUndo, arena.canRedo, arena.pinned, arena.usingWorker, arena.error]);
 
+  const menuNode = menu?.target === "node" ? index.nodes.get(menu.id) : undefined;
+  const menuEdge = menu?.target === "edge" ? index.edges.get(menu.id) : undefined;
+  const context = useMemo<GraphMenuContext>(
+    () => menuNode ? { target: "node", nodes: [menuNode] }
+      : menuEdge ? { target: "edge", ...(menuEdge.property ? { edgeProperty: menuEdge.property } : {}) }
+      : { target: "canvas" },
+    [menuNode, menuEdge],
+  );
+  const menuGone = (menuNode && !shown.has(menuNode.id)) || (menuEdge && !(shown.has(menuEdge.source) && shown.has(menuEdge.target)));
+  useEffect(() => {
+    if (menuGone) setMenu(null);
+  }, [menuGone]);
+
   if (arena.loading) return <Skeleton />;
   const remaining = full.nodes.length - shown.size;
+  const addAll = () => void add(full.nodes.map((node) => node.id), []);
+  const copy = (id: string): GraphMenuCommand => ({ id: "copy", label: "Copy ID", icon: <Copy size={16} />, run: () => void navigator.clipboard?.writeText(id).catch(() => {}) });
+  const nameOf = (id: string) => index.nodes.get(id)?.label ?? id;
+  const commandsFor = (): GraphMenuCommand[] => {
+    if (menuNode) {
+      const { id } = menuNode;
+      const around = new Set((index.touching.get(id) ?? []).map((edge) => (edge.source === id ? edge.target : edge.source)).filter((other) => other !== id));
+      const near = [...around].filter((other) => shown.has(other)).length;
+      const pinned = arena.pinned.has(id);
+      return [
+        { id: "expand", label: "Expand", icon: <Maximize2 size={16} />, disabled: near === around.size, disabledReason: "All neighbors are shown", run: () => void expand(id) },
+        { id: "collapse", label: "Collapse", icon: <Minimize2 size={16} />, disabled: near === 0, disabledReason: "No neighbors are shown", run: () => void arena.collapse(id) },
+        pinned
+          ? { id: "unpin", label: "Unpin", icon: <PinOff size={16} />, run: () => void arena.unpin([id]) }
+          : { id: "pin", label: "Pin", icon: <Pin size={16} />, run: () => {
+              const at = canvas.current?.positions().get(id);
+              if (at) void arena.pin(id, at);
+            } },
+        { id: "center", label: "Center", icon: <LocateFixed size={16} />, run: () => canvas.current?.focusNode(id) },
+        copy(id),
+        { id: "remove", label: "Remove from view", icon: <Trash2 size={16} />, run: () => void arena.apply({ removeNodeIds: [id] }) },
+      ];
+    }
+    if (menuEdge) {
+      return [
+        ...[...new Set([menuEdge.source, menuEdge.target])].map((id) => ({ id: `go:${id}`, label: `Go to ${nameOf(id)}`, icon: <LocateFixed size={16} />, run: () => void goTo(id) })),
+        copy(menuEdge.id),
+      ];
+    }
+    return [
+      { id: "fit", label: "Fit to screen", icon: <Scan size={16} />, run: () => canvas.current?.fitAll() },
+      ...(arena.pinned.size > 0 ? [{ id: "unpin", label: "Unpin all", icon: <PinOff size={16} />, run: () => void arena.unpin([...arena.pinned]) }] : []),
+      ...(remaining > 0 ? [{ id: "all", label: `Add all ${full.nodes.length.toLocaleString("en-US")}`, icon: <Plus size={16} />, run: addAll }] : []),
+    ];
+  };
+  /** Where a relationship leads from the menu's node. */
+  const along = (property: string | undefined) =>
+    (index.touching.get(menuNode?.id ?? "") ?? []).filter((edge) => edge.source === menuNode?.id && edge.property === property).map((edge) => edge.target);
+  const refine = (item: ContextMenuItem): ContextMenuItem | null => {
+    if (item.kind !== "expand" || item.disabled) return item;
+    const ends = along(item.propertyIri);
+    if (ends.length === 0) return null;
+    return ends.every((id) => shown.has(id)) ? { ...item, disabled: true, disabledReason: "Already shown" } : item;
+  };
+  const choose = (item: ContextMenuItem) => {
+    if (menu === null || menu.target === "canvas") return;
+    if (item.kind === "expand") void add(along(item.propertyIri), [menu.id]);
+    else void add(answer(item.id, menu.id, full.edges), menuEdge ? [menuEdge.target] : [menu.id]);
+  };
   const empty = started.current && arena.graph !== null && shown.size === 0;
   return (
     <div className="workspace">
@@ -285,7 +370,7 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
           <IconButton label="Fit to screen" onClick={() => canvas.current?.fitAll()}><Scan /></IconButton>
           <Select label="Layout" hideLabel value={layout} options={LAYOUTS} onChange={(next) => { setLayout(next); canvas.current?.fitAll(); }} />
           {remaining > 0 && (
-            <button type="button" className="button" onClick={() => void add(full.nodes.map((node) => node.id), [])}><Plus />Add all {full.nodes.length.toLocaleString("en-US")}</button>
+            <button type="button" className="button" onClick={addAll}><Plus />Add all {full.nodes.length.toLocaleString("en-US")}</button>
           )}
         </div>
         <div className="canvas">
@@ -301,8 +386,27 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
             onSelect={setSelected}
             onClearSelection={() => setSelected(null)}
             onNodeDrop={arena.pin}
+            onContextMenu={(request) => {
+              if (request.target === "node") setSelected(request.id);
+              setMenu(request);
+            }}
           />
         </div>
+        {menu && !menuGone && (
+          <GraphContextMenu
+            at={menu}
+            context={context}
+            ontology={ontology}
+            actions={actions}
+            commands={commandsFor()}
+            refine={refine}
+            onChoose={choose}
+            onClose={() => setMenu(null)}
+            theme={theme}
+            {...(menuNode ? { title: menuNode.label }
+              : menuEdge ? { title: `${nameOf(menuEdge.source)} ${edgeDelta(menuEdge).label?.toLowerCase() || "linked to"} ${nameOf(menuEdge.target)}` } : {})}
+          />
+        )}
         {arena.error ? <Failure text={`The graph stopped: ${arena.error.message}`} /> : empty && (
           <div className="message">
             <p>No nodes shown.</p>

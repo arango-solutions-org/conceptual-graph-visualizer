@@ -9,8 +9,10 @@
 //
 // On the arena page it checks, on a worker and on the main thread, that the layout runs in
 // steps and comes to rest, that expand, collapse, drag-to-pin, undo, and redo work, that a
-// change moves the nodes already on screen only a little, that the picture holds still under
-// someone who has zoomed in, and that light and dark mode move no node.
+// choice of layout or style is undone in its turn, that a right-click opens a menu for the node,
+// the edge or the canvas it is on, that a change moves the nodes already on screen only a little,
+// that the picture holds still under someone who has zoomed in, and that light and dark mode
+// move no node.
 //
 // Needs a Chromium for Playwright: `npx playwright install chromium`, once.
 import { readFileSync, mkdirSync } from "node:fs";
@@ -315,9 +317,106 @@ for (const which of ["worker", "allowed"]) {
   }
   check(wrong.length === 0, `${where}: every layout rearranges the graph${wrong.length ? `, but not ${wrong.join(", ")}` : ""}`);
 
+  // A choice of layout or style is undone in its turn, before older changes to the graph.
+  const layoutNow = () => page.getByLabel(/^Layout/).inputValue();
+  await page.getByText("Settings", { exact: true }).click();
+  await page.getByLabel(/^Layout/).selectOption("barnesHut");
+  await rest();
+  const forced = await arena();
+  await page.getByLabel(/^Layout/).selectOption("grid");
+  await page.waitForFunction(() => !window.__cgvArena.settled, null, { timeout: 10000 });
+  await rest();
+  const gridded = await arena();
+  await page.getByLabel("Style").selectOption("Restyled by hand");
+  await button("Undo").click();
+  await page.waitForFunction(() => document.querySelector(".settings select").value === "Accounts by risk", null, { timeout: 5000 });
+  await rest();
+  const styleBack = await arena();
+  check((await layoutNow()) === "grid" && styleBack.nodes === forced.nodes && Math.max(...moves(atRest(gridded.positions), atRest(styleBack.positions))) < 0.001, `${where}: undo takes back a change of style and nothing else`);
+  await button("Undo").click();
+  await page.waitForFunction(() => document.querySelector(".toolbar select").value === "barnesHut", null, { timeout: 5000 });
+  await page.waitForTimeout(300);
+  await rest();
+  const layoutBack = await arena();
+  const off = Math.max(...moves(atRest(forced.positions), atRest(layoutBack.positions)));
+  check(layoutBack.nodes === forced.nodes && off < 0.001, `${where}: undo takes back a change of layout and puts every node where it was (${off.toFixed(4)} off)`);
+  await button("Redo").click();
+  await page.waitForFunction(() => document.querySelector(".toolbar select").value === "grid", null, { timeout: 5000 });
+  await page.waitForTimeout(300);
+  await rest();
+  check(Math.max(...moves(atRest(gridded.positions), atRest((await arena()).positions))) < 0.001, `${where}: redo brings the layout back`);
+  await button("Undo").click();
+  await page.waitForFunction(() => document.querySelector(".toolbar select").value === "barnesHut", null, { timeout: 5000 });
+  await page.waitForTimeout(300);
+  await rest();
+
+  // The right-click menu.
+  const menu = page.getByRole("menu");
+  const item = (name) => menu.getByRole("menuitem", { name, exact: true });
+  const screenOf = (id) => page.evaluate((i) => window.__cgvArena.screen(i), id);
+  await button("Fit to screen").click();
+  await page.waitForTimeout(200);
+  const account = (await page.evaluate(() => window.__cgvArena.ids())).find((id) => id.startsWith("urn:cgv:Account:"));
+  const spot = await screenOf(account);
+  await page.mouse.click(spot.x, spot.y, { button: "right" });
+  const listed = await menu.getByRole("menuitem").allInnerTexts();
+  check(["Expand", "Collapse", "Pin", "Expand Held at", "Find accounts with same owner"].every((name) => listed.includes(name)) && !listed.includes("Follow transfers onward"),
+    `${where}: a right-click on an account lists its commands, relationships and actions (${listed.join(", ")})`);
+  await shot(page, `10-arena-${which}-menu-node`);
+  await page.keyboard.press("p");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction((id) => window.__cgvArena.pinned.includes(id), account, { timeout: 5000 });
+  check((await menu.count()) === 0, `${where}: the keyboard chooses a command, and the menu closes`);
+  await rest();
+
+  // The middle of an edge, away from every node and every other edge's ends.
+  const line = await page.evaluate(() => {
+    const ids = window.__cgvArena.ids().map((id) => window.__cgvArena.screen(id)).filter(Boolean);
+    for (const edge of window.__cgvArena.edgeEnds()) {
+      const [a, b] = [window.__cgvArena.screen(edge.source), window.__cgvArena.screen(edge.target)];
+      if (!a || !b) continue;
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (ids.every((p) => Math.hypot(p.x - mid.x, p.y - mid.y) > 25)) return { ...mid, along: Math.atan2(b.y - a.y, b.x - a.x) };
+    }
+    return null;
+  });
+  // Three pixels beside the line, which itself is about one wide.
+  await page.mouse.click(line.x - Math.sin(line.along) * 3, line.y + Math.cos(line.along) * 3, { button: "right" });
+  const onEdge = await menu.getByRole("menuitem").allInnerTexts();
+  check(onEdge.filter((name) => name.startsWith("Go to ")).length === 2 && !onEdge.includes("Pin"), `${where}: a right-click beside an edge opens the edge's menu (${await menu.getAttribute("aria-label")})`);
+  await shot(page, `10-arena-${which}-menu-edge`);
+  await page.keyboard.press("Escape");
+  check((await menu.count()) === 0, `${where}: Escape closes the menu`);
+
+  const stage = await page.locator(".canvas").boundingBox();
+  const corner = { x: stage.x + stage.width - 4, y: stage.y + stage.height - 4 };
+  await page.mouse.click(corner.x, corner.y, { button: "right" });
+  const inside = await menu.boundingBox();
+  check((await item("Fit to screen").count()) === 1 && inside.x + inside.width <= 1280 && inside.y + inside.height <= 800, `${where}: a right-click on the empty canvas opens its menu, inside the window`);
+  await page.mouse.click(stage.x + 5, stage.y + 5);
+  check((await menu.count()) === 0, `${where}: a click elsewhere closes the menu`);
+
+  // A finger held on a node.
+  const touch = await page.context().newCDPSession(page);
+  const held2 = await screenOf(account);
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: held2.x, y: held2.y }] });
+  await page.waitForTimeout(700);
+  const byTouch = await item("Unpin").count();
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForTimeout(200);
+  check(byTouch === 1 && (await menu.count()) === 1, `${where}: a long press opens the menu, and it stays when the finger lifts`);
+  const several = (await arena()).nodes;
+  await item("Remove from view").click();
+  await page.waitForFunction((n) => window.__cgvArena.nodes === n - 1, several, { timeout: 5000 });
+  await button("Undo").click();
+  await page.waitForFunction((n) => window.__cgvArena.nodes === n, several, { timeout: 5000 });
+  await button("Undo").click();
+  await page.waitForFunction(() => window.__cgvArena.pinned.length === 0, null, { timeout: 5000 });
+  check(true, `${where}: removing a node from the menu is undone, and so is the pin before it`);
+  await rest();
+
   // Everything at once: time to rest.
   const t0 = Date.now();
-  await page.getByText("Settings", { exact: true }).click();
   await page.getByLabel("Ticks per frame").selectOption("3");
   await page.getByRole("button", { name: /^Add all/ }).click();
   await page.waitForFunction(() => window.__cgvArena.nodes > 250, null, { timeout: 15000 });

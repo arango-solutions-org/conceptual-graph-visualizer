@@ -1,7 +1,7 @@
 // Made-up data for the harness: an account taxonomy, a graph of any size generated from a
 // seed, and a few specs that differ in ways worth seeing side by side.
 
-import type { DisplaySpec, GraphEdge, GraphNode, GraphView, OntologyModel } from "@cgv/core";
+import type { ConceptualActionDef, DisplaySpec, GraphEdge, GraphNode, GraphView, OntologyModel } from "@cgv/core";
 
 export const ontology: OntologyModel = {
   ref: { system: "external", ontology_id: "harness-accounts", version: "v1" },
@@ -105,6 +105,38 @@ export function makeView(size: number, seed = 11): GraphView {
   }
   nodes.push({ id: "urn:cgv:Unclassed:id=0", label: "Unclassed note" });
   return { nodes, edges };
+}
+
+/** The actions the arena page's menu offers, by type. */
+export const actions: ConceptualActionDef[] = [
+  {
+    id: "same-owner",
+    label: "Find accounts with same owner",
+    target: "node",
+    applicableTypes: ["Account"],
+    query: { language: "sparql", template: "CONSTRUCT { ?other :ownedBy ?owner } WHERE { ?this :ownedBy ?owner . ?other :ownedBy ?owner }" },
+    readOnly: true,
+  },
+  {
+    id: "onward",
+    label: "Follow transfers onward",
+    target: "edge",
+    applicableTypes: ["transfersTo"],
+    query: { language: "sparql", template: "CONSTRUCT { ?a :transfersTo ?b } WHERE { ?target :transfersTo* ?a . ?a :transfersTo ?b }" },
+    readOnly: true,
+  },
+];
+
+/** What those queries would find. The page has no database, so they run on the made-up data. */
+export function answer(action: string, id: string, edges: readonly GraphEdge[]): string[] {
+  const from = (source: string, property: string) => edges.filter((edge) => edge.source === source && edge.property === property).map((edge) => edge.target);
+  if (action === "same-owner") {
+    const owners = new Set(from(id, "ownedBy"));
+    return [...owners, ...edges.filter((edge) => edge.property === "ownedBy" && owners.has(edge.target)).map((edge) => edge.source)];
+  }
+  const found = new Set(edges.filter((edge) => edge.id === id).map((edge) => edge.target));
+  for (const account of found) for (const next of from(account, "transfersTo")) found.add(next);
+  return [...found];
 }
 
 export type LayoutName = "forceAtlas2" | "circular" | "grid";

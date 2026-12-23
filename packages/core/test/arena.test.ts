@@ -116,6 +116,9 @@ describe("GraphWorkerClient", () => {
     assert.throws(() => readArenaColumns(handle), /has no columns yet/);
 
     // A step repaints with the last resolved spec, so the new node is styled, not blank.
+    await client.rememberView(handle, { before: { layout: "force" }, after: { layout: "circular" }, layout: true });
+    assert.deepEqual((await client.undo(handle)).view, { layout: "force" });
+    assert.deepEqual((await client.redo(handle)).view, { layout: "circular" });
     const arranged = await client.arrange(handle, "circular");
     assert.equal(arranged.settled, true);
     assert.equal(arranged.x.length, arranged.ids.length);

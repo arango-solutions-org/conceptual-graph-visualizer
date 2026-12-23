@@ -6,7 +6,9 @@
 //! left unchanged. Nothing here panics on that ceiling.
 //!
 //! Deltas, collapses, pins, and unpins can be undone and redone, up to [`HISTORY_LIMIT`]
-//! changes back. Layout steps and repaints are not changes to the graph and are not undone.
+//! changes back. Layout steps and repaints are not changes to the graph and are not undone by
+//! themselves. A host that lets someone choose the layout or the style calls `rememberView` when
+//! the choice changes, and the choice then takes its turn in the same history.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
@@ -153,11 +155,64 @@ struct Change {
     /// A pin or unpin: restoring it puts the nodes back where they were. Any other change
     /// leaves a node that survives the restore where the layout has since moved it.
     moves: bool,
+    /// The host's own settings: those to put back, and those in force until then.
+    view: Option<(Value, Value)>,
+    /// How the graph was laid out, if the change was a choice of layout.
+    layout: Option<LaidOut>,
+}
+
+/// Where every node was, in the order of the ids, and the run that put it there.
+struct LaidOut {
+    places: Vec<Place>,
+    sim: Option<Sim>,
+    arranged: bool,
+}
+
+struct Place {
+    x: f64,
+    y: f64,
+    placed: bool,
+    provisional: bool,
+    arranging: bool,
+}
+
+impl LaidOut {
+    /// Takes the run out of the arena: another layout starts its own.
+    fn take(arena: &mut Arena) -> Self {
+        let place = |node: &ArenaNode| Place {
+            x: node.x,
+            y: node.y,
+            placed: node.placed,
+            provisional: node.provisional,
+            arranging: node.arranging,
+        };
+        Self { places: arena.nodes.values().map(place).collect(), sim: arena.sim.take(), arranged: arena.arranged }
+    }
+
+    fn put_back(self, arena: &mut Arena) {
+        for (node, place) in arena.nodes.values_mut().zip(self.places) {
+            node.x = place.x;
+            node.y = place.y;
+            node.placed = place.placed;
+            node.provisional = place.provisional;
+            node.arranging = place.arranging;
+        }
+        arena.sim = self.sim;
+        arena.arranged = self.arranged;
+    }
 }
 
 impl Change {
     fn new(moves: bool) -> Self {
-        Self { nodes: BTreeMap::new(), edges: BTreeMap::new(), anchors: None, meta: None, moves }
+        Self {
+            nodes: BTreeMap::new(),
+            edges: BTreeMap::new(),
+            anchors: None,
+            meta: None,
+            moves,
+            view: None,
+            layout: None,
+        }
     }
 
     /// Records a node's state before the change. Only the first call for an id counts.
@@ -174,7 +229,11 @@ impl Change {
     }
 
     fn is_empty(&self) -> bool {
-        self.nodes.is_empty() && self.edges.is_empty() && self.anchors.is_none() && self.meta.is_none()
+        self.nodes.is_empty()
+            && self.edges.is_empty()
+            && self.anchors.is_none()
+            && self.meta.is_none()
+            && self.view.is_none()
     }
 }
 
@@ -338,6 +397,15 @@ struct StepIn {
     prevent_overlap: Option<bool>,
     #[serde(default)]
     theta: Option<f64>,
+}
+
+#[derive(Deserialize)]
+struct RememberViewIn {
+    handle: u32,
+    before: Value,
+    after: Value,
+    #[serde(default)]
+    layout: bool,
 }
 
 #[derive(Deserialize)]
@@ -792,6 +860,23 @@ fn edge_snapshot(edge: &ArenaEdge) -> Value {
     })
 }
 
+/// Puts a change of the host's own settings into the history. `before` and `after` are any JSON
+/// the host can restore them from; undo and redo give the right one back as `view`. With
+/// `layout`, the layout was among them: call this before the new one runs, and undoing it also
+/// puts the nodes back where they are now.
+pub fn remember_view(input: &str) -> Result<Value, String> {
+    let parsed: RememberViewIn = parse(input)?;
+    let mut registry = registry();
+    let arena = registry.open.get_mut(&parsed.handle).ok_or_else(|| missing(parsed.handle))?;
+    let mut change = Change::new(false);
+    change.view = Some((parsed.before, parsed.after));
+    if parsed.layout {
+        change.layout = Some(LaidOut::take(arena));
+    }
+    remember(arena, change);
+    Ok(json!({ "canUndo": !arena.undo.is_empty(), "canRedo": !arena.redo.is_empty() }))
+}
+
 /// Keeps a change for undo. A new change ends any redo.
 fn remember(arena: &mut Arena, change: Change) {
     if change.is_empty() {
@@ -815,7 +900,7 @@ pub fn redo(input: &str) -> Result<Value, String> {
 /// Undoes or redoes the latest change. The result says what the arena did, as a delta:
 /// `upsertNodes` and `upsertEdges` hold the restored records, `removeNodeIds` and
 /// `removeEdgeIds` what the restore took away. With nothing to undo or redo, `delta` is null
-/// and the arena is unchanged.
+/// and the arena is unchanged. `view` is what `rememberView` was given, if this was such a change.
 fn travel(input: &str, back: bool) -> Result<Value, String> {
     let parsed: HandleIn = parse(input)?;
     let mut registry = registry();
@@ -829,10 +914,12 @@ fn travel(input: &str, back: bool) -> Result<Value, String> {
         }
     }
     let mut repaint = false;
+    let mut view = None;
     let delta = match taken {
         Some(change) => {
             let (inverse, delta) = restore(arena, change);
-            repaint = inverse.moves;
+            repaint = inverse.moves || inverse.layout.is_some();
+            view = inverse.view.as_ref().map(|(_, now)| now.clone());
             if back {
                 arena.redo.push(inverse);
             } else {
@@ -847,13 +934,17 @@ fn travel(input: &str, back: bool) -> Result<Value, String> {
     if repaint {
         write_position_columns(arena)?;
     }
-    Ok(json!({
+    let mut answer = json!({
         "delta": delta,
         "nodeCount": arena.nodes.len(),
         "edgeCount": arena.edges.len(),
         "canUndo": !arena.undo.is_empty(),
         "canRedo": !arena.redo.is_empty(),
-    }))
+    });
+    if let Some(view) = view {
+        answer["view"] = view;
+    }
+    Ok(answer)
 }
 
 /// Every edge a restore brings back must have both ends once the nodes are restored. Undo and
@@ -878,8 +969,13 @@ fn check(arena: &Arena, change: &Change) -> Result<(), String> {
 /// delta that was applied. Edges go first when they are removed and last when they come back,
 /// so no edge is ever left without its ends.
 fn restore(arena: &mut Arena, change: Change) -> (Change, Value) {
-    let Change { nodes, edges, anchors, meta, moves } = change;
+    let Change { nodes, edges, anchors, meta, moves, view, layout } = change;
     let mut inverse = Change::new(moves);
+    inverse.view = view.map(|(before, after)| (after, before));
+    if let Some(laid_out) = layout {
+        inverse.layout = Some(LaidOut::take(arena));
+        laid_out.put_back(arena);
+    }
     let mut upsert_nodes = Vec::new();
     let mut remove_nodes = Vec::new();
     let mut upsert_edges = Vec::new();

@@ -333,6 +333,7 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
         "describeArena" => text(&arena::describe(input)?),
         "arenaColumns" => text(&arena::columns_json(input)?),
         "closeArena" => text(&arena::close(input)?),
+        "rememberView" => text(&arena::remember_view(input)?),
         "undoArena" => text(&arena::undo(input)?),
         "redoArena" => text(&arena::redo(input)?),
         "treeColorsPalette" => {

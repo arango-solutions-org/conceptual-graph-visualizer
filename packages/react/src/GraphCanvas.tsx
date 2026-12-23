@@ -18,7 +18,7 @@ import { CHROME } from "./chrome.js";
 import { fadeColor } from "./color.js";
 import { FADED_EDGE, FADED_NODE, focusOn, type Focus } from "./focus.js";
 import { drawNodeHover } from "./hover.js";
-import { bindInteractions, bindNodeDrag, type InteractionCallbacks, type NodeDrag } from "./interaction.js";
+import { bindContextMenu, bindInteractions, bindNodeDrag, type ContextRequest, type InteractionCallbacks, type NodeDrag } from "./interaction.js";
 import { createLabelLayer } from "./labels.js";
 import type { PositionFrame, PositionStream } from "./positions.js";
 import { NodeShapeProgram } from "./shapeProgram.js";
@@ -54,6 +54,11 @@ export interface GraphCanvasProps extends InteractionCallbacks {
    * dropped until that settles, whatever positions arrive meanwhile.
    */
   onNodeDrop?: (id: string, at: { x: number; y: number }) => void | Promise<void>;
+  /**
+   * A right-click, or a long press on a touch screen, on a node, an edge, or neither: open a
+   * `GraphContextMenu` there. Without this, the browser's own menu opens.
+   */
+  onContextMenu?: (request: ContextRequest) => void;
 }
 
 export interface GraphCanvasHandle {
@@ -134,6 +139,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     onClearSelection,
     onHover,
     onNodeDrop,
+    onContextMenu,
   },
   ref,
 ) {
@@ -161,6 +167,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   callbacksRef.current = { onSelect, onClearSelection, onHover };
   const dropRef = useRef(onNodeDrop);
   dropRef.current = onNodeDrop;
+  const contextRef = useRef(onContextMenu);
+  contextRef.current = onContextMenu;
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
   const pinnedRef = useRef(pinned);
@@ -291,6 +299,14 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       if (!held) catchUp();
     });
 
+    const stopPress = bindContextMenu(renderer, graph, () => {
+      const tell = contextRef.current;
+      return tell && ((request) => {
+        dragRef.current?.cancel();
+        tell(request);
+      });
+    });
+
     // Fit once the container has a size: a canvas mounted in a hidden tab has none yet.
     let retries = 0;
     let frame = 0;
@@ -378,6 +394,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
     return () => {
       killed = true;
+      stopPress();
       cancelAnimationFrame(frame);
       drawRef.current = () => {};
       easeRef.current = () => {};

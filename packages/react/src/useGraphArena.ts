@@ -18,7 +18,7 @@ import {
   type UndoState,
   type WasmBytes,
 } from "@cgv/core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { useCoreReady } from "./core.js";
 import type { ResolvedGraph } from "./graph.js";
@@ -57,11 +57,19 @@ export interface GraphArenaInput {
    */
   strongGravity?: boolean;
   /**
-   * For a force layout; an arrangement always leaves nodes room. Keeps nodes from overlapping at the sizes the spec gives them. Sizes count as layout units,
-   * so draw the graph with `GraphCanvas`'s `nodeScale="graph"`. A new spec moves no node, so one
-   * with larger nodes can leave some overlapping until the layout next runs. Default true.
+   * For a force layout; an arrangement always leaves nodes room. Keeps nodes from overlapping at
+   * the sizes the spec gives them. Sizes count as layout units, so draw the graph with
+   * `GraphCanvas`'s `nodeScale="graph"`. A new spec moves no node, so one with larger nodes can
+   * leave some overlapping until the layout next runs. Default true.
    */
   preventOverlap?: boolean;
+  /**
+   * The settings that undo should cover, as JSON: whatever `spec`, `layout` and the like were
+   * made from. When it changes, the change goes into the history. When it is undone or redone,
+   * `onView` gets the settings to put back.
+   */
+  view?: unknown;
+  onView?: (view: unknown) => void;
 }
 
 export interface GraphArena extends UndoState {
@@ -140,6 +148,8 @@ export function useGraphArena({
   ticksPerFrame = 1,
   strongGravity = true,
   preventOverlap = true,
+  view,
+  onView,
 }: GraphArenaInput): GraphArena {
   const ready = useCoreReady();
   const [opened, setOpened] = useState<Opened | null>(null);
@@ -158,6 +168,12 @@ export function useGraphArena({
   // for a change that arrived while its last step was under way.
   const loop = useRef<{ owner: Opened | null; running: boolean; again: boolean }>({ owner: null, running: false, again: false });
   const nodeCount = useRef(0);
+  const onViewRef = useRef(onView);
+  onViewRef.current = onView;
+  /** The settings last seen, and the arena they were seen with. */
+  const seen = useRef<{ at: Opened; view: string; layout: string } | null>(null);
+  /** Settings given to `onView` that have not come back as `view` yet. */
+  const coming = useRef<string[]>([]);
   const pinnedRef = useRef<ReadonlySet<string>>(pinned);
 
   const notePinned = useCallback((ids: readonly string[], flags: Uint8Array) => {
@@ -214,6 +230,7 @@ export function useGraphArena({
     nodeCount.current = 0;
     refused.current = false;
     unlaid.current = false;
+    coming.current = [];
     void (async () => {
       let client: GraphWorkerClient | null = null;
       try {
@@ -290,8 +307,16 @@ export function useGraphArena({
       };
       requestAnimationFrame(move);
     };
+    let waited = 0;
     const frame = () => {
       if (state !== loop.current || nodeCount.current === 0) return stop();
+      // After an undo, not before the host has put its layout back. One that never does cannot
+      // hold the layout up for good.
+      if (coming.current.length > 0) {
+        if (++waited < 60) return void requestAnimationFrame(frame);
+        coming.current = [];
+      }
+      waited = 0;
       state.again = false;
       let arranged = false;
       void enqueue<ArenaFrame>(at, async () => {
@@ -327,6 +352,31 @@ export function useGraphArena({
     positions.emit({ ids: frame.ids, x: frame.x, y: frame.y });
     setError(null);
   }, [notePinned, positions]);
+
+  // Changed settings go into the history. A layout effect, so that they do before the effects
+  // below act on them.
+  const viewText = view === undefined ? null : JSON.stringify(view);
+  useLayoutEffect(() => {
+    if (!opened || viewText === null) {
+      seen.current = null;
+      return;
+    }
+    const now = { at: opened, view: viewText, layout: JSON.stringify([layout, strongGravity, preventOverlap]) };
+    const was = seen.current;
+    seen.current = now;
+    if (!was || was.at !== opened || was.view === viewText) return;
+    const back = coming.current.lastIndexOf(viewText);
+    if (back >= 0) {
+      coming.current.splice(0, back + 1);
+      return;
+    }
+    void enqueue(opened, async () => {
+      // As text, which comes back as it was: the core may put the keys of an object in another order.
+      const change = { before: was.view, after: viewText, layout: was.layout !== now.layout };
+      const state = await opened.client.rememberView(opened.handle, change);
+      if (current.current === opened) setHistory({ canUndo: state.canUndo, canRedo: state.canRedo });
+    });
+  }, [opened, viewText, layout, strongGravity, preventOverlap, enqueue]);
 
   // A new spec or theme restyles; nothing moves.
   useEffect(() => {
@@ -398,12 +448,19 @@ export function useGraphArena({
   const unpin = useCallback(async (ids: string[]) => {
     await change((at) => at.client.unpinNodes(at.handle, ids), false);
   }, [change]);
-  const undo = useCallback(async () => {
-    await change((at) => at.client.undo(at.handle), true);
+  const travel = useCallback(async (way: "undo" | "redo") => {
+    await change(async (at) => {
+      const answer = await at.client[way](at.handle);
+      if (typeof answer.view === "string" && onViewRef.current && current.current === at) {
+        const text = answer.view;
+        if ((coming.current.at(-1) ?? seen.current?.view) !== text) coming.current.push(text);
+        onViewRef.current(JSON.parse(text));
+      }
+      return answer;
+    }, true);
   }, [change]);
-  const redo = useCallback(async () => {
-    await change((at) => at.client.redo(at.handle), true);
-  }, [change]);
+  const undo = useCallback(() => travel("undo"), [travel]);
+  const redo = useCallback(() => travel("redo"), [travel]);
 
   return {
     graph,
