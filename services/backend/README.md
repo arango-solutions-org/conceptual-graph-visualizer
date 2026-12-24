@@ -45,7 +45,7 @@ view = backend.load_subgraph(bank, LoadRequest(limit=200))
   that is not stored as edges, is listed in `report.unavailable`, and `meta.partial` is true.
 - The tenant is `SourceRef.tenantId`. It goes into the ids and to the service.
 - A datatype property below `rdfs:label` (`rdfs:subPropertyOf`) is what a node is called.
-  Without one, a node is called by its key.
+  One without a domain is for every class. Without any, a node is called by its key.
 
 ## Over HTTP
 
@@ -59,6 +59,7 @@ the backend for a request, so it is where a host checks who is asking.
 | `POST /api/v1/sources/{sourceId}/load` | `GraphView`, from a `LoadRequest` |
 | `POST /api/v1/sources/{sourceId}/expand` | `GraphView`, from an `ExpandRequest` |
 
+Numbers beyond 2^53 come as text: all integers, and any key. A key can be sent back as it came.
 An error is `{"code", "message"}`. `graphService` in `@cgv/core` calls these.
 
 For one database on your own machine there is a ready server. It has no sign-in, so it answers
@@ -68,7 +69,7 @@ only requests that name this machine; its variables are listed in
 ```sh
 export ARANGO_URL=http://localhost:8529 ARANGO_DB=bank ARANGO_USER=root ARANGO_PASSWORD=...
 export CGV_SPARQL_URL=http://127.0.0.1:8000 CGV_ONTOLOGY=bank.ttl
-uv run uvicorn cgv_backend.adapters.arangodb.server:from_environment --factory --port 8001
+uv run --extra arangodb uvicorn cgv_backend.adapters.arangodb.server:from_environment --factory --port 8001
 # From the repository's root, the page over it:
 CGV_API_URL=http://127.0.0.1:8001 npm run harness --workspace @cgv/react
 ```
@@ -76,10 +77,10 @@ CGV_API_URL=http://127.0.0.1:8001 npm run harness --workspace @cgv/react
 ## The demo
 
 ```sh
-uv run python demo/run.py
+uv run --extra dev python demo/run.py
 ```
 
-This needs Docker, and `npm ci` done at the repository's root. It starts a throwaway ArangoDB with
+This needs Docker, `cargo`, and `npm ci` done at the repository's root. It starts a throwaway ArangoDB with
 a made-up bank, the services, and the page at http://localhost:5190/arena.html. Ctrl+C stops
 everything and removes the database.
 

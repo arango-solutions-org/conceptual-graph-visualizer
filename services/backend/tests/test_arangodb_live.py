@@ -7,6 +7,7 @@ Set `CGV_TEST_ARANGO_URL` to a throwaway ArangoDB on this machine (user root, pa
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Iterator
 from typing import Any
@@ -234,17 +235,19 @@ def test_a_key_of_another_kind_than_declared_is_still_found(
             place.delete(one)
 
 
-def test_a_number_that_a_browser_would_round_is_found_by_its_text(
-    backends: Backends, stores: Stores
+@pytest.mark.parametrize("number", [2**53 + 1, 1e16, 1.5e17, 1e25])
+def test_a_number_that_a_browser_would_change_is_found_by_its_text(
+    backends: Backends, stores: Stores, number: float
 ) -> None:
-    number = 2**53 + 1
     added = {"country": "XX", "customerNo": number, "fullName": "Large number"}
     places = [stores["lpg"].collection("customers"), stores["pg"].collection("Customer")]
     made = [place.insert(added) for place in places]
     try:
-        whole = node(backends, f"XX, {number}")
+        whole = next(n for n in same(backends, load()).nodes if n.label.startswith("XX, "))
         assert whole.locator is not None
-        keys = {**whole.locator.keys, NS + "customerNo": str(number)}
+        held = whole.locator.keys[NS + "customerNo"]
+        assert held == number
+        keys = {**whole.locator.keys, NS + "customerNo": json.dumps(held)}
         seed = whole.locator.model_copy(update={"keys": keys})
         request = ExpandRequest(seedIds=[whole.id], seeds=[seed])
         view = same(backends, lambda backend: backend.expand_nodes(REF, request))

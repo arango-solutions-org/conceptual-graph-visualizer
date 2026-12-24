@@ -61,6 +61,19 @@ def fits(value: Any, datatype: str | None) -> bool:
     return datatype not in _NUMBERS and datatype != XSD + "boolean"
 
 
+def _number(value: Any, datatype: str | None) -> int | float | None:
+    """The number that a key given as text may stand for. Large ones come as text, since a browser
+    would change them."""
+    if not isinstance(value, str) or not re.fullmatch(r"-?[0-9][0-9.e+]{15,}|-?[0-9.]+e\+[0-9]+", value):
+        return None
+    try:
+        number = json.loads(value)
+    except ValueError:
+        return None
+    large = abs(number) >= 2**53 and json.dumps(number) == value
+    return number if large and fits(number, datatype) else None
+
+
 def _compared(value: Any, datatype: str | None) -> str:
     """What a value is compared with: itself, or its text if it is not of the declared kind."""
     if fits(value, datatype) or isinstance(value, str):
@@ -129,19 +142,21 @@ class Query:
             for test, group in (
                 (f"?{name}", [v for v in values if fits(v, ranges.get(key))]),
                 (f"STR(?{name})", [v for v in values if not fits(v, ranges.get(key))]),
+                (f"?{name}", [n for v in values if (n := _number(v, ranges.get(key))) is not None]),
             ):
                 if group:
                     some = (_compared(v, ranges.get(key)) for v in group)
                     tests.append(f"{test} IN ({', '.join(some)})")
         else:
+
+            def same(name: str, value: Any, datatype: str | None) -> str:
+                held = f"?{name}" if fits(value, datatype) else f"STR(?{name})"
+                test = f"{held} = {_compared(value, datatype)}"
+                number = _number(value, datatype)
+                return test if number is None else f"({test} || ?{name} = {literal(number)})"
+
             tests = [
-                "("
-                + " && ".join(
-                    (f"?{name}" if fits(keys[key], ranges.get(key)) else f"STR(?{name})")
-                    + f" = {_compared(keys[key], ranges.get(key))}"
-                    for key, name in names
-                )
-                + ")"
+                "(" + " && ".join(same(name, keys[k], ranges.get(k)) for k, name in names) + ")"
                 for keys in wanted
             ]
         self._where.append(f"FILTER({' || '.join(tests)})")

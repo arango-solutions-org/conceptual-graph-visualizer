@@ -43,6 +43,8 @@ const POLICIES = {
 // holds. The first expansion fails; the answers after it do not. `sources` is what listing them gives.
 const asked = [];
 let sources = 200;
+/** What the answer about a1 says it leaves out. */
+let without = {};
 const account = (n) => ({ id: `a${n}`, label: `Account ${n}`, class: "Account", ...(n === 3 ? { identityKind: "ephemeral" } : { locator: { classIri: "Account", keys: { number: n }, sourceId: "bank/1" } }) });
 const link = (property) => (from, to) => ({ id: `${property}${from}-${to}`, source: `a${from}`, target: `a${to}`, property });
 const [transfer, refers] = [link("transfersTo"), link("refersTo")];
@@ -52,9 +54,9 @@ function expanded({ seeds, propertyIris }) {
   const from = seeds.map(({ keys }) => keys.number).join();
   if (propertyIris?.[0] === "refersTo") return view([5, 8], [refers(5, 8)]);
   if (from === "5") return view([5, 6, 7], [transfer(5, 6), transfer(5, 7)], cut);
-  if (from === "2") return view([1, 2, 5], [transfer(1, 2), transfer(2, 5)]);
+  if (from === "2") return view([1, 2, 5], [transfer(1, 2), transfer(2, 5), transfer(4, 5)]);
   if (seeds.length > 1) return view(seeds.map(({ keys }) => keys.number), [], cut);
-  return view([1, 2, 4], [transfer(1, 2), transfer(1, 4)]);
+  return view([1, 2, 4], [transfer(1, 2), transfer(1, 4)], without);
 }
 const ANSWERS = {
   "": () => (sources === 200 ? [200, [{ backendKind: "check", sourceId: "bank/1", displayName: "Bank", ontologyRef: { system: "external", ontology_id: "bank", version: "1" } }]] : [sources, {}]),
@@ -864,6 +866,35 @@ for (const which of ["worker", "allowed"]) {
 
   await page.getByLabel("Graph to show").selectOption("60");
   check(await page.waitForFunction(() => window.__cgvArena?.ids().includes("urn:cgv:Party:id=bank-0"), null, { timeout: 15000 }).then(() => true, () => false), "live: the made-up graph is still there to choose");
+  await page.close();
+}
+{
+  const { page } = await open("worker", "arena.html?live");
+  const reach = (nodes) => page.waitForFunction((n) => window.__cgvArena?.nodes === n && window.__cgvArena.settled, nodes, { timeout: 15000 }).then(() => true, () => false);
+  const expand = page.getByRole("button", { name: "Expand", exact: true });
+  await reach(3);
+  without = { failedSources: ["crm"], partial: true };
+  await page.evaluate(() => window.__cgvArena.select("a1"));
+  await expand.click();
+  await reach(4);
+  const again = await expand.isEnabled();
+  without = {};
+  await expand.click();
+  await page.waitForFunction(() => [...document.querySelectorAll("button")].some((button) => button.textContent.trim() === "Expand" && button.disabled), null, { timeout: 5000 }).catch(() => {});
+  check(again && await expand.isDisabled(), "live: a node can be asked about again if a source failed, and not once all have answered");
+  await page.evaluate(() => {
+    window.__cgvArena.select("a2");
+    const real = window.fetch;
+    window.fetch = async (...request) => {
+      const answer = await real(...request);
+      document.querySelector('[aria-label="Undo"]').click();
+      return answer;
+    };
+  });
+  await expand.click();
+  await page.waitForFunction(() => window.__cgvArena.ids().includes("a5"), null, { timeout: 5000 }).catch(() => {});
+  const { ids, error } = await page.evaluate(() => ({ ids: window.__cgvArena.ids().sort(), error: window.__cgvArena.error }));
+  check(error === null && same(ids, ["a1", "a2", "a3", "a5"]), "live: an answer that arrives along with an undo is added to what the undo leaves");
   await page.close();
 }
 {

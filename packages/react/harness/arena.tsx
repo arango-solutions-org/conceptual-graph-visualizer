@@ -10,7 +10,7 @@ import "@fontsource-variable/geist-mono";
 import { graphService, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type RefusalInfo, type SourceRef, type ThemeMode } from "@cgv/core";
 import wasmUrl from "@cgv/core/cgv_core.wasm?url";
 import { ChevronDown, CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
-import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import {
@@ -229,41 +229,29 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
 
   const shownEdges = useMemo(() => new Set(arena.graph?.view.edges.map((edge) => edge.id) ?? []), [arena.graph]);
   const meta = arena.graph?.view.meta;
-  // What the next answer is added to. A change that is on its way to the screen is in it already.
-  const now = useRef({ shown, shownEdges, meta });
-  useLayoutEffect(() => {
-    now.current = { shown, shownEdges, meta };
-  }, [shown, shownEdges, meta]);
-  const adding = useRef<Promise<void>>(Promise.resolve());
-
-  /** Adds `ids` and every known edge between them and what is already shown. One call at a time. */
+  /** Adds `ids` and every known edge between them and what is in the graph by then. */
   const add = useCallback(
-    (ids: string[], anchors: string[], said?: GraphViewMeta) => {
-      const next = async () => {
-        const before = now.current;
-        const { shown, shownEdges, meta } = before;
-        const fresh = ids.filter((id) => !shown.has(id) && source.nodes.has(id));
-        const after = new Set([...shown, ...fresh]);
-        const edges = new Map<string, GraphEdge>();
+    async (ids: string[], anchors: string[], said?: GraphViewMeta) => {
+      await arena.apply(({ nodes, edges, meta }) => {
+        const [present, linked] = [new Set(nodes.map((node) => node.id)), new Set(edges.map((edge) => edge.id))];
+        const fresh = ids.filter((id) => !present.has(id) && source.nodes.has(id));
+        for (const id of fresh) present.add(id);
+        const links = new Map<string, GraphEdge>();
         for (const id of ids) {
           for (const edge of source.touching.get(id) ?? []) {
-            if (!shownEdges.has(edge.id) && after.has(edge.source) && after.has(edge.target)) edges.set(edge.id, edge);
+            if (!linked.has(edge.id) && present.has(edge.source) && present.has(edge.target)) links.set(edge.id, edge);
           }
         }
         const both = said ? merged(meta, said) : meta;
         const news = asText(both) !== asText(meta);
-        if (fresh.length === 0 && edges.size === 0 && !news) return;
-        now.current = { shown: after, shownEdges: new Set([...shownEdges, ...edges.keys()]), meta: both };
-        const receipt = await arena.apply({
+        if (fresh.length === 0 && links.size === 0 && !news) return null;
+        return {
           upsertNodes: fresh.map((id) => nodeDelta(source.nodes.get(id)!)),
-          upsertEdges: [...edges.values()].map((edge) => edgeDelta(edge, ontology)),
-          anchorSeedIds: anchors,
+          upsertEdges: [...links.values()].map((edge) => edgeDelta(edge, ontology)),
+          anchorSeedIds: anchors.filter((id) => present.has(id)),
           ...(news ? { meta: { ...both } } : {}),
-        });
-        if (!receipt || receipt.refused) now.current = before;
-      };
-      adding.current = adding.current.then(next, next);
-      return adding.current;
+        };
+      });
     },
     [source, ontology, arena.apply],
   );

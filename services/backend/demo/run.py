@@ -1,6 +1,6 @@
 """The arena page over a real ArangoDB, all of it on this machine:
 
-    uv run python demo/run.py
+    uv run --extra dev python demo/run.py
 
 Starts a throwaway database in Docker with a made-up bank in it, the `arango-sparql-py` service,
 this backend, and the page. Ctrl+C stops all of them and removes the database.
@@ -141,6 +141,10 @@ def main() -> None:
         return start([*command, "--log-level", "warning"], HERE.parent, **env)
 
     try:
+        # The page needs it. The first time this compiles the Rust core, which can take minutes.
+        print("Building @cgv/core", flush=True)
+        build = ["npm", "run", "build", "--prefix", "packages/core"]
+        subprocess.run(build, cwd=REPO, stdout=subprocess.DEVNULL, check=True)
         print("Starting ArangoDB", flush=True)
         # The password goes in the environment, where a list of processes does not show it.
         subprocess.run(
@@ -193,15 +197,21 @@ def main() -> None:
     except KeyboardInterrupt:
         print("\nStopping", flush=True)
     finally:
-        for process in reversed(running):
-            if process.poll() is None:
-                os.killpg(process.pid, signal.SIGTERM)
-        for process in running:
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGKILL)
-        subprocess.run(["docker", "rm", "-f", "-v", container], capture_output=True, check=False)
+        # A second Ctrl+C must not leave anything running, nor stop `docker rm`, which inherits this.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        try:
+            for process in reversed(running):
+                if process.poll() is None:
+                    os.killpg(process.pid, signal.SIGTERM)
+            for process in running:
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    os.killpg(process.pid, signal.SIGKILL)
+        finally:
+            remove = ["docker", "rm", "-f", "-v", container]
+            subprocess.run(remove, capture_output=True, check=False)
 
 
 if __name__ == "__main__":

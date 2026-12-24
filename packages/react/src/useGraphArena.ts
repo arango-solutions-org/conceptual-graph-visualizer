@@ -101,8 +101,12 @@ export interface GraphArena extends UndoState {
    * Adds, updates, or removes nodes and edges. Resolves to the receipt, which says if it was
    * refused, or to null if the call failed (see `error`). Like every change here, it may be
    * called before the arena is open and then runs once it is.
+   *
+   * A delta that depends on what is in the graph is best given as a function. It gets the graph
+   * as it is when the changes before this one are made, such as an undo that is not drawn yet.
+   * If it returns null, nothing changes and the answer is null.
    */
-  apply: (delta: GraphDelta) => Promise<DeltaReceipt | null>;
+  apply: (delta: GraphDelta | ((graph: GraphView) => GraphDelta | null)) => Promise<DeltaReceipt | null>;
   /** Removes the neighbours of a node that hang off it alone. */
   collapse: (id: string) => Promise<void>;
   pin: (id: string, at: { x: number; y: number }) => Promise<void>;
@@ -187,6 +191,8 @@ export function useGraphArena({
   // for a change that arrived while its last step was under way.
   const loop = useRef<{ owner: Opened | null; running: boolean; again: boolean }>({ owner: null, running: false, again: false });
   const nodeCount = useRef(0);
+  /** The arena's graph as of the last change, maybe before React has rendered it. */
+  const newest = useRef<GraphView>({ nodes: [], edges: [] });
   const onViewRef = useRef(onView);
   onViewRef.current = onView;
   /** The settings last seen, and the arena they were seen with. */
@@ -255,6 +261,7 @@ export function useGraphArena({
     pinnedRef.current = new Set();
     setPinned(pinnedRef.current);
     nodeCount.current = 0;
+    newest.current = { nodes: [], edges: [] };
     refused.current = false;
     unlaid.current = false;
     coming.current = [];
@@ -382,7 +389,9 @@ export function useGraphArena({
     if (current.current !== at) return;
     nodeCount.current = frame.ids.length;
     notePinned(frame.ids, frame.flags);
-    setGraph(toResolved(frame));
+    const next = toResolved(frame);
+    newest.current = next.view;
+    setGraph(next);
     // React draws the answer when it gets to it, maybe after the next layout frames. The stream
     // always holds the newest positions, so the canvas can tell.
     positions.emit({ ids: frame.ids, x: frame.x, y: frame.y });
@@ -443,13 +452,13 @@ export function useGraphArena({
   }, [layout, strongGravity, preventOverlap, opened, wake]);
 
   const change = useCallback(
-    async <T extends Partial<UndoState>>(job: (at: Opened) => Promise<T>, restyle: boolean): Promise<T | null> => {
+    async <T extends Partial<UndoState>>(job: (at: Opened) => Promise<T | null>, restyle: boolean): Promise<T | null> => {
       if (refused.current) return null;
       const at = current.current ?? (await new Promise<Opened | null>((tell) => waiting.current.push(tell)));
       if (!at) return null;
       const result = await enqueue(at, async () => {
         const answer = await job(at);
-        if (current.current !== at) return answer;
+        if (answer === null || current.current !== at) return answer;
         if (answer.canUndo !== undefined && answer.canRedo !== undefined) {
           setHistory({ canUndo: answer.canUndo, canRedo: answer.canRedo });
         }
@@ -471,10 +480,11 @@ export function useGraphArena({
   );
 
   const apply = useCallback(
-    async (delta: GraphDelta) => {
-      const receipt = await change((at) => at.client.applyDelta(at.handle, delta), true);
-      return receipt;
-    },
+    (delta: GraphDelta | ((graph: GraphView) => GraphDelta | null)) =>
+      change<DeltaReceipt>(async (at) => {
+        const wanted = typeof delta === "function" ? delta(newest.current) : delta;
+        return wanted && at.client.applyDelta(at.handle, wanted);
+      }, true),
     [change],
   );
   const collapse = useCallback(async (id: string) => {

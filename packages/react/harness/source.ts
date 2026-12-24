@@ -37,8 +37,8 @@ export interface GraphSource {
   start: () => Promise<Found & { select?: string }>;
   /** The neighbours of some nodes, or where one relationship leads from them. */
   around: (ids: readonly string[], property?: string) => Promise<Found>;
-  /** Whether a node's neighbours, or those along one relationship, are known: all, only the first
-   *  ones, or not asked for yet. */
+  /** Whether a node's neighbours, or those along one relationship, are known: all, maybe not
+   *  all, or not asked for yet. */
   known: (id: string, property?: string) => "all" | "first" | "no";
   /** Whether the source can be asked about a node at all. */
   canAsk: (id: string) => boolean;
@@ -123,13 +123,15 @@ const NEIGHBOURS = 100;
 
 export function live(service: GraphService, sourceId: string, ontology: OntologyModel): GraphSource {
   const known = new Known();
+  /** Not all of it came: it was cut short, or the source could not look everywhere. */
+  const incomplete = (said: GraphViewMeta) => said.truncated !== undefined || said.partial === true;
   /** What each question about one node was answered with, by the node and the relationship. */
   const answers = new Map<string, GraphViewMeta>();
   const key = (id: string, property?: string) => JSON.stringify([id, property ?? null]);
   const answerTo = (id: string, property?: string): GraphViewMeta | undefined => {
     const whole = answers.get(key(id));
-    // If not all neighbours came, one relationship can still be asked for by itself.
-    return property !== undefined && (!whole || whole.truncated) ? answers.get(key(id, property)) : whole;
+    // If maybe not all neighbours came, one relationship can still be asked for by itself.
+    return property !== undefined && (!whole || incomplete(whole)) ? answers.get(key(id, property)) : whole;
   };
   const locator = (id: string): EntityLocator | undefined => known.nodes.get(id)?.locator;
   const take = (view: GraphView): Found => {
@@ -171,13 +173,15 @@ export function live(service: GraphService, sourceId: string, ontology: Ontology
       take(view);
       const meta = view.meta ?? { abstractionLevel: "instance" as const };
       // Cut short, an answer about several nodes does not say which of them has more.
-      if (open.length === 1 || !meta.truncated) for (const id of open) answers.set(key(id, property), meta);
+      // One that failed in part may succeed the next time.
+      const failed = meta.refusal !== undefined || meta.admissionRefusal !== undefined || (meta.failedSources ?? []).length > 0;
+      if (!failed && (open.length === 1 || !meta.truncated)) for (const id of open) answers.set(key(id, property), meta);
       const all = found();
       return { ids: all.ids, meta: all.meta ? merged(all.meta, meta) : meta };
     },
     known: (id, property) => {
       const said = answerTo(id, property);
-      return !said ? "no" : said.truncated ? "first" : "all";
+      return !said ? "no" : incomplete(said) ? "first" : "all";
     },
     canAsk: (id) => locator(id) !== undefined,
     act: () => [],

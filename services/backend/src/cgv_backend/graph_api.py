@@ -6,6 +6,7 @@ the backend for a request, and a caller reaches only the sources that this backe
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -64,8 +65,7 @@ def _source(backend: ConceptualBackend, source_id: str) -> SourceRef:
 
 
 def _exact(value: Any) -> Any:
-    """Integers that a browser would round go as text. An id minted from either is the same, and
-    a backend finds a key given as text."""
+    """Integers that a browser would round go as text."""
     if isinstance(value, dict):
         return {key: _exact(item) for key, item in value.items()}
     if isinstance(value, list):
@@ -75,12 +75,36 @@ def _exact(value: Any) -> Any:
     return value
 
 
+def _key(value: Any) -> Any:
+    """A large float goes as text too, since a browser sends 1e16 back as an integer. The core
+    mints the same id from a number and from this text."""
+    large = isinstance(value, float) and abs(value) > MAX_SAFE_INTEGER
+    return json.dumps(value) if large else value
+
+
+def _given(value: Any) -> Any:
+    """Without the fields that are null. In a node's own data a null says something, and stays."""
+    if isinstance(value, dict):
+        return {
+            name: item if name in ("attributes", "keys") else _given(item)
+            for name, item in value.items()
+            if item is not None
+        }
+    return [_given(item) for item in value] if isinstance(value, list) else value
+
+
 def _shown(view: GraphView) -> JSONResponse:
-    # Some backends say more than a GraphView holds, such as a report. A null attribute stays.
+    # Some backends say more than a GraphView holds, such as a report. That goes as it is.
     out = view.model_dump(mode="json", by_alias=True, exclude_unset=True)
-    out = {"nodes": [], "edges": [], **out}
+    out["nodes"] = _given(out.get("nodes", []))
+    out["edges"] = _given(out.get("edges", []))
+    for node in out["nodes"]:
+        if "locator" in node:
+            keys = node["locator"]["keys"]
+            node["locator"]["keys"] = {name: _key(value) for name, value in keys.items()}
+    meta = out.pop("meta", None)
     if view.meta is not None:
-        out["meta"] = {"abstractionLevel": view.meta.abstraction_level, **out["meta"]}
+        out["meta"] = {"abstractionLevel": view.meta.abstraction_level, **_given(meta)}
     return JSONResponse(_exact(out))
 
 
@@ -89,21 +113,22 @@ def add_graph_api(app: FastAPI, backend_for: Callable[..., ConceptualBackend]) -
     router = APIRouter(prefix="/api/v1/sources")
     given = Depends(backend_for)
 
+    # An id can hold a slash. It arrives decoded, so the path up to the last part is the id.
     # Plain functions, since a backend may wait: FastAPI runs them on threads of their own.
     @router.get("")
     def list_sources(backend: ConceptualBackend = given) -> list[dict[str, Any]]:
         return [ref.model_dump(by_alias=True, exclude_none=True) for ref in backend.list_sources()]
 
-    @router.get("/{source_id}/ontology")
+    @router.get("/{source_id:path}/ontology")
     def get_ontology(source_id: str, backend: ConceptualBackend = given) -> dict[str, Any]:
         ontology = backend.get_ontology(_source(backend, source_id))
         return ontology.model_dump(by_alias=True, exclude_none=True)
 
-    @router.post("/{source_id}/load", response_model=GraphView)
+    @router.post("/{source_id:path}/load", response_model=GraphView)
     def load(source_id: str, body: LoadRequest, backend: ConceptualBackend = given) -> JSONResponse:
         return _shown(backend.load_subgraph(_source(backend, source_id), body))
 
-    @router.post("/{source_id}/expand", response_model=GraphView)
+    @router.post("/{source_id:path}/expand", response_model=GraphView)
     def expand(
         source_id: str, body: ExpandRequest, backend: ConceptualBackend = given
     ) -> JSONResponse:

@@ -15,6 +15,7 @@ from cgv_backend.adapters.arangodb import SparqlService, connect
 from cgv_backend.adapters.arangodb.server import from_environment
 from cgv_backend.app import create_app
 from cgv_backend.errors import BackendError
+from cgv_backend.identity import mint_conceptual_id
 from cgv_backend.protocol import (
     ClassDef,
     EntityLocator,
@@ -66,9 +67,10 @@ class MadeUp:
 
     def expand_nodes(self, source: SourceRef, request: ExpandRequest) -> GraphView:
         self.asked.append((source, request))
-        keys = {"small": 7, "large": 2**53 + 1}
+        keys = {"small": 7, "large": 2**53 + 1, "float": 1e16}
         locator = EntityLocator(classIri="A", keys=keys)
-        return GraphView(nodes=[GraphNode(id="b", label="B", attributes=keys, locator=locator)])
+        found = GraphNode(id="b", label="B", attributes=keys, locator=locator)
+        return GraphView(nodes=[found, GraphNode(id="c", label="C", review=None, locator=None)])
 
 
 def client(backend: Any) -> TestClient:
@@ -104,10 +106,15 @@ def test_expanding() -> None:
     backend = MadeUp([REF])
     seed = {"classIri": "A", "keys": {"k": 1}, "sourceId": "bank"}
     answer = client(backend).post("/api/v1/sources/bank/expand", json={"seeds": [seed]})
-    [node] = answer.json()["nodes"]
+    [node, bare] = answer.json()["nodes"]
     assert node["id"] == "b" and answer.json()["edges"] == []
     # A browser would read the large one as another number.
-    assert node["locator"]["keys"] == {"small": 7, "large": "9007199254740993"}
+    keys = {"small": 7, "large": "9007199254740993", "float": "1e+16"}
+    assert node["locator"]["keys"] == keys
+    ids = [mint_conceptual_id("A", list(keys), k) for k in (keys, {**keys, "float": 1e16})]
+    assert ids[0] == ids[1]
+    # What a backend leaves empty is absent, as the types in @cgv/core say.
+    assert bare == {"id": "c", "label": "C"}
     assert node["attributes"]["large"] == "9007199254740993"
     assert backend.asked[0][1].seeds[0].keys == {"k": 1}
     assert client(backend).post("/api/v1/sources/bank/expand", json={}).status_code == 422
@@ -135,6 +142,14 @@ def test_a_caller_does_not_choose_between_tenants() -> None:
     api = client(MadeUp([REF, other]))
     answer = api.post("/api/v1/sources/bank/load", json={})
     assert (answer.status_code, answer.json()["code"]) == (404, "UNKNOWN_SOURCE")
+
+
+def test_a_source_id_can_hold_a_slash() -> None:
+    api = client(MadeUp([REF.model_copy(update={"source_id": "bank/1"})]))
+    assert api.get("/api/v1/sources/bank%2F1/ontology").status_code == 200
+    assert api.post("/api/v1/sources/bank%2F1/load", json={}).status_code == 200
+    seed = {"classIri": "A", "keys": {"k": 1}}
+    assert api.post("/api/v1/sources/bank%2F1/expand", json={"seeds": [seed]}).status_code == 200
 
 
 def test_the_host_decides_what_a_caller_reaches() -> None:
