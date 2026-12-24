@@ -17,6 +17,7 @@ from cgv_backend.app import create_app
 from cgv_backend.errors import BackendError
 from cgv_backend.protocol import (
     ClassDef,
+    EntityLocator,
     ExpandRequest,
     GraphNode,
     GraphView,
@@ -65,7 +66,9 @@ class MadeUp:
 
     def expand_nodes(self, source: SourceRef, request: ExpandRequest) -> GraphView:
         self.asked.append((source, request))
-        return GraphView(nodes=[GraphNode(id="b", label="B")])
+        keys = {"small": 7, "large": 2**53 + 1}
+        locator = EntityLocator(classIri="A", keys=keys)
+        return GraphView(nodes=[GraphNode(id="b", label="B", attributes=keys, locator=locator)])
 
 
 def client(backend: Any) -> TestClient:
@@ -90,7 +93,7 @@ def test_loading_says_all_that_the_backend_says() -> None:
     assert body == {
         "nodes": [{"id": "a", "label": "A", "attributes": {"risk": None}}],
         "edges": [],
-        "meta": {"partial": True},
+        "meta": {"abstractionLevel": "instance", "partial": True},
         "report": {"rows": 1},
     }
     [(source, request)] = backend.asked
@@ -101,7 +104,11 @@ def test_expanding() -> None:
     backend = MadeUp([REF])
     seed = {"classIri": "A", "keys": {"k": 1}, "sourceId": "bank"}
     answer = client(backend).post("/api/v1/sources/bank/expand", json={"seeds": [seed]})
-    assert [node["id"] for node in answer.json()["nodes"]] == ["b"]
+    [node] = answer.json()["nodes"]
+    assert node["id"] == "b" and answer.json()["edges"] == []
+    # A browser would read the large one as another number.
+    assert node["locator"]["keys"] == {"small": 7, "large": "9007199254740993"}
+    assert node["attributes"]["large"] == "9007199254740993"
     assert backend.asked[0][1].seeds[0].keys == {"k": 1}
     assert client(backend).post("/api/v1/sources/bank/expand", json={}).status_code == 422
 

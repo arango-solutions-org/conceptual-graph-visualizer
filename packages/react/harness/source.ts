@@ -37,12 +37,31 @@ export interface GraphSource {
   start: () => Promise<Found & { select?: string }>;
   /** The neighbours of some nodes, or where one relationship leads from them. */
   around: (ids: readonly string[], property?: string) => Promise<Found>;
-  /** Whether a node's neighbours are known: all, only the first ones, or not asked for yet. */
-  known: (id: string) => "all" | "first" | "no";
+  /** Whether a node's neighbours, or those along one relationship, are known: all, only the first
+   *  ones, or not asked for yet. */
+  known: (id: string, property?: string) => "all" | "first" | "no";
   /** Whether the source can be asked about a node at all. */
   canAsk: (id: string) => boolean;
   /** What one of `actions` finds from a node or an edge. */
   act: (action: string, id: string) => string[];
+}
+
+/** What two answers together leave out: what either of them does. A refusal is of its own answer only. */
+export function merged(before: GraphViewMeta | undefined, said: GraphViewMeta): GraphViewMeta {
+  if (!before) return said;
+  const truncated = before.truncated ?? said.truncated;
+  // Which sources they were is not said, so they may be the same ones.
+  const withheld = Math.max(before.withheldSources ?? 0, said.withheldSources ?? 0);
+  const failed = [...new Set([...(before.failedSources ?? []), ...(said.failedSources ?? [])])];
+  const stale = new Map([...(before.staleSources ?? []), ...(said.staleSources ?? [])].map((each) => [each.source, each]));
+  return {
+    ...said,
+    ...(truncated ? { truncated } : {}),
+    ...(before.partial || said.partial ? { partial: true } : {}),
+    ...(withheld > 0 ? { withheldSources: withheld } : {}),
+    ...(failed.length > 0 ? { failedSources: failed } : {}),
+    ...(stale.size > 0 ? { staleSources: [...stale.values()] } : {}),
+  };
 }
 
 /** Nodes and edges by id, and the edges at each node. Later answers add to it. */
@@ -104,7 +123,14 @@ const NEIGHBOURS = 100;
 
 export function live(service: GraphService, sourceId: string, ontology: OntologyModel): GraphSource {
   const known = new Known();
-  const asked = new Map<string, "all" | "first">();
+  /** What each question about one node was answered with, by the node and the relationship. */
+  const answers = new Map<string, GraphViewMeta>();
+  const key = (id: string, property?: string) => JSON.stringify([id, property ?? null]);
+  const answerTo = (id: string, property?: string): GraphViewMeta | undefined => {
+    const whole = answers.get(key(id));
+    // If not all neighbours came, one relationship can still be asked for by itself.
+    return property !== undefined && (!whole || whole.truncated) ? answers.get(key(id, property)) : whole;
+  };
   const locator = (id: string): EntityLocator | undefined => known.nodes.get(id)?.locator;
   const take = (view: GraphView): Found => {
     known.add(view);
@@ -131,18 +157,28 @@ export function live(service: GraphService, sourceId: string, ontology: Ontology
     startLabel: "Load graph",
     start: async () => take(await service.load(sourceId, { limit: FIRST_LOAD })),
     around: async (ids, property) => {
-      const open = ids.filter((id) => asked.get(id) === undefined && locator(id) !== undefined);
-      if (open.length === 0) return { ids: known.around(ids, property) };
+      const open = ids.filter((id) => !answerTo(id, property) && locator(id) !== undefined);
+      const found = (): Found => {
+        const said = ids.flatMap((id) => answerTo(id, property) ?? []);
+        return { ids: known.around(ids, property), ...(said.length > 0 ? { meta: said.reduce(merged) } : {}) };
+      };
+      if (open.length === 0) return found();
       const view = await service.expand(sourceId, {
         seeds: open.map((id) => locator(id)!),
         limit: NEIGHBOURS,
         ...(property === undefined ? {} : { propertyIris: [property], direction: "out" as const }),
       });
-      const { meta } = take(view);
-      if (property === undefined) for (const id of open) asked.set(id, view.meta?.truncated ? "first" : "all");
-      return { ids: known.around(ids, property), ...(meta ? { meta } : {}) };
+      take(view);
+      const meta = view.meta ?? { abstractionLevel: "instance" as const };
+      // Cut short, an answer about several nodes does not say which of them has more.
+      if (open.length === 1 || !meta.truncated) for (const id of open) answers.set(key(id, property), meta);
+      const all = found();
+      return { ids: all.ids, meta: all.meta ? merged(all.meta, meta) : meta };
     },
-    known: (id) => asked.get(id) ?? "no",
+    known: (id, property) => {
+      const said = answerTo(id, property);
+      return !said ? "no" : said.truncated ? "first" : "all";
+    },
     canAsk: (id) => locator(id) !== undefined,
     act: () => [],
   };

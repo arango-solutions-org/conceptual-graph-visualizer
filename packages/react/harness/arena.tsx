@@ -10,7 +10,7 @@ import "@fontsource-variable/geist-mono";
 import { graphService, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type RefusalInfo, type SourceRef, type ThemeMode } from "@cgv/core";
 import wasmUrl from "@cgv/core/cgv_core.wasm?url";
 import { ChevronDown, CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
-import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import {
@@ -35,7 +35,7 @@ import logoReversed from "./assets/arango-logo-reversed.svg";
 import logo from "./assets/arango-logo.svg";
 import { RESULTS } from "./data.js";
 import { NodePanel, SelectionPanel } from "./NodePanel.js";
-import { live, madeUp, type Found, type GraphSource } from "./source.js";
+import { live, madeUp, merged, type Found, type GraphSource } from "./source.js";
 
 /** Set by vite.config.ts when CGV_API_URL says where the backend is. */
 declare const __CGV_API__: boolean;
@@ -109,12 +109,9 @@ const edgeDelta = (edge: GraphEdge, ontology: OntologyModel): ArenaEdgeDelta => 
   ...(edge.synthetic ? { synthetic: edge.synthetic } : {}),
 });
 
-/** An answer speaks for itself only. What an earlier one left out is still missing from the picture. */
-function wholePicture(said: GraphViewMeta, before: GraphViewMeta | undefined, shown: number): GraphViewMeta {
-  const truncated = said.truncated ?? before?.truncated;
-  const partial = said.partial || before?.partial;
-  return { ...said, ...(truncated ? { truncated: { shown, reason: truncated.reason } } : {}), ...(partial ? { partial } : {}) };
-}
+/** The same whatever order its fields are in: the core gives them back sorted. */
+const asText = (value: unknown): string =>
+  JSON.stringify(value, (_, part: unknown) => (part && typeof part === "object" && !Array.isArray(part) ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1))) : part)) ?? "";
 
 const refusalOf = (thrown: unknown): RefusalInfo => ({ code: "FAILED", message: thrown instanceof Error ? thrown.message : String(thrown) });
 
@@ -232,31 +229,41 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
 
   const shownEdges = useMemo(() => new Set(arena.graph?.view.edges.map((edge) => edge.id) ?? []), [arena.graph]);
   const meta = arena.graph?.view.meta;
-  // What is on screen when an answer arrives, which can be after other changes.
+  // What the next answer is added to. A change that is on its way to the screen is in it already.
   const now = useRef({ shown, shownEdges, meta });
-  now.current = { shown, shownEdges, meta };
+  useLayoutEffect(() => {
+    now.current = { shown, shownEdges, meta };
+  }, [shown, shownEdges, meta]);
+  const adding = useRef<Promise<void>>(Promise.resolve());
 
-  /** Adds `ids` and every known edge between them and what is already shown. */
+  /** Adds `ids` and every known edge between them and what is already shown. One call at a time. */
   const add = useCallback(
-    async (ids: string[], anchors: string[], said?: GraphViewMeta) => {
-      const { shown, shownEdges, meta } = now.current;
-      const fresh = ids.filter((id) => !shown.has(id) && source.nodes.has(id));
-      const after = new Set([...shown, ...fresh]);
-      const edges = new Map<string, GraphEdge>();
-      for (const id of ids) {
-        for (const edge of source.touching.get(id) ?? []) {
-          if (!shownEdges.has(edge.id) && after.has(edge.source) && after.has(edge.target)) edges.set(edge.id, edge);
+    (ids: string[], anchors: string[], said?: GraphViewMeta) => {
+      const next = async () => {
+        const before = now.current;
+        const { shown, shownEdges, meta } = before;
+        const fresh = ids.filter((id) => !shown.has(id) && source.nodes.has(id));
+        const after = new Set([...shown, ...fresh]);
+        const edges = new Map<string, GraphEdge>();
+        for (const id of ids) {
+          for (const edge of source.touching.get(id) ?? []) {
+            if (!shownEdges.has(edge.id) && after.has(edge.source) && after.has(edge.target)) edges.set(edge.id, edge);
+          }
         }
-      }
-      const next = said && wholePicture(said, meta, after.size);
-      const news = next !== undefined && JSON.stringify(next) !== JSON.stringify(meta);
-      if (fresh.length === 0 && edges.size === 0 && !news) return;
-      await arena.apply({
-        upsertNodes: fresh.map((id) => nodeDelta(source.nodes.get(id)!)),
-        upsertEdges: [...edges.values()].map((edge) => edgeDelta(edge, ontology)),
-        anchorSeedIds: anchors,
-        ...(news ? { meta: { ...next } } : {}),
-      });
+        const both = said ? merged(meta, said) : meta;
+        const news = asText(both) !== asText(meta);
+        if (fresh.length === 0 && edges.size === 0 && !news) return;
+        now.current = { shown: after, shownEdges: new Set([...shownEdges, ...edges.keys()]), meta: both };
+        const receipt = await arena.apply({
+          upsertNodes: fresh.map((id) => nodeDelta(source.nodes.get(id)!)),
+          upsertEdges: [...edges.values()].map((edge) => edgeDelta(edge, ontology)),
+          anchorSeedIds: anchors,
+          ...(news ? { meta: { ...both } } : {}),
+        });
+        if (!receipt || receipt.refused) now.current = before;
+      };
+      adding.current = adding.current.then(next, next);
+      return adding.current;
     },
     [source, ontology, arena.apply],
   );
@@ -448,11 +455,11 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
     menuNodes.flatMap(({ id }) => (source.touching.get(id) ?? []).filter((edge) => edge.source === id && edge.property === property).map((edge) => edge.target));
   const refine = (item: ContextMenuItem): ContextMenuItem | null => {
     if (item.kind !== "expand" || item.disabled) return item;
-    const unknown = menuNodes.filter(({ id }) => source.known(id) === "no");
+    const unknown = menuNodes.filter(({ id }) => source.known(id, item.propertyIri) === "no");
     if (unknown.length > 0) return unknown.some(({ id }) => source.canAsk(id)) ? item : { ...item, disabled: true, disabledReason: whyNot(unknown.map(({ id }) => id)) };
     const ends = along(item.propertyIri);
     if (ends.length === 0) return null;
-    return ends.every((id) => shown.has(id)) ? { ...item, disabled: true, disabledReason: "Already shown" } : item;
+    return ends.every((id) => shown.has(id)) ? { ...item, disabled: true, disabledReason: menuNodes.some(({ id }) => source.known(id, item.propertyIri) === "first") ? "It has more neighbors than can be added" : "Already shown" } : item;
   };
   const choose = async (item: ContextMenuItem) => {
     if (menu === null || menu.target === "canvas") return;
@@ -465,6 +472,8 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
     }
   };
   const empty = started.current && arena.graph !== null && shown.size === 0 && waiting === 0;
+  // How many are shown changes with every change to the graph, not only with an answer.
+  const banner = meta?.truncated ? { ...meta, truncated: { shown: shown.size, reason: meta.truncated.reason } } : meta ?? null;
   const count = (n: number) => n.toLocaleString("en-US");
   const status = [
     `${count(shown.size)}${source.total === null ? "" : ` of ${count(source.total)}`} nodes, ${count(shownEdges.size)} edges`,
@@ -484,7 +493,7 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
             <button type="button" className="button" onClick={addAll}><Plus />{addAllLabel}</button>
           )}
         </div>
-        <GraphStatusBanner className="banner" meta={meta ?? null} refused={problem ?? arena.refused} theme={theme} />
+        <GraphStatusBanner className="banner" meta={banner} refused={problem ?? arena.refused} theme={theme} />
         <div className="canvas">
           <GraphCanvas
             ref={canvas}
@@ -617,6 +626,8 @@ function App() {
   const [failed, setFailed] = useState<string | null>(null);
   /** A size of the made-up graph, or a source's id. */
   const [choice, setChoice] = useState<{ size: string } | { source: string }>({ size: "300" });
+  /** Why the sources are not here. */
+  const [unlisted, setUnlisted] = useState<RefusalInfo | null>(null);
   /** Null until they are here. */
   const [sources, setSources] = useState<SourceRef[] | null>(service ? null : []);
   const [mode, setMode] = useState(initialMode);
@@ -631,7 +642,11 @@ function App() {
         setSources(found);
         if (found[0]) setChoice({ source: found[0].sourceId });
       },
-      (thrown: unknown) => setFailed(refusalOf(thrown).message),
+      (thrown: unknown) => {
+        // The made-up graphs need no service.
+        setSources([]);
+        setUnlisted(refusalOf(thrown));
+      },
     );
   }, []);
   const chosen = "source" in choice ? sources?.find((each) => each.sourceId === choice.source) : undefined;
@@ -669,6 +684,7 @@ function App() {
           {mode === "dark" ? <Sun /> : <Moon />}
         </IconButton>
       </header>
+      {unlisted && <GraphStatusBanner className="banner unlisted" refused={unlisted} theme={theme} />}
       {failed ? <main className="stage"><Failure text={failed} /></main>
         : !ready || !wasm || sources === null ? <Skeleton />
         : "source" in choice ? <LiveDemo key={choice.source} sourceId={choice.source} wasm={wasm} theme={theme} />

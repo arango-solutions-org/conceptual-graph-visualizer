@@ -76,6 +76,7 @@ h1, h2, h3 { font-weight: 500; }
 }
 
 .banner { flex: none; padding: 12px 12px 0; }
+.banner.unlisted { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
 
 .toolbar {
   position: relative; z-index: 2; flex: none;

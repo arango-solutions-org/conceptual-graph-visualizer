@@ -24,6 +24,8 @@ from cgv_backend.protocol import (
 
 _log = logging.getLogger(__name__)
 
+MAX_SAFE_INTEGER = 2**53 - 1
+
 # The rest are requests that cannot be answered as they are: 400.
 STATUS = {
     "UNKNOWN_SOURCE": 404,
@@ -61,9 +63,25 @@ def _source(backend: ConceptualBackend, source_id: str) -> SourceRef:
     return found[0]
 
 
+def _exact(value: Any) -> Any:
+    """Integers that a browser would round go as text. An id minted from either is the same, and
+    a backend finds a key given as text."""
+    if isinstance(value, dict):
+        return {key: _exact(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_exact(item) for item in value]
+    if isinstance(value, int) and abs(value) > MAX_SAFE_INTEGER:
+        return str(value)
+    return value
+
+
 def _shown(view: GraphView) -> JSONResponse:
     # Some backends say more than a GraphView holds, such as a report. A null attribute stays.
-    return JSONResponse(view.model_dump(mode="json", by_alias=True, exclude_unset=True))
+    out = view.model_dump(mode="json", by_alias=True, exclude_unset=True)
+    out = {"nodes": [], "edges": [], **out}
+    if view.meta is not None:
+        out["meta"] = {"abstractionLevel": view.meta.abstraction_level, **out["meta"]}
+    return JSONResponse(_exact(out))
 
 
 def add_graph_api(app: FastAPI, backend_for: Callable[..., ConceptualBackend]) -> None:

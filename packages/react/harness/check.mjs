@@ -39,20 +39,33 @@ const POLICIES = {
   worker: `${policy("'self' 'wasm-unsafe-eval'")}; worker-src blob:`,
 };
 
-// A backend with one source. The first expansion fails; the answers after it do not.
+// A backend with one source: a chain of accounts, and a hub, a5, with more neighbours than an answer
+// holds. The first expansion fails; the answers after it do not. `sources` is what listing them gives.
 const asked = [];
+let sources = 200;
 const account = (n) => ({ id: `a${n}`, label: `Account ${n}`, class: "Account", ...(n === 3 ? { identityKind: "ephemeral" } : { locator: { classIri: "Account", keys: { number: n }, sourceId: "bank/1" } }) });
-const transfer = (from, to) => ({ id: `t${from}-${to}`, source: `a${from}`, target: `a${to}`, property: "transfersTo" });
+const link = (property) => (from, to) => ({ id: `${property}${from}-${to}`, source: `a${from}`, target: `a${to}`, property });
+const [transfer, refers] = [link("transfersTo"), link("refersTo")];
+const cut = { truncated: { shown: 3, reason: "node limit" } };
+const view = (nodes, edges, meta = {}) => [200, { nodes: nodes.map(account), edges, meta: { abstractionLevel: "instance", ...meta } }];
+function expanded({ seeds, propertyIris }) {
+  const from = seeds.map(({ keys }) => keys.number).join();
+  if (propertyIris?.[0] === "refersTo") return view([5, 8], [refers(5, 8)]);
+  if (from === "5") return view([5, 6, 7], [transfer(5, 6), transfer(5, 7)], cut);
+  if (from === "2") return view([1, 2, 5], [transfer(1, 2), transfer(2, 5)]);
+  if (seeds.length > 1) return view(seeds.map(({ keys }) => keys.number), [], cut);
+  return view([1, 2, 4], [transfer(1, 2), transfer(1, 4)]);
+}
 const ANSWERS = {
-  "": () => [200, [{ backendKind: "check", sourceId: "bank/1", displayName: "Bank", ontologyRef: { system: "external", ontology_id: "bank", version: "1" } }]],
+  "": () => (sources === 200 ? [200, [{ backendKind: "check", sourceId: "bank/1", displayName: "Bank", ontologyRef: { system: "external", ontology_id: "bank", version: "1" } }]] : [sources, {}]),
   "/bank%2F1/ontology": () => [200, {
     ref: { system: "external", ontology_id: "bank", version: "1" }, subClassEdges: [], classes: [{ iri: "Account", label: "Account" }],
-    properties: [{ iri: "transfersTo", label: "Transfers to", kind: "object", domain: ["Account"], range: ["Account"] }],
+    properties: ["Transfers to", "Refers to"].map((label) => ({ iri: label === "Refers to" ? "refersTo" : "transfersTo", label, kind: "object", domain: ["Account"], range: ["Account"] })),
   }],
-  "/bank%2F1/load": () => [200, { nodes: [1, 2, 3].map(account), edges: [transfer(1, 2)], meta: { abstractionLevel: "instance", truncated: { shown: 3, reason: "node limit" } } }],
-  "/bank%2F1/expand": () => (asked.filter(({ path }) => path.endsWith("/expand")).length === 1
+  "/bank%2F1/load": () => view([1, 2, 3], [transfer(1, 2)], { withheldSources: 2 }),
+  "/bank%2F1/expand": (body) => (asked.filter(({ path }) => path.endsWith("/expand")).length === 1
     ? [504, { code: "TIMEOUT", message: "The source gave no answer within 15 seconds." }]
-    : [200, { nodes: [1, 2, 4].map(account), edges: [transfer(1, 2), transfer(1, 4)], meta: { abstractionLevel: "instance" } }]),
+    : expanded(body)),
 };
 
 const server = http.createServer((request, response) => {
@@ -62,7 +75,7 @@ const server = http.createServer((request, response) => {
     let body = "";
     request.on("data", (part) => (body += part)).on("end", () => {
       asked.push({ path, body: body ? JSON.parse(body) : null });
-      const [status, answer] = ANSWERS[path]?.() ?? [404, {}];
+      const [status, answer] = ANSWERS[path]?.(asked.at(-1).body) ?? [404, {}];
       response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(answer));
     });
     return;
@@ -788,29 +801,77 @@ for (const which of ["worker", "allowed"]) {
 
 {
   const { page } = await open("worker", "arena.html?live");
-  const now = () => page.evaluate(() => ({ nodes: window.__cgvArena?.nodes, edges: window.__cgvArena?.edges }));
+  const now = () => page.evaluate(() => ({ nodes: window.__cgvArena.nodes, edges: window.__cgvArena.edges, canRedo: window.__cgvArena.canRedo }));
   const reach = (nodes) => page.waitForFunction((n) => window.__cgvArena?.nodes === n && window.__cgvArena.settled, nodes, { timeout: 15000 }).then(() => true, () => false);
   const expand = page.getByRole("button", { name: "Expand", exact: true });
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  const select = (id) => page.evaluate((id) => window.__cgvArena.select(id), id);
+  const says = async (text) => (await page.getByText(text).count()) === 1;
+  const expansions = () => asked.filter(({ path }) => path.endsWith("/expand")).length;
+  const menuOn = async (id) => {
+    const at = await page.evaluate((id) => window.__cgvArena.screen(id), id);
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await page.waitForTimeout(200);
+  };
   check(await reach(3) && (await page.locator("h1").innerText()) === "Bank", "live: the page opens on the first source and loads its graph");
-  check(await page.getByText("Showing the first 3 (node limit)").count() === 1, "live: a graph cut short says so");
-  await page.evaluate(() => window.__cgvArena.select("a3"));
+  check(await says("2 sources withheld by policy") && !(await says(/Showing the first/)), "live: what the source says of its answer is shown");
+  await select("a3");
   check(await expand.isDisabled(), "live: a node without a locator cannot be expanded");
-  await page.evaluate(() => window.__cgvArena.select("a1"));
+  await select("a1");
   await expand.click();
   await page.getByText("The source gave no answer within 15 seconds.").waitFor({ timeout: 5000 }).catch(() => {});
-  check(await page.getByText("The source gave no answer within 15 seconds.").count() === 1 && (await now()).nodes === 3, "live: a request that fails says why and changes nothing");
+  check(await says("The source gave no answer within 15 seconds.") && (await now()).nodes === 3, "live: a request that fails says why and changes nothing");
   await shot(page, "9-live-failed");
   await expand.click();
   check(await reach(4) && (await now()).edges === 2, "live: asking again adds the neighbor and its edge");
   check(same(asked.at(-1).body.seeds, [account(1).locator]), "live: a node is asked for by its locator");
-  check(await page.getByText("gave no answer").count() === 0 && await page.getByText("Showing the first 4 (node limit)").count() === 1, "live: the failure is gone, and what the graph leaves out is not");
-  check(await expand.isDisabled() && await page.getByText("2 of 2 shown").count() === 1, "live: an expanded node has no more to add");
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
-  check(await reach(3) && await expand.isEnabled(), "live: undo takes the neighbor away, and it can be added again");
+  check(!(await says(/gave no answer/)) && await says("2 sources withheld by policy"), "live: the failure is gone, and what the graph leaves out is not");
+  check(await expand.isDisabled() && await says("2 of 2 shown"), "live: an expanded node has no more to add");
+
+  await select("a2");
   await expand.click();
-  check(await reach(4) && asked.filter(({ path }) => path.endsWith("/expand")).length === 2, "live: known neighbors come back without asking again");
+  await reach(5);
+  await select("a5");
+  await expand.click();
+  check(await reach(7) && await says("Showing the first 7 (node limit)"), "live: a neighborhood cut short says so, and counts what is shown");
+  const before = expansions();
+  await undo.click();
+  check(await reach(5) && !(await says(/Showing the first/)), "live: undo takes the neighbors away, and the notice with them");
+  await expand.click();
+  check(await reach(7) && await says("Showing the first 7 (node limit)") && expansions() === before, "live: they come back with the notice, without asking again");
+  await menuOn("a5");
+  await page.getByRole("menuitem", { name: /Refers to/ }).click();
+  check(await reach(8) && same(asked.at(-1).body.propertyIris, ["refersTo"]), "live: one relationship can still be followed from a node that was cut short");
+
+  await undo.click();
+  await reach(7);
+  await menuOn("a4");
+  const count = expansions();
+  await page.getByRole("menuitem", { name: /Transfers to/ }).click();
+  await page.waitForTimeout(500);
+  check(expansions() === count + 1 && (await now()).canRedo, "live: an answer with nothing new leaves redo as it was");
+
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.__cgvArena.select("a6"));
+  const [x7, x6] = await page.evaluate(() => ["a7", "a6"].map((id) => window.__cgvArena.screen(id)));
+  await page.keyboard.down("Shift");
+  await page.mouse.click(x7.x, x7.y);
+  await page.keyboard.up("Shift");
+  await expand.click();
+  await page.waitForTimeout(500);
+  await select("a6");
+  check(x6 && asked.at(-1).body.seeds.length === 2 && await expand.isEnabled(), "live: nodes cut short together can still be expanded one by one");
+
   await page.getByLabel("Graph to show").selectOption("60");
   check(await page.waitForFunction(() => window.__cgvArena?.ids().includes("urn:cgv:Party:id=bank-0"), null, { timeout: 15000 }).then(() => true, () => false), "live: the made-up graph is still there to choose");
+  await page.close();
+}
+{
+  sources = 502;
+  const { page } = await open("worker", "arena.html?live");
+  const there = await page.waitForFunction(() => window.__cgvArena?.nodes > 1, null, { timeout: 15000 }).then(() => true, () => false);
+  check(there && (await page.getByText("The graph service gave an answer that could not be read.").count()) === 1, "live: without the service the page says so, and the made-up graphs still work");
+  await shot(page, "9-live-unlisted");
   await page.close();
 }
 
