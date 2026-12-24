@@ -1,0 +1,35 @@
+# The demo's ontology, and how demo/run.py stores it. Accounts share a collection, and a field says
+# which kind each one is. People and banks have a collection each.
+@prefix : <https://example.org/bank#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix phys: <https://arango.solutions/phys#> .
+
+:Party a owl:Class ; phys:mappingStyle "UNION" ; owl:hasKey ( :partyId ) .
+:Person a owl:Class ; rdfs:subClassOf :Party ;
+    phys:collectionName "people" ; phys:mappingStyle "COLLECTION" .
+:Bank a owl:Class ; rdfs:subClassOf :Party ;
+    phys:collectionName "banks" ; phys:mappingStyle "COLLECTION" .
+
+:Account a owl:Class ; phys:mappingStyle "UNION" ; owl:hasKey ( :accountId ) .
+:CustomerAccount a owl:Class ; rdfs:label "Customer account" ; rdfs:subClassOf :Account ;
+    phys:collectionName "accounts" ; phys:mappingStyle "LABEL" ;
+    phys:typeField "kind" ; phys:typeValue "customer" .
+:VendorAccount a owl:Class ; rdfs:label "Vendor account" ; rdfs:subClassOf :Account ;
+    phys:collectionName "accounts" ; phys:mappingStyle "LABEL" ;
+    phys:typeField "kind" ; phys:typeValue "vendor" .
+
+:partyId a owl:DatatypeProperty ; rdfs:label "Party ID" ; rdfs:domain :Party ; rdfs:range xsd:string .
+:accountId a owl:DatatypeProperty ; rdfs:label "Account ID" ; rdfs:domain :Account ; rdfs:range xsd:string .
+# Below rdfs:label, so it is what a node is called.
+:name a owl:DatatypeProperty ; rdfs:label "Name" ; rdfs:subPropertyOf rdfs:label ;
+    rdfs:domain :Party, :Account ; rdfs:range xsd:string .
+:riskScore a owl:DatatypeProperty ; rdfs:label "Risk score" ; rdfs:domain :Account ; rdfs:range xsd:decimal .
+
+:ownedBy a owl:ObjectProperty ; rdfs:label "Owned by" ; rdfs:domain :Account ; rdfs:range :Party ;
+    phys:edgeCollectionName "ownedBy" .
+:heldAt a owl:ObjectProperty ; rdfs:label "Held at" ; rdfs:domain :Account ; rdfs:range :Bank ;
+    phys:edgeCollectionName "heldAt" .
+:transfersTo a owl:ObjectProperty ; rdfs:label "Transfers to" ; rdfs:domain :Account ; rdfs:range :Account ;
+    phys:edgeCollectionName "transfersTo" .

@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from rdflib import OWL, RDF, RDFS, Graph, URIRef
+from rdflib import OWL, RDF, RDFS, SKOS, Graph, URIRef
 from rdflib.collection import Collection
 from rdflib.term import Node
 
@@ -37,6 +37,18 @@ def _classes(graph: Graph, subject: Node, predicate: URIRef) -> list[str]:
         for members in graph.objects(value, OWL.unionOf):
             found |= {str(m) for m in Collection(graph, members) if isinstance(m, URIRef)}
     return sorted(found)
+
+
+def _names(graph: Graph) -> dict[str, str]:
+    """By class, the property that names its instances: one below `rdfs:label` in the ontology."""
+    found: dict[str, str] = {}
+    for general in (RDFS.label, SKOS.prefLabel):
+        below = graph.transitive_subjects(RDFS.subPropertyOf, general)
+        for prop in sorted(p for p in below if isinstance(p, URIRef)):
+            if (prop, RDF.type, OWL.DatatypeProperty) in graph:
+                for class_iri in _classes(graph, prop, RDFS.domain):
+                    found.setdefault(class_iri, str(prop))
+    return found
 
 
 def _keys(graph: Graph, iri: URIRef) -> list[str] | None:
@@ -123,10 +135,16 @@ def read_turtle(turtle: str, ref: OntologyRef) -> tuple[OntologyModel, Storage]:
     properties = [(iri, "object") for iri in objects]
     properties += [(iri, "datatype") for iri in of_type(OWL.DatatypeProperty) if iri not in objects]
     storage = _storage(graph)
+    names = _names(graph)
     ontology = OntologyModel(
         ref=ref,
         classes=[
-            ClassDef(iri=str(iri), label=_label(graph, iri), keyFields=_keys(graph, iri))
+            ClassDef(
+                iri=str(iri),
+                label=_label(graph, iri),
+                keyFields=_keys(graph, iri),
+                labelProperty=names.get(str(iri)),
+            )
             for iri in classes
         ],
         subClassEdges=[

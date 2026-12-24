@@ -68,6 +68,17 @@ does not say which classes it connects is listed in `report.unplaced`.
 
 `identityKeys(ontology, classIri)` gives the class whose name goes into the ids, and the keys.
 
+## Asking the backend
+
+`graphService(base, fetch)` has `sources`, `ontology`, `load` and `expand`, for the endpoints of
+[services/backend](../../services/backend/README.md#over-http). `expand` takes each node's
+`locator`. A call that fails throws a `GraphServiceError` with a `code` and a message to show.
+
+```ts
+const service = graphService("/api/v1", (url, init) => fetch(url, init));
+const { nodes, edges, meta } = await service.load("bank", { limit: 100 });
+```
+
 ## Values cross as JSON
 
 Inputs and answers pass through JSON. `undefined` fields are left out, `NaN` and infinities

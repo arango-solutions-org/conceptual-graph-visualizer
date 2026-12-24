@@ -14,7 +14,8 @@
 // result that is refused or incomplete says so, that Shift-clicks and a box select several nodes to act on at
 // once, that a change moves the nodes already on screen only a little,
 // that the picture holds still under someone who has zoomed in, and that light and dark mode
-// move no node.
+// move no node. With an API behind it, made up here, it checks that a graph loads and expands, that
+// a node is asked for by its locator, and that a request that fails says why.
 //
 // Needs a Chromium for Playwright: `npx playwright install chromium`, once.
 import { readFileSync, mkdirSync } from "node:fs";
@@ -38,8 +39,34 @@ const POLICIES = {
   worker: `${policy("'self' 'wasm-unsafe-eval'")}; worker-src blob:`,
 };
 
+// A backend with one source. The first expansion fails; the answers after it do not.
+const asked = [];
+const account = (n) => ({ id: `a${n}`, label: `Account ${n}`, class: "Account", ...(n === 3 ? { identityKind: "ephemeral" } : { locator: { classIri: "Account", keys: { number: n }, sourceId: "bank/1" } }) });
+const transfer = (from, to) => ({ id: `t${from}-${to}`, source: `a${from}`, target: `a${to}`, property: "transfersTo" });
+const ANSWERS = {
+  "": () => [200, [{ backendKind: "check", sourceId: "bank/1", displayName: "Bank", ontologyRef: { system: "external", ontology_id: "bank", version: "1" } }]],
+  "/bank%2F1/ontology": () => [200, {
+    ref: { system: "external", ontology_id: "bank", version: "1" }, subClassEdges: [], classes: [{ iri: "Account", label: "Account" }],
+    properties: [{ iri: "transfersTo", label: "Transfers to", kind: "object", domain: ["Account"], range: ["Account"] }],
+  }],
+  "/bank%2F1/load": () => [200, { nodes: [1, 2, 3].map(account), edges: [transfer(1, 2)], meta: { abstractionLevel: "instance", truncated: { shown: 3, reason: "node limit" } } }],
+  "/bank%2F1/expand": () => (asked.filter(({ path }) => path.endsWith("/expand")).length === 1
+    ? [504, { code: "TIMEOUT", message: "The source gave no answer within 15 seconds." }]
+    : [200, { nodes: [1, 2, 4].map(account), edges: [transfer(1, 2), transfer(1, 4)], meta: { abstractionLevel: "instance" } }]),
+};
+
 const server = http.createServer((request, response) => {
   const url = new URL(request.url, "http://localhost");
+  if (url.pathname.startsWith("/api/v1/sources")) {
+    const path = url.pathname.slice("/api/v1/sources".length);
+    let body = "";
+    request.on("data", (part) => (body += part)).on("end", () => {
+      asked.push({ path, body: body ? JSON.parse(body) : null });
+      const [status, answer] = ANSWERS[path]?.() ?? [404, {}];
+      response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(answer));
+    });
+    return;
+  }
   const [, which, ...rest] = url.pathname.split("/");
   const file = normalize(join(here, "dist", rest.join("/") || "index.html"));
   try {
@@ -756,6 +783,34 @@ for (const which of ["worker", "allowed"]) {
   // then runs on the main thread, which is what this pass checks.
   const unexpected = errors.filter((text) => !(which === "allowed" && /Creating a worker from 'blob:/.test(text)));
   check(unexpected.length === 0, `${where}: no console errors${unexpected.length ? `: ${unexpected.slice(0, 3).join(" | ")}` : ""}`);
+  await page.close();
+}
+
+{
+  const { page } = await open("worker", "arena.html?live");
+  const now = () => page.evaluate(() => ({ nodes: window.__cgvArena?.nodes, edges: window.__cgvArena?.edges }));
+  const reach = (nodes) => page.waitForFunction((n) => window.__cgvArena?.nodes === n && window.__cgvArena.settled, nodes, { timeout: 15000 }).then(() => true, () => false);
+  const expand = page.getByRole("button", { name: "Expand", exact: true });
+  check(await reach(3) && (await page.locator("h1").innerText()) === "Bank", "live: the page opens on the first source and loads its graph");
+  check(await page.getByText("Showing the first 3 (node limit)").count() === 1, "live: a graph cut short says so");
+  await page.evaluate(() => window.__cgvArena.select("a3"));
+  check(await expand.isDisabled(), "live: a node without a locator cannot be expanded");
+  await page.evaluate(() => window.__cgvArena.select("a1"));
+  await expand.click();
+  await page.getByText("The source gave no answer within 15 seconds.").waitFor({ timeout: 5000 }).catch(() => {});
+  check(await page.getByText("The source gave no answer within 15 seconds.").count() === 1 && (await now()).nodes === 3, "live: a request that fails says why and changes nothing");
+  await shot(page, "9-live-failed");
+  await expand.click();
+  check(await reach(4) && (await now()).edges === 2, "live: asking again adds the neighbor and its edge");
+  check(same(asked.at(-1).body.seeds, [account(1).locator]), "live: a node is asked for by its locator");
+  check(await page.getByText("gave no answer").count() === 0 && await page.getByText("Showing the first 4 (node limit)").count() === 1, "live: the failure is gone, and what the graph leaves out is not");
+  check(await expand.isDisabled() && await page.getByText("2 of 2 shown").count() === 1, "live: an expanded node has no more to add");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  check(await reach(3) && await expand.isEnabled(), "live: undo takes the neighbor away, and it can be added again");
+  await expand.click();
+  check(await reach(4) && asked.filter(({ path }) => path.endsWith("/expand")).length === 2, "live: known neighbors come back without asking again");
+  await page.getByLabel("Graph to show").selectOption("60");
+  check(await page.waitForFunction(() => window.__cgvArena?.ids().includes("urn:cgv:Party:id=bank-0"), null, { timeout: 15000 }).then(() => true, () => false), "live: the made-up graph is still there to choose");
   await page.close();
 }
 

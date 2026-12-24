@@ -1,13 +1,13 @@
 /// <reference types="vite/client" />
-// The arena page: the same made-up data, browsed a neighbourhood at a time. The graph lives in
-// an arena in the core and the layout runs in steps, on a worker where the page allows one.
+// The arena page: a graph browsed a neighbourhood at a time, from the same made-up data or, with
+// the backend's API behind the page, from a database. The graph lives in an arena in the core and the layout runs in steps, on a worker where the page allows one.
 // Expand, collapse, drag to pin, select one or several, details with their sources, a right-click
 // menu, what the result leaves out, undo and redo.
 
 import "@fontsource-variable/inter";
 import "@fontsource-variable/geist-mono";
 
-import type { ArenaEdgeDelta, ArenaNodeDelta, ContextMenuItem, GraphEdge, GraphNode, GraphView, ThemeMode } from "@cgv/core";
+import { graphService, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type RefusalInfo, type SourceRef, type ThemeMode } from "@cgv/core";
 import wasmUrl from "@cgv/core/cgv_core.wasm?url";
 import { ChevronDown, CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -33,10 +33,15 @@ import "./tokens.css";
 import "./arena.css";
 import logoReversed from "./assets/arango-logo-reversed.svg";
 import logo from "./assets/arango-logo.svg";
-import { accountSpec, actions, answer, makeView, RESULTS, ontology, specs as otherSpecs } from "./data.js";
+import { RESULTS } from "./data.js";
 import { NodePanel, SelectionPanel } from "./NodePanel.js";
+import { live, madeUp, type Found, type GraphSource } from "./source.js";
 
-const specs = { "Accounts by risk": accountSpec, ...otherSpecs };
+/** Set by vite.config.ts when CGV_API_URL says where the backend is. */
+declare const __CGV_API__: boolean;
+const service = __CGV_API__ || new URLSearchParams(location.search).has("live")
+  ? graphService("/api/v1", (url, init) => fetch(url, init))
+  : null;
 
 // One fetch: the bytes load the core on this thread and start the worker.
 const bytes = fetch(wasmUrl).then((response) => response.arrayBuffer());
@@ -94,7 +99,7 @@ const nodeDelta = (node: GraphNode): ArenaNodeDelta => ({
   ...(node.attributeState ? { attributeState: node.attributeState } : {}),
 });
 
-const edgeDelta = (edge: GraphEdge): ArenaEdgeDelta => ({
+const edgeDelta = (edge: GraphEdge, ontology: OntologyModel): ArenaEdgeDelta => ({
   id: edge.id,
   source: edge.source,
   target: edge.target,
@@ -104,19 +109,14 @@ const edgeDelta = (edge: GraphEdge): ArenaEdgeDelta => ({
   ...(edge.synthetic ? { synthetic: edge.synthetic } : {}),
 });
 
-/** The full made-up graph, and what touches each node, to browse it a piece at a time. */
-function indexOf(view: GraphView) {
-  const nodes = new Map(view.nodes.map((node) => [node.id, node]));
-  const touching = new Map<string, GraphEdge[]>();
-  for (const edge of view.edges) {
-    for (const end of [edge.source, edge.target]) {
-      const list = touching.get(end) ?? [];
-      list.push(edge);
-      touching.set(end, list);
-    }
-  }
-  return { nodes, touching, edges: new Map(view.edges.map((edge) => [edge.id, edge])) };
+/** An answer speaks for itself only. What an earlier one left out is still missing from the picture. */
+function wholePicture(said: GraphViewMeta, before: GraphViewMeta | undefined, shown: number): GraphViewMeta {
+  const truncated = said.truncated ?? before?.truncated;
+  const partial = said.partial || before?.partial;
+  return { ...said, ...(truncated ? { truncated: { shown, reason: truncated.reason } } : {}), ...(partial ? { partial } : {}) };
 }
+
+const refusalOf = (thrown: unknown): RefusalInfo => ({ code: "FAILED", message: thrown instanceof Error ? thrown.message : String(thrown) });
 
 function Select<T extends string>({ label, value, options, onChange, hideLabel = false }: {
   label: string;
@@ -184,8 +184,9 @@ interface Settings {
   gravity: "strong" | "ordinary";
 }
 
-function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: ThemeMode }) {
-  const [specName, setSpecName] = useState<string>(Object.keys(specs)[0]!);
+function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer; theme: ThemeMode }) {
+  const { ontology, styles } = source;
+  const [specName, setSpecName] = useState<string>(Object.keys(styles)[0]!);
   const [layout, setLayout] = useState<ArenaLayout>("barnesHut");
   const [speed, setSpeed] = useState("1");
   const [gravity, setGravity] = useState<"strong" | "ordinary">("strong");
@@ -208,11 +209,13 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
   /** What was asked for, and what was selected before it. */
   const [menu, setMenu] = useState<(ContextRequest & { before: ReadonlySet<string> }) | null>(null);
 
-  const full = useMemo(() => makeView(size), [size]);
-  const index = useMemo(() => indexOf(full), [full]);
+  /** Questions to the source that have no answer yet. */
+  const [waiting, setWaiting] = useState(0);
+  /** Why the last question had no answer. */
+  const [problem, setProblem] = useState<RefusalInfo | null>(null);
   // New nodes arrive on rings around the node they came from, or on a circle; then the force
   // layout takes over.
-  const spec = useMemo(() => (specs as typeof otherSpecs)[specName]!("circular"), [specName]);
+  const spec = useMemo(() => styles[specName]!("circular"), [styles, specName]);
   const arena = useGraphArena({
     wasm, ontology, spec, theme, layout, ticksPerFrame: Number(speed), strongGravity: gravity === "strong",
     view: { layout, style: specName, gravity } satisfies Settings,
@@ -227,39 +230,68 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
 
   const shown = useMemo(() => new Set(arena.graph?.view.nodes.map((node) => node.id) ?? []), [arena.graph]);
 
-  /** Adds `ids` and every edge between them and what is already shown. */
+  const shownEdges = useMemo(() => new Set(arena.graph?.view.edges.map((edge) => edge.id) ?? []), [arena.graph]);
+  const meta = arena.graph?.view.meta;
+  // What is on screen when an answer arrives, which can be after other changes.
+  const now = useRef({ shown, shownEdges, meta });
+  now.current = { shown, shownEdges, meta };
+
+  /** Adds `ids` and every known edge between them and what is already shown. */
   const add = useCallback(
-    async (ids: string[], anchors: string[]) => {
-      const fresh = ids.filter((id) => !shown.has(id));
-      if (fresh.length === 0) return;
+    async (ids: string[], anchors: string[], said?: GraphViewMeta) => {
+      const { shown, shownEdges, meta } = now.current;
+      const fresh = ids.filter((id) => !shown.has(id) && source.nodes.has(id));
       const after = new Set([...shown, ...fresh]);
       const edges = new Map<string, GraphEdge>();
-      for (const id of fresh) {
-        for (const edge of index.touching.get(id) ?? []) {
-          if (after.has(edge.source) && after.has(edge.target)) edges.set(edge.id, edge);
+      for (const id of ids) {
+        for (const edge of source.touching.get(id) ?? []) {
+          if (!shownEdges.has(edge.id) && after.has(edge.source) && after.has(edge.target)) edges.set(edge.id, edge);
         }
       }
+      const next = said && wholePicture(said, meta, after.size);
+      const news = next !== undefined && JSON.stringify(next) !== JSON.stringify(meta);
+      if (fresh.length === 0 && edges.size === 0 && !news) return;
       await arena.apply({
-        upsertNodes: fresh.map((id) => nodeDelta(index.nodes.get(id)!)),
-        upsertEdges: [...edges.values()].map(edgeDelta),
+        upsertNodes: fresh.map((id) => nodeDelta(source.nodes.get(id)!)),
+        upsertEdges: [...edges.values()].map((edge) => edgeDelta(edge, ontology)),
         anchorSeedIds: anchors,
+        ...(news ? { meta: { ...next } } : {}),
       });
     },
-    [shown, index, arena.apply],
+    [source, ontology, arena.apply],
   );
 
-  /** The nodes one edge away from any of `ids`, on screen or not. */
+  /** Asks the source, and says on the page that it is being asked and why it had no answer. */
+  const ask = useCallback(async <T extends Found>(question: () => Promise<T>): Promise<T | null> => {
+    setWaiting((n) => n + 1);
+    try {
+      const found = await question();
+      setProblem(null);
+      return found;
+    } catch (thrown) {
+      setProblem(refusalOf(thrown));
+      return null;
+    } finally {
+      setWaiting((n) => n - 1);
+    }
+  }, []);
+
+  /** The known nodes one edge away from any of `ids`, on screen or not. */
   const around = useCallback(
-    (ids: readonly string[]) => [...new Set(ids.flatMap((id) => (index.touching.get(id) ?? []).map((edge) => (edge.source === id ? edge.target : edge.source))))],
-    [index],
+    (ids: readonly string[]) => [...new Set(ids.flatMap((id) => (source.touching.get(id) ?? []).map((edge) => (edge.source === id ? edge.target : edge.source))))],
+    [source],
   );
-  const expand = useCallback((...ids: string[]) => add([...new Set([...ids, ...around(ids)])], ids), [around, add]);
+  const expand = useCallback(async (...ids: string[]) => {
+    const found = await ask(() => source.around(ids));
+    if (found) await add([...new Set([...ids, ...found.ids])], ids, found.meta);
+  }, [ask, source, add]);
 
   const begin = useCallback(async () => {
-    const bank = full.nodes.find((node) => node.class === "Bank")!.id;
-    await expand(bank);
-    setSelected(bank);
-  }, [full, expand]);
+    const found = await ask(source.start);
+    if (!found) return;
+    await add(found.ids, found.select ? [found.select] : [], found.meta);
+    setSelected(found.select ?? null);
+  }, [ask, source, add, setSelected]);
 
   /** Selects a neighbour and centres on it, adding it first if it is not on screen. */
   const goTo = async (id: string) => {
@@ -268,7 +300,6 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
     setSelected(id);
   };
 
-  // Start from the first bank and the accounts held there.
   const started = useRef(false);
   useEffect(() => {
     if (started.current || arena.loading || arena.error || arena.graph === null) return;
@@ -295,9 +326,7 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
     if (arena.graph && [...chosen].some((id) => !shown.has(id))) setChosen(new Set([...chosen].filter((id) => shown.has(id))));
   }, [chosen, shown, arena.graph]);
 
-  const shownEdges = useMemo(() => new Set(arena.graph?.view.edges.map((edge) => edge.id) ?? []), [arena.graph]);
-  const edge = edgeId !== null && shownEdges.has(edgeId) ? index.edges.get(edgeId) : undefined;
-  const meta = arena.graph?.view.meta;
+  const edge = edgeId !== null && shownEdges.has(edgeId) ? source.edges.get(edgeId) : undefined;
   const result = !meta ? "whole" : meta.refusal ? "refused" : meta.partial ? "partial" : meta.withheldSources ? "withheld" : meta.staleSources ? "stale" : "whole";
 
   useEffect(() => {
@@ -320,7 +349,7 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
       selected: [...chosen],
       selectedEdge: edge?.id ?? null,
       edgeMiddle: (id) => {
-        const [found, box] = [index.edges.get(id), document.querySelector(".canvas")?.getBoundingClientRect()];
+        const [found, box] = [source.edges.get(id), document.querySelector(".canvas")?.getBoundingClientRect()];
         const [from, to] = [found && canvas.current?.nodeViewport(found.source), found && canvas.current?.nodeViewport(found.target)];
         return from && to && box ? { x: box.left + (from.x + to.x) / 2, y: box.top + (from.y + to.y) / 2 } : null;
       },
@@ -328,14 +357,14 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
       ids: () => arena.graph?.view.nodes.map((node) => node.id) ?? [],
       edgeEnds: () => arena.graph?.view.edges.map(({ source, target }) => ({ source, target })) ?? [],
     };
-  }, [arena.graph, arena.settled, arena.canUndo, arena.canRedo, arena.pinned, arena.usingWorker, arena.error, chosen, setSelected, edge, index]);
+  }, [arena.graph, arena.settled, arena.canUndo, arena.canRedo, arena.pinned, arena.usingWorker, arena.error, chosen, setSelected, edge, source]);
 
-  const menuNode = menu?.target === "node" ? index.nodes.get(menu.id) : undefined;
-  const menuEdge = menu?.target === "edge" ? index.edges.get(menu.id) : undefined;
+  const menuNode = menu?.target === "node" ? source.nodes.get(menu.id) : undefined;
+  const menuEdge = menu?.target === "edge" ? source.edges.get(menu.id) : undefined;
   /** The menu's nodes: all that are selected, if it was opened on one of them. */
   const menuNodes = useMemo(
-    () => !menuNode ? [] : chosen.has(menuNode.id) ? [...chosen].flatMap((id) => index.nodes.get(id) ?? []) : [menuNode],
-    [menuNode, chosen, index],
+    () => !menuNode ? [] : chosen.has(menuNode.id) ? [...chosen].flatMap((id) => source.nodes.get(id) ?? []) : [menuNode],
+    [menuNode, chosen, source],
   );
   const context = useMemo<GraphMenuContext>(
     () => menuNodes.length > 0 ? { target: "node", nodes: menuNodes }
@@ -349,15 +378,22 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
   }, [menuGone]);
 
   if (arena.loading) return <Skeleton />;
-  const remaining = full.nodes.length - shown.size;
-  const addAll = () => void add(full.nodes.map((node) => node.id), []);
+  const remaining = source.total === null ? 0 : source.total - shown.size;
+  const addAll = () => void add([...source.nodes.keys()], []);
+  const addAllLabel = `Add all ${(source.total ?? 0).toLocaleString("en-US")}`;
   const copy = (id: string): GraphMenuCommand => ({ id: "copy", label: "Copy ID", icon: <Copy size={16} />, run: () => void navigator.clipboard?.writeText(id).catch(() => {}) });
-  const nameOf = (id: string) => index.nodes.get(id)?.label ?? id;
+  const nameOf = (id: string) => source.nodes.get(id)?.label ?? id;
   const pinHere = (ids: readonly string[]) => {
     const at = canvas.current?.positions();
     if (at) void arena.pinAll(Object.fromEntries(ids.flatMap((id) => { const place = at.get(id); return place ? [[id, place]] : []; })));
   };
-  const canExpand = (ids: readonly string[]) => around(ids).some((id) => !shown.has(id));
+  /** There are neighbours to add, or there may be. */
+  const canExpand = (ids: readonly string[]) =>
+    ids.some((id) => source.known(id) === "no" && source.canAsk(id)) || around(ids).some((id) => !shown.has(id));
+  const whyNot = (ids: readonly string[]) =>
+    !ids.every((id) => source.canAsk(id)) ? "The ontology gives this node no key"
+      : ids.some((id) => source.known(id) === "first") ? "It has more neighbors than can be added"
+      : "All neighbors are shown";
   const toggle = (id: string) => setChosen((was) => {
     const next = new Set(was);
     if (!next.delete(id)) next.add(id);
@@ -368,7 +404,7 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
       const ids = menuNodes.map((node) => node.id);
       const loose = ids.filter((id) => !arena.pinned.has(id));
       return [
-        { id: "expand", label: "Expand", icon: <Maximize2 size={16} />, disabled: !canExpand(ids), disabledReason: "All neighbors are shown", run: () => void expand(...ids) },
+        { id: "expand", label: "Expand", icon: <Maximize2 size={16} />, disabled: !canExpand(ids), disabledReason: whyNot(ids), run: () => void expand(...ids) },
         loose.length > 0
           ? { id: "pin", label: "Pin", icon: <Pin size={16} />, run: () => pinHere(loose) }
           : { id: "unpin", label: "Unpin", icon: <PinOff size={16} />, run: () => void arena.unpin(ids) },
@@ -383,7 +419,7 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
       const before = menu?.before ?? chosen;
       return [
         ...(before.size > 0 && !before.has(id) ? [{ id: "select", label: "Add to selection", icon: <CirclePlus size={16} />, run: () => setChosen(new Set([...before, id])) }] : []),
-        { id: "expand", label: "Expand", icon: <Maximize2 size={16} />, disabled: !canExpand([id]), disabledReason: "All neighbors are shown", run: () => void expand(id) },
+        { id: "expand", label: "Expand", icon: <Maximize2 size={16} />, disabled: !canExpand([id]), disabledReason: whyNot([id]), run: () => void expand(id) },
         { id: "collapse", label: "Collapse", icon: <Minimize2 size={16} />, disabled: near === 0, disabledReason: "No neighbors are shown", run: () => void arena.collapse(id) },
         pinned
           ? { id: "unpin", label: "Unpin", icon: <PinOff size={16} />, run: () => void arena.unpin([id]) }
@@ -404,26 +440,37 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
       { id: "fit", label: "Fit to screen", icon: <Scan size={16} />, run: () => canvas.current?.fitAll() },
       ...(shown.size > 0 ? [{ id: "select", label: "Select all", icon: <SquareDashedMousePointer size={16} />, run: () => setChosen(shown) }] : []),
       ...(arena.pinned.size > 0 ? [{ id: "unpin", label: "Unpin all", icon: <PinOff size={16} />, run: () => void arena.unpin([...arena.pinned]) }] : []),
-      ...(remaining > 0 ? [{ id: "all", label: `Add all ${full.nodes.length.toLocaleString("en-US")}`, icon: <Plus size={16} />, run: addAll }] : []),
+      ...(remaining > 0 ? [{ id: "all", label: addAllLabel, icon: <Plus size={16} />, run: addAll }] : []),
     ];
   };
   /** Where a relationship leads from the menu's nodes. */
   const along = (property: string | undefined) =>
-    menuNodes.flatMap(({ id }) => (index.touching.get(id) ?? []).filter((edge) => edge.source === id && edge.property === property).map((edge) => edge.target));
+    menuNodes.flatMap(({ id }) => (source.touching.get(id) ?? []).filter((edge) => edge.source === id && edge.property === property).map((edge) => edge.target));
   const refine = (item: ContextMenuItem): ContextMenuItem | null => {
     if (item.kind !== "expand" || item.disabled) return item;
+    const unknown = menuNodes.filter(({ id }) => source.known(id) === "no");
+    if (unknown.length > 0) return unknown.some(({ id }) => source.canAsk(id)) ? item : { ...item, disabled: true, disabledReason: whyNot(unknown.map(({ id }) => id)) };
     const ends = along(item.propertyIri);
     if (ends.length === 0) return null;
     return ends.every((id) => shown.has(id)) ? { ...item, disabled: true, disabledReason: "Already shown" } : item;
   };
-  const choose = (item: ContextMenuItem) => {
+  const choose = async (item: ContextMenuItem) => {
     if (menu === null || menu.target === "canvas") return;
     const from = menuEdge ? [menuEdge.target] : menuNodes.map((node) => node.id);
-    const found = item.kind === "expand" ? along(item.propertyIri)
-      : (menuEdge ? [menuEdge.id] : from).flatMap((id) => answer(item.id, id, full.edges));
-    void add([...new Set(found)], from);
+    if (item.kind === "expand") {
+      const found = await ask(() => source.around(from, item.propertyIri));
+      if (found) await add([...from, ...found.ids], from, found.meta);
+    } else {
+      await add([...new Set((menuEdge ? [menuEdge.id] : from).flatMap((id) => source.act(item.id, id)))], from);
+    }
   };
-  const empty = started.current && arena.graph !== null && shown.size === 0;
+  const empty = started.current && arena.graph !== null && shown.size === 0 && waiting === 0;
+  const count = (n: number) => n.toLocaleString("en-US");
+  const status = [
+    `${count(shown.size)}${source.total === null ? "" : ` of ${count(source.total)}`} nodes, ${count(shownEdges.size)} edges`,
+    ...(waiting > 0 ? ["loading"] : []),
+    ...(arena.settled ? [] : ["arranging"]),
+  ].join(", ");
   return (
     <div className="workspace">
       <main className="stage">
@@ -434,10 +481,10 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
           <IconButton label="Fit to screen" onClick={() => canvas.current?.fitAll()}><Scan /></IconButton>
           <Select label="Layout" hideLabel value={layout} options={LAYOUTS} onChange={(next) => { setLayout(next); canvas.current?.fitAll(); }} />
           {remaining > 0 && (
-            <button type="button" className="button" onClick={addAll}><Plus />Add all {full.nodes.length.toLocaleString("en-US")}</button>
+            <button type="button" className="button" onClick={addAll}><Plus />{addAllLabel}</button>
           )}
         </div>
-        <GraphStatusBanner className="banner" meta={meta ?? null} refused={arena.refused} theme={theme} />
+        <GraphStatusBanner className="banner" meta={meta ?? null} refused={problem ?? arena.refused} theme={theme} />
         <div className="canvas">
           <GraphCanvas
             ref={canvas}
@@ -465,26 +512,26 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
             at={menu}
             context={context}
             ontology={ontology}
-            actions={actions}
+            actions={source.actions}
             commands={commandsFor()}
             refine={refine}
-            onChoose={choose}
+            onChoose={(item) => void choose(item)}
             onClose={() => setMenu(null)}
             theme={theme}
             {...(menuNodes.length > 1 ? { title: `${menuNodes.length.toLocaleString("en-US")} nodes` }
               : menuNode ? { title: menuNode.label }
-              : menuEdge ? { title: `${nameOf(menuEdge.source)} ${edgeDelta(menuEdge).label?.toLowerCase() || "linked to"} ${nameOf(menuEdge.target)}` } : {})}
+              : menuEdge ? { title: `${nameOf(menuEdge.source)} ${edgeDelta(menuEdge, ontology).label?.toLowerCase() || "linked to"} ${nameOf(menuEdge.target)}` } : {})}
           />
         )}
         {arena.error ? <Failure text={`The graph stopped: ${arena.error.message}`} /> : empty && (
           <div className="message">
             <p>No nodes shown.</p>
-            <button type="button" className="button secondary" onClick={() => void begin()}><Plus />Add first bank</button>
+            <button type="button" className="button secondary" onClick={() => void begin()}><Plus />{source.startLabel}</button>
           </div>
         )}
         {!arena.error && (
           <p className="status" id="status" role="status">
-            {`${shown.size.toLocaleString("en-US")} of ${full.nodes.length.toLocaleString("en-US")} nodes, ${(arena.graph?.view.edges.length ?? 0).toLocaleString("en-US")} edges${arena.settled ? "" : ", arranging"}`}
+            {status}
           </p>
         )}
       </main>
@@ -494,7 +541,7 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
             ids={chosen}
             graph={arena.graph}
             ontology={ontology}
-            nodes={index.nodes}
+            nodes={source.nodes}
             canExpand={canExpand([...chosen])}
             allPinned={[...chosen].every((id) => arena.pinned.has(id))}
             onExpand={() => void expand(...chosen)}
@@ -508,11 +555,13 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
             <GraphDetailPanel element={edge} ontology={ontology} theme={theme} nameOf={nameOf} onSelectNode={(id) => void goTo(id)} />
           </section>
         ) : <NodePanel
-          node={selected ? index.nodes.get(selected) : undefined}
+          node={selected ? source.nodes.get(selected) : undefined}
           graph={arena.graph}
           ontology={ontology}
-          nodes={index.nodes}
-          touching={index.touching}
+          nodes={source.nodes}
+          touching={source.touching}
+          known={selected ? source.known(selected) : "all"}
+          canExpand={selected !== null && canExpand([selected])}
           pinned={selected !== null && arena.pinned.has(selected)}
           onExpand={(id) => void expand(id)}
           onCollapse={(id) => void arena.collapse(id)}
@@ -523,9 +572,9 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
         <details className="card">
           <summary>Settings</summary>
           <div className="settings">
-            <Select label="Style" value={specName} options={Object.keys(specs)} onChange={setSpecName} />
-            <Select label="Result" value={result} options={RESULTS.map(({ id, label }) => [id, label] as const)}
-              onChange={(id) => void arena.apply({ meta: { ...RESULTS.find((each) => each.id === id)!.meta } })}  />
+            {Object.keys(styles).length > 1 && <Select label="Style" value={specName} options={Object.keys(styles)} onChange={setSpecName} />}
+            {source.total !== null && <Select label="Result" value={result} options={RESULTS.map(({ id, label }) => [id, label] as const)}
+              onChange={(id) => void arena.apply({ meta: { ...RESULTS.find((each) => each.id === id)!.meta } })} />}
             {isForceLayout(layout) && (
               <>
                 <Select label="Gravity" value={gravity} options={[["strong", "Strong"], ["ordinary", "Ordinary"]]} onChange={setGravity} />
@@ -539,19 +588,54 @@ function Demo({ size, wasm, theme }: { size: number; wasm: ArrayBuffer; theme: T
   );
 }
 
+/** A source behind the backend's API, once its ontology is there. */
+function LiveDemo({ sourceId, wasm, theme }: { sourceId: string; wasm: ArrayBuffer; theme: ThemeMode }) {
+  const [source, setSource] = useState<GraphSource | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    let gone = false;
+    service!.ontology(sourceId).then(
+      (ontology) => { if (!gone) setSource(live(service!, sourceId, ontology)); },
+      (thrown: unknown) => { if (!gone) setFailed(refusalOf(thrown).message); },
+    );
+    return () => { gone = true; };
+  }, [sourceId]);
+  if (failed) return <main className="stage"><Failure text={failed} /></main>;
+  return source ? <Demo source={source} wasm={wasm} theme={theme} /> : <Skeleton />;
+}
+
+function MadeUpDemo({ size, ...rest }: { size: number; wasm: ArrayBuffer; theme: ThemeMode }) {
+  const source = useMemo(() => madeUp(size), [size]);
+  return <Demo source={source} {...rest} />;
+}
+
 const SIZES = [["60", "60 nodes"], ["300", "300 nodes"], ["1500", "1,500 nodes"], ["5000", "5,000 nodes"]] as const;
 
 function App() {
   const ready = useCoreReady();
   const [wasm, setWasm] = useState<ArrayBuffer | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [size, setSize] = useState<(typeof SIZES)[number][0]>("300");
+  /** A size of the made-up graph, or a source's id. */
+  const [choice, setChoice] = useState<{ size: string } | { source: string }>({ size: "300" });
+  /** Null until they are here. */
+  const [sources, setSources] = useState<SourceRef[] | null>(service ? null : []);
   const [mode, setMode] = useState(initialMode);
   useEffect(() => {
     void Promise.all([bytes, loading, fonts])
       .then(([b]) => setWasm(b))
-      .catch((e: unknown) => setFailed(String(e instanceof Error ? e.message : e)));
+      .catch((e: unknown) => setFailed(`The graph engine did not load: ${refusalOf(e).message}`));
   }, []);
+  useEffect(() => {
+    service?.sources().then(
+      (found) => {
+        setSources(found);
+        if (found[0]) setChoice({ source: found[0].sourceId });
+      },
+      (thrown: unknown) => setFailed(refusalOf(thrown).message),
+    );
+  }, []);
+  const chosen = "source" in choice ? sources?.find((each) => each.sourceId === choice.source) : undefined;
+  const theme: ThemeMode = mode === "dark" ? "arangoDark" : "arango";
   const toggleMode = () => {
     const next = mode === "dark" ? "light" : "dark";
     document.documentElement.classList.toggle("dark", next === "dark");
@@ -568,17 +652,27 @@ function App() {
         <img className="logo-light" src={logo} alt="Arango" />
         <img className="logo-dark" src={logoReversed} alt="Arango" />
         <span className="rule" />
-        <h1>Account graph</h1>
+        <h1>{chosen?.displayName ?? "Account graph"}</h1>
         <span className="spacer" />
         <a className="button wide" href="./index.html">Spec explorer</a>
-        <Select label="Graph size" hideLabel value={size} options={SIZES} onChange={setSize} />
+        <Select
+          label="Graph to show"
+          hideLabel
+          value={"source" in choice ? `source:${choice.source}` : choice.size}
+          options={[
+            ...(sources ?? []).map((each) => [`source:${each.sourceId}`, each.displayName] as const),
+            ...SIZES.map(([size, text]) => [size, sources?.length ? `Sample, ${text}` : text] as const),
+          ]}
+          onChange={(next) => setChoice(next.startsWith("source:") ? { source: next.slice("source:".length) } : { size: next })}
+        />
         <IconButton label={mode === "dark" ? "Switch to light mode" : "Switch to dark mode"} onClick={toggleMode}>
           {mode === "dark" ? <Sun /> : <Moon />}
         </IconButton>
       </header>
-      {failed ? <main className="stage"><Failure text={`The graph engine did not load: ${failed}`} /></main>
-        : !ready || !wasm ? <Skeleton />
-        : <Demo key={size} size={Number(size)} wasm={wasm} theme={mode === "dark" ? "arangoDark" : "arango"} />}
+      {failed ? <main className="stage"><Failure text={failed} /></main>
+        : !ready || !wasm || sources === null ? <Skeleton />
+        : "source" in choice ? <LiveDemo key={choice.source} sourceId={choice.source} wasm={wasm} theme={theme} />
+        : <MadeUpDemo key={choice.size} size={Number(choice.size)} wasm={wasm} theme={theme} />}
     </div>
   );
 }

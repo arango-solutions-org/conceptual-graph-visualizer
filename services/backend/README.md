@@ -44,7 +44,44 @@ view = backend.load_subgraph(bank, LoadRequest(limit=200))
 - What the source cannot be asked about, such as a class without a collection or a relationship
   that is not stored as edges, is listed in `report.unavailable`, and `meta.partial` is true.
 - The tenant is `SourceRef.tenantId`. It goes into the ids and to the service.
-- No HTTP endpoint of this package serves a backend yet.
+- A datatype property below `rdfs:label` (`rdfs:subPropertyOf`) is what a node is called.
+  Without one, a node is called by its key.
+
+## Over HTTP
+
+`create_app(backend_for=...)` serves a backend. `backend_for` is a FastAPI dependency that returns
+the backend for a request, so it is where a host checks who is asking.
+
+| Endpoint | Answer |
+|---|---|
+| `GET /api/v1/sources` | The sources that the backend lists |
+| `GET /api/v1/sources/{sourceId}/ontology` | `OntologyModel` |
+| `POST /api/v1/sources/{sourceId}/load` | `GraphView`, from a `LoadRequest` |
+| `POST /api/v1/sources/{sourceId}/expand` | `GraphView`, from an `ExpandRequest` |
+
+An error is `{"code", "message"}`. `graphService` in `@cgv/core` calls these.
+
+For one database on your own machine there is a ready server. It has no sign-in, so it answers
+only requests that name this machine; its variables are listed in
+[server.py](src/cgv_backend/adapters/arangodb/server.py).
+
+```sh
+export ARANGO_URL=http://localhost:8529 ARANGO_DB=bank ARANGO_USER=root ARANGO_PASSWORD=...
+export CGV_SPARQL_URL=http://127.0.0.1:8000 CGV_ONTOLOGY=bank.ttl
+uv run uvicorn cgv_backend.adapters.arangodb.server:from_environment --factory --port 8001
+# From the repository's root, the page over it:
+CGV_API_URL=http://127.0.0.1:8001 npm run harness --workspace @cgv/react
+```
+
+## The demo
+
+```sh
+uv run python demo/run.py
+```
+
+This needs Docker, and `npm ci` done at the repository's root. It starts a throwaway ArangoDB with
+a made-up bank, the services, and the page at http://localhost:5190/arena.html. Ctrl+C stops
+everything and removes the database.
 
 ## Setting up
 
@@ -59,7 +96,7 @@ This builds the extension from source, so it needs `cargo`; the compiler version
 ## Checking
 
 ```sh
-uv run ruff check src tests
+uv run ruff check src tests demo
 uv run mypy src
 uv run pytest
 ```
