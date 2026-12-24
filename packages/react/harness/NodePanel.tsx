@@ -30,13 +30,16 @@ function looksOf(graph: ResolvedGraph | null): Map<string, Look> {
 
 const FIRST_LINKS = 6;
 
-export function NodePanel({ node, graph, ontology, nodes, touching, pinned, onExpand, onCollapse, onUnpin, onGoTo }: {
+export function NodePanel({ node, graph, ontology, nodes, touching, known, canExpand, pinned, onExpand, onCollapse, onUnpin, onGoTo }: {
   node: GraphNode | undefined;
   graph: ResolvedGraph | null;
   ontology: OntologyModel;
-  /** Every node there is, on screen or not. */
+  /** Every known node, on screen or not. */
   nodes: ReadonlyMap<string, GraphNode>;
-  touching: ReadonlyMap<string, GraphEdge[]>;
+  touching: ReadonlyMap<string, readonly GraphEdge[]>;
+  /** Whether these are all of the node's neighbours. */
+  known: "all" | "first" | "no";
+  canExpand: boolean;
   pinned: boolean;
   onExpand: (id: string) => void;
   onCollapse: (id: string) => void;
@@ -71,13 +74,13 @@ export function NodePanel({ node, graph, ontology, nodes, touching, pinned, onEx
     <section className="card" aria-label="Node">
       <GraphDetailPanel element={node} ontology={ontology} graph={graph} badge={pinned && <span className="badge">Pinned</span>}>
         <div className="actions">
-          <button type="button" className="button primary" disabled={onScreen === neighbours.size} onClick={() => onExpand(node.id)}><Maximize2 />Expand</button>
+          <button type="button" className="button primary" disabled={!canExpand} onClick={() => onExpand(node.id)}><Maximize2 />Expand</button>
           <button type="button" className="button secondary" disabled={onScreen === 0} onClick={() => onCollapse(node.id)}><Minimize2 />Collapse</button>
           {pinned && <button type="button" className="button secondary" onClick={() => onUnpin(node.id)}><PinOff />Unpin</button>}
         </div>
       </GraphDetailPanel>
       <h3 className="section-title">
-        Neighbors <span className="count">{onScreen} of {neighbours.size} shown</span>
+        Neighbors <span className="count">{known === "all" ? `${onScreen} of ${neighbours.size} shown` : known === "first" ? `First ${neighbours.size}, ${onScreen} shown` : `${onScreen} shown`}</span>
       </h3>
       <ul className="links">
         {(all ? links : links.slice(0, FIRST_LINKS)).map((link) => {

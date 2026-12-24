@@ -222,7 +222,9 @@ source: `list_sources`, `get_ontology`, `load` at `classSummary` and
 bounded instance level, and `expand_nodes`. Expand is bounded, ordered by
 conceptual id, and returns truncation when the cap is hit. The nearest
 neighbours stay, and a seed is named by its `locator`, since an id cannot be
-turned back into a query. The `#4` vs
+turned back into a query. `services/backend` serves a backend's sources,
+ontologies, loads and expansions over HTTP; the host decides which sources a
+caller reaches. The `#4` vs
 `#5` test in `CGV-FR-5` runs against this backend.
 
 ### CGV-FR-8 — Phase 3 CDF federation

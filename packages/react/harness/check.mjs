@@ -14,7 +14,8 @@
 // result that is refused or incomplete says so, that Shift-clicks and a box select several nodes to act on at
 // once, that a change moves the nodes already on screen only a little,
 // that the picture holds still under someone who has zoomed in, and that light and dark mode
-// move no node.
+// move no node. With an API behind it, made up here, it checks that a graph loads and expands, that
+// a node is asked for by its locator, and that a request that fails says why.
 //
 // Needs a Chromium for Playwright: `npx playwright install chromium`, once.
 import { readFileSync, mkdirSync } from "node:fs";
@@ -38,8 +39,49 @@ const POLICIES = {
   worker: `${policy("'self' 'wasm-unsafe-eval'")}; worker-src blob:`,
 };
 
+// A backend with one source: a chain of accounts, and a hub, a5, with more neighbours than an answer
+// holds. The first expansion fails; the answers after it do not. `sources` is what listing them gives.
+const asked = [];
+let sources = 200;
+/** What the answer about a1 says it leaves out. */
+let without = {};
+const account = (n) => ({ id: `a${n}`, label: `Account ${n}`, class: "Account", ...(n === 3 ? { identityKind: "ephemeral" } : { locator: { classIri: "Account", keys: { number: n }, sourceId: "bank/1" } }) });
+const link = (property) => (from, to) => ({ id: `${property}${from}-${to}`, source: `a${from}`, target: `a${to}`, property });
+const [transfer, refers] = [link("transfersTo"), link("refersTo")];
+const cut = { truncated: { shown: 3, reason: "node limit" } };
+const view = (nodes, edges, meta = {}) => [200, { nodes: nodes.map(account), edges, meta: { abstractionLevel: "instance", ...meta } }];
+function expanded({ seeds, propertyIris }) {
+  const from = seeds.map(({ keys }) => keys.number).join();
+  if (propertyIris?.[0] === "refersTo") return view([5, 8], [refers(5, 8)]);
+  if (from === "5") return view([5, 6, 7], [transfer(5, 6), transfer(5, 7)], cut);
+  if (from === "2") return view([1, 2, 5], [transfer(1, 2), transfer(2, 5), transfer(4, 5)]);
+  if (seeds.length > 1) return view(seeds.map(({ keys }) => keys.number), [], cut);
+  return view([1, 2, 4], [transfer(1, 2), transfer(1, 4)], without);
+}
+const ANSWERS = {
+  "": () => (sources === 200 ? [200, [{ backendKind: "check", sourceId: "bank/1", displayName: "Bank", ontologyRef: { system: "external", ontology_id: "bank", version: "1" } }]] : [sources, {}]),
+  "/bank%2F1/ontology": () => [200, {
+    ref: { system: "external", ontology_id: "bank", version: "1" }, subClassEdges: [], classes: [{ iri: "Account", label: "Account" }],
+    properties: ["Transfers to", "Refers to"].map((label) => ({ iri: label === "Refers to" ? "refersTo" : "transfersTo", label, kind: "object", domain: ["Account"], range: ["Account"] })),
+  }],
+  "/bank%2F1/load": () => view([1, 2, 3], [transfer(1, 2)], { withheldSources: 2 }),
+  "/bank%2F1/expand": (body) => (asked.filter(({ path }) => path.endsWith("/expand")).length === 1
+    ? [504, { code: "TIMEOUT", message: "The source gave no answer within 15 seconds." }]
+    : expanded(body)),
+};
+
 const server = http.createServer((request, response) => {
   const url = new URL(request.url, "http://localhost");
+  if (url.pathname.startsWith("/api/v1/sources")) {
+    const path = url.pathname.slice("/api/v1/sources".length);
+    let body = "";
+    request.on("data", (part) => (body += part)).on("end", () => {
+      asked.push({ path, body: body ? JSON.parse(body) : null });
+      const [status, answer] = ANSWERS[path]?.(asked.at(-1).body) ?? [404, {}];
+      response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(answer));
+    });
+    return;
+  }
   const [, which, ...rest] = url.pathname.split("/");
   const file = normalize(join(here, "dist", rest.join("/") || "index.html"));
   try {
@@ -756,6 +798,111 @@ for (const which of ["worker", "allowed"]) {
   // then runs on the main thread, which is what this pass checks.
   const unexpected = errors.filter((text) => !(which === "allowed" && /Creating a worker from 'blob:/.test(text)));
   check(unexpected.length === 0, `${where}: no console errors${unexpected.length ? `: ${unexpected.slice(0, 3).join(" | ")}` : ""}`);
+  await page.close();
+}
+
+{
+  const { page } = await open("worker", "arena.html?live");
+  const now = () => page.evaluate(() => ({ nodes: window.__cgvArena.nodes, edges: window.__cgvArena.edges, canRedo: window.__cgvArena.canRedo }));
+  const reach = (nodes) => page.waitForFunction((n) => window.__cgvArena?.nodes === n && window.__cgvArena.settled, nodes, { timeout: 15000 }).then(() => true, () => false);
+  const expand = page.getByRole("button", { name: "Expand", exact: true });
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  const select = (id) => page.evaluate((id) => window.__cgvArena.select(id), id);
+  const says = async (text) => (await page.getByText(text).count()) === 1;
+  const expansions = () => asked.filter(({ path }) => path.endsWith("/expand")).length;
+  const menuOn = async (id) => {
+    const at = await page.evaluate((id) => window.__cgvArena.screen(id), id);
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await page.waitForTimeout(200);
+  };
+  check(await reach(3) && (await page.locator("h1").innerText()) === "Bank", "live: the page opens on the first source and loads its graph");
+  check(await says("2 sources withheld by policy") && !(await says(/Showing the first/)), "live: what the source says of its answer is shown");
+  await select("a3");
+  check(await expand.isDisabled(), "live: a node without a locator cannot be expanded");
+  await select("a1");
+  await expand.click();
+  await page.getByText("The source gave no answer within 15 seconds.").waitFor({ timeout: 5000 }).catch(() => {});
+  check(await says("The source gave no answer within 15 seconds.") && (await now()).nodes === 3, "live: a request that fails says why and changes nothing");
+  await shot(page, "9-live-failed");
+  await expand.click();
+  check(await reach(4) && (await now()).edges === 2, "live: asking again adds the neighbor and its edge");
+  check(same(asked.at(-1).body.seeds, [account(1).locator]), "live: a node is asked for by its locator");
+  check(!(await says(/gave no answer/)) && await says("2 sources withheld by policy"), "live: the failure is gone, and what the graph leaves out is not");
+  check(await expand.isDisabled() && await says("2 of 2 shown"), "live: an expanded node has no more to add");
+
+  await select("a2");
+  await expand.click();
+  await reach(5);
+  await select("a5");
+  await expand.click();
+  check(await reach(7) && await says("Showing the first 7 (node limit)"), "live: a neighborhood cut short says so, and counts what is shown");
+  const before = expansions();
+  await undo.click();
+  check(await reach(5) && !(await says(/Showing the first/)), "live: undo takes the neighbors away, and the notice with them");
+  await expand.click();
+  check(await reach(7) && await says("Showing the first 7 (node limit)") && expansions() === before, "live: they come back with the notice, without asking again");
+  await menuOn("a5");
+  await page.getByRole("menuitem", { name: /Refers to/ }).click();
+  check(await reach(8) && same(asked.at(-1).body.propertyIris, ["refersTo"]), "live: one relationship can still be followed from a node that was cut short");
+
+  await undo.click();
+  await reach(7);
+  await menuOn("a4");
+  const count = expansions();
+  await page.getByRole("menuitem", { name: /Transfers to/ }).click();
+  await page.waitForTimeout(500);
+  check(expansions() === count + 1 && (await now()).canRedo, "live: an answer with nothing new leaves redo as it was");
+
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.__cgvArena.select("a6"));
+  const [x7, x6] = await page.evaluate(() => ["a7", "a6"].map((id) => window.__cgvArena.screen(id)));
+  await page.keyboard.down("Shift");
+  await page.mouse.click(x7.x, x7.y);
+  await page.keyboard.up("Shift");
+  await expand.click();
+  await page.waitForTimeout(500);
+  await select("a6");
+  check(x6 && asked.at(-1).body.seeds.length === 2 && await expand.isEnabled(), "live: nodes cut short together can still be expanded one by one");
+
+  await page.getByLabel("Graph to show").selectOption("60");
+  check(await page.waitForFunction(() => window.__cgvArena?.ids().includes("urn:cgv:Party:id=bank-0"), null, { timeout: 15000 }).then(() => true, () => false), "live: the made-up graph is still there to choose");
+  await page.close();
+}
+{
+  const { page } = await open("worker", "arena.html?live");
+  const reach = (nodes) => page.waitForFunction((n) => window.__cgvArena?.nodes === n && window.__cgvArena.settled, nodes, { timeout: 15000 }).then(() => true, () => false);
+  const expand = page.getByRole("button", { name: "Expand", exact: true });
+  await reach(3);
+  without = { failedSources: ["crm"], partial: true };
+  await page.evaluate(() => window.__cgvArena.select("a1"));
+  await expand.click();
+  await reach(4);
+  const again = await expand.isEnabled();
+  without = {};
+  await expand.click();
+  await page.waitForFunction(() => [...document.querySelectorAll("button")].some((button) => button.textContent.trim() === "Expand" && button.disabled), null, { timeout: 5000 }).catch(() => {});
+  check(again && await expand.isDisabled(), "live: a node can be asked about again if a source failed, and not once all have answered");
+  await page.evaluate(() => {
+    window.__cgvArena.select("a2");
+    const real = window.fetch;
+    window.fetch = async (...request) => {
+      const answer = await real(...request);
+      document.querySelector('[aria-label="Undo"]').click();
+      return answer;
+    };
+  });
+  await expand.click();
+  await page.waitForFunction(() => window.__cgvArena.ids().includes("a5"), null, { timeout: 5000 }).catch(() => {});
+  const { ids, error } = await page.evaluate(() => ({ ids: window.__cgvArena.ids().sort(), error: window.__cgvArena.error }));
+  check(error === null && same(ids, ["a1", "a2", "a3", "a5"]), "live: an answer that arrives along with an undo is added to what the undo leaves");
+  await page.close();
+}
+{
+  sources = 502;
+  const { page } = await open("worker", "arena.html?live");
+  const there = await page.waitForFunction(() => window.__cgvArena?.nodes > 1, null, { timeout: 15000 }).then(() => true, () => false);
+  check(there && (await page.getByText("The graph service gave an answer that could not be read.").count()) === 1, "live: without the service the page says so, and the made-up graphs still work");
+  await shot(page, "9-live-unlisted");
   await page.close();
 }
 

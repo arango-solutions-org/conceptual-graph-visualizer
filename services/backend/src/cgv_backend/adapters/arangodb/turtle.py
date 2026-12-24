@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from rdflib import OWL, RDF, RDFS, Graph, URIRef
+from rdflib import OWL, RDF, RDFS, SKOS, Graph, URIRef
 from rdflib.collection import Collection
 from rdflib.term import Node
 
@@ -37,6 +37,29 @@ def _classes(graph: Graph, subject: Node, predicate: URIRef) -> list[str]:
         for members in graph.objects(value, OWL.unionOf):
             found |= {str(m) for m in Collection(graph, members) if isinstance(m, URIRef)}
     return sorted(found)
+
+
+def _names(graph: Graph, classes: set[str]) -> dict[str, str]:
+    """By class, the property that names its instances: one below `rdfs:label` in the ontology.
+    One whose domain names no class is for all that have no other, by themselves or from above."""
+    found: dict[str, str] = {}
+    for_any: list[str] = []
+    for general in (RDFS.label, SKOS.prefLabel):
+        below = graph.transitive_subjects(RDFS.subPropertyOf, general)
+        for prop in sorted(p for p in below if isinstance(p, URIRef)):
+            if (prop, RDF.type, OWL.DatatypeProperty) in graph:
+                domain = classes.intersection(_classes(graph, prop, RDFS.domain))
+                for class_iri in domain:
+                    found.setdefault(class_iri, str(prop))
+                if not domain:
+                    for_any.append(str(prop))
+    if for_any:
+        named = set(found)
+        for class_iri in classes:
+            above = graph.transitive_objects(URIRef(class_iri), RDFS.subClassOf)
+            if named.isdisjoint(str(c) for c in above):
+                found[class_iri] = for_any[0]
+    return found
 
 
 def _keys(graph: Graph, iri: URIRef) -> list[str] | None:
@@ -123,10 +146,16 @@ def read_turtle(turtle: str, ref: OntologyRef) -> tuple[OntologyModel, Storage]:
     properties = [(iri, "object") for iri in objects]
     properties += [(iri, "datatype") for iri in of_type(OWL.DatatypeProperty) if iri not in objects]
     storage = _storage(graph)
+    names = _names(graph, known)
     ontology = OntologyModel(
         ref=ref,
         classes=[
-            ClassDef(iri=str(iri), label=_label(graph, iri), keyFields=_keys(graph, iri))
+            ClassDef(
+                iri=str(iri),
+                label=_label(graph, iri),
+                keyFields=_keys(graph, iri),
+                labelProperty=names.get(str(iri)),
+            )
             for iri in classes
         ],
         subClassEdges=[

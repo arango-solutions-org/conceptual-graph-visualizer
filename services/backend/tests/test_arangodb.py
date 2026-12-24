@@ -471,6 +471,29 @@ def test_what_the_mapping_says_can_be_asked() -> None:
     assert unsupported == {NS + "branch"}
 
 
+def test_a_property_below_label_names_the_instances() -> None:
+    turtle = GAPS + """
+:called rdfs:subPropertyOf rdfs:label .
+:title a owl:DatatypeProperty ; rdfs:subPropertyOf :called ; rdfs:domain :Account, :Branch .
+"""
+    ontology, _ = read_turtle(turtle, ONTOLOGY_REF)
+    named = {c.iri: c.label_property for c in ontology.classes if c.label_property}
+    assert named == {NS + "Account": NS + "title", NS + "Branch": NS + "title"}
+
+
+def test_a_naming_property_without_a_domain_is_for_classes_without_another() -> None:
+    turtle = GAPS + """
+:called a owl:DatatypeProperty ; rdfs:subPropertyOf rdfs:label .
+:title a owl:DatatypeProperty ; rdfs:subPropertyOf rdfs:label ; rdfs:domain :Account .
+:Saving a owl:Class ; rdfs:subClassOf :Account .
+"""
+    ontology, _ = read_turtle(turtle, ONTOLOGY_REF)
+    named = {c.iri: c.label_property for c in ontology.classes}
+    assert named[NS + "Account"] == NS + "title" and named[NS + "Branch"] == NS + "called"
+    # It has its parent's.
+    assert named[NS + "Saving"] is None
+
+
 def test_a_union_of_classes_as_a_domain() -> None:
     turtle = (
         GAPS + ":owns a owl:ObjectProperty ; rdfs:domain [ owl:unionOf ( :Branch :Account ) ] ."

@@ -27,9 +27,9 @@ for every query.
 |---|---|---|
 | **Contract core** (Rust): spec validator, conceptual identity, canonical order, seeded layout, class precedence, palette, style resolver with legend | [`crates/`](crates/README.md) | Built. One crate, compiled to WebAssembly, a Python extension and a command-line validator. All three are held to the same recorded answers in CI. |
 | **`@cgv/core`** (TypeScript): types, and one typed function per rule | [`packages/core`](packages/core/README.md) | Built. Runs on the WebAssembly build. |
-| **`@cgv/react`**: the canvas and legend, over sigma.js | [`packages/react`](packages/react/README.md) | Built. Draws what the core resolves: colour, border, shape, size, opacity, line style, labels. No icons, dragging or context menus yet. |
-| **Backend** (FastAPI) | [`services/backend`](services/backend/README.md) | `POST /api/v1/spec/validate`, the spec schema, and identity minting, all on the Rust core. The interface a data adapter implements is defined; nothing implements it. |
-| **Data adapters** | — | Not started. |
+| **`@cgv/react`**: the canvas and legend, over sigma.js | [`packages/react`](packages/react/README.md) | Built. Draws what the core resolves, with layouts, expand and collapse, pinning, selection, context menus, details, status messages and undo. No icons yet. |
+| **Backend** (FastAPI) | [`services/backend`](services/backend/README.md) | Checks specs, projects SPARQL results into graphs, and serves graphs from a data adapter over HTTP. |
+| **Data adapters** | [`adapters/arangodb`](services/backend/src/cgv_backend/adapters/arangodb) | ArangoDB, through `arango-sparql-py`. Others are not started. |
 
 The rules about what a graph means and how it looks are written once, in the Rust core. The
 TypeScript and Python packages call it, so the browser and the backend cannot disagree.
@@ -53,6 +53,9 @@ To see it draw, with `rustup`, Node 22 or later and `npm` installed:
 npm ci
 npm run harness --workspace @cgv/react
 ```
+
+To see it over a real ArangoDB, `services/backend/demo/run.py` starts everything it needs in one
+go: see [the demo](services/backend/README.md#the-demo).
 
 ## Contributing, security, license
 

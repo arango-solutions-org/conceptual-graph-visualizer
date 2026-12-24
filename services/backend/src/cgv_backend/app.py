@@ -4,17 +4,30 @@ Supports `ROOT_PATH` for mounting behind a reverse proxy, and exposes:
 - `GET /health`
 - `GET /api/v1/spec/schema`
 - `POST /api/v1/spec/validate`
+
+With a backend also, see `graph_api`:
+- `GET /api/v1/sources`
+- `GET /api/v1/sources/{sourceId}/ontology`
+- `POST /api/v1/sources/{sourceId}/load`
+- `POST /api/v1/sources/{sourceId}/expand`
 """
 
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from cgv_backend.protocol import PERFORMANCE_BUDGETS, OntologyModel, ValidationResult
+from cgv_backend.graph_api import add_graph_api
+from cgv_backend.protocol import (
+    PERFORMANCE_BUDGETS,
+    ConceptualBackend,
+    OntologyModel,
+    ValidationResult,
+)
 from cgv_backend.validator import load_spec_schema, validate_spec
 
 
@@ -23,7 +36,8 @@ class ValidateSpecRequest(BaseModel):
     ontology: OntologyModel | None = None
 
 
-def create_app() -> FastAPI:
+def create_app(backend_for: Callable[..., ConceptualBackend] | None = None) -> FastAPI:
+    """`backend_for` is a FastAPI dependency that returns the backend for a request."""
     root_path = os.environ.get("ROOT_PATH", "")
     app = FastAPI(
         title="Conceptual Graph Visualizer API",
@@ -47,6 +61,9 @@ def create_app() -> FastAPI:
     @app.post("/api/v1/spec/validate", response_model=ValidationResult)
     def post_validate_spec(body: ValidateSpecRequest) -> ValidationResult:
         return validate_spec(body.spec, body.ontology)
+
+    if backend_for is not None:
+        add_graph_api(app, backend_for)
 
     return app
 
