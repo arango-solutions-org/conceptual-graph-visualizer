@@ -114,10 +114,16 @@ pub fn class_summary(input: &SummaryIn) -> Summary {
         let (below, above) = (edge.sub_class.as_str(), edge.super_class.as_str());
         if below != above && nodes.contains_key(below) && nodes.contains_key(above) {
             let id = mint_conceptual_edge_id(SUB_CLASS_OF, below, above, None);
-            let edge = json!({
+            let mut drawn = json!({
                 "id": id, "source": below, "target": above, "property": SUB_CLASS_OF, "label": "Subclass of",
             });
-            edges.insert(id, edge);
+            // One that nobody has confirmed must not look settled. If it is also asserted, it is.
+            if edge.proposed == Some(true) {
+                drawn["attributes"] = json!({ "proposed": true, "confidence": edge.confidence });
+                edges.entry(id).or_insert(drawn);
+            } else {
+                edges.insert(id, drawn);
+            }
         }
     }
     Summary {

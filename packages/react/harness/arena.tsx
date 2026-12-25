@@ -36,7 +36,7 @@ import logoReversed from "./assets/arango-logo-reversed.svg";
 import logo from "./assets/arango-logo.svg";
 import { RESULTS } from "./data.js";
 import { NodePanel, SelectionPanel } from "./NodePanel.js";
-import { live, madeUp, merged, WHOLE_CLASS, type ClassNode, type Found, type GraphSource } from "./source.js";
+import { live, madeUp, merged, WHOLE_CLASS, type ClassNode, type Found, type GraphSource, type PageMeta } from "./source.js";
 
 /** Set by vite.config.ts when CGV_API_URL says where the backend is. */
 declare const __CGV_API__: boolean;
@@ -242,7 +242,7 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
   const shown = useMemo(() => new Set(arena.graph?.view.nodes.map((node) => node.id) ?? []), [arena.graph]);
 
   const shownEdges = useMemo(() => new Set(arena.graph?.view.edges.map((edge) => edge.id) ?? []), [arena.graph]);
-  const meta = arena.graph?.view.meta;
+  const meta = arena.graph?.view.meta as PageMeta | undefined;
   const delta = useCallback((id: string) => {
     const whole = source.classes.get(id);
     return whole ? classDelta(whole) : nodeDelta(source.nodes.get(id)!);
@@ -253,7 +253,7 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
    * nodes that they replace: the new ones start from there.
    */
   const add = useCallback(
-    async (ids: string[], anchors: string[], said?: GraphViewMeta, instead: string[] = []) => {
+    async (ids: string[], anchors: string[], said?: PageMeta, instead: string[] = []) => {
       await arena.apply(({ nodes, edges, meta }) => {
         const [present, linked] = [new Set(nodes.map((node) => node.id)), new Set(edges.map((edge) => edge.id))];
         const gone = instead.filter((id) => present.delete(id));
@@ -261,10 +261,9 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
         const fresh = ids.filter((id) => !present.has(id) && source.nodes.has(id));
         for (const id of fresh) present.add(id);
         const links = new Map<string, GraphEdge>();
-        for (const id of ids) {
-          for (const edge of source.touching.get(id) ?? []) {
-            if (!linked.has(edge.id) && present.has(edge.source) && present.has(edge.target)) links.set(edge.id, edge);
-          }
+        // An answer can also link nodes that were here before it.
+        for (const edge of source.edges.values()) {
+          if (!linked.has(edge.id) && present.has(edge.source) && present.has(edge.target)) links.set(edge.id, edge);
         }
         // What was left out of nodes that are all gone says nothing about these.
         const held = nodes.some(({ id }) => !source.classes.has(id));
@@ -325,20 +324,34 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
   }, [ask, source, add]);
 
   /** Puts some of its instances in the place of each class. */
-  const open = useCallback(async (...iris: string[]) => {
-    const found = await ask(() => source.instances(iris));
+  const opening = useRef<Promise<void>>(Promise.resolve());
+  const openNow = useCallback(async (iris: readonly string[]) => {
+    // As the arena has it, which can be ahead of what is rendered.
+    let on: ReadonlySet<string> = new Set();
+    await arena.apply(({ nodes }) => {
+      on = new Set(nodes.map((node) => node.id));
+      return null;
+    });
+    const found = await ask(() => source.instances(iris, on));
     if (!found) return;
     const { ids, missing, meta: said } = found;
     if (ids.length > 0) await add(ids, [], said, iris.filter((iri) => !missing.includes(iri)));
     if (missing.length === 0) return;
+    const withheld = said?.withheldSources ?? 0;
     const names = missing.map((iri) => source.nodes.get(iri)?.label ?? iri).join(", ");
     setProblem(said?.refusal ?? said?.admissionRefusal ?? {
       code: "NO_INSTANCES",
       message: said?.failedSources?.length ? `Instances of ${names} could not be loaded. No answer from ${said.failedSources.join(", ")}.`
+        : withheld > 0 ? `No instances of ${names} to show, with ${withheld} ${withheld === 1 ? "source" : "sources"} withheld by policy.`
         : said?.partial || said?.truncated ? `The answer was incomplete and had no instances of ${names}.`
         : `There are no instances of ${names} to show.`,
     });
-  }, [ask, source, add]);
+  }, [ask, source, add, arena.apply]);
+  /** One opening at a time, so that each links to what the one before it has shown. */
+  const open = useCallback((...iris: string[]) => {
+    opening.current = opening.current.then(() => openNow(iris)).catch((thrown: unknown) => setProblem(refusalOf(thrown)));
+    return opening.current;
+  }, [openNow]);
 
   const begin = useCallback(async () => {
     const found = await ask(source.start);
@@ -446,7 +459,7 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
   const canExpand = (ids: readonly string[]) =>
     ids.some((id) => !source.classes.has(id) && source.known(id) === "no" && source.canAsk(id)) || around(ids.filter((id) => !source.classes.has(id))).some((id) => !shown.has(id));
   /** Classes that are shown as one node and may have instances. */
-  const canOpen = (ids: readonly string[]) => ids.some((id) => source.classes.has(id) && source.classes.get(id)!.count !== 0);
+  const canOpen = (ids: readonly string[]) => ids.some((id) => source.classes.has(id) && !source.classes.get(id)!.empty);
   const allClasses = (ids: readonly string[]) => ids.length > 0 && ids.every((id) => source.classes.has(id));
   const openCommand = (ids: readonly string[]): GraphMenuCommand => ({
     id: "open", label: "Show instances", icon: <Maximize2 size={16} />, disabled: !canOpen(ids), disabledReason: "It has no instances", run: () => void open(...ids.filter((id) => canOpen([id]))),
@@ -535,7 +548,7 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
   const single = shown.size - wholes;
   // How many are shown changes with every change to the graph, not only with an answer.
   const banner = wholes > 0 && single === 0 ? source.summary() ?? null
-    : meta?.truncated ? { ...meta, truncated: { shown: single, reason: meta.truncated.reason } } : meta ?? null;
+    : meta && { ...meta, ...(meta.truncated ? { truncated: { shown: single, reason: meta.truncated.reason } } : {}), ...(meta.linksMissing ? { partial: true } : {}) };
   const count = (n: number) => n.toLocaleString("en-US");
   const status = [
     ...(wholes > 0 ? [`${count(wholes)} ${wholes === 1 ? "class" : "classes"}`] : []),

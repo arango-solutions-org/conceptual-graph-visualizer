@@ -126,6 +126,11 @@ class _Schema:
             c for c in found if c not in self.storage.with_subclasses or len(self.askable([c])) == 1
         ]
 
+    def counted(self, class_iri: str) -> list[str]:
+        """The classes whose instances together are all of this one's. None if none can be asked."""
+        whole = class_iri in self.storage.with_subclasses and class_iri in self.classes
+        return [class_iri] if whole else self.below([class_iri])
+
     def can_follow(self, prop: PropertyDef) -> bool:
         return not prop.unsupported_in_mvp and prop.iri not in self.storage.not_edges
 
@@ -636,11 +641,12 @@ class ArangoSparqlBackend:
         class_iris: list[str] | None,
     ) -> GraphView:
         only = None if class_iris is None else set(class_iris)
-        askable = set(schema.askable(schema.classes))
         uncounted = [
             c.iri
             for c in schema.ontology.classes
-            if (only is None or c.iri in only) and c.instance_count is None and c.iri in askable
+            if (only is None or c.iri in only)
+            and c.instance_count is None
+            and schema.counted(c.iri)
         ]
         counts: dict[str, int] = {}
         refusal: BackendError | None = None
@@ -650,7 +656,7 @@ class ArangoSparqlBackend:
                 break
             batch = batches.pop(0)
             try:
-                counts |= self._count(source, batch, gathering.left_ms())
+                counts |= self._count(source, schema, batch, gathering.left_ms())
             except BackendError as error:
                 if error.code != "SOURCE_REFUSED":
                     raise
@@ -669,15 +675,17 @@ class ArangoSparqlBackend:
         return class_summary(schema.ontology.model_copy(update={"classes": classes}), only)
 
     @staticmethod
-    def _count(source: ArangoSource, class_iris: list[str], timeout_ms: int) -> dict[str, int]:
+    def _count(
+        source: ArangoSource, schema: _Schema, class_iris: list[str], timeout_ms: int
+    ) -> dict[str, int]:
         names = [f"n{i}" for i in range(len(class_iris))]
-        asked = union(
-            [
-                f"SELECT (COUNT(DISTINCT ?e{i}) AS ?n{i}) WHERE {{ ?e{i} a {iri(class_iri)} }}"
-                for i, class_iri in enumerate(class_iris)
-            ],
-            names,
-        )
+
+        def of(i: int, class_iri: str) -> str:
+            # A class that is stored by itself is counted with its subclasses, as it is loaded.
+            parts = [f"{{ ?e{i} a {iri(c)} }}" for c in schema.counted(class_iri)]
+            return f"SELECT (COUNT(DISTINCT ?e{i}) AS ?n{i}) WHERE {{ {' UNION '.join(parts)} }}"
+
+        asked = union([of(i, class_iri) for i, class_iri in enumerate(class_iris)], names)
         rows = source.service.execute(asked, timeout_ms).get("bindings") or []
         counts = {}
         for name, class_iri in zip(names, class_iris, strict=True):

@@ -815,7 +815,7 @@ def summary(name, expect, properties, classes=None, below=(), **fields):
                           bank_class("Branch")]
     cases.append({"name": f"summary: {name}", "op": "classSummary", "expect": expect,
                   "input": {"ontology": {"ref": BANK_ONTOLOGY["ref"], "classes": classes, "properties": properties,
-                                         **({"subClassEdges": [{"subClass": BANK + one, "superClass": BANK + other} for one, other in below]} if below else {})},
+                                         **({"subClassEdges": [{"subClass": BANK + one, "superClass": BANK + other, **more} for one, other, more in below]} if below else {})},
                             **fields}})
 
 
@@ -848,7 +848,11 @@ summary("a subclass is linked to its parent, and to nothing that is not there",
         {"/ok/edges/0": {"id": "urn:cgv:edge:" + quote(SUB_CLASS_OF, safe="") + f":{BANK}Branch->{BANK}Account",
                          "source": BANK + "Branch", "target": BANK + "Account", "property": SUB_CLASS_OF, "label": "Subclass of"},
          "/ok/edges/1": None, "/ok/report/unplaced": []},
-        [], below=[("Branch", "Account"), ("Customer", "Any"), ("Customer", "Customer"), ("Branch", "Account")])
+        [], below=[("Branch", "Account", {}), ("Customer", "Any", {}), ("Customer", "Customer", {}), ("Branch", "Account", {})])
+GUESSED = {"proposed": True, "confidence": 0.4}
+summary("a proposed subclass says so, unless it is asserted as well",
+        {"/ok/edges/0/attributes": None, "/ok/edges/1/attributes": GUESSED, "/ok/edges/2": None},
+        [], below=[("Branch", "Account", {}), ("Branch", "Account", GUESSED), ("Customer", "Account", GUESSED)])
 summary("only the classes asked for", {"/ok/nodes/0/id": BANK + "Customer", "/ok/nodes/1": None, "/ok/edges": []}, [HELD],
         classIris=[BANK + "Customer"])
 

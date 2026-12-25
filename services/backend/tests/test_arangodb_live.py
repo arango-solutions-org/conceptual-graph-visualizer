@@ -51,6 +51,8 @@ def backends() -> Iterator[Backends]:
         ARANGO_URL=URL, ARANGO_USER="root", ARANGO_PASSWORD=PASSWORD, ARANGO_DB="_system"
     )
     os.environ["SCHEMA_ANALYZER_REQUIRED"] = "false"
+    # The tests together ask more often than its default allows.
+    os.environ["COMPUTE_RATE_LIMIT_PER_MINUTE"] = "10000"
     from arango import ArangoClient
     from arango_sparql.service.app import app
     from fastapi.testclient import TestClient
@@ -66,7 +68,9 @@ def backends() -> Iterator[Backends]:
         client = TestClient(app)
         login = {"url": URL, "database": name, "username": "root", "password": PASSWORD}
         client.headers["X-Arango-Session"] = client.post("/connect", json=login).json()["token"]
-        made[layout] = ArangoSparqlBackend([ArangoSource(REF, SparqlService(client, turtle=turtle))])
+        made[layout] = ArangoSparqlBackend(
+            [ArangoSource(REF, SparqlService(client, turtle=turtle))]
+        )
     yield made
     for layout in TURTLE:
         system.delete_database(f"cgv_test_{layout}", ignore_missing=True)
@@ -114,7 +118,15 @@ def same(backends: Backends, ask: Any) -> GraphView:
     # The picture holds the seeded coordinates.
     assert all({"x", "y"} <= node.keys() for node in pictures[0]["nodes"].values())
     for text in (shown["lpg"], str(pictures[0])):
-        for physical in ("accounts/", "customers/", "Account/", "Customer/", "_id", "_key", "_from"):
+        for physical in (
+            "accounts/",
+            "customers/",
+            "Account/",
+            "Customer/",
+            "_id",
+            "_key",
+            "_from",
+        ):
             assert physical not in text
     return views["lpg"]
 
@@ -189,6 +201,28 @@ def test_the_class_summary_counts(backends: Backends) -> None:
         ("Account", "transfersTo", "Account"),
     ]
     assert view.meta is not None and view.meta.abstraction_level == "classSummary"
+
+
+def test_a_parent_stored_by_itself_is_counted_with_its_subclasses(
+    backends: Backends, stores: Stores
+) -> None:
+    own = 'phys:collectionName "Account" ; phys:mappingStyle "COLLECTION"'
+    turtle = TURTLE["pg"].replace(
+        ':Account a owl:Class ; phys:mappingStyle "UNION"', f":Account a owl:Class ; {own}"
+    )
+    assert own in turtle
+    [source] = backends["pg"]._sources.values()
+    service = SparqlService(source.service._client, turtle=turtle)
+    stores["pg"].create_collection("Account")
+    try:
+        asked = ArangoSparqlBackend([ArangoSource(REF, service)])
+        view = asked.load_subgraph(REF, LoadRequest(abstractionLevel="classSummary"))
+        counts = {local(n.id): (n.attributes or {}).get("instanceCount") for n in view.nodes}
+        assert counts["Account"] == 4
+        listed = asked.load_subgraph(REF, LoadRequest(classIris=[NS + "Account"]))
+        assert len(listed.nodes) == 4
+    finally:
+        stores["pg"].delete_collection("Account")
 
 
 def node(backends: Backends, label: str) -> GraphNode:

@@ -28234,6 +28234,66 @@
   }
  },
  {
+  "name": "summary: a proposed subclass says so, unless it is asserted as well",
+  "op": "classSummary",
+  "expect": {
+   "/ok/edges/0/attributes": null,
+   "/ok/edges/1/attributes": {
+    "proposed": true,
+    "confidence": 0.4
+   },
+   "/ok/edges/2": null
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [],
+      "instanceCount": 1204,
+      "uncoveredFraction": 0.25
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [],
+      "instanceCount": 0
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     }
+    ],
+    "properties": [],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#Branch",
+      "superClass": "https://example.org/bank#Account"
+     },
+     {
+      "subClass": "https://example.org/bank#Branch",
+      "superClass": "https://example.org/bank#Account",
+      "proposed": true,
+      "confidence": 0.4
+     },
+     {
+      "subClass": "https://example.org/bank#Customer",
+      "superClass": "https://example.org/bank#Account",
+      "proposed": true,
+      "confidence": 0.4
+     }
+    ]
+   }
+  }
+ },
+ {
   "name": "summary: only the classes asked for",
   "op": "classSummary",
   "expect": {
