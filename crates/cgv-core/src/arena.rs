@@ -311,6 +311,9 @@ struct DeltaNode {
     x: Option<f64>,
     #[serde(default)]
     y: Option<f64>,
+    /// `x` and `y` are only where to start from: a force layout has yet to find the place.
+    #[serde(default)]
+    provisional: bool,
 }
 
 #[derive(Deserialize)]
@@ -522,6 +525,7 @@ fn merge_node(node: &mut ArenaNode, delta: &DeltaNode, name_properties: &[String
             node.x = x;
             node.y = y;
             node.placed = true;
+            node.provisional = delta.provisional;
         }
     }
 }

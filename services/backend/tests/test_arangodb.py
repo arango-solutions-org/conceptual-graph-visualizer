@@ -328,13 +328,14 @@ def test_a_found_ontology_with_gaps_is_still_asked_in_full() -> None:
 
 def test_a_summary_says_which_relationships_it_could_not_place() -> None:
     def answer(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"bindings": [{"n0": 2}, {"n1": 3}]})
+        return httpx.Response(200, json={"bindings": [{"n0": 5}, {"n1": 2}, {"n2": 3}]})
 
     view = backend(answer, FOUND).load_subgraph(REF, LoadRequest(abstractionLevel="classSummary"))
     shown = view.model_dump(by_alias=True)
     assert shown["report"]["unplaced"] == [NS + "transfersTo"]
     counts = {n["label"]: (n["attributes"] or {}).get("instanceCount") for n in shown["nodes"]}
-    assert counts == {"Account": None, "Checking": 2, "Savings": 3}
+    # The parent has no collection of its own, and is counted by its subclasses.
+    assert counts == {"Account": 5, "Checking": 2, "Savings": 3}
 
 
 # Asking in batches.

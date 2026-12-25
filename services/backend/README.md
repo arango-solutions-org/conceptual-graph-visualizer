@@ -81,8 +81,9 @@ uv run --extra dev python demo/run.py
 ```
 
 This needs Docker, `cargo`, and `npm ci` done at the repository's root. It starts a throwaway ArangoDB with
-a made-up bank, the services, and the page at http://localhost:5190/arena.html. Ctrl+C stops
-everything and removes the database.
+a made-up bank, the services, and the page at http://localhost:5190/arena.html. The page
+opens on the classes; showing the instances of one puts them in its place. Ctrl+C stops everything
+and removes the database.
 
 ## Setting up
 

@@ -1,5 +1,5 @@
 //! The class summary: one node per class of the ontology, and one edge per relationship between two
-//! of them. It needs no rows, only the ontology and the counts that came with it.
+//! of them, being a subclass included. It needs no rows, only the ontology and the counts that came with it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,6 +9,8 @@ use serde_json::{json, Map, Value};
 use crate::identity::mint_conceptual_edge_id;
 use crate::ontology::{Ontology, PropertyDef};
 use crate::project::local_name;
+
+const SUB_CLASS_OF: &str = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -104,6 +106,23 @@ pub fn class_summary(input: &SummaryIn) -> Summary {
                     edge["label"] = json!(label);
                 }
                 edges.insert(id, edge);
+            }
+        }
+    }
+    // The instances of a subclass are counted in its parent as well, which only this edge tells.
+    for edge in &ontology.sub_class_edges {
+        let (below, above) = (edge.sub_class.as_str(), edge.super_class.as_str());
+        if below != above && nodes.contains_key(below) && nodes.contains_key(above) {
+            let id = mint_conceptual_edge_id(SUB_CLASS_OF, below, above, None);
+            let mut drawn = json!({
+                "id": id, "source": below, "target": above, "property": SUB_CLASS_OF, "label": "Subclass of",
+            });
+            // One that nobody has confirmed must not look settled. If it is also asserted, it is.
+            if edge.proposed == Some(true) {
+                drawn["attributes"] = json!({ "proposed": true, "confidence": edge.confidence });
+                edges.entry(id).or_insert(drawn);
+            } else {
+                edges.insert(id, drawn);
             }
         }
     }

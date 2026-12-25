@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 // The arena page: a graph browsed a neighbourhood at a time, from the same made-up data or, with
-// the backend's API behind the page, from a database. The graph lives in an arena in the core and the layout runs in steps, on a worker where the page allows one.
+// the backend's API behind the page, from a database, starting at its classes. The graph lives in
+// an arena in the core and the layout runs in steps, on a worker where the page allows one.
 // Expand, collapse, drag to pin, select one or several, details with their sources, a right-click
 // menu, what the result leaves out, undo and redo.
 
@@ -9,7 +10,7 @@ import "@fontsource-variable/geist-mono";
 
 import { graphService, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type RefusalInfo, type SourceRef, type ThemeMode } from "@cgv/core";
 import wasmUrl from "@cgv/core/cgv_core.wasm?url";
-import { ChevronDown, CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
+import { ChevronDown, CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, Shapes, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -35,7 +36,7 @@ import logoReversed from "./assets/arango-logo-reversed.svg";
 import logo from "./assets/arango-logo.svg";
 import { RESULTS } from "./data.js";
 import { NodePanel, SelectionPanel } from "./NodePanel.js";
-import { live, madeUp, merged, type Found, type GraphSource } from "./source.js";
+import { live, madeUp, merged, WHOLE_CLASS, type ClassNode, type Found, type GraphSource, type PageMeta } from "./source.js";
 
 /** Set by vite.config.ts when CGV_API_URL says where the backend is. */
 declare const __CGV_API__: boolean;
@@ -98,6 +99,19 @@ const nodeDelta = (node: GraphNode): ArenaNodeDelta => ({
   ...(node.attributes ? { attributes: node.attributes } : {}),
   ...(node.attributeState ? { attributeState: node.attributeState } : {}),
 });
+
+/** A class, with how many instances it has. */
+const classDelta = ({ node, count }: ClassNode): ArenaNodeDelta => ({
+  ...nodeDelta(node),
+  label: count === null ? node.label : `${node.label} (${count.toLocaleString("en-US")})`,
+  attributes: { ...node.attributes, [WHOLE_CLASS]: true },
+});
+
+/** Places around a point, evenly spread, so that nodes start where what they replace was. */
+const spread = (at: { x: number; y: number }, i: number) => {
+  const [far, turn] = [16 * Math.sqrt(i + 0.5), i * 2.399963];
+  return { x: at.x + far * Math.cos(turn), y: at.y + far * Math.sin(turn) };
+};
 
 const edgeDelta = (edge: GraphEdge, ontology: OntologyModel): ArenaEdgeDelta => ({
   id: edge.id,
@@ -228,33 +242,60 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
   const shown = useMemo(() => new Set(arena.graph?.view.nodes.map((node) => node.id) ?? []), [arena.graph]);
 
   const shownEdges = useMemo(() => new Set(arena.graph?.view.edges.map((edge) => edge.id) ?? []), [arena.graph]);
-  const meta = arena.graph?.view.meta;
-  /** Adds `ids` and every known edge between them and what is in the graph by then. */
+  const meta = arena.graph?.view.meta as PageMeta | undefined;
+  const delta = useCallback((id: string) => {
+    const whole = source.classes.get(id);
+    return whole ? classDelta(whole) : nodeDelta(source.nodes.get(id)!);
+  }, [source]);
+
+  /**
+   * Adds `ids` and every known edge between them and what is in the graph by then. `instead` are
+   * nodes that they replace: the new ones start from there.
+   */
   const add = useCallback(
-    async (ids: string[], anchors: string[], said?: GraphViewMeta) => {
+    async (ids: string[], anchors: string[], said?: PageMeta, instead: string[] = []) => {
       await arena.apply(({ nodes, edges, meta }) => {
         const [present, linked] = [new Set(nodes.map((node) => node.id)), new Set(edges.map((edge) => edge.id))];
+        const gone = instead.filter((id) => present.delete(id));
+        const place = gone[0] === undefined ? undefined : canvas.current?.positions().get(gone[0]);
         const fresh = ids.filter((id) => !present.has(id) && source.nodes.has(id));
         for (const id of fresh) present.add(id);
         const links = new Map<string, GraphEdge>();
-        for (const id of ids) {
-          for (const edge of source.touching.get(id) ?? []) {
-            if (!linked.has(edge.id) && present.has(edge.source) && present.has(edge.target)) links.set(edge.id, edge);
-          }
+        // An answer can also link nodes that were here before it.
+        for (const edge of source.edges.values()) {
+          if (!linked.has(edge.id) && present.has(edge.source) && present.has(edge.target)) links.set(edge.id, edge);
         }
-        const both = said ? merged(meta, said) : meta;
+        // What was left out of nodes that are all gone says nothing about these.
+        const held = nodes.some(({ id }) => !source.classes.has(id));
+        const both = said ? merged(held ? meta : undefined, said) : meta;
         const news = asText(both) !== asText(meta);
-        if (fresh.length === 0 && links.size === 0 && !news) return null;
+        if (fresh.length === 0 && links.size === 0 && gone.length === 0 && !news) return null;
         return {
-          upsertNodes: fresh.map((id) => nodeDelta(source.nodes.get(id)!)),
+          removeNodeIds: gone,
+          upsertNodes: fresh.map((id, i) => ({ ...delta(id), ...(place ? { ...spread(place, i), provisional: true } : {}) })),
           upsertEdges: [...links.values()].map((edge) => edgeDelta(edge, ontology)),
           anchorSeedIds: anchors.filter((id) => present.has(id)),
           ...(news ? { meta: { ...both } } : {}),
         };
       });
     },
-    [source, ontology, arena.apply],
+    [source, ontology, arena.apply, delta],
   );
+
+  /** Back to the classes alone. Undo returns to what was there. */
+  const showClasses = useCallback(() => arena.apply(({ nodes, edges }) => {
+    const [present, linked] = [new Set(nodes.map((node) => node.id)), new Set(edges.map((edge) => edge.id))];
+    const between = [...source.edges.values()].filter((edge) => source.classes.has(edge.source) && source.classes.has(edge.target));
+    const gone = [...present].filter((id) => !source.classes.has(id));
+    const back = [...source.classes.keys()].filter((id) => !present.has(id));
+    if (gone.length === 0 && back.length === 0) return null;
+    return {
+      removeNodeIds: gone,
+      upsertNodes: back.map(delta),
+      upsertEdges: between.filter((edge) => !linked.has(edge.id)).map((edge) => edgeDelta(edge, ontology)),
+      meta: { ...source.summary() },
+    };
+  }), [source, ontology, arena.apply, delta]);
 
   /** Asks the source, and says on the page that it is being asked and why it had no answer. */
   const ask = useCallback(async <T extends Found>(question: () => Promise<T>): Promise<T | null> => {
@@ -276,16 +317,48 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
     (ids: readonly string[]) => [...new Set(ids.flatMap((id) => (source.touching.get(id) ?? []).map((edge) => (edge.source === id ? edge.target : edge.source))))],
     [source],
   );
-  const expand = useCallback(async (...ids: string[]) => {
+  const expand = useCallback(async (...all: string[]) => {
+    const ids = all.filter((id) => !source.classes.has(id));
     const found = await ask(() => source.around(ids));
     if (found) await add([...new Set([...ids, ...found.ids])], ids, found.meta);
   }, [ask, source, add]);
+
+  /** Puts some of its instances in the place of each class. */
+  const opening = useRef<Promise<void>>(Promise.resolve());
+  const openNow = useCallback(async (iris: readonly string[]) => {
+    // As the arena has it, which can be ahead of what is rendered.
+    let on: ReadonlySet<string> = new Set();
+    await arena.apply(({ nodes }) => {
+      on = new Set(nodes.map((node) => node.id));
+      return null;
+    });
+    const found = await ask(() => source.instances(iris, on));
+    if (!found) return;
+    const { ids, missing, meta: said } = found;
+    if (ids.length > 0) await add(ids, [], said, iris.filter((iri) => !missing.includes(iri)));
+    if (missing.length === 0) return;
+    const withheld = said?.withheldSources ?? 0;
+    const names = missing.map((iri) => source.nodes.get(iri)?.label ?? iri).join(", ");
+    setProblem(said?.refusal ?? said?.admissionRefusal ?? {
+      code: "NO_INSTANCES",
+      message: said?.failedSources?.length ? `Instances of ${names} could not be loaded. No answer from ${said.failedSources.join(", ")}.`
+        : withheld > 0 ? `No instances of ${names} to show, with ${withheld} ${withheld === 1 ? "source" : "sources"} withheld by policy.`
+        : said?.partial || said?.truncated ? `The answer was incomplete and had no instances of ${names}.`
+        : `There are no instances of ${names} to show.`,
+    });
+  }, [ask, source, add, arena.apply]);
+  /** One opening at a time, so that each links to what the one before it has shown. */
+  const open = useCallback((...iris: string[]) => {
+    opening.current = opening.current.then(() => openNow(iris)).catch((thrown: unknown) => setProblem(refusalOf(thrown)));
+    return opening.current;
+  }, [openNow]);
 
   const begin = useCallback(async () => {
     const found = await ask(source.start);
     if (!found) return;
     await add(found.ids, found.select ? [found.select] : [], found.meta);
     setSelected(found.select ?? null);
+    if (found.problem) setProblem(found.problem);
   }, [ask, source, add, setSelected]);
 
   /** Selects a neighbour and centres on it, adding it first if it is not on screen. */
@@ -384,7 +457,13 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
   };
   /** There are neighbours to add, or there may be. */
   const canExpand = (ids: readonly string[]) =>
-    ids.some((id) => source.known(id) === "no" && source.canAsk(id)) || around(ids).some((id) => !shown.has(id));
+    ids.some((id) => !source.classes.has(id) && source.known(id) === "no" && source.canAsk(id)) || around(ids.filter((id) => !source.classes.has(id))).some((id) => !shown.has(id));
+  /** Classes that are shown as one node and may have instances. */
+  const canOpen = (ids: readonly string[]) => ids.some((id) => source.classes.has(id) && !source.classes.get(id)!.empty);
+  const allClasses = (ids: readonly string[]) => ids.length > 0 && ids.every((id) => source.classes.has(id));
+  const openCommand = (ids: readonly string[]): GraphMenuCommand => ({
+    id: "open", label: "Show instances", icon: <Maximize2 size={16} />, disabled: !canOpen(ids), disabledReason: "It has no instances", run: () => void open(...ids.filter((id) => canOpen([id]))),
+  });
   const whyNot = (ids: readonly string[]) =>
     !ids.every((id) => source.canAsk(id)) ? "The ontology gives this node no key"
       : ids.some((id) => source.known(id) === "first") ? "It has more neighbors than can be added"
@@ -399,7 +478,8 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
       const ids = menuNodes.map((node) => node.id);
       const loose = ids.filter((id) => !arena.pinned.has(id));
       return [
-        { id: "expand", label: "Expand", icon: <Maximize2 size={16} />, disabled: !canExpand(ids), disabledReason: whyNot(ids), run: () => void expand(...ids) },
+        allClasses(ids) ? openCommand(ids)
+          : { id: "expand", label: "Expand", icon: <Maximize2 size={16} />, disabled: !canExpand(ids), disabledReason: whyNot(ids), run: () => void expand(...ids) },
         loose.length > 0
           ? { id: "pin", label: "Pin", icon: <Pin size={16} />, run: () => pinHere(loose) }
           : { id: "unpin", label: "Unpin", icon: <PinOff size={16} />, run: () => void arena.unpin(ids) },
@@ -414,8 +494,10 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
       const before = menu?.before ?? chosen;
       return [
         ...(before.size > 0 && !before.has(id) ? [{ id: "select", label: "Add to selection", icon: <CirclePlus size={16} />, run: () => setChosen(new Set([...before, id])) }] : []),
-        { id: "expand", label: "Expand", icon: <Maximize2 size={16} />, disabled: !canExpand([id]), disabledReason: whyNot([id]), run: () => void expand(id) },
-        { id: "collapse", label: "Collapse", icon: <Minimize2 size={16} />, disabled: near === 0, disabledReason: "No neighbors are shown", run: () => void arena.collapse(id) },
+        ...(source.classes.has(id) ? [openCommand([id])] : [
+          { id: "expand", label: "Expand", icon: <Maximize2 size={16} />, disabled: !canExpand([id]), disabledReason: whyNot([id]), run: () => void expand(id) },
+          { id: "collapse", label: "Collapse", icon: <Minimize2 size={16} />, disabled: near === 0, disabledReason: "No neighbors are shown", run: () => void arena.collapse(id) },
+        ]),
         pinned
           ? { id: "unpin", label: "Unpin", icon: <PinOff size={16} />, run: () => void arena.unpin([id]) }
           : { id: "pin", label: "Pin", icon: <Pin size={16} />, run: () => pinHere([id]) },
@@ -442,6 +524,8 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
   const along = (property: string | undefined) =>
     menuNodes.flatMap(({ id }) => (source.touching.get(id) ?? []).filter((edge) => edge.source === id && edge.property === property).map((edge) => edge.target));
   const refine = (item: ContextMenuItem): ContextMenuItem | null => {
+    // What the ontology offers is for instances.
+    if (menuNodes.some(({ id }) => source.classes.has(id))) return null;
     if (item.kind !== "expand" || item.disabled) return item;
     const unknown = menuNodes.filter(({ id }) => source.known(id, item.propertyIri) === "no");
     if (unknown.length > 0) return unknown.some(({ id }) => source.canAsk(id)) ? item : { ...item, disabled: true, disabledReason: whyNot(unknown.map(({ id }) => id)) };
@@ -460,11 +544,16 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
     }
   };
   const empty = started.current && arena.graph !== null && shown.size === 0 && waiting === 0;
+  const wholes = [...shown].filter((id) => source.classes.has(id)).length;
+  const single = shown.size - wholes;
   // How many are shown changes with every change to the graph, not only with an answer.
-  const banner = meta?.truncated ? { ...meta, truncated: { shown: shown.size, reason: meta.truncated.reason } } : meta ?? null;
+  const banner = wholes > 0 && single === 0 ? source.summary() ?? null
+    : meta && { ...meta, ...(meta.truncated ? { truncated: { shown: single, reason: meta.truncated.reason } } : {}), ...(meta.linksMissing ? { partial: true } : {}) };
   const count = (n: number) => n.toLocaleString("en-US");
   const status = [
-    `${count(shown.size)}${source.total === null ? "" : ` of ${count(source.total)}`} nodes, ${count(shownEdges.size)} edges`,
+    ...(wholes > 0 ? [`${count(wholes)} ${wholes === 1 ? "class" : "classes"}`] : []),
+    ...(wholes > 0 && single === 0 ? [] : [`${count(single)}${source.total === null ? "" : ` of ${count(source.total)}`} ${single === 1 && source.total === null ? "node" : "nodes"}`]),
+    `${count(shownEdges.size)} ${shownEdges.size === 1 ? "edge" : "edges"}`,
     ...(waiting > 0 ? ["loading"] : []),
     ...(arena.settled ? [] : ["arranging"]),
   ].join(", ");
@@ -477,6 +566,9 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
           <span className="rule" />
           <IconButton label="Fit to screen" onClick={() => canvas.current?.fitAll()}><Scan /></IconButton>
           <Select label="Layout" hideLabel value={layout} options={LAYOUTS} onChange={(next) => { setLayout(next); canvas.current?.fitAll(); }} />
+          {source.classes.size > 0 && (
+            <button type="button" className="button" disabled={single === 0 && wholes === source.classes.size} onClick={() => { setSelected(null); void showClasses(); }}><Shapes />All classes</button>
+          )}
           {remaining > 0 && (
             <button type="button" className="button" onClick={addAll}><Plus />{addAllLabel}</button>
           )}
@@ -539,9 +631,10 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
             graph={arena.graph}
             ontology={ontology}
             nodes={source.nodes}
-            canExpand={canExpand([...chosen])}
+            canExpand={allClasses([...chosen]) ? canOpen([...chosen]) : canExpand([...chosen])}
+            classes={allClasses([...chosen])}
             allPinned={[...chosen].every((id) => arena.pinned.has(id))}
-            onExpand={() => void expand(...chosen)}
+            onExpand={() => void (allClasses([...chosen]) ? open(...[...chosen].filter((id) => canOpen([id]))) : expand(...chosen))}
             onPin={() => pinHere([...chosen].filter((id) => !arena.pinned.has(id)))}
             onUnpin={() => void arena.unpin([...chosen])}
             onClear={() => setSelected(null)}
@@ -558,9 +651,10 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
           nodes={source.nodes}
           touching={source.touching}
           known={selected ? source.known(selected) : "all"}
-          canExpand={selected !== null && canExpand([selected])}
+          whole={selected !== null ? source.classes.get(selected) : undefined}
+          canExpand={selected !== null && (source.classes.has(selected) ? canOpen([selected]) : canExpand([selected]))}
           pinned={selected !== null && arena.pinned.has(selected)}
-          onExpand={(id) => void expand(id)}
+          onExpand={(id) => void (source.classes.has(id) ? open(id) : expand(id))}
           onCollapse={(id) => void arena.collapse(id)}
           onUnpin={(id) => void arena.unpin([id])}
           onGoTo={(id) => void goTo(id)}

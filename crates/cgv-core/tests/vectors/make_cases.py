@@ -9,6 +9,7 @@ import copy
 import json
 import random
 from pathlib import Path
+from urllib.parse import quote
 
 ONTOLOGY = {
     "ref": {"system": "aoe", "ontology_id": "account-taxonomy", "version": "v1.0.0"},
@@ -809,11 +810,13 @@ keys("a class with none", "Party", {"keys": [], "physical": False})
 keys("a store's own field is none", "Desk", {"keys": [], "physical": True})
 
 
-def summary(name, expect, properties, classes=None, **fields):
+def summary(name, expect, properties, classes=None, below=(), **fields):
     classes = classes or [bank_class("Account", instanceCount=1204, uncoveredFraction=0.25), bank_class("Customer", instanceCount=0),
                           bank_class("Branch")]
     cases.append({"name": f"summary: {name}", "op": "classSummary", "expect": expect,
-                  "input": {"ontology": {"ref": BANK_ONTOLOGY["ref"], "classes": classes, "properties": properties}, **fields}})
+                  "input": {"ontology": {"ref": BANK_ONTOLOGY["ref"], "classes": classes, "properties": properties,
+                                         **({"subClassEdges": [{"subClass": BANK + one, "superClass": BANK + other, **more} for one, other, more in below]} if below else {})},
+                            **fields}})
 
 
 HELD = bank_property("hasCustomer", "object", "Account", BANK + "Customer")
@@ -840,6 +843,16 @@ summary("a relationship that does not say what it connects is reported",
         {"/ok/edges": [], "/ok/report/unplaced": [HELD["iri"]]}, [{**HELD, "range": []}])
 summary("a class that the ontology does not have says nothing",
         {"/ok/edges": [], "/ok/report/unplaced": [HELD["iri"]]}, [{**HELD, "domain": [BANK + "Any"]}])
+SUB_CLASS_OF = "http://www.w3.org/2000/01/rdf-schema#subClassOf"
+summary("a subclass is linked to its parent, and to nothing that is not there",
+        {"/ok/edges/0": {"id": "urn:cgv:edge:" + quote(SUB_CLASS_OF, safe="") + f":{BANK}Branch->{BANK}Account",
+                         "source": BANK + "Branch", "target": BANK + "Account", "property": SUB_CLASS_OF, "label": "Subclass of"},
+         "/ok/edges/1": None, "/ok/report/unplaced": []},
+        [], below=[("Branch", "Account", {}), ("Customer", "Any", {}), ("Customer", "Customer", {}), ("Branch", "Account", {})])
+GUESSED = {"proposed": True, "confidence": 0.4}
+summary("a proposed subclass says so, unless it is asserted as well",
+        {"/ok/edges/0/attributes": None, "/ok/edges/1/attributes": GUESSED, "/ok/edges/2": None},
+        [], below=[("Branch", "Account", {}), ("Branch", "Account", GUESSED), ("Customer", "Account", GUESSED)])
 summary("only the classes asked for", {"/ok/nodes/0/id": BANK + "Customer", "/ok/nodes/1": None, "/ok/edges": []}, [HELD],
         classIris=[BANK + "Customer"])
 

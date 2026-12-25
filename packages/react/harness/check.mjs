@@ -43,6 +43,25 @@ const POLICIES = {
 // holds. The first expansion fails; the answers after it do not. `sources` is what listing them gives.
 const asked = [];
 let sources = 200;
+/** The classes of the source, and how many instances they have: null if that is not known. */
+let classes = [["Account", 3]];
+/** Counting fails, or loading several classes at once does. */
+let [uncounted, unlinked] = [false, false];
+const bank = { id: "b1", label: "First Bank", class: "Bank", locator: { classIri: "Bank", keys: { number: 1 } } };
+const summary = () => ({
+  nodes: classes.map(([id, n]) => ({ id, label: id, class: id, ...(n === null ? { attributeState: { instanceCount: "partial" } } : { attributes: { instanceCount: n } }) })),
+  edges: classes.length === 1 ? [] : [
+    { id: "s1", source: "Savings", target: "Account", property: "http://www.w3.org/2000/01/rdf-schema#subClassOf", label: "Subclass of" },
+    { id: "s2", source: "Account", target: "Bank", property: "heldAt", label: "Held at" },
+  ],
+  meta: { abstractionLevel: "classSummary" },
+});
+/** Puts the accounts in the place of their class. */
+async function openAccounts(page) {
+  await page.waitForFunction(() => window.__cgvArena?.ids().includes("Account"), null, { timeout: 15000 });
+  await page.evaluate(() => window.__cgvArena.select("Account"));
+  await page.getByRole("button", { name: "Show instances", exact: true }).click();
+}
 /** What the answer about a1 says it leaves out. */
 let without = {};
 const account = (n) => ({ id: `a${n}`, label: `Account ${n}`, class: "Account", ...(n === 3 ? { identityKind: "ephemeral" } : { locator: { classIri: "Account", keys: { number: n }, sourceId: "bank/1" } }) });
@@ -61,10 +80,19 @@ function expanded({ seeds, propertyIris }) {
 const ANSWERS = {
   "": () => (sources === 200 ? [200, [{ backendKind: "check", sourceId: "bank/1", displayName: "Bank", ontologyRef: { system: "external", ontology_id: "bank", version: "1" } }]] : [sources, {}]),
   "/bank%2F1/ontology": () => [200, {
-    ref: { system: "external", ontology_id: "bank", version: "1" }, subClassEdges: [], classes: [{ iri: "Account", label: "Account" }],
+    ref: { system: "external", ontology_id: "bank", version: "1" }, subClassEdges: [], classes: classes.map(([iri]) => ({ iri, label: iri })),
     properties: ["Transfers to", "Refers to"].map((label) => ({ iri: label === "Refers to" ? "refersTo" : "transfersTo", label, kind: "object", domain: ["Account"], range: ["Account"] })),
   }],
-  "/bank%2F1/load": () => view([1, 2, 3], [transfer(1, 2)], { withheldSources: 2 }),
+  "/bank%2F1/load": ({ abstractionLevel, classIris }) => {
+    if (abstractionLevel === "classSummary") return uncounted ? [504, { code: "TIMEOUT", message: "The source gave no answer within 15 seconds." }] : [200, summary()];
+    if (classIris.join() === "Branch") return [200, { nodes: [{ id: "r1", label: "Main Street", class: "Branch" }], edges: [], meta: { abstractionLevel: "instance" } }];
+    const nothing = { nodes: [], edges: [], meta: { abstractionLevel: "instance" } };
+    if (classIris.join() === "Savings") return [200, { ...nothing, meta: { ...nothing.meta, partial: true, failedSources: ["crm"] } }];
+    if (classIris.join() === "Bank") return [200, { ...nothing, nodes: [bank] }];
+    if (classIris.length > 1 && unlinked) return [429, { code: "RATE_LIMITED", message: "Too many requests." }];
+    const [, answer] = view([1, 2, 3], [transfer(1, 2)], { withheldSources: 2 });
+    return [200, !classIris.includes("Bank") ? answer : { ...answer, nodes: [...answer.nodes, bank, ...(classIris.includes("Branch") ? [{ id: "r1", label: "Main Street", class: "Branch" }] : [])], edges: [...answer.edges, { id: "h1", source: "a1", target: "b1", property: "heldAt" }] }];
+  },
   "/bank%2F1/expand": (body) => (asked.filter(({ path }) => path.endsWith("/expand")).length === 1
     ? [504, { code: "TIMEOUT", message: "The source gave no answer within 15 seconds." }]
     : expanded(body)),
@@ -815,6 +843,7 @@ for (const which of ["worker", "allowed"]) {
     await page.mouse.click(at.x, at.y, { button: "right" });
     await page.waitForTimeout(200);
   };
+  await openAccounts(page);
   check(await reach(3) && (await page.locator("h1").innerText()) === "Bank", "live: the page opens on the first source and loads its graph");
   check(await says("2 sources withheld by policy") && !(await says(/Showing the first/)), "live: what the source says of its answer is shown");
   await select("a3");
@@ -872,6 +901,7 @@ for (const which of ["worker", "allowed"]) {
   const { page } = await open("worker", "arena.html?live");
   const reach = (nodes) => page.waitForFunction((n) => window.__cgvArena?.nodes === n && window.__cgvArena.settled, nodes, { timeout: 15000 }).then(() => true, () => false);
   const expand = page.getByRole("button", { name: "Expand", exact: true });
+  await openAccounts(page);
   await reach(3);
   without = { failedSources: ["crm"], partial: true };
   await page.evaluate(() => window.__cgvArena.select("a1"));
@@ -895,6 +925,102 @@ for (const which of ["worker", "allowed"]) {
   await page.waitForFunction(() => window.__cgvArena.ids().includes("a5"), null, { timeout: 5000 }).catch(() => {});
   const { ids, error } = await page.evaluate(() => ({ ids: window.__cgvArena.ids().sort(), error: window.__cgvArena.error }));
   check(error === null && same(ids, ["a1", "a2", "a3", "a5"]), "live: an answer that arrives along with an undo is added to what the undo leaves");
+  await page.close();
+}
+{
+  classes = [["Account", 1200], ["Bank", 1], ["Branch", 1], ["Savings", null], ["Vault", 0]];
+  const { page } = await open("worker", "arena.html?live");
+  const ids = () => page.evaluate(() => window.__cgvArena.ids().sort());
+  const reach = (wanted) => page.waitForFunction((text) => window.__cgvArena?.ids().sort().join() === text && window.__cgvArena.settled, wanted, { timeout: 15000 }).then(() => true, () => false);
+  const select = (id) => page.evaluate((id) => window.__cgvArena.select(id), id);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const start = "Account,Bank,Branch,Savings,Vault";
+  check(await reach(start) && (await page.locator("#status").innerText()).startsWith("5 classes, 2 edges"), "classes: the page opens on the classes and what links them");
+  check(await button("All classes").isDisabled() && (await page.getByText("Subclass of").count()) > 0, "classes: the legend names the link to a parent class");
+  await select("Account");
+  check((await page.getByText("1,200", { exact: true }).count()) === 1 && (await button("Collapse").count()) === 0, "classes: the panel says how many instances there are");
+  await shot(page, "9-classes");
+  await select("Savings");
+  check((await page.getByText("Not counted", { exact: true }).count()) === 1 && await button("Show instances").isEnabled(), "classes: one that was not counted says so, and can be opened");
+  await select("Vault");
+  check(await button("Show instances").isDisabled(), "classes: an empty one cannot be opened");
+
+  const at = await page.evaluate(() => window.__cgvArena.screen("Account"));
+  await page.mouse.click(at.x, at.y, { button: "right" });
+  const items = await page.getByRole("menuitem").allInnerTexts();
+  check(items.includes("Show instances") && !items.some((item) => /Expand|Collapse|Transfers/.test(item)), `classes: the menu offers what a class can do (${items.join(", ")})`);
+  await page.getByRole("menuitem", { name: "Show instances" }).click();
+  check(await reach("Bank,Branch,Savings,Vault,a1,a2,a3"), "classes: the instances take the place of their class, and the other classes stay");
+  check((await page.locator("#status").innerText()).startsWith("4 classes, 3 nodes, 1 edge"), "classes: the status counts classes and nodes apart");
+  await select("Bank");
+  await button("Show instances").click();
+  await reach("Branch,Savings,Vault,a1,a2,a3,b1");
+  check((await page.evaluate(() => window.__cgvArena.edgeList())).some(({ source, target }) => source === "a1" && target === "b1"), "classes: instances of two classes are linked");
+  await button("Undo").click();
+  check(await reach("Bank,Branch,Savings,Vault,a1,a2,a3"), "classes: undo puts a class back in one step");
+  await button("All classes").click();
+  check(await reach(start) && (await page.evaluate(() => window.__cgvArena.edges)) === 2 && (await page.getByText(/withheld by policy/).count()) === 0, "classes: one button goes back to all of them, and their notice");
+  await button("Undo").click();
+  check(await reach("Bank,Branch,Savings,Vault,a1,a2,a3"), "classes: and undo returns to the instances");
+
+  const loads = () => asked.filter(({ path, body }) => path.endsWith("/load") && body.classIris).length;
+  unlinked = true;
+  await select("Bank");
+  await button("Show instances").click();
+  check(await reach("Branch,Savings,Vault,a1,a2,a3,b1") && (await page.getByText("Some sources gave no answer").count()) === 1, "classes: without the links the instances are there, and the page says something is missing");
+  unlinked = false;
+  await select("Branch");
+  await button("Show instances").click();
+  await reach("Savings,Vault,a1,a2,a3,b1,r1");
+  check((await page.evaluate(() => window.__cgvArena.edgeList())).some(({ source, target }) => source === "a1" && target === "b1") && (await page.getByText("Some sources gave no answer").count()) === 0, "classes: links that come later are drawn, and the notice goes");
+  await button("Undo").click();
+  await reach("Branch,Savings,Vault,a1,a2,a3,b1");
+  await select("Savings");
+  await button("Show instances").click();
+  await page.getByText(/could not be loaded/).waitFor({ timeout: 5000 }).catch(() => {});
+  check((await page.getByText("Instances of Savings could not be loaded. No answer from crm.").count()) === 1 && (await ids()).includes("Savings"), "classes: one that could not be loaded is not said to be empty");
+
+  await button("All classes").click();
+  await reach(start);
+  const before = loads();
+  await select("Bank");
+  await button("Show instances").click();
+  await reach("Account,Branch,Savings,Vault,b1");
+  check(loads() - before === 1 && (await page.getByText("Some sources gave no answer").count()) === 0, "classes: one opened on its own is not loaded with those of before");
+  await button("Undo").click();
+  await reach(start);
+  await page.evaluate(() => window.__cgvArena.select("Account"));
+  const spot = await page.evaluate(() => window.__cgvArena.screen("Savings"));
+  await page.keyboard.down("Shift");
+  await page.mouse.click(spot.x, spot.y);
+  await page.keyboard.up("Shift");
+  await button("Show instances").click();
+  await reach("Bank,Branch,Savings,Vault,a1,a2,a3");
+  check((await page.getByText("No instances of Savings to show, with 2 sources withheld by policy.").count()) === 1 && loads() - before === 2, "classes: of several opened together, one without instances stays and is named");
+
+  await page.evaluate(() => window.__cgvArena.select("a1"));
+  for (const id of ["a2", "a3"]) {
+    const place = await page.evaluate((id) => window.__cgvArena.screen(id), id);
+    await page.keyboard.down("Shift");
+    await page.mouse.click(place.x, place.y);
+    await page.keyboard.up("Shift");
+  }
+  const place = await page.evaluate(() => window.__cgvArena.screen("a1"));
+  await page.mouse.click(place.x, place.y, { button: "right" });
+  await page.getByRole("menuitem", { name: "Remove from view" }).click();
+  const emptied = await reach("Bank,Branch,Savings,Vault");
+  check(emptied && (await page.getByText("2 sources withheld by policy", { exact: true }).count()) === 0, "classes: with no instances left, no notice is about them");
+  await page.close();
+}
+{
+  uncounted = true;
+  const { page } = await open("worker", "arena.html?live");
+  const there = await page.waitForFunction(() => window.__cgvArena?.ids().sort().join() === "Account,Bank,Branch,Savings,Vault", null, { timeout: 15000 }).then(() => true, () => false);
+  await page.evaluate(() => window.__cgvArena.select("Account"));
+  check(there && (await page.getByText("The source gave no answer within 15 seconds.").count()) === 1 && (await page.getByText("Not counted", { exact: true }).count()) === 1, "classes: they are there even if counting them fails, and the page says why");
+  await page.getByRole("button", { name: "Show instances", exact: true }).click();
+  check(await page.waitForFunction(() => window.__cgvArena.ids().includes("a1"), null, { timeout: 5000 }).then(() => true, () => false), "classes: and can be opened");
+  uncounted = false;
   await page.close();
 }
 {

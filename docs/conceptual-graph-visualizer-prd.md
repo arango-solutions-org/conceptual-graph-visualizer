@@ -171,7 +171,8 @@ algorithm for large graphs. It does not remove circular or grid.
 `GraphView.meta.abstractionLevel` is `"classSummary"` or `"instance"`.
 A class-summary view is one node per ontology class, with counts and
 coverage taken from ASA or CSI statistics (`instanceCount`,
-`uncoveredFraction`), and one aggregated edge per relationship. Reciprocal
+`uncoveredFraction`), one aggregated edge per relationship, and one edge from
+each subclass to its parent, whose count includes it. Reciprocal
 pairs declared with `owl:inverseOf` draw as one edge. Where the ontology has
 no count, `ArangoSparqlBackend` counts. A count that cannot be had is
 `partial`, and a relationship without a known domain and range is reported.
