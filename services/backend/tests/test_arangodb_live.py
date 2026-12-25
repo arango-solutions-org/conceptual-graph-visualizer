@@ -183,6 +183,8 @@ def test_the_class_summary_counts(backends: Backends) -> None:
     counts = {local(n.id): (n.attributes or {})["instanceCount"] for n in view.nodes}
     assert counts == {"Account": 4, "CheckingAccount": 2, "SavingsAccount": 2, "Customer": 3}
     assert [(local(e.source), e.label, local(e.target)) for e in view.edges] == [
+        ("CheckingAccount", "Subclass of", "Account"),
+        ("SavingsAccount", "Subclass of", "Account"),
         ("Account", "Has customer", "Customer"),
         ("Account", "transfersTo", "Account"),
     ]

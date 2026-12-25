@@ -6,6 +6,7 @@ import { Maximize2, Minimize2, Pin, PinOff } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { GraphDetailPanel, ShapeSwatch, type ResolvedGraph } from "../src/index.js";
+import type { ClassNode } from "./source.js";
 
 interface Look {
   shape: NodeShape;
@@ -30,8 +31,23 @@ function looksOf(graph: ResolvedGraph | null): Map<string, Look> {
 
 const FIRST_LINKS = 6;
 
-export function NodePanel({ node, graph, ontology, nodes, touching, known, canExpand, pinned, onExpand, onCollapse, onUnpin, onGoTo }: {
+/** A class as the panel shows it: how many instances it has, and how much of it they leave out. */
+function described({ node, count }: ClassNode): GraphNode {
+  const uncovered = node.attributes?.uncoveredFraction;
+  return {
+    ...node,
+    attributes: {
+      Instances: count === null ? "Not counted" : count.toLocaleString("en-US"),
+      ...(typeof uncovered === "number" ? { Uncovered: `${Math.round(uncovered * 100)}%` } : {}),
+    },
+    attributeState: {},
+  };
+}
+
+export function NodePanel({ node, whole, graph, ontology, nodes, touching, known, canExpand, pinned, onExpand, onCollapse, onUnpin, onGoTo }: {
   node: GraphNode | undefined;
+  /** Set if the node stands for a class. */
+  whole: ClassNode | undefined;
   graph: ResolvedGraph | null;
   ontology: OntologyModel;
   /** Every known node, on screen or not. */
@@ -49,8 +65,9 @@ export function NodePanel({ node, graph, ontology, nodes, touching, known, canEx
   const [all, setAll] = useState(false);
   useEffect(() => setAll(false), [node?.id]);
   const looks = useMemo(() => looksOf(graph), [graph]);
+  const element = useMemo(() => (whole ? described(whole) : node), [whole, node]);
 
-  if (!node) {
+  if (!node || !element) {
     return (
       <section className="card" aria-label="Node">
         <p className="quiet">Select a node or an edge to see its details.</p>
@@ -63,7 +80,7 @@ export function NodePanel({ node, graph, ontology, nodes, touching, known, canEx
     .filter((edge) => edge.source !== edge.target)
     .map((edge) => {
       const other = edge.source === node.id ? edge.target : edge.source;
-      const how = edge.property ? propertyLabel(edge.property) : "Linked";
+      const how = edge.label ?? (edge.property ? propertyLabel(edge.property) : "Linked");
       return { edge: edge.id, other, name: nodes.get(other)?.label ?? other, how: edge.source === node.id ? how : `${how} (in)`, shown: looks.has(other) };
     })
     .sort((a, b) => Number(b.shown) - Number(a.shown) || a.how.localeCompare(b.how) || a.name.localeCompare(b.name));
@@ -72,15 +89,15 @@ export function NodePanel({ node, graph, ontology, nodes, touching, known, canEx
 
   return (
     <section className="card" aria-label="Node">
-      <GraphDetailPanel element={node} ontology={ontology} graph={graph} badge={pinned && <span className="badge">Pinned</span>}>
+      <GraphDetailPanel element={element} ontology={ontology} graph={graph} badge={pinned ? <span className="badge">Pinned</span> : whole && <span className="badge">Class</span>}>
         <div className="actions">
-          <button type="button" className="button primary" disabled={!canExpand} onClick={() => onExpand(node.id)}><Maximize2 />Expand</button>
-          <button type="button" className="button secondary" disabled={onScreen === 0} onClick={() => onCollapse(node.id)}><Minimize2 />Collapse</button>
+          <button type="button" className="button primary" disabled={!canExpand} onClick={() => onExpand(node.id)}><Maximize2 />{whole ? "Show instances" : "Expand"}</button>
+          {!whole && <button type="button" className="button secondary" disabled={onScreen === 0} onClick={() => onCollapse(node.id)}><Minimize2 />Collapse</button>}
           {pinned && <button type="button" className="button secondary" onClick={() => onUnpin(node.id)}><PinOff />Unpin</button>}
         </div>
       </GraphDetailPanel>
       <h3 className="section-title">
-        Neighbors <span className="count">{known === "all" ? `${onScreen} of ${neighbours.size} shown` : known === "first" ? `First ${neighbours.size}, ${onScreen} shown` : `${onScreen} shown`}</span>
+        {whole ? "Linked classes" : "Neighbors"} <span className="count">{known === "all" ? `${onScreen} of ${neighbours.size} shown` : known === "first" ? `First ${neighbours.size}, ${onScreen} shown` : `${onScreen} shown`}</span>
       </h3>
       <ul className="links">
         {(all ? links : links.slice(0, FIRST_LINKS)).map((link) => {
@@ -103,8 +120,10 @@ export function NodePanel({ node, graph, ontology, nodes, touching, known, canEx
   );
 }
 
-export function SelectionPanel({ ids, graph, ontology, nodes, canExpand, allPinned, onExpand, onPin, onUnpin, onClear, onSelect }: {
+export function SelectionPanel({ ids, classes, graph, ontology, nodes, canExpand, allPinned, onExpand, onPin, onUnpin, onClear, onSelect }: {
   ids: ReadonlySet<string>;
+  /** All of them stand for a class. */
+  classes: boolean;
   graph: ResolvedGraph | null;
   ontology: OntologyModel;
   nodes: ReadonlyMap<string, GraphNode>;
@@ -124,9 +143,9 @@ export function SelectionPanel({ ids, graph, ontology, nodes, canExpand, allPinn
     .sort((a, b) => a.how.localeCompare(b.how) || a.name.localeCompare(b.name));
   return (
     <section className="card" aria-label="Selection">
-      <h2 className="node-name">{ids.size.toLocaleString("en-US")} nodes</h2>
+      <h2 className="node-name">{ids.size.toLocaleString("en-US")} {classes ? "classes" : "nodes"}</h2>
       <div className="actions">
-        <button type="button" className="button primary" disabled={!canExpand} onClick={onExpand}><Maximize2 />Expand</button>
+        <button type="button" className="button primary" disabled={!canExpand} onClick={onExpand}><Maximize2 />{classes ? "Show instances" : "Expand"}</button>
         {allPinned
           ? <button type="button" className="button secondary" onClick={onUnpin}><PinOff />Unpin</button>
           : <button type="button" className="button secondary" onClick={onPin}><Pin />Pin</button>}

@@ -63,8 +63,9 @@ come back as `meta.refusal`.
 ## Classes on their own
 
 `classSummary(ontology, classIris?)` gives a node per class, with `instanceCount` and
-`uncoveredFraction` where the ontology has them, and an edge per relationship. A relationship that
-does not say which classes it connects is listed in `report.unplaced`.
+`uncoveredFraction` where the ontology has them, an edge per relationship, and an edge from each
+subclass to its parent. A relationship that does not say which classes it connects is listed in
+`report.unplaced`.
 
 `identityKeys(ontology, classIri)` gives the class whose name goes into the ids, and the keys.
 

@@ -22,6 +22,12 @@ export interface Found {
   meta?: GraphViewMeta;
 }
 
+export interface ClassNode {
+  node: GraphNode;
+  /** How many instances it has, or null if they could not be counted. */
+  count: number | null;
+}
+
 export interface GraphSource {
   ontology: OntologyModel;
   styles: Record<string, (layout: LayoutName) => DisplaySpec>;
@@ -32,6 +38,12 @@ export interface GraphSource {
   touching: ReadonlyMap<string, readonly GraphEdge[]>;
   /** How many nodes there are, if that is known. */
   total: number | null;
+  /** The classes, if the page opens on them: one node for each, its id the class's IRI. */
+  classes: ReadonlyMap<string, ClassNode>;
+  /** What the summary said of itself, for when the page goes back to it. */
+  summary: () => GraphViewMeta | undefined;
+  /** Some instances of a class. */
+  instances: (classIri: string) => Promise<Found>;
   /** What the button of an empty page says. */
   startLabel: string;
   start: () => Promise<Found & { select?: string }>;
@@ -105,6 +117,9 @@ export function madeUp(size: number): GraphSource {
     edges: known.edges,
     touching: known.touching,
     total: view.nodes.length,
+    classes: new Map(),
+    summary: () => undefined,
+    instances: async () => ({ ids: [] }),
     startLabel: "Add first bank",
     // The first bank and the accounts held there.
     start: async () => {
@@ -118,11 +133,23 @@ export function madeUp(size: number): GraphSource {
   };
 }
 
-const FIRST_LOAD = 100;
+const INSTANCES = 100;
+/** The most that one load is asked for. */
+const MOST = 1000;
 const NEIGHBOURS = 100;
+
+const SUB_CLASS_OF = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
+/** Set on the nodes that stand for a class, so that the style can tell them from instances. */
+export const WHOLE_CLASS = "wholeClass";
+
+const failed = (meta: GraphViewMeta | undefined) =>
+  meta?.refusal !== undefined || meta?.admissionRefusal !== undefined || (meta?.failedSources ?? []).length > 0;
 
 export function live(service: GraphService, sourceId: string, ontology: OntologyModel): GraphSource {
   const known = new Known();
+  const classes = new Map<string, ClassNode>();
+  let summary: GraphViewMeta | undefined;
+  const opened = new Map<string, Found>();
   /** Not all of it came: it was cut short, or the source could not look everywhere. */
   const incomplete = (said: GraphViewMeta) => said.truncated !== undefined || said.partial === true;
   /** What each question about one node was answered with, by the node and the relationship. */
@@ -148,7 +175,12 @@ export function live(service: GraphService, sourceId: string, ontology: Ontology
         ontologyRef: ontology.ref,
         palette: { mode: "treeColors", theme: "dark", seed: 7 },
         layout: { algorithm, seed: 7 },
-        styles: { defaults: { nodeSize: 10, nodeSizeByDegree: { factor: 0.3, max: 3 } }, classes: {}, relationships: {}, rules: [] },
+        styles: {
+          defaults: { nodeSize: 10, nodeSizeByDegree: { factor: 0.3, max: 3 } },
+          classes: {},
+          relationships: { [SUB_CLASS_OF]: { lineStyle: "dotted" } },
+          rules: [{ id: "class", label: "Whole class", scope: "node", when: { property: WHOLE_CLASS, op: "notNull" }, apply: { size: 14 } }],
+        },
       }),
     },
     actions: [],
@@ -156,8 +188,33 @@ export function live(service: GraphService, sourceId: string, ontology: Ontology
     edges: known.edges,
     touching: known.touching,
     total: null,
-    startLabel: "Load graph",
-    start: async () => take(await service.load(sourceId, { limit: FIRST_LOAD })),
+    classes,
+    summary: () => summary,
+    instances: async (classIri) => {
+      const before = opened.get(classIri);
+      if (before) return before;
+      const others = [...opened.keys()];
+      const [view, together] = await Promise.all([
+        service.load(sourceId, { classIris: [classIri], limit: INSTANCES }),
+        // An answer has the links among its own nodes. This one has those to the classes opened before.
+        others.length === 0 ? null : service.load(sourceId, { classIris: [classIri, ...others], limit: Math.min(INSTANCES * (others.length + 1), MOST) }),
+      ]);
+      if (together) known.add(together);
+      const found = take(view);
+      if (together?.meta) found.meta = merged(found.meta, together.meta);
+      if (!failed(found.meta)) opened.set(classIri, found);
+      return found;
+    },
+    startLabel: "Show classes",
+    start: async () => {
+      const view = await service.load(sourceId, { abstractionLevel: "classSummary" });
+      for (const node of view.nodes) {
+        const count = node.attributes?.instanceCount;
+        classes.set(node.id, { node, count: typeof count === "number" ? count : null });
+      }
+      summary = view.meta;
+      return take(view);
+    },
     around: async (ids, property) => {
       const open = ids.filter((id) => !answerTo(id, property) && locator(id) !== undefined);
       const found = (): Found => {
@@ -174,12 +231,12 @@ export function live(service: GraphService, sourceId: string, ontology: Ontology
       const meta = view.meta ?? { abstractionLevel: "instance" as const };
       // Cut short, an answer about several nodes does not say which of them has more.
       // One that failed in part may succeed the next time.
-      const failed = meta.refusal !== undefined || meta.admissionRefusal !== undefined || (meta.failedSources ?? []).length > 0;
-      if (!failed && (open.length === 1 || !meta.truncated)) for (const id of open) answers.set(key(id, property), meta);
+      if (!failed(meta) && (open.length === 1 || !meta.truncated)) for (const id of open) answers.set(key(id, property), meta);
       const all = found();
       return { ids: all.ids, meta: all.meta ? merged(all.meta, meta) : meta };
     },
     known: (id, property) => {
+      if (classes.has(id)) return "all";
       const said = answerTo(id, property);
       return !said ? "no" : incomplete(said) ? "first" : "all";
     },
