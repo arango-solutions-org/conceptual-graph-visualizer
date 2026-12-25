@@ -2,6 +2,8 @@
 // Either way the page knows some nodes and edges, shows some of those, and asks for more.
 
 import {
+  classSummary,
+  getNodeClasses,
   type ConceptualActionDef,
   type DisplaySpec,
   type EntityLocator,
@@ -11,6 +13,7 @@ import {
   type GraphView,
   type GraphViewMeta,
   type OntologyModel,
+  type RefusalInfo,
 } from "@cgv/core";
 
 import { accountSpec, actions, answer, makeView, ontology as accounts, specs, type LayoutName } from "./data.js";
@@ -42,11 +45,11 @@ export interface GraphSource {
   classes: ReadonlyMap<string, ClassNode>;
   /** What the summary said of itself, for when the page goes back to it. */
   summary: () => GraphViewMeta | undefined;
-  /** Some instances of a class. */
-  instances: (classIri: string) => Promise<Found>;
+  /** Some instances of these classes. `missing` are the classes that it has none of. */
+  instances: (classIris: readonly string[]) => Promise<Found & { missing: string[] }>;
   /** What the button of an empty page says. */
   startLabel: string;
-  start: () => Promise<Found & { select?: string }>;
+  start: () => Promise<Found & { select?: string; problem?: RefusalInfo }>;
   /** The neighbours of some nodes, or where one relationship leads from them. */
   around: (ids: readonly string[], property?: string) => Promise<Found>;
   /** Whether a node's neighbours, or those along one relationship, are known: all, maybe not
@@ -119,7 +122,7 @@ export function madeUp(size: number): GraphSource {
     total: view.nodes.length,
     classes: new Map(),
     summary: () => undefined,
-    instances: async () => ({ ids: [] }),
+    instances: async () => ({ ids: [], missing: [] }),
     startLabel: "Add first bank",
     // The first bank and the accounts held there.
     start: async () => {
@@ -135,7 +138,7 @@ export function madeUp(size: number): GraphSource {
 
 const INSTANCES = 100;
 /** The most that one load is asked for. */
-const MOST = 1000;
+const MOST = 2000;
 const NEIGHBOURS = 100;
 
 const SUB_CLASS_OF = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
@@ -149,7 +152,12 @@ export function live(service: GraphService, sourceId: string, ontology: Ontology
   const known = new Known();
   const classes = new Map<string, ClassNode>();
   let summary: GraphViewMeta | undefined;
-  const opened = new Map<string, Found>();
+  /** The classes whose instances have been asked for, and what came. */
+  const opened = new Set<string>();
+  const loaded = new Set<string>();
+  let turn: Promise<unknown> = Promise.resolve();
+  /** The most rows that one of those answers can have of one class. */
+  let deepest = INSTANCES;
   /** Not all of it came: it was cut short, or the source could not look everywhere. */
   const incomplete = (said: GraphViewMeta) => said.truncated !== undefined || said.partial === true;
   /** What each question about one node was answered with, by the node and the relationship. */
@@ -164,6 +172,44 @@ export function live(service: GraphService, sourceId: string, ontology: Ontology
   const take = (view: GraphView): Found => {
     known.add(view);
     return { ids: view.nodes.map((node) => node.id), ...(view.meta ? { meta: view.meta } : {}) };
+  };
+  const below = (iri: string): Set<string> => {
+    const found = new Set([iri]);
+    // A set also goes through what is added to it on the way.
+    for (const each of found) for (const edge of ontology.subClassEdges ?? []) if (edge.superClass === each) found.add(edge.subClass);
+    return found;
+  };
+  /**
+   * The links between the instances of all open classes: an answer has only those among its own
+   * nodes. Returns the nodes whose links are known now.
+   */
+  const link = async (all: readonly string[]): Promise<Set<string>> => {
+    // The backend shares the limit among the classes and their subclasses.
+    const shares = new Set(all.flatMap((iri) => [...below(iri)])).size;
+    try {
+      const view = await service.load(sourceId, { classIris: [...all], limit: Math.min(deepest * shares, MOST) });
+      known.add(view);
+      return new Set(failed(view.meta) ? [] : view.nodes.map((node) => node.id));
+    } catch {
+      return new Set();
+    }
+  };
+  const instances = async (iris: readonly string[]): Promise<Found & { missing: string[] }> => {
+    const limit = Math.min(INSTANCES * iris.length, MOST);
+    deepest = Math.max(deepest, limit);
+    const others = [...opened].filter((iri) => !iris.includes(iri));
+    const [view, links] = await Promise.all([
+      service.load(sourceId, { classIris: [...iris], limit }),
+      others.length === 0 ? null : link([...others, ...iris]),
+    ]);
+    const { ids, meta = { abstractionLevel: "instance" as const } } = take(view);
+    const classesOf = new Set(view.nodes.flatMap(getNodeClasses));
+    const missing = iris.filter((iri) => [...below(iri)].every((each) => !classesOf.has(each)));
+    for (const iri of iris) if (!missing.includes(iri)) opened.add(iri);
+    for (const id of ids) loaded.add(id);
+    // The instances are here either way. Whether all their links are is what the notice says.
+    const linked = links === null || [...loaded].every((id) => links.has(id));
+    return { ids, missing, meta: linked ? meta : { ...meta, partial: true } };
   };
   return {
     ontology,
@@ -190,30 +236,26 @@ export function live(service: GraphService, sourceId: string, ontology: Ontology
     total: null,
     classes,
     summary: () => summary,
-    instances: async (classIri) => {
-      const before = opened.get(classIri);
-      if (before) return before;
-      const others = [...opened.keys()];
-      const [view, together] = await Promise.all([
-        service.load(sourceId, { classIris: [classIri], limit: INSTANCES }),
-        // An answer has the links among its own nodes. This one has those to the classes opened before.
-        others.length === 0 ? null : service.load(sourceId, { classIris: [classIri, ...others], limit: Math.min(INSTANCES * (others.length + 1), MOST) }),
-      ]);
-      if (together) known.add(together);
-      const found = take(view);
-      if (together?.meta) found.meta = merged(found.meta, together.meta);
-      if (!failed(found.meta)) opened.set(classIri, found);
-      return found;
+    instances: (iris) => {
+      // One at a time, so that each knows which classes are open already.
+      const next = turn.then(() => instances(iris));
+      turn = next.catch(() => {});
+      return next;
     },
     startLabel: "Show classes",
     start: async () => {
-      const view = await service.load(sourceId, { abstractionLevel: "classSummary" });
+      let problem: RefusalInfo | undefined;
+      const view: GraphView = await service.load(sourceId, { abstractionLevel: "classSummary" }).catch((thrown: unknown) => {
+        // The classes are known without their counts, and can be opened all the same.
+        problem = { code: "NOT_COUNTED", message: thrown instanceof Error ? thrown.message : String(thrown) };
+        return classSummary(ontology);
+      });
       for (const node of view.nodes) {
         const count = node.attributes?.instanceCount;
         classes.set(node.id, { node, count: typeof count === "number" ? count : null });
       }
       summary = view.meta;
-      return take(view);
+      return { ...take(view), ...(problem ? { problem } : {}) };
     },
     around: async (ids, property) => {
       const open = ids.filter((id) => !answerTo(id, property) && locator(id) !== undefined);

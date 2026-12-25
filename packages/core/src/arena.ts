@@ -20,6 +20,8 @@ export interface ArenaNodeDelta {
   provenance?: ProvenanceInfo;
   x?: number;
   y?: number;
+  /** `x` and `y` are only where a force layout starts from. Without it they count as laid out. */
+  provisional?: boolean;
 }
 
 export interface ArenaEdgeDelta {

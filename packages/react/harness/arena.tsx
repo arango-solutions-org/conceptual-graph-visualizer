@@ -266,12 +266,14 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
             if (!linked.has(edge.id) && present.has(edge.source) && present.has(edge.target)) links.set(edge.id, edge);
           }
         }
-        const both = said ? merged(meta, said) : meta;
+        // What was left out of nodes that are all gone says nothing about these.
+        const held = nodes.some(({ id }) => !source.classes.has(id));
+        const both = said ? merged(held ? meta : undefined, said) : meta;
         const news = asText(both) !== asText(meta);
         if (fresh.length === 0 && links.size === 0 && gone.length === 0 && !news) return null;
         return {
           removeNodeIds: gone,
-          upsertNodes: fresh.map((id, i) => ({ ...delta(id), ...(place ? spread(place, i) : {}) })),
+          upsertNodes: fresh.map((id, i) => ({ ...delta(id), ...(place ? { ...spread(place, i), provisional: true } : {}) })),
           upsertEdges: [...links.values()].map((edge) => edgeDelta(edge, ontology)),
           anchorSeedIds: anchors.filter((id) => present.has(id)),
           ...(news ? { meta: { ...both } } : {}),
@@ -324,12 +326,18 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
 
   /** Puts some of its instances in the place of each class. */
   const open = useCallback(async (...iris: string[]) => {
-    for (const iri of iris) {
-      const found = await ask(() => source.instances(iri));
-      if (!found) return;
-      if (found.ids.length > 0) await add(found.ids, [], found.meta, [iri]);
-      else setProblem(found.meta?.refusal ?? { code: "EMPTY", message: `${source.nodes.get(iri)?.label ?? iri} has no instances to show.` });
-    }
+    const found = await ask(() => source.instances(iris));
+    if (!found) return;
+    const { ids, missing, meta: said } = found;
+    if (ids.length > 0) await add(ids, [], said, iris.filter((iri) => !missing.includes(iri)));
+    if (missing.length === 0) return;
+    const names = missing.map((iri) => source.nodes.get(iri)?.label ?? iri).join(", ");
+    setProblem(said?.refusal ?? said?.admissionRefusal ?? {
+      code: "NO_INSTANCES",
+      message: said?.failedSources?.length ? `Instances of ${names} could not be loaded. No answer from ${said.failedSources.join(", ")}.`
+        : said?.partial || said?.truncated ? `The answer was incomplete and had no instances of ${names}.`
+        : `There are no instances of ${names} to show.`,
+    });
   }, [ask, source, add]);
 
   const begin = useCallback(async () => {
@@ -337,6 +345,7 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
     if (!found) return;
     await add(found.ids, found.select ? [found.select] : [], found.meta);
     setSelected(found.select ?? null);
+    if (found.problem) setProblem(found.problem);
   }, [ask, source, add, setSelected]);
 
   /** Selects a neighbour and centres on it, adding it first if it is not on screen. */
@@ -525,11 +534,12 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
   const wholes = [...shown].filter((id) => source.classes.has(id)).length;
   const single = shown.size - wholes;
   // How many are shown changes with every change to the graph, not only with an answer.
-  const banner = meta?.truncated ? { ...meta, truncated: { shown: single, reason: meta.truncated.reason } } : meta ?? null;
+  const banner = wholes > 0 && single === 0 ? source.summary() ?? null
+    : meta?.truncated ? { ...meta, truncated: { shown: single, reason: meta.truncated.reason } } : meta ?? null;
   const count = (n: number) => n.toLocaleString("en-US");
   const status = [
     ...(wholes > 0 ? [`${count(wholes)} ${wholes === 1 ? "class" : "classes"}`] : []),
-    ...(wholes > 0 && single === 0 ? [] : [`${count(single)}${source.total === null ? "" : ` of ${count(source.total)}`} nodes`]),
+    ...(wholes > 0 && single === 0 ? [] : [`${count(single)}${source.total === null ? "" : ` of ${count(source.total)}`} ${single === 1 && source.total === null ? "node" : "nodes"}`]),
     `${count(shownEdges.size)} ${shownEdges.size === 1 ? "edge" : "edges"}`,
     ...(waiting > 0 ? ["loading"] : []),
     ...(arena.settled ? [] : ["arranging"]),

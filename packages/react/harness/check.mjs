@@ -45,6 +45,8 @@ const asked = [];
 let sources = 200;
 /** The classes of the source, and how many instances they have: null if that is not known. */
 let classes = [["Account", 3]];
+/** Counting fails, or loading several classes at once does. */
+let [uncounted, unlinked] = [false, false];
 const bank = { id: "b1", label: "First Bank", class: "Bank", locator: { classIri: "Bank", keys: { number: 1 } } };
 const summary = () => ({
   nodes: classes.map(([id, n]) => ({ id, label: id, class: id, ...(n === null ? { attributeState: { instanceCount: "partial" } } : { attributes: { instanceCount: n } }) })),
@@ -82,10 +84,13 @@ const ANSWERS = {
     properties: ["Transfers to", "Refers to"].map((label) => ({ iri: label === "Refers to" ? "refersTo" : "transfersTo", label, kind: "object", domain: ["Account"], range: ["Account"] })),
   }],
   "/bank%2F1/load": ({ abstractionLevel, classIris }) => {
-    if (abstractionLevel === "classSummary") return [200, summary()];
-    if (classIris.join() === "Bank") return [200, { nodes: [bank], edges: [], meta: { abstractionLevel: "instance" } }];
+    if (abstractionLevel === "classSummary") return uncounted ? [504, { code: "TIMEOUT", message: "The source gave no answer within 15 seconds." }] : [200, summary()];
+    const nothing = { nodes: [], edges: [], meta: { abstractionLevel: "instance" } };
+    if (classIris.join() === "Savings") return [200, { ...nothing, meta: { ...nothing.meta, partial: true, failedSources: ["crm"] } }];
+    if (classIris.join() === "Bank") return [200, { ...nothing, nodes: [bank] }];
+    if (classIris.length > 1 && unlinked) return [429, { code: "RATE_LIMITED", message: "Too many requests." }];
     const [, answer] = view([1, 2, 3], [transfer(1, 2)], { withheldSources: 2 });
-    return [200, classIris.length === 1 ? answer : { ...answer, nodes: [...answer.nodes, bank], edges: [...answer.edges, { id: "h1", source: "a1", target: "b1", property: "heldAt" }] }];
+    return [200, !classIris.includes("Bank") ? answer : { ...answer, nodes: [...answer.nodes, bank], edges: [...answer.edges, { id: "h1", source: "a1", target: "b1", property: "heldAt" }] }];
   },
   "/bank%2F1/expand": (body) => (asked.filter(({ path }) => path.endsWith("/expand")).length === 1
     ? [504, { code: "TIMEOUT", message: "The source gave no answer within 15 seconds." }]
@@ -956,6 +961,53 @@ for (const which of ["worker", "allowed"]) {
   check(await reach(start) && (await page.evaluate(() => window.__cgvArena.edges)) === 2 && (await page.getByText(/withheld by policy/).count()) === 0, "classes: one button goes back to all of them, and their notice");
   await button("Undo").click();
   check(await reach("Bank,Branch,Savings,a1,a2,a3"), "classes: and undo returns to the instances");
+
+  const loads = () => asked.filter(({ path, body }) => path.endsWith("/load") && body.classIris).length;
+  unlinked = true;
+  await select("Bank");
+  await button("Show instances").click();
+  check(await reach("Branch,Savings,a1,a2,a3,b1") && (await page.getByText("Some sources gave no answer").count()) === 1, "classes: without the links the instances are there, and the page says something is missing");
+  unlinked = false;
+  await select("Savings");
+  await button("Show instances").click();
+  await page.getByText(/could not be loaded/).waitFor({ timeout: 5000 }).catch(() => {});
+  check((await page.getByText("Instances of Savings could not be loaded. No answer from crm.").count()) === 1 && (await ids()).includes("Savings"), "classes: one that could not be loaded is not said to be empty");
+
+  await button("All classes").click();
+  await reach(start);
+  const before = loads();
+  await page.evaluate(() => window.__cgvArena.select("Account"));
+  const spot = await page.evaluate(() => window.__cgvArena.screen("Savings"));
+  await page.keyboard.down("Shift");
+  await page.mouse.click(spot.x, spot.y);
+  await page.keyboard.up("Shift");
+  await button("Show instances").click();
+  await reach("Bank,Branch,Savings,a1,a2,a3");
+  check((await page.getByText(/no instances of Savings/).count()) === 1 && loads() - before <= 2, "classes: of several opened together, one without instances stays and is named");
+
+  await page.evaluate(() => window.__cgvArena.select("a1"));
+  for (const id of ["a2", "a3"]) {
+    const place = await page.evaluate((id) => window.__cgvArena.screen(id), id);
+    await page.keyboard.down("Shift");
+    await page.mouse.click(place.x, place.y);
+    await page.keyboard.up("Shift");
+  }
+  const place = await page.evaluate(() => window.__cgvArena.screen("a1"));
+  await page.mouse.click(place.x, place.y, { button: "right" });
+  await page.getByRole("menuitem", { name: "Remove from view" }).click();
+  const emptied = await reach("Bank,Branch,Savings");
+  check(emptied && (await page.getByText(/withheld by policy/).count()) === 0, "classes: with no instances left, no notice is about them");
+  await page.close();
+}
+{
+  uncounted = true;
+  const { page } = await open("worker", "arena.html?live");
+  const there = await page.waitForFunction(() => window.__cgvArena?.ids().sort().join() === "Account,Bank,Branch,Savings", null, { timeout: 15000 }).then(() => true, () => false);
+  await page.evaluate(() => window.__cgvArena.select("Account"));
+  check(there && (await page.getByText("The source gave no answer within 15 seconds.").count()) === 1 && (await page.getByText("Not counted", { exact: true }).count()) === 1, "classes: they are there even if counting them fails, and the page says why");
+  await page.getByRole("button", { name: "Show instances", exact: true }).click();
+  check(await page.waitForFunction(() => window.__cgvArena.ids().includes("a1"), null, { timeout: 5000 }).then(() => true, () => false), "classes: and can be opened");
+  uncounted = false;
   await page.close();
 }
 {

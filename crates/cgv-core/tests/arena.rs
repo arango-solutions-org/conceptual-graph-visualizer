@@ -771,6 +771,24 @@ fn resolve_can_return_the_full_answer_in_column_order() {
 }
 
 #[test]
+fn a_provisional_position_is_only_where_a_node_starts() {
+    for provisional in [false, true] {
+        let (handle, ids) = settled_tree();
+        let (settled, _) = step(handle, 0);
+        let newcomers: Vec<Value> = (0..20)
+            .map(|i| json!({ "id": format!("m{i:03}"), "x": 5.0 * i as f64, "y": 3.0, "provisional": provisional }))
+            .collect();
+        call("applyDelta", &json!({ "handle": handle, "upsertNodes": newcomers }));
+        assert_eq!(node(handle, "m004")["x"], 20.0);
+        let (after, body) = step(handle, 10);
+        // Ten ticks end a warm run. A cold one goes on, around what is settled.
+        assert_eq!(body["settled"], !provisional);
+        assert_eq!(ids.iter().all(|id| after[id] == settled[id]), provisional);
+        close(handle);
+    }
+}
+
+#[test]
 fn nodes_a_resolve_placed_get_a_full_layout_around_the_settled_ones() {
     // A resolve gives new nodes a position so they can be drawn. The step after it used to take
     // that for a real position and run only a short warm reheat, so newcomers stayed where the
