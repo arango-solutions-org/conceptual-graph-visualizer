@@ -7,7 +7,8 @@ name this machine. To serve others, make an app with `create_app(backend_for=...
 is asking.
 
     CGV_FABRIC_URL       the fabric's service
-    CGV_FABRIC_TOKEN     the bearer token to ask it with, if it needs one
+    CGV_FABRIC_TOKEN     the bearer token to ask it with, if it needs one. Space or a line break
+                         around it, as at the end of a file, is dropped
     CGV_ONTOLOGY         a JSON file with an `OntologyModel`. Without it the ontology is read from
                          the fabric's catalog, where nothing says what an entity is called
     CGV_SOURCE_LABEL     what to call the source. Default "Data fabric"
@@ -34,7 +35,7 @@ def from_environment() -> FastAPI:
     url = given("CGV_FABRIC_URL")
     if not url:
         raise SystemExit("Set CGV_FABRIC_URL.")
-    token = given("CGV_FABRIC_TOKEN")
+    token = (given("CGV_FABRIC_TOKEN") or "").strip()
     client = httpx.Client(
         base_url=url, headers={"Authorization": f"Bearer {token}"} if token else None
     )
