@@ -6,7 +6,7 @@ the [Rust contract core](../../crates/README.md), through the Python extension `
 built from [crates/cgv-py](../../crates/cgv-py). The browser package `@cgv/core` calls the
 same core, so both give the same verdicts and mint the same ids.
 
-[projector.py](src/cgv_backend/projector.py) turns a SPARQL result into a graph, also in the core.
+[projector.py](src/cgv_backend/projector.py) turns a SPARQL result, or the answer of a data fabric, into a graph, also in the core.
 
 ## A graph from ArangoDB
 

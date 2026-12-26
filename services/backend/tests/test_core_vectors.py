@@ -20,7 +20,7 @@ from cgv_backend.identity import (
     mint_conceptual_edge_id,
     mint_conceptual_id,
 )
-from cgv_backend.projector import project_sparql_result
+from cgv_backend.projector import project_cdf_envelope, project_sparql_result
 from cgv_backend.protocol import GraphEdge, GraphNode, GraphView, OntologyModel
 from cgv_backend.summary import class_summary, identity_keys
 from cgv_backend.validator import load_spec_schema, validate_spec
@@ -119,6 +119,17 @@ def test_project_sparql_result(given: dict[str, Any], want: dict[str, Any]) -> N
     )
     got = projection.model_dump(by_alias=True, exclude_unset=True)
     assert got == want
+
+
+@pytest.mark.parametrize(("given", "want"), _recorded("projectCdfEnvelope"))
+def test_project_cdf_envelope(given: dict[str, Any], want: dict[str, Any]) -> None:
+    projection = project_cdf_envelope(
+        OntologyModel.model_validate(given["ontology"]),
+        given["envelope"],
+        catalog=given.get("catalog"),
+        tenant_id=given.get("tenantId"),
+    )
+    assert projection.model_dump(by_alias=True, exclude_unset=True) == want
 
 
 @pytest.mark.parametrize(("given", "want"), _recorded("identityKeys"))

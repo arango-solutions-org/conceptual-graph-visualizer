@@ -7,6 +7,7 @@
 pub mod arena;
 mod arrange;
 pub mod detail;
+pub mod fabric;
 pub mod identity;
 mod layout;
 pub mod ontology;
@@ -16,6 +17,7 @@ pub mod project;
 pub mod resolve;
 pub mod schema;
 pub mod session;
+mod sparql;
 pub mod summary;
 pub mod validate;
 
@@ -234,6 +236,7 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
             text(&project::identity_keys(&k.ontology, &k.class_iri))
         }
         "classSummary" => text(&summary::class_summary(&parse(input)?)),
+        "projectCdfEnvelope" => text(&fabric::project(parse(input)?)),
         "projectSparqlResult" => text(&project::project(parse(input)?)),
         "canonicalOrder" => {
             let g: GraphIn = parse(input)?;

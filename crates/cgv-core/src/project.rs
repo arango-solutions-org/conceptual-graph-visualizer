@@ -19,70 +19,73 @@ use crate::arena::{EDGE_LIMIT, NODE_LIMIT};
 use crate::identity::{find_root_class, key_text, mint_conceptual_edge_id, mint_conceptual_id};
 use crate::ontology::{Ontology, OntologyIndex, PropertyDef};
 
-const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+pub(crate) const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 /// What a store calls its own ids. As an identity key they would put one in a node's id.
 const PHYSICAL_KEYS: [&str; 4] = ["_id", "_key", "_from", "_to"];
 
-type Row = Map<String, Value>;
+pub(crate) type Row = Map<String, Value>;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectIn {
-    ontology: Ontology,
+    pub(crate) ontology: Ontology,
     /// The service's answer to a `graph` run, as it came.
-    result: RunResult,
+    pub(crate) result: RunResult,
     /// The rows of the table that the graph is drawn beside. Only what is behind them is kept.
     #[serde(default)]
-    rows: Option<Vec<Row>>,
+    pub(crate) rows: Option<Vec<Row>>,
     #[serde(default)]
-    tenant_id: Option<String>,
+    pub(crate) tenant_id: Option<String>,
     /// Which source this is. Goes into locators and provenance.
     #[serde(default)]
-    source_id: Option<String>,
+    pub(crate) source_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
-struct RunResult {
+pub(crate) struct RunResult {
     #[serde(default)]
-    bindings: Vec<Row>,
+    pub bindings: Vec<Row>,
     #[serde(default)]
-    truncated: bool,
+    pub truncated: bool,
     /// Columns whose values are all literals of one datatype.
     #[serde(default)]
-    terms: BTreeMap<String, Value>,
+    pub terms: BTreeMap<String, Value>,
     #[serde(default)]
-    graph: Option<Shape>,
+    pub graph: Option<Shape>,
 }
 
 #[derive(Debug, Deserialize)]
-struct Shape {
+pub(crate) struct Shape {
     #[serde(default)]
-    patterns: Vec<Pattern>,
+    pub patterns: Vec<Pattern>,
     /// False when the rows bind only what the query selects, as with a GROUP BY.
     #[serde(default)]
-    widened: Option<bool>,
+    pub widened: Option<bool>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Term {
+pub(crate) enum Term {
     Var(String),
     Iri(String),
     Literal(String),
 }
 
-#[derive(Debug, Deserialize)]
-struct Pattern {
-    subject: Term,
-    predicate: Term,
-    object: Term,
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct Pattern {
+    pub subject: Term,
+    pub predicate: Term,
+    pub object: Term,
     /// What the service says the predicate is. It says `property` of what its schema lacks, too.
     #[serde(default)]
-    kind: Option<String>,
+    pub kind: Option<String>,
     /// For a pattern in an OPTIONAL or a UNION branch: it holds for a row that binds one variable
     /// of each group.
     #[serde(default)]
-    when: Vec<Vec<String>>,
+    pub when: Vec<Vec<String>>,
+    /// For a relationship that a computation found: what it says of it, by property and variable.
+    #[serde(skip)]
+    pub carries: Vec<(String, String)>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -96,15 +99,31 @@ enum Kind {
     Open,
 }
 
+/// By property, then by the value's text: each value once, and in the same order whatever order the
+/// rows came in.
+type Values = BTreeMap<String, BTreeMap<String, Value>>;
+/// By subject, property and object.
+type Links = BTreeMap<(String, String, String), Values>;
+
+fn attributes(values: &Values) -> Map<String, Value> {
+    let one_or_all = |values: &BTreeMap<String, Value>| {
+        let mut all: Vec<Value> = values.values().cloned().collect();
+        if all.len() == 1 {
+            all.remove(0)
+        } else {
+            Value::Array(all)
+        }
+    };
+    values.iter().map(|(property, values)| (property.clone(), one_or_all(values))).collect()
+}
+
 /// One entity of the store, with everything the rows say about it.
 #[derive(Default)]
 struct Entity {
     asserted: BTreeSet<String>,
     /// From the domain and range of the properties it is used with. Counts only without the above.
     implied: BTreeSet<String>,
-    /// By property, then by the value's text: each value once, and in the same order whatever
-    /// order the rows came in.
-    values: BTreeMap<String, BTreeMap<String, Value>>,
+    values: Values,
     /// Properties that it has, with a value that could not be taken over.
     unloaded: BTreeSet<String>,
 }
@@ -159,13 +178,13 @@ pub struct Report {
 
 #[derive(Debug, Serialize)]
 pub struct Projection {
-    nodes: Vec<Value>,
-    edges: Vec<Value>,
-    meta: Value,
-    report: Report,
+    pub(crate) nodes: Vec<Value>,
+    pub(crate) edges: Vec<Value>,
+    pub(crate) meta: Value,
+    pub(crate) report: Report,
 }
 
-fn bound<'a>(row: &'a Row, name: &str) -> Option<&'a Value> {
+pub(crate) fn bound<'a>(row: &'a Row, name: &str) -> Option<&'a Value> {
     row.get(name).filter(|value| !value.is_null())
 }
 
@@ -219,7 +238,7 @@ struct Reader<'a> {
     /// Variables that are the subject of a pattern: RDF has no literal subjects.
     subjects: BTreeSet<&'a str>,
     entities: BTreeMap<String, Entity>,
-    links: BTreeSet<(String, String, String)>,
+    links: Links,
     ambiguous: BTreeMap<String, BTreeSet<(String, String)>>,
     unread: BTreeSet<String>,
     unread_classes: BTreeSet<String>,
@@ -326,7 +345,12 @@ impl<'a> Reader<'a> {
             let Some(object) = self.entity(&pattern.object, row) else { return };
             let class = self.implied(|p| &p.range, &predicate);
             self.note(&object).implied.extend(class);
-            self.links.insert((subject, predicate, object));
+            let said = self.links.entry((subject, predicate, object)).or_default();
+            for (property, name) in &pattern.carries {
+                if let Some(value) = bound(row, name) {
+                    said.entry(property.clone()).or_default().insert(value.to_string(), value.clone());
+                }
+            }
             return;
         }
         let value = match &pattern.object {
@@ -372,13 +396,13 @@ impl<'a> Reader<'a> {
 #[serde(rename_all = "camelCase")]
 pub struct KeyRule {
     #[serde(rename = "rootClass")]
-    root: String,
-    keys: Vec<String>,
+    pub(crate) root: String,
+    pub(crate) keys: Vec<String>,
     /// The declared key is one of the store's own fields, and is not used.
     physical: bool,
 }
 
-fn key_rule(index: &OntologyIndex, edges: &[(String, String)], class: &str) -> KeyRule {
+pub(crate) fn key_rule(index: &OntologyIndex, edges: &[(String, String)], class: &str) -> KeyRule {
     let root = find_root_class(edges, class);
     let keys_of = |iri: &str| index.class(iri).map(|c| c.key_fields.clone()).unwrap_or_default();
     let mut keys = keys_of(&root);
@@ -472,7 +496,7 @@ pub fn project(input: ProjectIn) -> Projection {
             })
             .collect(),
         entities: BTreeMap::new(),
-        links: BTreeSet::new(),
+        links: Links::new(),
         ambiguous: BTreeMap::new(),
         unread: BTreeSet::new(),
         unread_classes: BTreeSet::new(),
@@ -550,8 +574,14 @@ pub fn project(input: ProjectIn) -> Projection {
             }
         }
     }
-    let links: BTreeSet<(String, String, String)> =
-        links.into_iter().map(|(s, p, o)| (ids[&s].clone(), p, ids[&o].clone())).collect();
+    let mut joined = Links::new();
+    for ((subject, property, object), said) in links {
+        let link = joined.entry((ids[&subject].clone(), property, ids[&object].clone())).or_default();
+        for (property, values) in said {
+            link.entry(property).or_default().extend(values);
+        }
+    }
+    let links = joined;
 
     let report = Report {
         rows: rows.len(),
@@ -608,12 +638,7 @@ pub fn project(input: ProjectIn) -> Projection {
             let classes: Vec<String> = entity.classes().iter().filter(|class| !follows(class)).cloned().collect();
             let asserted: Vec<&str> = classes.iter().map(String::as_str).collect();
             let resolution = index.resolve_effective_class(&asserted);
-            let mut attributes = Map::new();
-            for (property, values) in &entity.values {
-                let mut all: Vec<Value> = values.values().cloned().collect();
-                let value = if all.len() == 1 { all.remove(0) } else { Value::Array(all) };
-                attributes.insert(property.clone(), value);
-            }
+            let attributes = attributes(&entity.values);
             // What its class can have and the rows do not hold is not known, which is not the same as
             // not there: a query need not ask, and an OPTIONAL can fail on another of its patterns.
             let asked = expected.entry(classes.clone()).or_insert_with(|| {
@@ -689,7 +714,7 @@ pub fn project(input: ProjectIn) -> Projection {
         .collect();
     let mut edges: Vec<Value> = links
         .iter()
-        .map(|(source, property, target)| {
+        .map(|((source, property, target), said)| {
             let mut edge = json!({
                 "id": mint_conceptual_edge_id(property, source, target, None),
                 "source": source,
@@ -698,6 +723,9 @@ pub fn project(input: ProjectIn) -> Projection {
             });
             if let Some(label) = properties.get(property.as_str()).and_then(|p| p.label.as_ref()) {
                 edge["label"] = json!(label);
+            }
+            if !said.is_empty() {
+                edge["attributes"] = Value::Object(attributes(said));
             }
             if let Some(provenance) = &provenance {
                 edge["provenance"] = provenance.clone();

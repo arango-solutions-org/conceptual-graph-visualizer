@@ -88,6 +88,61 @@ export interface ProjectOptions {
   sourceId?: string;
 }
 
+/** One relationship that holds where two properties have the same value. */
+export interface FabricLink {
+  iri: string;
+  from: string;
+  fromProperty: string;
+  to: string;
+  toProperty: string;
+}
+
+/** A data fabric's catalog, as its `/catalog/manifest` gives it. Other fields are ignored. */
+export interface FabricCatalog {
+  conceptBase: string;
+  sources?: Array<{ sourceId: string; concepts?: Array<{ iri: string }>; joinKeys?: string[] }>;
+  links?: FabricLink[];
+}
+
+/** A data fabric's answer, as it came. Other fields are ignored. */
+export interface FabricEnvelope {
+  status: "grounded" | "partial" | "refused";
+  bindings?: Array<Record<string, unknown>> | null;
+  conceptual_sparql?: string | null;
+  [field: string]: unknown;
+}
+
+export interface FabricReport extends ProjectionReport {
+  /** Entities that the rows do not identify, and the declared keys to select for them. */
+  unbound: Array<{ variable: string; class: string | null; keys: string[] }>;
+  /** Properties with the same value on entities that the catalog does not relate. */
+  undeclaredJoins: string[][];
+  /** Properties whose values a policy hides. */
+  masked: string[];
+  /** Properties in the query that are not a plain relationship or value, such as those of a path. */
+  skipped: string[];
+  /** Why a complete answer has no rows. */
+  emptyReason?: string;
+}
+
+/** Edges that only a comparison of values makes are `synthetic`. */
+export interface FabricProjection {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  meta: GraphViewMeta;
+  /** One per source and query. A node's `provenance.source` names those that are its own. */
+  citations: Array<Record<string, unknown>>;
+  report: FabricReport;
+}
+
+export function projectCdfEnvelope(
+  ontology: OntologyModel,
+  envelope: FabricEnvelope,
+  options: { catalog?: FabricCatalog | null; tenantId?: string } = {},
+): FabricProjection {
+  return call("projectCdfEnvelope", { ...options, ontology, envelope });
+}
+
 export function projectSparqlResult(ontology: OntologyModel, result: SparqlResult, options: ProjectOptions = {}): SparqlProjection {
   return call("projectSparqlResult", { ...options, ontology, result });
 }
