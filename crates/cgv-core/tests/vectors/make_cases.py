@@ -1097,6 +1097,56 @@ fabric("a query with a base is refused by name",
        {"/ok/nodes": [], "/ok/meta/refusal": {"code": "NO_GRAPH", "message": "This answer's query has BASE, which cannot be drawn."}},
        {"status": "grounded", "bindings": [{"k": "A-1"}], "conceptual_sparql": f"BASE <{CONCEPT}> SELECT * {{ ?a a <Account> ; <accountId> ?k }}"})
 
+# Two of these at once.
+DOCS_OF = {**FABRIC_CATALOG, "links": [concept_link("accountsDocuments", "Account", "accountId", "Document", "accountId")]}
+fabric("a link that starts at the entity the key identifies is one edge",
+       {"/ok/edges/0": relates(CONCEPT + "accountsDocuments", account_id("A-1"), document_id("D-1")), "/ok/edges/1": None},
+       answered("?a a c:Account ; c:accountId ?k . ?d a c:Document ; c:documentId ?doc ; c:accountId ?k", [{"k": "A-1", "doc": "D-1"}]), DOCS_OF)
+PLAIN_KEY = "?a a c:Account ; c:accountId ?k ; c:accountName ?n"
+fabric("a key selected under another name is the key", {"/ok/nodes/0/id": account_id("A-1"), "/ok/meta/refusal": None, "/ok/report/unbound": []},
+       answered(PLAIN_KEY, [{"id": "A-1", "n": "Aster Foods"}], "(?k AS ?id) ?n"))
+fabric("a key bound to another name is the key", {"/ok/nodes/0/id": account_id("A-1"), "/ok/report/unbound": []},
+       answered(PLAIN_KEY + " BIND(?k AS ?id)", [{"id": "A-1", "n": "Aster Foods"}], "?id ?n"))
+fabric("a masked key is not read from its other name", {"/ok/nodes": [], "/ok/report/masked": [CONCEPT + "accountId"]},
+       answered(PLAIN_KEY, [{"k": "[REDACTED]", "id": "A-1", "n": "Aster Foods"}], "?k (?k AS ?id) ?n"))
+REACHED = '?b a c:Account ; cdf:shortestPath [ cdf:from "A-1" ; cdf:distance ?l ; cdf:parent ?p ]'
+IRIS = [{"b": f"https://companies.example/A-{n + 1}", "l": n, "p": f"A-{n}" if n else None} for n in range(3)]
+fabric("a path between entities whose key is not selected is left out, with the key to ask for",
+       {"/ok/nodes/2/id": "https://companies.example/A-3", "/ok/nodes/3": None, "/ok/edges": [], "/ok/report/skipped": [SHORTEST],
+        "/ok/nodes/2/attributes": {FUNCTION + "distance": 2},
+        "/ok/report/unbound": [{"variable": "b", "class": CONCEPT + "Account", "keys": [CONCEPT + "accountId"], "rows": 3}]},
+       answered(REACHED, IRIS, "?b ?l ?p"))
+fabric("with the key as well the path is whole",
+       {"/ok/nodes/2/id": account_id("A-3"), "/ok/nodes/3": None, "/ok/edges/1/source": account_id("A-2"), "/ok/edges/2": None, "/ok/report/unbound": []},
+       answered(REACHED + " . ?b c:accountId ?k", [{**row, "k": f"A-{n + 1}"} for n, row in enumerate(IRIS)], "?b ?k ?l ?p"))
+fabric("an equality holds everywhere if it does so once",
+       {"/ok/edges/0": link_to_account(document_id("D-1"), account_id("A-1")), "/ok/edges/1": None},
+       answered(SAME + "OPTIONAL { ?a c:accountName ?n FILTER(?j = ?k) } FILTER(?j = ?k)", [{"k": "A-1", "j": "A-1", "doc": "D-1", "n": None}]))
+PARENT = "?a a c:Account ; c:accountId ?k ; c:parentAccount ?b . ?b a c:Account ; c:accountId ?j"
+fabric("a relationship that one source answers is stored there, although it is a link too",
+       {"/ok/edges/0/synthetic": None, "/ok/edges/0/provenance": {"source": "postgresql:crm"}, "/ok/edges/1": None},
+       answered(PARENT, [{"k": "A-2", "j": "A-1"}], citations=[{"source_id": "postgresql:crm", "kind": "postgresql"}]))
+STARTS = "?a a c:Account ; c:accountId ?s . ?b a c:Account ; c:accountId ?k ; cdf:shortestPath [ cdf:from ?a ; cdf:distance ?l ; cdf:parent ?p ]"
+fabric("an edge that paths from several starts share has no distance",
+       {"/ok/edges/1/source": account_id("A-2"), "/ok/edges/1/target": account_id("A-3"), "/ok/edges/1/attributes": None, "/ok/edges/2": None,
+        "/ok/report/skipped": [FUNCTION + "distance"]},
+       answered(STARTS, [{"s": "A-1", "k": "A-2", "l": 1, "p": "A-1"}, {"s": "A-1", "k": "A-3", "l": 2, "p": "A-2"},
+                         {"s": "A-2", "k": "A-3", "l": 1, "p": "A-2"}]))
+fabric("a distance from an unknown start is not the entity's own",
+       {"/ok/nodes/2/id": account_id("A-3"), "/ok/nodes/2/attributes": {CONCEPT + "accountId": "A-3"},
+        "/ok/report/unbound": [{"variable": "a", "class": CONCEPT + "Account", "keys": [], "rows": 1}]},
+       answered(STARTS.replace(" ; cdf:parent ?p", ""), [{"s": "A-1", "k": "A-2", "l": 1}, {"s": None, "k": "A-3", "l": 2}]))
+HEALTH = {**FABRIC_ONTOLOGY, "classes": [*FABRIC_ONTOLOGY["classes"], concept("Health", "accountId", "score")]}
+HELD_TWICE = {**FABRIC_CATALOG, "links": [], "sources": [*FABRIC_CATALOG["sources"], {
+    "sourceId": "clickhouse:usage", "joinKeys": ["accountId"], "concepts": [{"iri": CONCEPT + "Health"}]}]}
+fabric("two classes with one key are linked once",
+       {"/ok/edges/0": relates(CONCEPT + "accountId", account_id("A-1"), concept_id("Health", "accountId", "A-1"), label="accountId"),
+        "/ok/edges/1": None, "/ok/report/undeclaredJoins": []},
+       answered("?a a c:Account ; c:accountId ?k . ?h a c:Health ; c:accountId ?k ; c:score ?s", [{"k": "A-1", "s": 7}]), HELD_TWICE, HEALTH)
+fabric("an optional part of which nothing is selected is named",
+       {"/ok/nodes/0/attributes": {CONCEPT + "accountId": "A-1"}, "/ok/nodes/1": None, "/ok/report/skipped": [CONCEPT + "parentAccountId", CONCEPT + "region"]},
+       answered('?a a c:Account ; c:accountId ?k OPTIONAL { ?a c:region "EU" ; c:parentAccountId ?p }', [{"k": "A-1"}], "?k"))
+
 cases.append({"name": "unknown operation is an error, not a crash", "op": "nope", "input": {},
               "expect": {"/error": "unknown operation \"nope\""}})
 

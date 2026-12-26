@@ -324,6 +324,7 @@ impl Parser {
 
     /// `?a (COUNT(?b) AS ?n)` or `*`, up to the pattern.
     fn columns(&mut self) -> Result<Option<BTreeSet<String>>, String> {
+        let from = self.at;
         let mut columns = BTreeSet::new();
         let mut all = false;
         let mut level = 0;
@@ -341,11 +342,16 @@ impl Parser {
             }
             named = matches!(&token, Token::Word(word) if word.eq_ignore_ascii_case("AS"));
         }
+        for part in self.tokens[from..self.at].windows(5) {
+            if let [Token::Mark('('), Token::Var(left), Token::Word(_), Token::Var(right), Token::Mark(')')] = part {
+                self.query.equal.push(Equal { left: left.clone(), right: right.clone(), when: Vec::new() });
+            }
+        }
         Ok((!all).then_some(columns))
     }
 
     /// What is in an OPTIONAL holds for the rows in which one of the variables that only it can give
-    /// a value has one. If there is none, no row tells, and its properties are named as skipped.
+    /// a value has one. If there is none, no row tells.
     fn conditions(&mut self) {
         let mut total: BTreeMap<&str, usize> = BTreeMap::new();
         for name in &self.uses {
@@ -359,9 +365,6 @@ impl Parser {
             let own: Vec<String> =
                 within.iter().filter(|(name, n)| total[*name] == **n).map(|(name, _)| name.to_string()).collect();
             for triple in &mut self.query.triples[part.triples.0..part.triples.1] {
-                if let (true, Node::Iri(iri)) = (own.is_empty(), &triple.predicate) {
-                    self.query.skipped.insert(iri.clone());
-                }
                 triple.when.push(own.clone());
             }
             for equal in &mut self.query.equal[part.equal.0..part.equal.1] {
@@ -771,8 +774,6 @@ mod tests {
             ),
             ["?a r ?r if ", "?a s ?s if ", "?a t ?b if ", "?a u ?u if hit|u", "?a v ?v if ", "?a w ?v"]
         );
-        let query = read("SELECT * { ?a <u:n> ?n OPTIONAL { ?a <u:vip> true } }").unwrap();
-        assert_eq!(query.skipped.into_iter().collect::<Vec<_>>(), ["u:vip"]);
     }
 
     #[test]
@@ -798,6 +799,8 @@ mod tests {
         let names = |head: &str| columns(head).unwrap().into_iter().collect::<Vec<_>>();
         assert_eq!(names("DISTINCT ?a ((COUNT(?b) * 2) AS ?n) WHERE"), ["a", "n"]);
         assert_eq!(columns("*"), None);
+        let equal = read("SELECT (?a AS ?id) (COUNT(?b) AS ?n) { ?a <u:p> ?b }").unwrap().equal;
+        assert_eq!(equal, [Equal { left: "a".to_string(), right: "id".to_string(), when: Vec::new() }]);
     }
 
     #[test]

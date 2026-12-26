@@ -156,9 +156,8 @@ type Column = (String, Vec<Vec<String>>);
 struct End<'p> {
     entity: &'p str,
     property: &'p str,
-    /// The variable itself, and what must hold for it to be the same as the others it is compared with.
+    /// The variable itself, which a condition can make the same as another one.
     value: &'p str,
-    same: Vec<Vec<String>>,
     when: &'p Vec<Vec<String>>,
 }
 
@@ -208,6 +207,29 @@ fn is_masked(value: &Value) -> bool {
                 .strip_prefix("hmac-sha256:")
                 .is_some_and(|hash| hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit()))
     })
+}
+
+/// Gives each variable the value of those that a condition makes the same: `(?k AS ?id)` selects `?k`.
+fn copy_equal(row: &mut Row, equal: &[Equal], masked: &BTreeSet<String>) {
+    for _ in 0..equal.len() {
+        let mut changed = false;
+        for equal in equal.iter().filter(|equal| ![&equal.left, &equal.right].iter().any(|name| masked.contains(*name)))
+        {
+            if !holds(&equal.when, row) {
+                continue;
+            }
+            let (from, to) = match (bound(row, &equal.left), bound(row, &equal.right)) {
+                (Some(value), None) => (value.clone(), &equal.right),
+                (None, Some(value)) => (value.clone(), &equal.left),
+                _ => continue,
+            };
+            row.insert(to.clone(), from);
+            changed = true;
+        }
+        if !changed {
+            break;
+        }
+    }
 }
 
 struct Reader<'a> {
@@ -334,6 +356,33 @@ impl Reader<'_> {
         ends.flatten().filter_map(|term| var(term).map(str::to_string)).collect()
     }
 
+    /// Whether the question asks for this property of an entity, or fixes it.
+    fn selects(&self, entity: &str, property: &str) -> bool {
+        self.columns(entity, property).any(|(column, _)| {
+            column.starts_with("= ")
+                || !column.contains(' ') && self.selected.as_ref().is_none_or(|all| all.contains(column))
+        })
+    }
+
+    /// The columns that hold a property of an entity, and when.
+    fn columns<'s>(
+        &'s self,
+        entity: &'s str,
+        property: &'s str,
+    ) -> impl Iterator<Item = (&'s str, &'s Vec<Vec<String>>)> {
+        self.patterns
+            .iter()
+            .filter(move |p| var(&p.subject) == Some(entity) && iri(&p.predicate) == Some(property))
+            .filter_map(|p| Some((var(&p.object)?, &p.when)))
+    }
+
+    /// The rows that say which entity this is by its IRI, and not what its key is.
+    fn without_key(&self, entity: &str, key: &str) -> Vec<&Row> {
+        let has_key =
+            |row: &Row| self.columns(entity, key).any(|(c, when)| holds(when, row) && bound(row, c).is_some());
+        self.rows.iter().filter(|row| bound(row, entity).is_some() && !has_key(row)).collect()
+    }
+
     /// Names the entities whose column is missing or empty by their key, where the row has it.
     fn identify(&mut self) -> Vec<Unbound> {
         let mut unbound = Vec::new();
@@ -342,9 +391,9 @@ impl Reader<'_> {
                 self.classes(&entity).into_iter().map(|class| (class.clone(), self.rule(&class))).collect();
             let keys = |rule: &KeyRule| -> Option<Vec<Vec<Column>>> {
                 let columns = |key: &String| {
-                    let of_key = |p: &&Pattern| var(&p.subject) == Some(&entity) && iri(&p.predicate) == Some(key);
-                    let read = |p: &Pattern| Some((var(&p.object)?.to_string(), p.when.clone()));
-                    self.patterns.iter().filter(of_key).filter_map(read).collect::<Vec<_>>()
+                    self.columns(&entity, key)
+                        .map(|(column, when)| (column.to_string(), when.clone()))
+                        .collect::<Vec<_>>()
                 };
                 let columns: Vec<_> = rule.keys.iter().map(columns).collect();
                 (!columns.is_empty() && columns.iter().all(|c| !c.is_empty())).then_some(columns)
@@ -382,17 +431,9 @@ impl Reader<'_> {
                     missing += 1;
                 }
             }
-            let is_selected = |key: &String| {
-                self.patterns.iter().any(|p| {
-                    let column = var(&p.object).unwrap_or_default();
-                    var(&p.subject) == Some(&entity)
-                        && iri(&p.predicate) == Some(key)
-                        && (column.starts_with("= ")
-                            || !column.contains(' ') && self.selected.as_ref().is_none_or(|all| all.contains(column)))
-                })
+            let to_select = |rule: &KeyRule| {
+                rule.keys.iter().filter(|key| !self.selects(&entity, key)).cloned().collect::<Vec<_>>()
             };
-            let to_select =
-                |rule: &KeyRule| rule.keys.iter().filter(|key| !is_selected(key)).cloned().collect::<Vec<_>>();
             // Of several classes, the one whose keys the question has.
             let asked = rules.iter().map(|(class, rule)| (class, rule, to_select(rule)));
             let asked = asked.min_by_key(|(_, rule, keys)| (rule.keys.is_empty(), keys.len()));
@@ -406,16 +447,22 @@ impl Reader<'_> {
         unbound
     }
 
-    /// Whether every row that has this column has the same value in it.
-    fn is_constant(&self, column: &str) -> bool {
-        let values = self.rows.iter().filter_map(|row| bound(row, column)).map(Value::to_string);
-        values.collect::<BTreeSet<_>>().len() == 1
+    /// Whether the rows for which this holds all have the same value in a column.
+    fn is_constant(&self, column: &str, when: &[Vec<String>]) -> bool {
+        let values =
+            self.rows.iter().filter(|row| holds(when, row)).map(|row| bound(row, column).map(Value::to_string));
+        let values: BTreeSet<Option<String>> = values.collect();
+        values.len() == 1 && !values.contains(&None)
     }
 
     /// `?b :shortestPath [ :from ?a ; :distance ?d ; :parent ?p ]`: an edge into `b`, from the entity
     /// before it if the answer says which, and otherwise from the start. It carries the distance,
     /// which is also the entity's own if there is only one start.
-    fn paths(&mut self) {
+    ///
+    /// The answer gives the entity before, and a start that the question fixes, by their key. They are
+    /// drawn only if the others are known by theirs: one entity would be two nodes otherwise.
+    fn paths(&mut self) -> Vec<Unbound> {
+        let mut wanted = Vec::new();
         let [path, from, distance, parent] = ["shortestPath", "from", "distance", "parent"].map(computed);
         let is = |p: &Pattern, property: &str| iri(&p.predicate) == Some(property);
         let (found, rest): (Vec<Pattern>, Vec<Pattern>) = std::mem::take(&mut self.patterns)
@@ -428,9 +475,15 @@ impl Reader<'_> {
             };
             let class = var(&step.subject).and_then(|b| self.classes(b).into_iter().next());
             let key = class.as_ref().map(|class| self.rule(class).keys);
+            let lacking = |reader: &Self, end: &Term| match (var(end), key.as_deref()) {
+                (Some(entity), Some([key])) => reader.without_key(entity, key).len(),
+                _ => 0,
+            };
+            let end_lacks = lacking(self, &step.subject);
+            let end_known = end_lacks == 0 || end_lacks < self.rows.len();
             // An entity of the same class, of which the answer gives only the key.
             let by_key = |reader: &mut Self, what: &str, value: Term| {
-                let (Some(class), Some([key])) = (&class, key.as_deref()) else { return None };
+                let (Some(class), Some([key]), true) = (&class, key.as_deref(), end_known) else { return None };
                 let entity = Term::Var(format!("{what} {number}"));
                 let when = vec![vec![var(&value)?.to_string()]];
                 let pattern = |predicate: &str, object: Term, kind: &str| Pattern {
@@ -446,22 +499,33 @@ impl Reader<'_> {
                 Some(entity)
             };
             let distances = said(&distance);
+            let from_key = said(&from).is_some_and(|start| var(&start).is_some_and(|name| name.starts_with("= ")));
             let start = said(&from).and_then(|start| match var(&start) {
                 Some(name) if self.entities().contains(name) => Some(start),
                 Some(name) if name.starts_with("= ") => by_key(self, "start", start),
                 _ => None,
             });
             let before = said(&parent)
-                .filter(|p| var(p).is_some_and(|name| self.rows.iter().any(|row| bound(row, name).is_some())))
-                .and_then(|p| by_key(self, "before", p));
-            let one_start = match start.as_ref().and_then(var) {
-                Some(name) if name.starts_with("start ") => true,
-                Some(name) => {
-                    self.identify();
-                    self.is_constant(name)
+                .filter(|p| var(p).is_some_and(|name| self.rows.iter().any(|row| bound(row, name).is_some())));
+            if let (true, Some(b), Some([key])) = (from_key || before.is_some(), var(&step.subject), key.as_deref()) {
+                if end_lacks > 0 {
+                    let keys = Some(key.clone()).filter(|key| !self.selects(b, key)).into_iter().collect();
+                    wanted.push(Unbound { variable: b.to_string(), class: class.clone(), keys, rows: end_lacks });
                 }
-                None => false,
+            }
+            let start_lacks = !from_key && start.as_ref().is_some_and(|start| lacking(self, start) > 0);
+            let before = match before {
+                Some(_) if start_lacks => {
+                    self.skipped.insert(parent.clone());
+                    None
+                }
+                before => before.and_then(|p| by_key(self, "before", p)),
             };
+            let one_start = from_key
+                || start.as_ref().and_then(var).is_some_and(|name| {
+                    self.identify();
+                    self.is_constant(name, &step.when)
+                });
             if let (true, Some(distances)) = (one_start, &distances) {
                 self.terms.extend(var(distances).map(|name| (name.to_string(), Value::Null)));
                 self.patterns.push(Pattern {
@@ -473,20 +537,32 @@ impl Reader<'_> {
                     carries: Vec::new(),
                 });
             }
+            // Paths from several starts can share this edge, each at another distance.
+            let shared = before.is_some() && !one_start;
+            if shared && distances.is_some() {
+                self.skipped.insert(distance.clone());
+            }
+            let named_by_key = before.is_some() || from_key;
             let Some(source) = before.or(start) else {
                 self.skipped.insert(path.clone());
                 continue;
             };
-            let carries = distances.as_ref().and_then(var).map(|name| (distance.clone(), name.to_string()));
+            let carries = distances.as_ref().and_then(var).filter(|_| !shared);
+            let carries = carries.map(|name| (distance.clone(), name.to_string()));
+            let mut when = step.when.clone();
+            if let (true, Some(b), Some([key])) = (named_by_key && end_lacks > 0, var(&step.subject), key.as_deref()) {
+                when.push(self.columns(b, key).map(|(column, _)| column.to_string()).collect());
+            }
             self.patterns.push(Pattern {
                 subject: source,
                 predicate: Term::Iri(path.clone()),
                 object: step.subject.clone(),
                 kind: Some("relationship".to_string()),
-                when: step.when.clone(),
+                when,
                 carries: carries.into_iter().collect(),
             });
         }
+        wanted
     }
 
     fn name(&self, name: &str) -> String {
@@ -509,31 +585,27 @@ impl Reader<'_> {
         })
     }
 
-    /// For each variable that a condition makes the same as others: the first of them, which stands for
-    /// all, and when that holds.
-    fn same(&self) -> BTreeMap<&str, (&str, Vec<Vec<String>>)> {
-        let names: BTreeSet<&str> = self.equal.iter().flat_map(|e| [e.left.as_str(), e.right.as_str()]).collect();
-        let mut same: BTreeMap<&str, (&str, Vec<Vec<String>>)> = BTreeMap::new();
-        for first in names {
-            if same.contains_key(first) {
+    /// The variables that conditions make the same as this one, each with the least that must hold for
+    /// it.
+    fn same_as<'s>(&'s self, name: &'s str) -> BTreeMap<&'s str, Vec<Vec<String>>> {
+        let mut same = BTreeMap::new();
+        let mut open = BTreeSet::from([(0, name, Vec::new())]);
+        while let Some((_, name, when)) = open.pop_first() {
+            if same.contains_key(name) {
                 continue;
             }
-            same.insert(first, (first, Vec::new()));
-            let mut open = vec![first];
-            while let Some(name) = open.pop() {
-                for equal in &self.equal {
-                    let other = match (equal.left.as_str(), equal.right.as_str()) {
-                        (left, right) if left == name => right,
-                        (left, right) if right == name => left,
-                        _ => continue,
-                    };
-                    if !same.contains_key(other) {
-                        let when = same[name].1.iter().chain(&equal.when).cloned().collect();
-                        same.insert(other, (first, when));
-                        open.push(other);
-                    }
+            for equal in &self.equal {
+                let other = match (equal.left.as_str(), equal.right.as_str()) {
+                    (left, right) if left == name => right,
+                    (left, right) if right == name => left,
+                    _ => continue,
+                };
+                if !same.contains_key(other) {
+                    let when: Vec<Vec<String>> = when.iter().chain(&equal.when).cloned().collect();
+                    open.insert((when.len(), other, when));
                 }
             }
+            same.insert(name, when);
         }
         same
     }
@@ -542,7 +614,8 @@ impl Reader<'_> {
     /// a link, or by a join key that identifies one of them. Two that only share the key of a third,
     /// as two documents of one account do, are not.
     fn joins(&mut self) {
-        let same = self.same();
+        let names = self.equal.iter().flat_map(|e| [e.left.as_str(), e.right.as_str()]);
+        let same: BTreeMap<&str, _> = names.map(|name| (name, self.same_as(name))).collect();
         let mut ends: BTreeMap<&str, Vec<End>> = BTreeMap::new();
         for pattern in self.patterns.iter().filter(|p| p.kind.as_deref() == Some("property")) {
             let (Some(entity), Some(property), Some(value)) =
@@ -552,8 +625,8 @@ impl Reader<'_> {
             };
             // A computed number makes no relationship.
             if !property.starts_with(FUNCTIONS) {
-                let (first, same) = same.get(value).cloned().unwrap_or((value, Vec::new()));
-                ends.entry(first).or_default().push(End { entity, property, value, same, when: &pattern.when });
+                let first = same.get(value).and_then(|all| all.keys().next()).copied().unwrap_or(value);
+                ends.entry(first).or_default().push(End { entity, property, value, when: &pattern.when });
             }
         }
         let mut found = Vec::new();
@@ -561,13 +634,19 @@ impl Reader<'_> {
         let mut undeclared = BTreeSet::new();
         let identifies =
             |end: &End| self.classes(end.entity).iter().any(|class| self.rule(class).keys == [end.property]);
+        let links = |link: &Link, from: &End, to: &End| {
+            self.name(&link.from_property) == from.property
+                && self.name(&link.to_property) == to.property
+                && self.is_a(from.entity, &self.name(&link.from))
+                && self.is_a(to.entity, &self.name(&link.to))
+        };
         for ends in ends.values() {
             let mut related = BTreeSet::new();
             for from in ends {
                 for to in ends.iter().filter(|to| to.entity != from.entity) {
                     let mut relate = |property: &str| {
                         let both = [from.entity, to.entity].map(|entity| vec![entity.to_string()]);
-                        let same = [from, to].into_iter().filter(|_| from.value != to.value).flat_map(|end| &end.same);
+                        let same = same.get(from.value).and_then(|all| all.get(to.value)).into_iter().flatten();
                         found.push(Pattern {
                             subject: Term::Var(from.entity.to_string()),
                             predicate: Term::Iri(property.to_string()),
@@ -578,24 +657,18 @@ impl Reader<'_> {
                         });
                         related.extend([from.entity, to.entity]);
                     };
-                    let links = self.catalog.links.iter().filter(|link| {
-                        self.name(&link.from_property) == from.property
-                            && self.name(&link.to_property) == to.property
-                            && self.is_a(from.entity, &self.name(&link.from))
-                            && self.is_a(to.entity, &self.name(&link.to))
-                    });
-                    let mut linked = false;
-                    for link in links {
+                    for link in self.catalog.links.iter().filter(|link| links(link, from, to)) {
                         relate(&link.iri);
-                        linked = true;
                     }
-                    if !linked && identifies(to) && !identifies(from) && self.is_join_key(from) && self.is_join_key(to)
-                    {
+                    let linked = self.catalog.links.iter().any(|link| links(link, from, to) || links(link, to, from));
+                    // If the value identifies both, each is the other's: one edge, always the same way.
+                    let root = |end: &End| self.classes(end.entity).iter().map(|c| self.rule(c).root).min();
+                    let refers = identifies(to) && (!identifies(from) || root(from) < root(to));
+                    if !linked && refers && self.is_join_key(from) && self.is_join_key(to) {
                         relate(from.property);
                         compared.insert(from.property.to_string());
                     }
                     // The same key of the same kind of thing: two names for one entity.
-                    let root = |end: &End| self.classes(end.entity).iter().map(|c| self.rule(c).root).min();
                     if identifies(from) && identifies(to) && root(from) == root(to) {
                         related.extend([from.entity, to.entity]);
                     }
@@ -756,6 +829,34 @@ pub fn project(input: EnvelopeIn) -> Answer {
             sparql::Query::default()
         }),
     };
+    let mut query = query;
+    for row in &mut rows {
+        copy_equal(row, &query.equal, &masked);
+    }
+    if let Some(selected) = &mut query.selected {
+        // What can be told from a selected column is as good as selected.
+        let told = |equal: &&Equal| {
+            equal.when.iter().all(|group| [&equal.left, &equal.right].iter().all(|name| group.contains(name)))
+        };
+        for _ in 0..query.equal.len() {
+            let before = selected.len();
+            for equal in query.equal.iter().filter(told) {
+                if selected.contains(&equal.left) || selected.contains(&equal.right) {
+                    selected.extend([equal.left.clone(), equal.right.clone()]);
+                }
+            }
+            if selected.len() == before {
+                break;
+            }
+        }
+    }
+    // No row can tell whether an OPTIONAL holds if nothing that only it gives a value is selected.
+    let shows = |name: &String| query.selected.as_ref().is_none_or(|all| all.contains(name));
+    for triple in &query.triples {
+        if let (true, Node::Iri(iri)) = (triple.when.iter().any(|group| !group.iter().any(shows)), &triple.predicate) {
+            query.skipped.insert(iri.clone());
+        }
+    }
     let mut constants = BTreeMap::new();
     let patterns: Vec<Pattern> = query
         .triples
@@ -796,9 +897,15 @@ pub fn project(input: EnvelopeIn) -> Answer {
     };
     reader.sort();
     reader.type_ends();
-    reader.paths();
+    let stated: BTreeSet<String> = reader
+        .patterns
+        .iter()
+        .filter(|p| reader.is_relationship(p))
+        .filter_map(|p| iri(&p.predicate).map(str::to_string))
+        .collect();
+    let mut unbound = reader.paths();
     reader.joins();
-    let mut unbound = reader.identify();
+    unbound.extend(reader.identify());
     unbound.sort();
     let Reader { patterns, rows, terms, compared, skipped, undeclared, .. } = reader;
 
@@ -857,15 +964,15 @@ pub fn project(input: EnvelopeIn) -> Answer {
         if property == path {
             edge["label"] = json!("Shortest path");
         }
-        if property == path || linked || compared.contains(&property) {
+        // A relationship in the question whose ends are one source's is stored there, linked or not: the
+        // fabric compares values only from one source to another.
+        let sources = ends.map(|end| end.and_then(|node| node["provenance"]["source"].as_str()));
+        let one_source = sources[0].filter(|_| sources[0] == sources[1]);
+        let stored = stated.contains(&property) && one_source.is_some();
+        if property == path || compared.contains(&property) || (linked && !stored) {
             edge["synthetic"] = json!(true);
-        } else if let [Some(Some(source)), Some(Some(target))] =
-            ends.map(|end| end.map(|node| node["provenance"]["source"].as_str()))
-        {
-            // A relationship that one source answers is that source's.
-            if source == target {
-                edge["provenance"] = json!({ "source": source });
-            }
+        } else if let Some(source) = one_source {
+            edge["provenance"] = json!({ "source": source });
         }
     }
 
