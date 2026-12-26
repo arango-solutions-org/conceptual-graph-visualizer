@@ -55,4 +55,4 @@ npm run typecheck && npm run build && npm test
 the three builds, shared cases, `@cgv/core`, and the backend. The npm
 command is the TypeScript job. A change inside `crates/` is covered by
 `crates/check.sh` alone. For a backend change outside that script, also
-run `uv run ruff check src tests && uv run mypy src` from `services/backend`.
+run `uv run ruff check src tests demo && uv run mypy src` from `services/backend`.

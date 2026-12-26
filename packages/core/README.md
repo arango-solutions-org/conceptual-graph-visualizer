@@ -1,8 +1,8 @@
 # @cgv/core
 
 The typed TypeScript face of the [Rust contract core](../../crates/README.md). The rules
-(spec validator, conceptual identity, canonical order, seeded layout, class precedence,
-palette, style resolver) are compiled to WebAssembly and shipped inside this package as
+(spec validator, conceptual identity, canonical order, layouts, class precedence, palette,
+style resolver, the arena, projections, element details and result status) are compiled to WebAssembly and shipped inside this package as
 `dist/cgv_core.wasm`. This package adds the types and one function per rule.
 
 Two things are still TypeScript because the core does not have them yet: the context-menu
@@ -41,8 +41,36 @@ session.close(); // when the graph is replaced; nothing closes it for you
 ```
 
 At 5,000 nodes and 15,000 edges a repaint takes about 6 ms this way, against about 64 ms
-through `resolveVisualState`. A graph that changes has to be opened again.
+through `resolveVisualState`. A graph that changes has to be opened again, or kept in an arena.
 [`@cgv/react`](../react/README.md) does this for a React host.
+
+## A graph that changes
+
+An arena is a graph that the core keeps and changes in place. `GraphWorkerClient` runs it on a
+worker thread, or on the calling thread where there is none:
+
+```ts
+const client = await GraphWorkerClient.create(wasmBytes);
+const arena = await client.open(ontology);
+await client.applyDelta(arena, { upsertNodes: nodes, upsertEdges: edges, meta });
+await client.resolve(arena, spec); // places new nodes and styles all of them
+let frame;
+do frame = await client.stepLayout(arena, { ticks: 10 }); // x, y, size and color as typed arrays
+while (!frame.settled);
+await client.close(arena);
+client.dispose();
+```
+
+- `stepLayout` runs `barnesHut` (the default), `linLog`, `radial` or `layeredDag`. `arrange` puts
+  the whole graph in one of `radial`, `circular`, `grid`, `layeredDag` or `random` in one step.
+- `pinPositions`, `unpinNodes` and `collapseNeighborhood` change it too. `undo` and `redo` go
+  through the last 100 changes. `rememberView` puts a choice of layout or style among them.
+- A delta that would take it past 50,000 nodes or 150,000 edges changes nothing, and the receipt
+  says so in `refused`.
+- A page with a content security policy must also allow `blob:` in `worker-src`. Otherwise the arena
+  runs on the calling thread, which needs `init` first.
+
+In React, `useGraphArena` does all of this.
 
 ## Drawing a SPARQL result
 
@@ -91,6 +119,12 @@ subclass to its parent. A relationship that does not say which classes it connec
 `report.unplaced`.
 
 `identityKeys(ontology, classIri)` gives the class whose name goes into the ids, and the keys.
+
+## Telling the reader
+
+`graphStatus(meta, refused?)` lists what a result leaves out, the most serious first. `describeNode`
+and `describeEdge` give an element's class, properties and sources, ready to show. The panel and
+the banner of `@cgv/react` are drawn from these.
 
 ## Asking the backend
 

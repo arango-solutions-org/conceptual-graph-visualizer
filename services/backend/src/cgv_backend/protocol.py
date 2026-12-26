@@ -327,7 +327,7 @@ class ConceptualBackend(Protocol):
     """Source-neutral conceptual backend protocol.
 
     A backend loads a conceptual graph from one kind of store. What it cannot answer it raises as
-    a `BackendError`. `adapters.arangodb` implements it.
+    a `BackendError`. `adapters.arangodb` and `adapters.fabric` implement it.
     """
 
     def supported_query_languages(self) -> list[QueryLanguage]: ...
