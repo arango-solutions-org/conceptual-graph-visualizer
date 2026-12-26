@@ -60,6 +60,25 @@ them gets an ephemeral id, and `report.unidentified` names the keys that are mis
 may be document ids are left out and counted in `report.ambiguous`. Rows that are not a graph
 come back as `meta.refusal`.
 
+## Drawing a data fabric's answer
+
+`projectCdfEnvelope(ontology, envelope, { catalog })` does the same for the answer of a fabric that
+joins several sources. It reads the answer's own SPARQL, so nothing else has to be asked for:
+
+```ts
+const { nodes, edges, meta, citations, report } = projectCdfEnvelope(ontology, envelope, { catalog });
+```
+
+A relationship that the catalog declares and that holds because two values are equal becomes an edge
+with `synthetic: true`, which is drawn dashed. Two entities that only share the key of a third are not
+linked: `report.undeclaredJoins` names the properties. Computed ranks, components and distances
+are attributes under `urn:cdf:fn#`, and a shortest path is a synthetic edge.
+
+An answer holds only the columns its question selects. An entity whose keys are among them is drawn;
+any other is left out, and `report.unbound` names the keys still to select and counts the rows. Failed, out-of-date and withheld
+sources are in `meta`, where `graphStatus` reads them. `citations` has what each source ran, and a node's
+`provenance.source` says which are its own.
+
 ## Classes on their own
 
 `classSummary(ontology, classIris?)` gives a node per class, with `instanceCount` and

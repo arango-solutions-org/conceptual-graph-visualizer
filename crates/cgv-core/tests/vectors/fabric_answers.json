@@ -1,0 +1,764 @@
+{
+ "value_join": {
+  "status": "grounded",
+  "bindings": [
+   {
+    "a": "http://crm.example/resource/Account/A-1",
+    "acct": "A-1",
+    "name": "Aster Foods",
+    "d": "https://docs.example/D-1",
+    "doc": "D-1",
+    "title": "Renewal notes"
+   },
+   {
+    "a": "http://crm.example/resource/Account/A-1",
+    "acct": "A-1",
+    "name": "Aster Foods",
+    "d": "https://docs.example/D-2",
+    "doc": "D-2",
+    "title": "Quarterly review"
+   },
+   {
+    "a": "http://crm.example/resource/Account/A-3",
+    "acct": "A-3",
+    "name": "Cedar Labs",
+    "d": "https://docs.example/D-3",
+    "doc": "D-3",
+    "title": "Support thread"
+   }
+  ],
+  "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT ?a ?acct ?name ?d ?doc ?title WHERE { ?a a c:Account ; c:accountId ?acct ; c:accountName ?name . ?d a c:Document ; c:documentId ?doc ; c:title ?title ; c:accountId ?acct }",
+  "citations": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "sparql": "SELECT ?a ?acct ?name WHERE {\n  ?a <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Account> .\n  ?a <urn:arango-sparql:concept#accountId> ?acct .\n  ?a <urn:arango-sparql:concept#accountName> ?name .\n}",
+    "native_query": "SELECT account_id, account_name FROM accounts",
+    "source_objects": [
+     "accounts"
+    ],
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "row_count": 4
+   },
+   {
+    "source_id": "arango:documents",
+    "kind": "arango",
+    "sparql": "SELECT ?acct ?d ?doc ?title WHERE {\n  ?d <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Document> .\n  ?d <urn:arango-sparql:concept#accountId> ?acct .\n  ?d <urn:arango-sparql:concept#documentId> ?doc .\n  ?d <urn:arango-sparql:concept#title> ?title .\n}\nVALUES (?acct) { (\"A-1\") (\"A-2\") (\"A-3\") (\"A-4\") }",
+    "native_query": "FOR d IN documents RETURN d",
+    "source_objects": [
+     "documents"
+    ],
+    "as_of": "2026-12-23T18:30:00+00:00",
+    "row_count": 3
+   }
+  ],
+  "retrieval_path": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "status": "ok",
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "stale": false,
+    "row_count": 4
+   },
+   {
+    "source_id": "arango:documents",
+    "kind": "arango",
+    "status": "ok",
+    "as_of": "2026-12-23T18:30:00+00:00",
+    "stale": false,
+    "row_count": 3
+   }
+  ]
+ },
+ "keys_only": {
+  "status": "grounded",
+  "bindings": [
+   {
+    "acct": "A-1",
+    "name": "Aster Foods",
+    "doc": "D-1"
+   },
+   {
+    "acct": "A-1",
+    "name": "Aster Foods",
+    "doc": "D-2"
+   },
+   {
+    "acct": "A-3",
+    "name": "Cedar Labs",
+    "doc": "D-3"
+   }
+  ],
+  "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT ?acct ?name ?doc WHERE { ?a a c:Account ; c:accountId ?acct ; c:accountName ?name . ?d a c:Document ; c:documentId ?doc ; c:accountId ?acct }",
+  "citations": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "sparql": "SELECT ?acct ?name WHERE {\n  ?a <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Account> .\n  ?a <urn:arango-sparql:concept#accountId> ?acct .\n  ?a <urn:arango-sparql:concept#accountName> ?name .\n}",
+    "native_query": "SELECT account_id, account_name FROM accounts",
+    "source_objects": [
+     "accounts"
+    ],
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "row_count": 4
+   },
+   {
+    "source_id": "arango:documents",
+    "kind": "arango",
+    "sparql": "SELECT ?acct ?doc WHERE {\n  ?d <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Document> .\n  ?d <urn:arango-sparql:concept#accountId> ?acct .\n  ?d <urn:arango-sparql:concept#documentId> ?doc .\n}\nVALUES (?acct) { (\"A-1\") (\"A-2\") (\"A-3\") (\"A-4\") }",
+    "native_query": "FOR d IN documents RETURN d",
+    "source_objects": [
+     "documents"
+    ],
+    "as_of": "2026-12-23T18:30:00+00:00",
+    "row_count": 3
+   }
+  ],
+  "retrieval_path": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "status": "ok",
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "stale": false,
+    "row_count": 4
+   },
+   {
+    "source_id": "arango:documents",
+    "kind": "arango",
+    "status": "ok",
+    "as_of": "2026-12-23T18:30:00+00:00",
+    "stale": false,
+    "row_count": 3
+   }
+  ]
+ },
+ "relationship": {
+  "status": "grounded",
+  "bindings": [
+   {
+    "name": "Aster Foods",
+    "acct": "A-1",
+    "doc": "D-1"
+   },
+   {
+    "name": "Aster Foods",
+    "acct": "A-1",
+    "doc": "D-2"
+   },
+   {
+    "name": "Cedar Labs",
+    "acct": "A-3",
+    "doc": "D-3"
+   }
+  ],
+  "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT ?name ?acct ?doc WHERE { ?d a c:Document ; c:documentId ?doc ; c:documentsToAccounts ?a . ?a a c:Account ; c:accountId ?acct ; c:accountName ?name }",
+  "citations": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "sparql": "SELECT ?name ?acct WHERE {\n  ?a <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Account> .\n  ?a <urn:arango-sparql:concept#accountId> ?acct .\n  ?a <urn:arango-sparql:concept#accountName> ?name .\n}",
+    "native_query": "SELECT account_id, account_name FROM accounts",
+    "source_objects": [
+     "accounts"
+    ],
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "row_count": 4
+   },
+   {
+    "source_id": "arango:documents",
+    "kind": "arango",
+    "sparql": "SELECT ?acct ?doc WHERE {\n  ?d <urn:arango-sparql:concept#accountId> ?acct .\n  ?d <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Document> .\n  ?d <urn:arango-sparql:concept#documentId> ?doc .\n}\nVALUES (?acct) { (\"A-1\") (\"A-2\") (\"A-3\") (\"A-4\") }",
+    "native_query": "FOR d IN documents RETURN d",
+    "source_objects": [
+     "documents"
+    ],
+    "as_of": "2026-12-23T18:30:00+00:00",
+    "row_count": 3
+   }
+  ],
+  "retrieval_path": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "status": "ok",
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "stale": false,
+    "row_count": 4
+   },
+   {
+    "source_id": "arango:documents",
+    "kind": "arango",
+    "status": "ok",
+    "as_of": "2026-12-23T18:30:00+00:00",
+    "stale": false,
+    "row_count": 3
+   }
+  ]
+ },
+ "names_only": {
+  "status": "grounded",
+  "bindings": [
+   {
+    "name": "Aster Foods",
+    "title": "Renewal notes"
+   },
+   {
+    "name": "Aster Foods",
+    "title": "Quarterly review"
+   },
+   {
+    "name": "Cedar Labs",
+    "title": "Support thread"
+   }
+  ],
+  "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT ?name ?title WHERE { ?a a c:Account ; c:accountName ?name ; c:accountId ?acct . ?d a c:Document ; c:title ?title ; c:accountId ?acct }",
+  "citations": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "sparql": "SELECT ?name ?acct WHERE {\n  ?a <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Account> .\n  ?a <urn:arango-sparql:concept#accountId> ?acct .\n  ?a <urn:arango-sparql:concept#accountName> ?name .\n}",
+    "native_query": "SELECT account_id, account_name FROM accounts",
+    "source_objects": [
+     "accounts"
+    ],
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "row_count": 4
+   },
+   {
+    "source_id": "arango:documents",
+    "kind": "arango",
+    "sparql": "SELECT ?title ?acct WHERE {\n  ?d <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Document> .\n  ?d <urn:arango-sparql:concept#accountId> ?acct .\n  ?d <urn:arango-sparql:concept#title> ?title .\n}\nVALUES (?acct) { (\"A-1\") (\"A-2\") (\"A-3\") (\"A-4\") }",
+    "native_query": "FOR d IN documents RETURN d",
+    "source_objects": [
+     "documents"
+    ],
+    "as_of": "2026-12-23T18:30:00+00:00",
+    "row_count": 3
+   }
+  ],
+  "retrieval_path": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "status": "ok",
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "stale": false,
+    "row_count": 4
+   },
+   {
+    "source_id": "arango:documents",
+    "kind": "arango",
+    "status": "ok",
+    "as_of": "2026-12-23T18:30:00+00:00",
+    "stale": false,
+    "row_count": 3
+   }
+  ]
+ },
+ "parents": {
+  "status": "grounded",
+  "bindings": [
+   {
+    "pk": "A-2",
+    "hk": "A-1",
+    "name": "Birch Retail"
+   },
+   {
+    "pk": "A-3",
+    "hk": "A-2",
+    "name": "Cedar Labs"
+   }
+  ],
+  "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT ?pk ?hk ?name WHERE { ?h a c:Account ; c:accountId ?hk . ?p a c:Account ; c:parentAccountId ?hk ; c:accountId ?pk ; c:accountName ?name }",
+  "citations": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "sparql": "SELECT ?pk ?hk ?name WHERE {\n  ?p <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Account> .\n  ?h <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Account> .\n  ?p <urn:arango-sparql:concept#parentAccountId> ?hk .\n  ?p <urn:arango-sparql:concept#accountId> ?pk .\n  ?p <urn:arango-sparql:concept#accountName> ?name .\n  ?h <urn:arango-sparql:concept#accountId> ?hk .\n}",
+    "native_query": "SELECT account_id, account_name FROM accounts",
+    "source_objects": [
+     "accounts"
+    ],
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "row_count": 2
+   }
+  ],
+  "retrieval_path": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "status": "ok",
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "stale": false,
+    "row_count": 2
+   }
+  ]
+ },
+ "analytics": {
+  "status": "grounded",
+  "bindings": [
+   {
+    "acct": "A-1",
+    "name": "Aster Foods",
+    "score": 0.4005449591280654,
+    "family": "A-1"
+   },
+   {
+    "acct": "A-2",
+    "name": "Birch Retail",
+    "score": 0.288049824834566,
+    "family": "A-1"
+   },
+   {
+    "acct": "A-3",
+    "name": "Cedar Labs",
+    "score": 0.15570260801868432,
+    "family": "A-1"
+   },
+   {
+    "acct": "A-4",
+    "name": "Dune Energy",
+    "score": 0.15570260801868432,
+    "family": "A-4"
+   }
+  ],
+  "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT ?acct ?name ?score ?family WHERE { ?a a c:Account ; cdf:pageRank ?score ; cdf:component ?family ; c:accountId ?acct ; c:accountName ?name }",
+  "citations": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "sparql": "SELECT ?acct ?name WHERE {\n  ?a <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Account> .\n  ?a <urn:arango-sparql:concept#accountId> ?acct .\n  ?a <urn:arango-sparql:concept#accountName> ?name .\n}",
+    "native_query": "SELECT account_id, account_name FROM accounts",
+    "source_objects": [
+     "accounts"
+    ],
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "row_count": 4
+   },
+   {
+    "source_id": "topology",
+    "kind": "topology",
+    "sparql": "SELECT ?acct ?score ?family WHERE {\n  ?a <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Account> .\n  ?a <urn:arango-sparql:concept#accountId> ?acct .\n  ?a <urn:arango-sparql:concept#parentAccountId> ?cdf_key_0 .\n  ?a <urn:cdf:fn#pageRank> ?score .\n  ?a <urn:cdf:fn#component> ?family .\n}\nVALUES (?acct) { (\"A-1\") (\"A-2\") (\"A-3\") (\"A-4\") }",
+    "native_query": "{\"analytics\": [{\"analytic\": \"pageRank\", \"class\": \"urn:arango-sparql:concept#Account\", \"damping\": 0.85, \"max_iterations\": 500, \"relationships\": [{\"direction\": \"out\", \"relationship\": \"urn:arango-sparql:concept#parentAccount\"}], \"tolerance\": 0.0}, {\"analytic\": \"components\", \"class\": \"urn:arango-sparql:concept#Account\", \"relationships\": [{\"direction\": \"out\", \"relationship\": \"urn:arango-sparql:concept#parentAccount\"}]}], \"limit\": 1000000}",
+    "source_objects": [
+     "urn:arango-sparql:concept#parentAccount"
+    ],
+    "as_of": "2026-10-28T00:00:00Z",
+    "row_count": 4
+   }
+  ],
+  "retrieval_path": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "status": "ok",
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "stale": false,
+    "row_count": 4
+   },
+   {
+    "source_id": "topology",
+    "kind": "topology",
+    "status": "ok",
+    "as_of": "2026-10-28T00:00:00Z",
+    "stale": false,
+    "row_count": 4
+   }
+  ]
+ },
+ "paths_parent": {
+  "status": "grounded",
+  "bindings": [
+   {
+    "acct": "A-1",
+    "name": "Aster Foods",
+    "levels": 0
+   },
+   {
+    "acct": "A-2",
+    "name": "Birch Retail",
+    "levels": 1,
+    "p": "A-1"
+   },
+   {
+    "acct": "A-3",
+    "name": "Cedar Labs",
+    "levels": 2,
+    "p": "A-2"
+   }
+  ],
+  "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT ?acct ?name ?levels ?p WHERE { ?b a c:Account ; c:accountId ?acct ; c:accountName ?name ; cdf:shortestPath [ cdf:from \"A-1\" ; cdf:distance ?levels ; cdf:parent ?p ] }",
+  "citations": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "sparql": "SELECT ?acct ?name WHERE {\n  ?b <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Account> .\n  ?b <urn:arango-sparql:concept#accountId> ?acct .\n  ?b <urn:arango-sparql:concept#accountName> ?name .\n}",
+    "native_query": "SELECT account_id, account_name FROM accounts",
+    "source_objects": [
+     "accounts"
+    ],
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "row_count": 4
+   },
+   {
+    "source_id": "topology",
+    "kind": "topology",
+    "sparql": "SELECT ?acct ?levels ?p WHERE {\n  ?b <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Account> .\n  ?b <urn:arango-sparql:concept#accountId> ?acct .\n  ?b <urn:arango-sparql:concept#parentAccountId> ?cdf_key_0 .\n  ?cdf_from_0 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Account> .\n  ?cdf_from_0 <urn:arango-sparql:concept#accountId> \"A-1\" .\n  ?b <urn:cdf:fn#distance> ?levels .\n  ?b <urn:cdf:fn#parent> ?p .\n}\nVALUES (?acct) { (\"A-1\") (\"A-2\") (\"A-3\") (\"A-4\") }",
+    "native_query": "{\"analytics\": [{\"analytic\": \"shortestPaths\", \"class\": \"urn:arango-sparql:concept#Account\", \"relationships\": [{\"direction\": \"in\", \"relationship\": \"urn:arango-sparql:concept#parentAccount\"}], \"starts\": 1}], \"limit\": 1000000}",
+    "source_objects": [
+     "urn:arango-sparql:concept#parentAccount"
+    ],
+    "as_of": "2026-10-28T00:00:00Z",
+    "row_count": 3
+   }
+  ],
+  "retrieval_path": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "status": "ok",
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "stale": false,
+    "row_count": 4
+   },
+   {
+    "source_id": "topology",
+    "kind": "topology",
+    "status": "ok",
+    "as_of": "2026-10-28T00:00:00Z",
+    "stale": false,
+    "row_count": 3
+   }
+  ]
+ },
+ "paths": {
+  "status": "grounded",
+  "bindings": [
+   {
+    "hk": "A-1",
+    "acct": "A-1",
+    "levels": 0
+   },
+   {
+    "hk": "A-1",
+    "acct": "A-2",
+    "levels": 1
+   },
+   {
+    "hk": "A-1",
+    "acct": "A-3",
+    "levels": 2
+   },
+   {
+    "hk": "A-2",
+    "acct": "A-2",
+    "levels": 0
+   },
+   {
+    "hk": "A-2",
+    "acct": "A-3",
+    "levels": 1
+   },
+   {
+    "hk": "A-3",
+    "acct": "A-3",
+    "levels": 0
+   },
+   {
+    "hk": "A-4",
+    "acct": "A-4",
+    "levels": 0
+   }
+  ],
+  "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT ?hk ?acct ?levels WHERE { ?h a c:Account ; c:accountId ?hk . ?b a c:Account ; c:accountId ?acct ; cdf:shortestPath [ cdf:from ?h ; cdf:distance ?levels ] }",
+  "citations": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "sparql": "SELECT ?hk ?acct WHERE {\n  ?b <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Account> .\n  ?h <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Account> .\n  ?b <urn:arango-sparql:concept#accountId> ?acct .\n  ?h <urn:arango-sparql:concept#accountId> ?hk .\n}",
+    "native_query": "SELECT account_id, account_name FROM accounts",
+    "source_objects": [
+     "accounts"
+    ],
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "row_count": 16
+   },
+   {
+    "source_id": "topology",
+    "kind": "topology",
+    "sparql": "SELECT ?acct ?hk ?levels WHERE {\n  ?b <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Account> .\n  ?b <urn:arango-sparql:concept#accountId> ?acct .\n  ?b <urn:arango-sparql:concept#parentAccountId> ?cdf_key_0 .\n  ?h <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Account> .\n  ?h <urn:arango-sparql:concept#accountId> ?hk .\n  ?b <urn:cdf:fn#distance> ?levels .\n}\nVALUES (?hk) { (\"A-1\") (\"A-2\") (\"A-3\") (\"A-4\") }",
+    "native_query": "{\"analytics\": [{\"analytic\": \"shortestPaths\", \"class\": \"urn:arango-sparql:concept#Account\", \"relationships\": [{\"direction\": \"in\", \"relationship\": \"urn:arango-sparql:concept#parentAccount\"}], \"starts\": 4}], \"limit\": 1000000}",
+    "source_objects": [
+     "urn:arango-sparql:concept#parentAccount"
+    ],
+    "as_of": "2026-10-28T00:00:00Z",
+    "row_count": 7
+   }
+  ],
+  "retrieval_path": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "status": "ok",
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "stale": false,
+    "row_count": 16
+   },
+   {
+    "source_id": "topology",
+    "kind": "topology",
+    "status": "ok",
+    "as_of": "2026-10-28T00:00:00Z",
+    "stale": false,
+    "row_count": 7
+   }
+  ]
+ },
+ "unknown": {
+  "status": "refused",
+  "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT ?x WHERE { ?x a c:Spaceship }",
+  "refusal_reason": "no source can supply requested variable(s): x; 1 query pattern(s) mapped to no known source",
+  "bindings": [],
+  "citations": [],
+  "retrieval_path": []
+ },
+ "failed": {
+  "status": "refused",
+  "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT ?acct ?name ?doc WHERE { ?a a c:Account ; c:accountId ?acct ; c:accountName ?name . ?d a c:Document ; c:documentId ?doc ; c:accountId ?acct }",
+  "refusal_reason": "no source can supply requested variable(s): doc; source leg(s) failed: arango:documents: RuntimeError: connection refused",
+  "failed_sources": [
+   "arango:documents"
+  ],
+  "bindings": [],
+  "citations": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "sparql": "SELECT ?acct ?name WHERE {\n  ?a <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Account> .\n  ?a <urn:arango-sparql:concept#accountId> ?acct .\n  ?a <urn:arango-sparql:concept#accountName> ?name .\n}",
+    "native_query": "SELECT account_id, account_name FROM accounts",
+    "source_objects": [
+     "accounts"
+    ],
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "row_count": 4
+   }
+  ],
+  "retrieval_path": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "status": "ok",
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "stale": false,
+    "row_count": 4
+   },
+   {
+    "source_id": "arango:documents",
+    "kind": "arango",
+    "status": "failed",
+    "stale": false,
+    "row_count": 0
+   }
+  ]
+ },
+ "partial": {
+  "status": "partial",
+  "bindings": [
+   {
+    "acct": "A-1",
+    "name": "Aster Foods"
+   },
+   {
+    "acct": "A-2",
+    "name": "Birch Retail"
+   },
+   {
+    "acct": "A-3",
+    "name": "Cedar Labs"
+   },
+   {
+    "acct": "A-4",
+    "name": "Dune Energy"
+   }
+  ],
+  "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT ?acct ?name WHERE { ?a a c:Account ; c:accountId ?acct ; c:accountName ?name . ?d a c:Document ; c:accountId ?acct }",
+  "failed_sources": [
+   "arango:documents"
+  ],
+  "citations": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "sparql": "SELECT ?acct ?name WHERE {\n  ?a <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Account> .\n  ?a <urn:arango-sparql:concept#accountId> ?acct .\n  ?a <urn:arango-sparql:concept#accountName> ?name .\n}",
+    "native_query": "SELECT account_id, account_name FROM accounts",
+    "source_objects": [
+     "accounts"
+    ],
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "row_count": 4
+   }
+  ],
+  "retrieval_path": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "status": "ok",
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "stale": false,
+    "row_count": 4
+   },
+   {
+    "source_id": "arango:documents",
+    "kind": "arango",
+    "status": "failed",
+    "stale": false,
+    "row_count": 0
+   }
+  ]
+ },
+ "masked": {
+  "status": "refused",
+  "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT ?acct ?name ?doc WHERE { ?a a c:Account ; c:accountId ?acct ; c:accountName ?name . ?d a c:Document ; c:documentId ?doc ; c:accountId ?acct }",
+  "refusal_reason": "a masked property is also a cross-source join key, so answering would disclose the value it masks",
+  "refusal_class": "entitlement_shortfall",
+  "authorization_refusal": {
+   "code": "masked_variable_is_join_key",
+   "phase": "preflight",
+   "refusal_class": "entitlement_shortfall",
+   "message": "a masked property is also a cross-source join key, so answering would disclose the value it masks",
+   "source_id": "arango:documents",
+   "resource_type": null,
+   "resource_id": null,
+   "policy_ids": [
+    "pii-1"
+   ]
+  },
+  "bindings": [],
+  "citations": [],
+  "retrieval_path": []
+ },
+ "masked_name": {
+  "status": "grounded",
+  "bindings": [
+   {
+    "acct": "A-1",
+    "name": "[REDACTED]",
+    "doc": "D-1"
+   },
+   {
+    "acct": "A-1",
+    "name": "[REDACTED]",
+    "doc": "D-2"
+   },
+   {
+    "acct": "A-3",
+    "name": "[REDACTED]",
+    "doc": "D-3"
+   }
+  ],
+  "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT ?acct ?name ?doc WHERE { ?a a c:Account ; c:accountId ?acct ; c:accountName ?name . ?d a c:Document ; c:documentId ?doc ; c:accountId ?acct }",
+  "citations": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "sparql": "SELECT ?acct ?name WHERE {\n  ?a <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Account> .\n  ?a <urn:arango-sparql:concept#accountId> ?acct .\n  ?a <urn:arango-sparql:concept#accountName> ?name .\n}",
+    "native_query": "SELECT account_id, account_name FROM accounts",
+    "source_objects": [
+     "accounts"
+    ],
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "row_count": 4
+   },
+   {
+    "source_id": "arango:documents",
+    "kind": "arango",
+    "sparql": "SELECT ?acct ?doc WHERE {\n  ?d <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Document> .\n  ?d <urn:arango-sparql:concept#accountId> ?acct .\n  ?d <urn:arango-sparql:concept#documentId> ?doc .\n}\nVALUES (?acct) { (\"A-1\") (\"A-2\") (\"A-3\") (\"A-4\") }",
+    "native_query": "FOR d IN documents RETURN d",
+    "source_objects": [
+     "documents"
+    ],
+    "as_of": "2026-12-23T18:30:00+00:00",
+    "row_count": 3
+   }
+  ],
+  "retrieval_path": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "status": "ok",
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "stale": false,
+    "row_count": 4
+   },
+   {
+    "source_id": "arango:documents",
+    "kind": "arango",
+    "status": "ok",
+    "as_of": "2026-12-23T18:30:00+00:00",
+    "stale": false,
+    "row_count": 3
+   }
+  ]
+ },
+ "withheld": {
+  "status": "grounded",
+  "bindings": [
+   {
+    "acct": "A-1",
+    "name": "Aster Foods",
+    "doc": "D-1"
+   },
+   {
+    "acct": "A-1",
+    "name": "Aster Foods",
+    "doc": "D-2"
+   },
+   {
+    "acct": "A-3",
+    "name": "Cedar Labs",
+    "doc": "D-3"
+   }
+  ],
+  "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT ?acct ?name ?doc WHERE { ?a a c:Account ; c:accountId ?acct ; c:accountName ?name . ?d a c:Document ; c:documentId ?doc ; c:accountId ?acct }",
+  "withheld_sources": [
+   "withheld"
+  ],
+  "citations": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "sparql": "SELECT ?acct ?name WHERE {\n  ?a <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:arango-sparql:concept#Account> .\n  ?a <urn:arango-sparql:concept#accountId> ?acct .\n  ?a <urn:arango-sparql:concept#accountName> ?name .\n}",
+    "native_query": "SELECT account_id, account_name FROM accounts",
+    "source_objects": [
+     "accounts"
+    ],
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "row_count": 4
+   },
+   {
+    "source_id": "withheld",
+    "kind": "withheld",
+    "row_count": 0
+   }
+  ],
+  "retrieval_path": [
+   {
+    "source_id": "postgresql:crm",
+    "kind": "postgresql",
+    "status": "ok",
+    "as_of": "2026-12-24T09:00:00+00:00",
+    "stale": false,
+    "row_count": 4
+   },
+   {
+    "source_id": "withheld",
+    "kind": "withheld",
+    "status": "ok",
+    "stale": false,
+    "row_count": 0
+   }
+  ]
+ }
+}

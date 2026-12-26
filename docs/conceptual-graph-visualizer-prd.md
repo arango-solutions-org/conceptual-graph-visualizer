@@ -231,10 +231,18 @@ caller reaches. The `#4` vs
 ### CGV-FR-8 — Phase 3 CDF federation
 
 `project_cdf_envelope` lifts a CDF `AnswerEnvelope` plus the catalog link
-manifest into deltas. A value join declared by `joinKeys` or
-`manifest.links` that has no physical edge becomes an edge with
-`synthetic: true`, drawn dashed. `cdf:pageRank`, `cdf:component`, and
+manifest into deltas. The query's patterns are read from the envelope's own
+SPARQL. A value join declared by `joinKeys` or `manifest.links` that has no
+physical edge becomes an edge with `synthetic: true`, drawn dashed. A
+`joinKeys` join links only where the value identifies one of the two
+entities; any other is reported. `cdf:pageRank`, `cdf:component`, and
 `cdf:shortestPath` map onto node or edge attributes the lenses can read.
+
+An envelope holds only the selected columns. An entity is drawn if the rows
+hold its declared key, and otherwise reported with the number of rows and
+the keys still to select. A masked value is neither shown nor used as a
+key. A refused envelope, or one whose query is not a plain pattern, is a
+refusal and not an empty graph.
 
 Results stream per leg. A late or refused leg updates the arena by delta.
 The four lenses are Semantic, Source and Delivery Mode, Freshness and
