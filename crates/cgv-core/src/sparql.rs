@@ -6,6 +6,7 @@
 //! pattern would draw a graph that the rows do not mean.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use serde_json::{Number, Value};
 
@@ -14,6 +15,10 @@ const XSD: &str = "http://www.w3.org/2001/XMLSchema#";
 const AGGREGATES: [&str; 7] = ["COUNT", "SUM", "MIN", "MAX", "AVG", "SAMPLE", "GROUP_CONCAT"];
 /// Deeper nesting is refused, so that no text can use up the stack.
 const DEPTH: usize = 32;
+
+/// Variables of which a row binds one if what they stand for holds. All that an OPTIONAL says shares
+/// one list: with a copy each, a query would take memory by the square of its length.
+pub type Group = Rc<[String]>;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Node {
@@ -30,7 +35,7 @@ pub struct Triple {
     pub predicate: Node,
     pub object: Node,
     /// For a triple in an OPTIONAL: it holds for a row that binds one variable of each group.
-    pub when: Vec<Vec<String>>,
+    pub when: Vec<Group>,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -101,7 +106,7 @@ pub struct Equal {
     pub left: String,
     pub right: String,
     /// As for a [`Triple`].
-    pub when: Vec<Vec<String>>,
+    pub when: Vec<Group>,
 }
 
 /// An OPTIONAL, by what was read within it: from and up to which triple, equality and variable.
@@ -434,7 +439,7 @@ impl Parser {
             for name in &self.uses[part.uses.0..part.uses.1] {
                 *within.entry(name).or_default() += 1;
             }
-            let own: Vec<String> =
+            let own: Group =
                 within.iter().filter(|(name, n)| total[*name] == **n).map(|(name, _)| name.to_string()).collect();
             for triple in &mut self.query.triples[part.triples.0..part.triples.1] {
                 triple.when.push(own.clone());
