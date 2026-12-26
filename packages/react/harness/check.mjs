@@ -81,7 +81,7 @@ function expanded({ seeds, propertyIris }) {
 const ANSWERS = {
   "": () => (sources === 200 ? [200, [{ backendKind: "check", sourceId: "bank/1", displayName: "Bank", ontologyRef: { system: "external", ontology_id: "bank", version: "1" }, queryLanguages: ["sparql"], takesQuestions: true }]] : [sources, {}]),
   "/bank%2F1/ontology": () => [200, {
-    ref: { system: "external", ontology_id: "bank", version: "1" }, subClassEdges: [], classes: classes.map(([iri]) => ({ iri, label: iri })),
+    ref: { system: "external", ontology_id: "bank", version: "1" }, subClassEdges: classes.some(([iri]) => iri === "Savings") ? [{ subClass: "Savings", superClass: "Account", confidence: 1 }] : [], classes: classes.map(([iri]) => ({ iri, label: iri, ...(iri === "Savings" ? { labelProperty: "name" } : {}) })),
     properties: ["Transfers to", "Refers to"].map((label) => ({ iri: label === "Refers to" ? "refersTo" : "transfersTo", label, kind: "object", domain: ["Account"], range: ["Account"] })),
   }],
   "/bank%2F1/load": ({ abstractionLevel, classIris }) => {
@@ -95,10 +95,13 @@ const ANSWERS = {
     return [200, !classIris.includes("Bank") ? answer : { ...answer, nodes: [...answer.nodes, bank, ...(classIris.includes("Branch") ? [{ id: "r1", label: "Main Street", class: "Branch" }] : [])], edges: [...answer.edges, { id: "h1", source: "a1", target: "b1", property: "heldAt" }] }];
   },
   "/bank%2F1/query": ({ query }) => {
+    if (query.includes("?slow")) return new Promise((resolve) => setTimeout(resolve, 1500, view([7, 8], [])));
+    if (query.includes("?above")) return [200, { nodes: [{ id: "s1", label: "DE, 7", class: "Account", attributes: { land: "DE", number: 7 }, attributeState: { name: "partial" }, locator: { classIri: "Account", keys: { land: "DE", number: 7 } } }], edges: [], meta: { abstractionLevel: "instance" } }];
+    if (query.includes("?below")) return [200, { nodes: [{ id: "s1", label: "Nest egg", class: "Savings", attributes: { land: "DE", number: 7, name: "Nest egg" }, locator: { classIri: "Savings", keys: { land: "DE", number: 7 } } }], edges: [], meta: { abstractionLevel: "instance" } }];
     if (query.includes("?wrong")) return [400, { code: "BAD_QUERY", message: "The query cannot be read." }];
     if (query.includes("?none")) return [200, { nodes: [], edges: [], meta: { abstractionLevel: "instance" } }];
     if (query.includes("?count")) return [200, { nodes: [], edges: [], meta: { abstractionLevel: "instance", refusal: { code: "NO_GRAPH", message: "These rows are not a graph." } } }];
-    const bare = { ...account(2), label: "2", attributeState: { risk: "partial" } };
+    const bare = { ...account(2), attributeState: { risk: "partial" } };
     return [200, { nodes: [bare, account(9), account(3)], edges: [transfer(2, 9)], meta: { abstractionLevel: "instance", ...cut }, report: { unidentified: [{ class: "Account", keys: ["number"], count: 1 }] } }];
   },
   "/bank%2F1/translate": ({ question }) => (question === "Why?" ? [400, { code: "NOT_UNDERSTOOD", message: "This cannot be answered." }] : [200, { language: "sparql", query: "SELECT ?asked" }]),
@@ -112,9 +115,9 @@ const server = http.createServer((request, response) => {
   if (url.pathname.startsWith("/api/v1/sources")) {
     const path = url.pathname.slice("/api/v1/sources".length);
     let body = "";
-    request.on("data", (part) => (body += part)).on("end", () => {
+    request.on("data", (part) => (body += part)).on("end", async () => {
       asked.push({ path, body: body ? JSON.parse(body) : null });
-      const [status, answer] = ANSWERS[path]?.(asked.at(-1).body) ?? [404, {}];
+      const [status, answer] = (await ANSWERS[path]?.(asked.at(-1).body)) ?? [404, {}];
       response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(answer));
     });
     return;
@@ -964,7 +967,6 @@ for (const which of ["worker", "allowed"]) {
   check(await says("Showing the first 3 (node limit)") && await says("To expand these nodes, also select number of Account.") && (await page.getByText("These rows are not a graph.").count()) === 0, "ask: what the answer leaves out is said, and what the query lacks");
   check(same(queries().at(-1).body, { query: "SELECT ?a", limit: 500 }), "ask: the query is sent as it was written");
   await page.evaluate(() => window.__cgvArena.select("a2"));
-  check((await page.getByRole("complementary").innerText()).includes("Account 2"), "ask: a node keeps the name it had, if the query does not select one");
   await shot(page, "9-ask");
   await button("Undo").click();
   check(await reach("a1,a2,a3"), "ask: one undo goes back to the graph before");
@@ -979,6 +981,25 @@ for (const which of ["worker", "allowed"]) {
   await button("Close").click();
   await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
   check((await sparql.inputValue()) === "SELECT ?asked", "ask: closing the box keeps what was written");
+
+  await sparql.fill("SELECT ?slow");
+  await button("Run query").click();
+  await button("Close").click();
+  await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  await sparql.fill("SELECT ?a");
+  await button("Run query").click();
+  await reach("a2,a3,a9");
+  await page.waitForTimeout(2000);
+  check((await ids()) === "a2,a3,a9" && (await sparql.inputValue()) === "SELECT ?a", "ask: closing the box drops the query that was running, and a later one stands");
+
+  await page.keyboard.press("Escape");
+  for (let left = 12; left > 0 && (await page.evaluate(() => window.__cgvArena.nodes)) > 0; left -= 1) {
+    await button("Undo").click();
+    await page.waitForTimeout(200);
+  }
+  const emptied = await page.getByText("No nodes shown.").isVisible();
+  await button("Run query").click({ timeout: 3000 }).catch(() => {});
+  check(emptied && await reach("a2,a3,a9"), "ask: the box can be used while no nodes are shown");
   await page.setViewportSize({ width: 360, height: 760 });
   await page.waitForTimeout(300);
   check((await page.locator(".canvas").boundingBox()).height > 200, "ask: on a phone the box leaves room for the graph");
@@ -1070,6 +1091,19 @@ for (const which of ["worker", "allowed"]) {
   await page.getByRole("menuitem", { name: "Remove from view" }).click();
   const emptied = await reach("Bank,Branch,Savings,Vault");
   check(emptied && (await page.getByText("2 sources withheld by policy", { exact: true }).count()) === 0, "classes: with no instances left, no notice is about them");
+
+  await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  const sparql = page.getByLabel("SPARQL");
+  for (const query of ["SELECT ?below", "SELECT ?above"]) {
+    const before = asked.length;
+    await sparql.fill(query);
+    await sparql.press("Control+Enter");
+    await page.waitForFunction(() => window.__cgvArena.ids().join() === "s1" && !document.querySelector(".question[aria-busy=true]"), null, { timeout: 5000 }).catch(() => {});
+    check(asked.length === before + 1, `ask: ${query} is sent once`);
+  }
+  await page.evaluate(() => window.__cgvArena.select("s1"));
+  const kept = await page.getByRole("complementary").innerText();
+  check(kept.startsWith("Savings") && kept.includes("Nest egg") && !kept.includes("DE, 7"), "ask: a node keeps its class and its name after a query that says less of it");
   await page.close();
 }
 {

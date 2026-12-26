@@ -36,7 +36,7 @@ import logoReversed from "./assets/arango-logo-reversed.svg";
 import logo from "./assets/arango-logo.svg";
 import { RESULTS } from "./data.js";
 import { NodePanel, SelectionPanel } from "./NodePanel.js";
-import { QuestionBox, type Draft } from "./QuestionBox.js";
+import { QuestionBox, useAsking, type Remark } from "./QuestionBox.js";
 import { live, madeUp, merged, WHOLE_CLASS, type ClassNode, type Found, type GraphSource, type PageMeta } from "./source.js";
 
 /** Set by vite.config.ts when CGV_API_URL says where the backend is. */
@@ -302,9 +302,7 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
   }), [source, ontology, arena.apply, delta]);
 
   /** The answer to a query in the place of what is shown. Undo returns to that. */
-  const run = useCallback(async (query: string) => {
-    const { ids, meta: said, problem: none, note } = await source.questions!.run(query);
-    if (none) return { problem: none };
+  const showAnswer = useCallback(async ({ ids, meta: said }: Found) => {
     await arena.apply(({ nodes, edges }) => {
       const [on, linked, wanted] = [new Set(nodes.map((node) => node.id)), new Set(edges.map((edge) => edge.id)), new Set(ids)];
       return {
@@ -317,19 +315,19 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
     setProblem(null);
     setSelected(null);
     canvas.current?.fitAll();
-    return note ? { note } : {};
   }, [source, ontology, arena.apply, delta, setSelected]);
-  const [asking, setAsking] = useState(false);
-  const [draft, setDraft] = useState<Draft>({ words: "", sparql: "" });
+  const [boxOpen, setBoxOpen] = useState(false);
+  const asking = useAsking<Found & Remark>(source.questions, (sparql) => source.questions!.run(sparql), showAnswer);
   /** The example that the box was opened with, which another may replace. */
   const given = useRef("");
   const toggleAsking = () => {
-    if (!asking && (draft.sparql.trim() === "" || draft.sparql === given.current)) {
+    if (boxOpen) asking.cancel();
+    else if (asking.sparql.trim() === "" || asking.sparql === given.current) {
       const node = selected === null ? undefined : source.nodes.get(selected);
       given.current = source.questions!.example(node && (source.classes.has(node.id) ? node.id : node.class ?? node.classes?.[0]));
-      setDraft({ ...draft, sparql: given.current });
+      asking.write({ sparql: given.current });
     }
-    setAsking(!asking);
+    setBoxOpen(!boxOpen);
   };
 
   /** Asks the source, and says on the page that it is being asked and why it had no answer. */
@@ -607,13 +605,13 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
             <button type="button" className="button" disabled={single === 0 && wholes === source.classes.size} onClick={() => { setSelected(null); void showClasses(); }}><Shapes />All classes</button>
           )}
           {source.questions && (
-            <button type="button" className="button" aria-expanded={asking} onClick={toggleAsking}><MessageCircleQuestion />Ask</button>
+            <button type="button" className="button" aria-expanded={boxOpen} onClick={toggleAsking}><MessageCircleQuestion />Ask</button>
           )}
           {remaining > 0 && (
             <button type="button" className="button" onClick={addAll}><Plus />{addAllLabel}</button>
           )}
         </div>
-        {asking && source.questions && <QuestionBox questions={source.questions} draft={draft} onDraft={setDraft} onRun={run} onClose={toggleAsking} theme={theme} />}
+        {boxOpen && source.questions && <QuestionBox asking={asking} inWords={source.questions.words} onClose={toggleAsking} theme={theme} />}
         <GraphStatusBanner className="banner" meta={banner} refused={problem ?? arena.refused} theme={theme} />
         <div className="canvas">
           <GraphCanvas
@@ -636,6 +634,12 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
               setMenu({ ...request, before: chosen });
             }}
           />
+          {empty && !arena.error && (
+            <div className="message">
+              <p>No nodes shown.</p>
+              <button type="button" className="button secondary" onClick={() => void begin()}><Plus />{source.startLabel}</button>
+            </div>
+          )}
         </div>
         {menu && !menuGone && (
           <GraphContextMenu
@@ -653,12 +657,7 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
               : menuEdge ? { title: `${nameOf(menuEdge.source)} ${edgeDelta(menuEdge, ontology).label?.toLowerCase() || "linked to"} ${nameOf(menuEdge.target)}` } : {})}
           />
         )}
-        {arena.error ? <Failure text={`The graph stopped: ${arena.error.message}`} /> : empty && (
-          <div className="message">
-            <p>No nodes shown.</p>
-            <button type="button" className="button secondary" onClick={() => void begin()}><Plus />{source.startLabel}</button>
-          </div>
-        )}
+        {arena.error && <Failure text={`The graph stopped: ${arena.error.message}`} />}
         {!arena.error && (
           <p className="status" id="status" role="status">
             {status}

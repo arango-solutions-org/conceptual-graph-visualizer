@@ -44,7 +44,12 @@ def send(
         _log.warning("%s was refused (%s): %s", path, answer.status_code, answer.text)
         if answer.status_code >= 500:
             raise BackendError("SOURCE_FAILED", "The source has failed.", detail=answer.text)
-        raise BackendError("SOURCE_REFUSED", "The source refused the query.", detail=answer.text)
+        raise BackendError(
+            "SOURCE_REFUSED",
+            "The source refused the query.",
+            detail=answer.text,
+            status=answer.status_code,
+        )
     try:
         out = answer.json()
     except ValueError as error:

@@ -3,47 +3,73 @@
 
 import type { RefusalInfo, ThemeMode } from "@cgv/core";
 import { Play, Sparkles, X } from "lucide-react";
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { GraphStatusBanner } from "../src/index.js";
 import type { Questions } from "./source.js";
 
-export interface Draft {
-  words: string;
-  sparql: string;
+/** What to say of a query, if there is anything. */
+export interface Remark {
+  problem?: RefusalInfo;
+  note?: string;
 }
 
-export function QuestionBox({ questions, draft, onDraft, onRun, onClose, theme }: {
-  questions: Questions;
-  /** What was written so far. It outlives the box, which can be closed. */
-  draft: Draft;
-  onDraft: (draft: Draft) => void;
-  /** Shows the answer. Resolves to what to say of the query, if there is anything. */
-  onRun: (sparql: string) => Promise<{ problem?: RefusalInfo; note?: string }>;
-  onClose: () => void;
-  theme: ThemeMode;
-}) {
-  const [busy, setBusy] = useState<"words" | "sparql" | null>(null);
-  const [said, setSaid] = useState<{ problem?: RefusalInfo; note?: string }>({});
+export interface Asking {
+  words: string;
+  sparql: string;
+  write: (text: { words?: string; sparql?: string }) => void;
+  busy: "words" | "sparql" | null;
+  said: Remark;
+  run: () => void;
+  ask: () => void;
+  /** Drops the question that has no answer yet. Its answer is not shown when it comes. */
+  cancel: () => void;
+}
 
-  const attempt = async (how: "words" | "sparql", work: () => Promise<{ problem?: RefusalInfo; note?: string }>) => {
+/** What is being asked. It outlives the box, which can be closed. */
+export function useAsking<T extends Remark>(questions: Questions | undefined, find: (sparql: string) => Promise<T>, show: (found: T) => Promise<void>): Asking {
+  const [text, setText] = useState({ words: "", sparql: "" });
+  const [busy, setBusy] = useState<Asking["busy"]>(null);
+  const [said, setSaid] = useState<Remark>({});
+  const latest = useRef(0);
+
+  const attempt = async (how: "words" | "sparql", sparqlOf: () => Promise<string>) => {
     if (busy) return;
+    const mine = ++latest.current;
+    const current = () => latest.current === mine;
     setBusy(how);
     setSaid({});
     try {
-      setSaid(await work());
+      const sparql = await sparqlOf();
+      if (!current()) return;
+      setText((was) => ({ ...was, sparql }));
+      const found = await find(sparql);
+      if (!current()) return;
+      if (!found.problem) await show(found);
+      if (current()) setSaid({ ...(found.problem ? { problem: found.problem } : {}), ...(found.note ? { note: found.note } : {}) });
     } catch (thrown) {
-      setSaid({ problem: { code: "FAILED", message: thrown instanceof Error ? thrown.message : String(thrown) } });
+      if (current()) setSaid({ problem: { code: "FAILED", message: thrown instanceof Error ? thrown.message : String(thrown) } });
     } finally {
-      setBusy(null);
+      if (current()) setBusy(null);
     }
   };
-  const run = () => void (draft.sparql.trim() && attempt("sparql", () => onRun(draft.sparql)));
-  const ask = () => void (draft.words.trim() && attempt("words", async () => {
-    const sparql = await questions.translate(draft.words.trim());
-    onDraft({ ...draft, sparql });
-    return onRun(sparql);
-  }));
+  return {
+    ...text,
+    write: (part) => setText((was) => ({ ...was, ...part })),
+    busy,
+    said,
+    run: () => void (text.sparql.trim() && attempt("sparql", async () => text.sparql)),
+    ask: () => void (text.words.trim() && attempt("words", () => questions!.translate(text.words.trim()))),
+    cancel: () => {
+      latest.current += 1;
+      setBusy(null);
+      setSaid({});
+    },
+  };
+}
+
+export function QuestionBox({ asking, inWords, onClose, theme }: { asking: Asking; inWords: boolean; onClose: () => void; theme: ThemeMode }) {
+  const { words, sparql, write, busy, said, run, ask } = asking;
   const submit = (how: () => void) => (event: FormEvent) => {
     event.preventDefault();
     how();
@@ -57,18 +83,18 @@ export function QuestionBox({ questions, draft, onDraft, onRun, onClose, theme }
 
   return (
     <section className="question" aria-label="Ask" aria-busy={busy !== null}>
-      {questions.words && (
+      {inWords && (
         <form className="in-words" onSubmit={submit(ask)}>
           <label className="sr-only" htmlFor="words">Question</label>
-          <input id="words" className="field" type="text" autoComplete="off" maxLength={2000} placeholder="Ask in words" value={draft.words} readOnly={busy !== null} onChange={(event) => onDraft({ ...draft, words: event.target.value })} />
-          <button type="submit" className="button secondary" disabled={busy !== null || !draft.words.trim()}><Sparkles />{busy === "words" ? "Asking" : "Ask"}</button>
+          <input id="words" className="field" type="text" autoComplete="off" maxLength={2000} placeholder="Ask in words" value={words} readOnly={busy !== null} onChange={(event) => write({ words: event.target.value })} />
+          <button type="submit" className="button secondary" disabled={busy !== null || !words.trim()}><Sparkles />{busy === "words" ? "Asking" : "Ask"}</button>
         </form>
       )}
       <form onSubmit={submit(run)}>
         <label htmlFor="sparql">SPARQL</label>
-        <textarea id="sparql" className="field" rows={8} spellCheck={false} autoCapitalize="off" autoCorrect="off" maxLength={20000} value={draft.sparql} readOnly={busy !== null} onKeyDown={onKeyDown} onChange={(event) => onDraft({ ...draft, sparql: event.target.value })} />
+        <textarea id="sparql" className="field" rows={8} spellCheck={false} autoCapitalize="off" autoCorrect="off" maxLength={20000} value={sparql} readOnly={busy !== null} onKeyDown={onKeyDown} onChange={(event) => write({ sparql: event.target.value })} />
         <div className="run">
-          <button type="submit" className="button secondary" disabled={busy !== null || !draft.sparql.trim()}><Play />{busy === "sparql" ? "Running" : "Run query"}</button>
+          <button type="submit" className="button secondary" disabled={busy !== null || !sparql.trim()}><Play />{busy === "sparql" ? "Running" : "Run query"}</button>
           <button type="button" className="button" onClick={onClose}><X />Close</button>
           {said.note && <p className="note" role="status">{said.note}</p>}
         </div>

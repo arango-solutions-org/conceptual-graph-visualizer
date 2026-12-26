@@ -5,6 +5,7 @@ import {
   classSummary,
   getNodeClasses,
   identityKeys,
+  isSubclassOf,
   type ConceptualActionDef,
   type DisplaySpec,
   type EntityLocator,
@@ -125,17 +126,30 @@ class Known {
     }
   }
 
-  /** An answer that has only what its query selects. What was known besides stays. */
-  addSelected(view: GraphView): void {
+  /** An answer that has only what its query selects. What was known besides stays, as in the arena. */
+  addSelected(view: GraphView, ontology: OntologyModel): void {
+    const names = new Set(ontology.classes.flatMap((each) => each.labelProperty ?? []));
     this.add({ ...view, nodes: view.nodes.map((node) => {
       const before = this.nodes.get(node.id);
       if (!before) return node;
       const attributes = { ...before.attributes, ...node.attributes };
       const states = { ...before.attributeState, ...node.attributeState };
       const attributeState = Object.fromEntries(Object.entries(states).filter(([name, state]) => state !== "partial" || !(name in attributes)));
-      // Without a name among the columns, the label is the key.
-      const unnamed = Object.values(node.locator?.keys ?? {}).some((value) => String(value) === node.label);
-      return { ...before, ...node, ...(unnamed ? { label: before.label } : {}), attributes, attributeState };
+      // If the query does not select the name, the label is only a stand-in for it.
+      const named = [...names].some((name) => String(before.attributes?.[name] ?? "") === before.label && !(name in (node.attributes ?? {})) && node.attributeState?.[name] === "partial");
+      // A query can ask for a class further up than the one that is known.
+      const all = [...new Set([...getNodeClasses(before), ...getNodeClasses(node)])];
+      const classes = all.filter((iri) => !all.some((other) => other !== iri && isSubclassOf(ontology, other, iri)));
+      const { class: _, classes: __, ...rest } = { ...before, ...node };
+      const closer = before.locator && node.locator && isSubclassOf(ontology, before.locator.classIri, node.locator.classIri);
+      return {
+        ...rest,
+        ...(classes.length === 1 ? { class: classes[0]! } : classes.length > 1 ? { classes } : {}),
+        ...(named ? { label: before.label } : {}),
+        ...(closer ? { locator: before.locator! } : {}),
+        attributes,
+        attributeState,
+      };
     }) });
   }
 
@@ -393,7 +407,7 @@ export function live(service: GraphService, listed: ListedSource, ontology: Onto
       run: async (query) => {
         const view = await service.query(sourceId, { query, limit: ANSWERED });
         if (view.nodes.length === 0) return { ids: [], problem: nothingFound(view.meta) };
-        known.addSelected(view);
+        known.addSelected(view, ontology);
         const { unidentified = [] } = (view as Partial<SparqlProjection>).report ?? {};
         const name = (iri: string) => ontology.classes.find((each) => each.iri === iri)?.label ?? iri;
         const property = (iri: string) => ontology.properties.find((each) => each.iri === iri)?.label ?? iri;

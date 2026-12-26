@@ -38,9 +38,9 @@ class FabricService:
     @staticmethod
     def wrong(error: BackendError) -> BackendError:
         """The error of a query that a person wrote, with the fabric's reason. It writes that for
-        whoever asks, without what they may not see."""
+        whoever asks, without what they may not see. Any other status is not about the query."""
         reason = said(error)
-        if error.code != "SOURCE_REFUSED" or not isinstance(reason, str) or not reason.strip():
+        if error.status != 422 or not isinstance(reason, str) or not reason.strip():
             return error
         message = f"The source cannot answer this query: {reason.strip()}"
         return BackendError("BAD_QUERY", message, detail=error.detail)

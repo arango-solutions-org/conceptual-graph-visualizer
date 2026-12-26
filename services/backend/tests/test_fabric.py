@@ -349,7 +349,13 @@ def test_a_query_that_the_fabric_refuses_says_why() -> None:
     sparql = f"SELECT ?a WHERE {{ ?a a <{NS}Account> . ?a <{NS}nope> ?n . }}"
     error = refusal(lambda: adapter(fabric).execute_query(REF, "sparql", sparql, {}))
     assert error.code == "BAD_QUERY" and error.message.endswith(f"unmapped property {NS}nope")
-    for unsaid in (httpx.Response(422, text="<html>"), httpx.Response(422, json={"detail": [1]})):
+    for unsaid in (
+        httpx.Response(422, text="<html>"),
+        httpx.Response(422, json={"detail": [1]}),
+        # Not about the query, but about where or by whom it is asked.
+        httpx.Response(403, json={"detail": "not permitted"}),
+        httpx.Response(404, json={"detail": "Not Found"}),
+    ):
         fabric.answers = {"SELECT": unsaid}
         error = refusal(lambda: adapter(fabric).execute_query(REF, "sparql", sparql, {}))
         assert (error.code, error.message) == ("SOURCE_REFUSED", "The source refused the query.")
