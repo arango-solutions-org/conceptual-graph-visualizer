@@ -44,6 +44,53 @@ fn token(t: &str) -> String {
     t.replace('~', "~0").replace('/', "~1")
 }
 
+/// Where a value is in a document. Written out only for a finding: a key can be long, and
+/// copying it for every value below it would take time and memory quadratic in the input.
+#[derive(Clone, Copy)]
+pub(crate) enum Path<'a> {
+    Root,
+    Key(&'a Path<'a>, &'a str),
+    Index(&'a Path<'a>, usize),
+}
+
+impl std::fmt::Display for Path<'_> {
+    /// As an RFC 6901 JSON Pointer.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Root => Ok(()),
+            Self::Key(parent, name) => write!(f, "{parent}/{}", token(name)),
+            Self::Index(parent, index) => write!(f, "{parent}/{index}"),
+        }
+    }
+}
+
+/// The errors found so far, up to a number of them and of bytes of text.
+struct Found {
+    errors: Vec<SchemaError>,
+    bytes: usize,
+    most: usize,
+    most_bytes: usize,
+}
+
+impl Found {
+    fn up_to(most: usize, most_bytes: usize) -> Self {
+        Self { errors: Vec::new(), bytes: 0, most, most_bytes }
+    }
+
+    fn is_full(&self) -> bool {
+        self.errors.len() >= self.most || self.bytes >= self.most_bytes
+    }
+
+    fn add(&mut self, path: &Path, keyword: &'static str, message: String, property: Option<String>) {
+        if self.is_full() {
+            return;
+        }
+        let error = SchemaError { path: path.to_string(), keyword, message, property };
+        self.bytes += error.path.len() + error.message.len();
+        self.errors.push(error);
+    }
+}
+
 /// Every keyword in `schema` that this checker would otherwise ignore, with where it is.
 pub fn unsupported_keywords(schema: &Value) -> Vec<String> {
     fn walk(schema: &Value, at: &str, out: &mut Vec<String>) {
@@ -98,21 +145,31 @@ impl Schema {
     }
 
     pub fn errors(&self, instance: &Value) -> Vec<SchemaError> {
-        let mut out = Vec::new();
-        self.check(&self.root, instance, "", &mut out);
-        out
+        self.errors_up_to(instance, usize::MAX, usize::MAX).0
+    }
+
+    /// The first errors, until there are `most` of them or their text reaches `most_bytes`, and
+    /// whether the check stopped there.
+    pub fn errors_up_to(&self, instance: &Value, most: usize, most_bytes: usize) -> (Vec<SchemaError>, bool) {
+        let mut out = Found::up_to(most, most_bytes);
+        self.check(&self.root, instance, &Path::Root, &mut out);
+        let stopped = out.is_full();
+        (out.errors, stopped)
     }
 
     fn is_valid(&self, schema: &Value, instance: &Value) -> bool {
-        let mut out = Vec::new();
-        self.check(schema, instance, "", &mut out);
-        out.is_empty()
+        let mut out = Found::up_to(1, usize::MAX);
+        self.check(schema, instance, &Path::Root, &mut out);
+        out.errors.is_empty()
     }
 
-    fn check(&self, schema: &Value, inst: &Value, path: &str, out: &mut Vec<SchemaError>) {
+    fn check(&self, schema: &Value, inst: &Value, path: &Path, out: &mut Found) {
         let Value::Object(s) = schema else { return };
+        if out.is_full() {
+            return;
+        }
         let mut fail = |keyword: &'static str, message: String, property: Option<String>| {
-            out.push(SchemaError { path: path.to_string(), keyword, message, property });
+            out.add(path, keyword, message, property);
         };
 
         if let Some(name) = s.get("type").and_then(Value::as_str) {
@@ -191,7 +248,7 @@ impl Schema {
                 }
                 Some(extra @ Value::Object(_)) => {
                     for (name, value) in obj.iter().filter(|(k, _)| !declared.is_some_and(|d| d.contains_key(*k))) {
-                        self.check(extra, value, &format!("{path}/{}", token(name)), out);
+                        self.check(extra, value, &Path::Key(path, name), out);
                     }
                 }
                 _ => {}
@@ -199,7 +256,7 @@ impl Schema {
             if let Some(declared) = declared {
                 for (name, sub) in declared {
                     if let Some(value) = obj.get(name) {
-                        self.check(sub, value, &format!("{path}/{}", token(name)), out);
+                        self.check(sub, value, &Path::Key(path, name), out);
                     }
                 }
             }
@@ -207,29 +264,20 @@ impl Schema {
         if let Value::Array(items) = inst {
             if let Some(limit) = s.get("minItems").and_then(Value::as_u64) {
                 if (items.len() as u64) < limit {
-                    out.push(SchemaError {
-                        path: path.to_string(),
-                        keyword: "minItems",
-                        message: format!("Array has fewer than {limit} item(s)."),
-                        property: None,
-                    });
+                    out.add(path, "minItems", format!("Array has fewer than {limit} item(s)."), None);
                 }
             }
             if let Some(sub) = s.get("items") {
                 for (i, item) in items.iter().enumerate() {
-                    self.check(sub, item, &format!("{path}/{i}"), out);
+                    self.check(sub, item, &Path::Index(path, i), out);
                 }
             }
         }
         if let Some(Value::Array(branches)) = s.get("oneOf") {
             let matching = branches.iter().filter(|b| self.is_valid(b, inst)).count();
             if matching != 1 {
-                out.push(SchemaError {
-                    path: path.to_string(),
-                    keyword: "oneOf",
-                    message: format!("Value matches {matching} of the allowed alternatives; exactly one is required."),
-                    property: None,
-                });
+                let message = format!("Value matches {matching} of the allowed alternatives; exactly one is required.");
+                out.add(path, "oneOf", message, None);
             }
         }
         if let Some(target) = s.get("$ref").and_then(Value::as_str) {
