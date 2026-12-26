@@ -151,14 +151,18 @@ dev = [
     { name = "rdflib" },
     { name = "ruff" },
 ]
+fabric = [
+    { name = "httpx" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "arango-sparql-py", marker = "extra == 'dev'", specifier = "==0.15.0" },
-    { name = "cgv-backend", extras = ["arangodb"], marker = "extra == 'dev'" },
+    { name = "cgv-backend", extras = ["arangodb", "fabric"], marker = "extra == 'dev'" },
     { name = "cgv-core-rs", directory = "../../crates/cgv-py" },
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "httpx", marker = "extra == 'arangodb'", specifier = ">=0.27.0" },
+    { name = "httpx", marker = "extra == 'fabric'", specifier = ">=0.27.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13.0" },
     { name = "pydantic", specifier = ">=2.9.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3.0" },
@@ -166,7 +170,7 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32.0" },
 ]
-provides-extras = ["arangodb", "dev"]
+provides-extras = ["arangodb", "fabric", "dev"]
 
 [[package]]
 name = "cgv-core-rs"

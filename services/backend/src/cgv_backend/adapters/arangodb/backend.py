@@ -13,9 +13,10 @@ from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from cgv_backend.adapters.arangodb.queries import Query, fits, iri, union
+from cgv_backend.adapters.arangodb.queries import Query, union
 from cgv_backend.adapters.arangodb.service import SparqlService
 from cgv_backend.adapters.arangodb.turtle import Storage, read_turtle
+from cgv_backend.adapters.sparql import fits, iri
 from cgv_backend.errors import BackendError
 from cgv_backend.identity import mint_conceptual_id
 from cgv_backend.projector import SparqlProjection, project_sparql_result

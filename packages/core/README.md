@@ -79,6 +79,10 @@ any other is left out, and `report.unbound` names the keys still to select and c
 sources are in `meta`, where `graphStatus` reads them. `citations` has what each source ran, and a node's
 `provenance.source` says which are its own.
 
+Several answers go in as an array and come out as one graph. `widenFabricQuery(ontology, sparql, catalog)`
+adds the keys that a question lacks before it is asked, and `fabricRelations(ontology, catalog)` lists the
+classes that the catalog relates.
+
 ## Classes on their own
 
 `classSummary(ontology, classIris?)` gives a node per class, with `instanceCount` and

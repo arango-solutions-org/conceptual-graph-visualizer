@@ -7,6 +7,7 @@ import {
   classSummary,
   computeDeterministicLayout,
   computeTreeColorsPalette,
+  fabricRelations,
   findRootClass,
   identityKeys,
   isSubclassOf,
@@ -18,6 +19,7 @@ import {
   resolveEffectiveClass,
   resolveVisualState,
   validateSpec,
+  widenFabricQuery,
   type GraphView,
 } from "../src/node.js";
 import { callRaw } from "../src/wasm.js";
@@ -65,7 +67,9 @@ const typed: Record<string, (input: Case["input"]) => unknown> = {
   isSubclassOf: (i) => isSubclassOf(i.ontology, i.candidateClass, i.ancestorClass),
   identityKeys: (i) => identityKeys(i.ontology, i.classIri),
   classSummary: (i) => classSummary(i.ontology, i.classIris),
-  projectCdfEnvelope: ({ ontology, envelope, ...options }) => projectCdfEnvelope(ontology, envelope, options),
+  projectCdfEnvelope: ({ ontology, envelope, envelopes, ...options }) => projectCdfEnvelope(ontology, envelopes ?? envelope, options),
+  widenFabricQuery: (i) => widenFabricQuery(i.ontology, i.sparql, i.catalog),
+  fabricRelations: (i) => fabricRelations(i.ontology, i.catalog),
   projectSparqlResult: ({ ontology, result, ...options }) => projectSparqlResult(ontology, result, options),
   treeColorsPalette: (i) => Object.fromEntries(computeTreeColorsPalette(i.ontology, i.theme)),
 };

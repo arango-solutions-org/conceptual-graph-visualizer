@@ -236,7 +236,9 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
             text(&project::identity_keys(&k.ontology, &k.class_iri))
         }
         "classSummary" => text(&summary::class_summary(&parse(input)?)),
+        "fabricRelations" => text(&fabric::relations(&parse(input)?)),
         "projectCdfEnvelope" => text(&fabric::project(parse(input)?)),
+        "widenFabricQuery" => text(&fabric::widen(parse(input)?)),
         "projectSparqlResult" => text(&project::project(parse(input)?)),
         "canonicalOrder" => {
             let g: GraphIn = parse(input)?;

@@ -20,7 +20,12 @@ from cgv_backend.identity import (
     mint_conceptual_edge_id,
     mint_conceptual_id,
 )
-from cgv_backend.projector import project_cdf_envelope, project_sparql_result
+from cgv_backend.projector import (
+    fabric_relations,
+    project_cdf_envelope,
+    project_sparql_result,
+    widen_fabric_query,
+)
 from cgv_backend.protocol import GraphEdge, GraphNode, GraphView, OntologyModel
 from cgv_backend.summary import class_summary, identity_keys
 from cgv_backend.validator import load_spec_schema, validate_spec
@@ -125,11 +130,24 @@ def test_project_sparql_result(given: dict[str, Any], want: dict[str, Any]) -> N
 def test_project_cdf_envelope(given: dict[str, Any], want: dict[str, Any]) -> None:
     projection = project_cdf_envelope(
         OntologyModel.model_validate(given["ontology"]),
-        given["envelope"],
+        given["envelopes"] if "envelopes" in given else given["envelope"],
         catalog=given.get("catalog"),
         tenant_id=given.get("tenantId"),
     )
     assert projection.model_dump(by_alias=True, exclude_unset=True) == want
+
+
+@pytest.mark.parametrize(("given", "want"), _recorded("widenFabricQuery"))
+def test_widen_fabric_query(given: dict[str, Any], want: dict[str, Any]) -> None:
+    ontology = OntologyModel.model_validate(given["ontology"])
+    wide = widen_fabric_query(ontology, given["sparql"], catalog=given.get("catalog"))
+    assert wide.model_dump(by_alias=True) == want
+
+
+@pytest.mark.parametrize(("given", "want"), _recorded("fabricRelations"))
+def test_fabric_relations(given: dict[str, Any], want: list[dict[str, Any]]) -> None:
+    found = fabric_relations(OntologyModel.model_validate(given["ontology"]), given.get("catalog"))
+    assert [one.model_dump(by_alias=True) for one in found] == want
 
 
 @pytest.mark.parametrize(("given", "want"), _recorded("identityKeys"))

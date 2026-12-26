@@ -47,6 +47,43 @@ view = backend.load_subgraph(bank, LoadRequest(limit=200))
 - A datatype property below `rdfs:label` (`rdfs:subPropertyOf`) is what a node is called.
   One without a domain is for every class. Without any, a node is called by its key.
 
+## A graph from a data fabric
+
+`CdfFederationAdapter` asks a running contextual data fabric, which joins several sources and decides
+what the caller may see. Install the `fabric` extra.
+
+```python
+import httpx
+from cgv_backend.adapters.fabric import CdfFederationAdapter, FabricService, FabricSource
+from cgv_backend.protocol import LoadRequest, OntologyRef, SourceRef
+
+client = httpx.Client(base_url="http://localhost:8000", headers={"Authorization": f"Bearer {token}"})
+crm = SourceRef(
+    backendKind="cdf",
+    sourceId="crm",
+    displayName="Customers",
+    ontologyRef=OntologyRef(system="cdf", ontology_id="crm", version="1"),
+)
+backend = CdfFederationAdapter([FabricSource(crm, FabricService(client))])
+view = backend.load_subgraph(crm, LoadRequest(limit=200))
+view = backend.execute_query(crm, "sparql", "SELECT ...", {})
+view = backend.ask_question(crm, "Which accounts have documents?")
+```
+
+- The client carries the caller's token, and what is read from the catalog is kept. So make a
+  backend per caller, not one for all.
+- The ontology is read from the fabric's catalog, which does not say what an entity is called.
+  Pass an `OntologyModel` as `ontology` to add `labelProperty`, and keys that the catalog lacks.
+- A class without a key can be drawn, but not expanded.
+- A question that selects only names is asked with the keys that it lacks. One that cannot be drawn
+  is not asked, and `meta.refusal` says why. It takes no parameters.
+- One request asks the fabric at most 50 questions, four at a time. What is left out then counts as
+  truncated.
+- A source that fails is named in `meta.failedSources`, and the others are drawn. What the fabric
+  refuses is listed in `report.unavailable`.
+- Where the catalog gives no datatype, the fabric cannot sort. Which instances a limit then keeps
+  is up to the source.
+
 ## Over HTTP
 
 `create_app(backend_for=...)` serves a backend. `backend_for` is a FastAPI dependency that returns
@@ -72,6 +109,13 @@ export CGV_SPARQL_URL=http://127.0.0.1:8000 CGV_ONTOLOGY=bank.ttl
 uv run --extra arangodb uvicorn cgv_backend.adapters.arangodb.server:from_environment --factory --port 8001
 # From the repository's root, the page over it:
 CGV_API_URL=http://127.0.0.1:8001 npm run harness --workspace @cgv/react
+```
+
+The same for a data fabric, with its variables in
+[server.py](src/cgv_backend/adapters/fabric/server.py):
+
+```sh
+CGV_FABRIC_URL=http://localhost:8000 uv run --extra fabric uvicorn cgv_backend.adapters.fabric.server:from_environment --factory --port 8001
 ```
 
 ## The demo
@@ -113,6 +157,9 @@ keep. Without `CGV_TEST_ARANGO_URL` it is skipped. CI runs it.
 docker run -d --rm --name cgv-arango -p 127.0.0.1:8530:8529 -e ARANGO_ROOT_PASSWORD=throwaway arangodb:3.12
 CGV_TEST_ARANGO_URL=http://127.0.0.1:8530 CGV_TEST_ARANGO_PASSWORD=throwaway uv run pytest
 ```
+
+`tests/test_fabric.py` runs against a stand-in. `tests/test_fabric_live.py` only reads, and is
+skipped without `CGV_TEST_FABRIC_URL` (and `CGV_TEST_FABRIC_TOKEN`, if the fabric needs one).
 
 ## Values cross as JSON
 

@@ -26,16 +26,43 @@ const FUNCTIONS: &str = "urn:cdf:fn#";
 const WITHHELD: &str = "withheld";
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(try_from = "Given")]
 pub struct EnvelopeIn {
     ontology: Ontology,
+    envelopes: Vec<Envelope>,
+    catalog: Catalog,
+    tenant_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Given {
+    ontology: Ontology,
     /// The fabric's answer, as it came.
-    envelope: Envelope,
+    #[serde(default)]
+    envelope: Option<Envelope>,
+    /// Or several, to be drawn as one graph.
+    #[serde(default)]
+    envelopes: Vec<Envelope>,
     /// Its catalog, as it came. Without it no relationship between sources is known.
     #[serde(default, deserialize_with = "or_default")]
     catalog: Catalog,
     #[serde(default)]
     tenant_id: Option<String>,
+}
+
+impl TryFrom<Given> for EnvelopeIn {
+    type Error = &'static str;
+
+    fn try_from(given: Given) -> Result<Self, Self::Error> {
+        let Given { ontology, envelope, envelopes, catalog, tenant_id } = given;
+        let envelopes: Vec<Envelope> = envelope.into_iter().chain(envelopes).collect();
+        // No answer is not an empty one.
+        if envelopes.is_empty() {
+            return Err("there is no envelope");
+        }
+        Ok(EnvelopeIn { ontology, envelopes, catalog, tenant_id })
+    }
 }
 
 fn or_default<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(from: D) -> Result<T, D::Error> {
@@ -152,10 +179,10 @@ struct Unbound {
 /// A column's name, and for which rows it counts.
 type Column = (String, Vec<Vec<String>>);
 
-/// A query's variable on both sides of a comparison: whose value, and of which property.
+/// A variable that is compared: whose value it is, and of which property.
 struct End<'p> {
     entity: &'p str,
-    property: &'p str,
+    side: Side<'p>,
     /// The variable itself, which a condition can make the same as another one.
     value: &'p str,
     when: &'p Vec<Vec<String>>,
@@ -249,7 +276,30 @@ struct Reader<'a> {
     undeclared: BTreeSet<Vec<String>>,
 }
 
-impl Reader<'_> {
+/// One side of a comparison: what the entity can be, and the property compared.
+struct Side<'s> {
+    classes: BTreeSet<String>,
+    property: &'s str,
+}
+
+impl<'a> Reader<'a> {
+    fn new(index: &'a OntologyIndex<'a>, catalog: &'a Catalog) -> Self {
+        let edges = &index.ontology.sub_class_edges;
+        Reader {
+            index,
+            catalog,
+            sub_classes: edges.iter().map(|e| (e.sub_class.clone(), e.super_class.clone())).collect(),
+            patterns: Vec::new(),
+            rows: Vec::new(),
+            terms: BTreeMap::new(),
+            compared: BTreeSet::new(),
+            skipped: BTreeSet::new(),
+            selected: None,
+            equal: Vec::new(),
+            undeclared: BTreeSet::new(),
+        }
+    }
+
     fn rule(&self, class: &str) -> KeyRule {
         key_rule(self.index, &self.sub_classes, class)
     }
@@ -364,6 +414,17 @@ impl Reader<'_> {
         })
     }
 
+    /// The class of an entity, whether it has a declared key, and the keys still to select. Of several
+    /// classes, the one whose keys the question has.
+    fn asked(&self, entity: &str) -> Option<(String, bool, Vec<String>)> {
+        let of = |class: String| {
+            let keys = self.rule(&class).keys;
+            let keyed = !keys.is_empty();
+            (class, keyed, keys.into_iter().filter(|key| !self.selects(entity, key)).collect::<Vec<_>>())
+        };
+        self.classes(entity).into_iter().map(of).min_by_key(|(_, keyed, keys)| (!keyed, keys.len()))
+    }
+
     /// The columns that hold a property of an entity, and when.
     fn columns<'s>(
         &'s self,
@@ -431,16 +492,11 @@ impl Reader<'_> {
                     missing += 1;
                 }
             }
-            let to_select = |rule: &KeyRule| {
-                rule.keys.iter().filter(|key| !self.selects(&entity, key)).cloned().collect::<Vec<_>>()
-            };
-            // Of several classes, the one whose keys the question has.
-            let asked = rules.iter().map(|(class, rule)| (class, rule, to_select(rule)));
-            let asked = asked.min_by_key(|(_, rule, keys)| (rule.keys.is_empty(), keys.len()));
-            let complete = asked.as_ref().is_some_and(|(_, rule, keys)| !rule.keys.is_empty() && keys.is_empty());
+            let asked = self.asked(&entity);
+            let complete = asked.as_ref().is_some_and(|(_, keyed, keys)| *keyed && keys.is_empty());
             // A blank node is nobody's to select, and an empty answer lacks nothing.
             if (missing > 0 || !(found || complete)) && !self.rows.is_empty() && !entity.contains(' ') {
-                let (class, keys) = asked.map_or((None, Vec::new()), |(class, _, keys)| (Some(class.clone()), keys));
+                let (class, keys) = asked.map_or((None, Vec::new()), |(class, _, keys)| (Some(class), keys));
                 unbound.push(Unbound { variable: entity, class, keys, rows: missing });
             }
         }
@@ -573,16 +629,44 @@ impl Reader<'_> {
         self.classes(entity).iter().any(|own| self.index.is_subclass_of(own, class))
     }
 
-    /// Whether a source that holds this entity declares the property as one to join on.
-    fn is_join_key(&self, end: &End) -> bool {
-        let classes = self.classes(end.entity);
+    /// Whether a source that holds such an entity declares the property as one to join on.
+    fn is_join_key(&self, side: &Side) -> bool {
         self.catalog.sources.iter().any(|source| {
-            source.join_keys.iter().any(|key| self.name(key) == end.property)
+            source.join_keys.iter().any(|key| self.name(key) == side.property)
                 && source
                     .concepts
                     .iter()
-                    .any(|concept| classes.iter().any(|class| self.index.is_subclass_of(class, &concept.iri)))
+                    .any(|concept| side.classes.iter().any(|class| self.index.is_subclass_of(class, &concept.iri)))
         })
+    }
+
+    fn identifies(&self, side: &Side) -> bool {
+        side.classes.iter().any(|class| self.rule(class).keys == [side.property])
+    }
+
+    fn root(&self, side: &Side) -> Option<String> {
+        side.classes.iter().map(|class| self.rule(class).root).min()
+    }
+
+    fn links<'s>(&'s self, from: &'s Side, to: &'s Side) -> impl Iterator<Item = &'s Link> {
+        let is_a =
+            |side: &Side, class: &str| side.classes.iter().any(|own| self.index.is_subclass_of(own, &self.name(class)));
+        self.catalog.links.iter().filter(move |link| {
+            self.name(&link.from_property) == from.property
+                && self.name(&link.to_property) == to.property
+                && is_a(from, &link.from)
+                && is_a(to, &link.to)
+        })
+    }
+
+    /// Whether a declared join key makes one side refer to the other, where no link says what they are
+    /// to each other. If the value identifies both, each is the other's: one edge, always the same way.
+    fn refers(&self, from: &Side, to: &Side) -> bool {
+        self.links(from, to).chain(self.links(to, from)).next().is_none()
+            && self.identifies(to)
+            && (!self.identifies(from) || self.root(from) < self.root(to))
+            && self.is_join_key(from)
+            && self.is_join_key(to)
     }
 
     /// The variables that conditions make the same as this one, each with the least that must hold for
@@ -626,20 +710,17 @@ impl Reader<'_> {
             // A computed number makes no relationship.
             if !property.starts_with(FUNCTIONS) {
                 let first = same.get(value).and_then(|all| all.keys().next()).copied().unwrap_or(value);
-                ends.entry(first).or_default().push(End { entity, property, value, when: &pattern.when });
+                ends.entry(first).or_default().push(End {
+                    entity,
+                    side: Side { classes: self.classes(entity), property },
+                    value,
+                    when: &pattern.when,
+                });
             }
         }
         let mut found = Vec::new();
         let mut compared = BTreeSet::new();
         let mut undeclared = BTreeSet::new();
-        let identifies =
-            |end: &End| self.classes(end.entity).iter().any(|class| self.rule(class).keys == [end.property]);
-        let links = |link: &Link, from: &End, to: &End| {
-            self.name(&link.from_property) == from.property
-                && self.name(&link.to_property) == to.property
-                && self.is_a(from.entity, &self.name(&link.from))
-                && self.is_a(to.entity, &self.name(&link.to))
-        };
         for ends in ends.values() {
             let mut related = BTreeSet::new();
             for from in ends {
@@ -657,19 +738,16 @@ impl Reader<'_> {
                         });
                         related.extend([from.entity, to.entity]);
                     };
-                    for link in self.catalog.links.iter().filter(|link| links(link, from, to)) {
+                    for link in self.links(&from.side, &to.side) {
                         relate(&link.iri);
                     }
-                    let linked = self.catalog.links.iter().any(|link| links(link, from, to) || links(link, to, from));
-                    // If the value identifies both, each is the other's: one edge, always the same way.
-                    let root = |end: &End| self.classes(end.entity).iter().map(|c| self.rule(c).root).min();
-                    let refers = identifies(to) && (!identifies(from) || root(from) < root(to));
-                    if !linked && refers && self.is_join_key(from) && self.is_join_key(to) {
-                        relate(from.property);
-                        compared.insert(from.property.to_string());
+                    if self.refers(&from.side, &to.side) {
+                        relate(from.side.property);
+                        compared.insert(from.side.property.to_string());
                     }
                     // The same key of the same kind of thing: two names for one entity.
-                    if identifies(from) && identifies(to) && root(from) == root(to) {
+                    let same_kind = || self.root(&from.side) == self.root(&to.side);
+                    if self.identifies(&from.side) && self.identifies(&to.side) && same_kind() {
                         related.extend([from.entity, to.entity]);
                     }
                 }
@@ -677,9 +755,10 @@ impl Reader<'_> {
             let apart: Vec<&End> = ends.iter().filter(|end| !related.contains(end.entity)).collect();
             let entities: BTreeSet<&str> = ends.iter().map(|end| end.entity).collect();
             // Two accounts in "EU" say nothing, unless it is a key that the question fixes.
-            let matters = |end: &End| !end.value.starts_with("= ") || self.is_join_key(end) || identifies(end);
+            let matters =
+                |end: &End| !end.value.starts_with("= ") || self.is_join_key(&end.side) || self.identifies(&end.side);
             if entities.len() > 1 && !apart.is_empty() && ends.iter().any(matters) {
-                let properties: BTreeSet<&str> = ends.iter().map(|end| end.property).collect();
+                let properties: BTreeSet<&str> = ends.iter().map(|end| end.side.property).collect();
                 undeclared.insert(properties.into_iter().map(str::to_string).collect::<Vec<_>>());
             }
         }
@@ -741,19 +820,24 @@ fn refusal(envelope: &Envelope) -> Value {
 }
 
 /// What the sources did, as the view's `meta` says it.
-fn describe_sources(envelope: &Envelope, meta: &mut Value) {
-    if envelope.status == Status::Partial || !envelope.failed_sources.is_empty() {
+fn describe_sources(envelopes: &[Envelope], meta: &mut Value) {
+    let refused = |e: &Envelope| e.status == Status::Refused;
+    let part = |e: &Envelope| e.status == Status::Partial || !e.failed_sources.is_empty();
+    if envelopes.iter().any(part) || (envelopes.iter().any(refused) && !envelopes.iter().all(refused)) {
         meta["partial"] = json!(true);
     }
-    let failed: BTreeSet<&String> = envelope.failed_sources.iter().filter(|name| *name != WITHHELD).collect();
+    let failed: BTreeSet<&String> =
+        envelopes.iter().flat_map(|e| &e.failed_sources).filter(|name| *name != WITHHELD).collect();
     if !failed.is_empty() {
         meta["failedSources"] = json!(failed);
     }
-    if !envelope.withheld_sources.is_empty() {
-        meta["withheldSources"] = json!(envelope.withheld_sources.len());
+    // They have no names, so of several answers the one that lacks the most counts.
+    let withheld = envelopes.iter().map(|e| e.withheld_sources.len()).max().unwrap_or_default();
+    if withheld > 0 {
+        meta["withheldSources"] = json!(withheld);
     }
     let mut stale: BTreeMap<&String, Option<&String>> = BTreeMap::new();
-    for step in envelope.retrieval_path.iter().filter(|step| step.stale == Some(true)) {
+    for step in envelopes.iter().flat_map(|e| &e.retrieval_path).filter(|step| step.stale == Some(true)) {
         // Of several reads of one source, the oldest. The times are in one format, so text order is time order.
         let oldest = stale.entry(&step.source_id).or_insert(step.as_of.as_ref());
         *oldest = (*oldest).into_iter().chain(&step.as_of).min();
@@ -802,11 +886,59 @@ pub struct Answer {
     report: Value,
 }
 
-pub fn project(input: EnvelopeIn) -> Answer {
-    let EnvelopeIn { ontology, mut envelope, catalog, tenant_id } = input;
-    let refused = envelope.status == Status::Refused;
-    let mut rows = if refused { Vec::new() } else { std::mem::take(&mut envelope.bindings) };
-    let given = rows.len();
+/// The variables whose values the selected columns tell: `(?k AS ?id)` tells `?k`.
+fn told(query: &sparql::Query) -> Option<BTreeSet<String>> {
+    let mut selected = query.selected.clone()?;
+    let tells = |equal: &&Equal| {
+        equal.when.iter().all(|group| [&equal.left, &equal.right].iter().all(|name| group.contains(name)))
+    };
+    for _ in 0..query.equal.len() {
+        let before = selected.len();
+        for equal in query.equal.iter().filter(tells) {
+            if selected.contains(&equal.left) || selected.contains(&equal.right) {
+                selected.extend([equal.left.clone(), equal.right.clone()]);
+            }
+        }
+        if selected.len() == before {
+            break;
+        }
+    }
+    Some(selected)
+}
+
+fn patterns(triples: Vec<sparql::Triple>, constants: &mut BTreeMap<String, Value>) -> Vec<Pattern> {
+    let pattern = |triple: sparql::Triple| Pattern {
+        subject: term(triple.subject, constants),
+        predicate: term(triple.predicate, constants),
+        object: term(triple.object, constants),
+        kind: None,
+        when: triple.when,
+        carries: Vec::new(),
+    };
+    triples.into_iter().map(pattern).collect()
+}
+
+/// What one answer says, ready to be drawn with others.
+#[derive(Default)]
+struct Part {
+    patterns: Vec<Pattern>,
+    rows: Vec<Row>,
+    terms: BTreeMap<String, Value>,
+    /// Relationships that the question itself names.
+    stated: BTreeSet<String>,
+    compared: BTreeSet<String>,
+    skipped: BTreeSet<String>,
+    undeclared: BTreeSet<Vec<String>>,
+    masked: BTreeSet<String>,
+    unbound: Vec<Unbound>,
+    unreadable: Option<String>,
+}
+
+fn read(index: &OntologyIndex, catalog: &Catalog, envelope: &mut Envelope) -> Part {
+    let mut rows = if envelope.status == Status::Refused { Vec::new() } else { std::mem::take(&mut envelope.bindings) };
+    if rows.is_empty() {
+        return Part::default();
+    }
     let mut masked: BTreeSet<String> = BTreeSet::new();
     for row in &mut rows {
         row.retain(|column, value| {
@@ -819,9 +951,9 @@ pub fn project(input: EnvelopeIn) -> Answer {
     }
 
     let mut unreadable = None;
-    let query = match envelope.conceptual_sparql.as_deref().filter(|_| given > 0) {
+    let mut query = match envelope.conceptual_sparql.as_deref() {
         None => {
-            unreadable = (given > 0).then(|| "This answer does not say which query it is for.".to_string());
+            unreadable = Some("This answer does not say which query it is for.".to_string());
             sparql::Query::default()
         }
         Some(text) => sparql::read(text).unwrap_or_else(|what| {
@@ -829,27 +961,10 @@ pub fn project(input: EnvelopeIn) -> Answer {
             sparql::Query::default()
         }),
     };
-    let mut query = query;
     for row in &mut rows {
         copy_equal(row, &query.equal, &masked);
     }
-    if let Some(selected) = &mut query.selected {
-        // What can be told from a selected column is as good as selected.
-        let told = |equal: &&Equal| {
-            equal.when.iter().all(|group| [&equal.left, &equal.right].iter().all(|name| group.contains(name)))
-        };
-        for _ in 0..query.equal.len() {
-            let before = selected.len();
-            for equal in query.equal.iter().filter(told) {
-                if selected.contains(&equal.left) || selected.contains(&equal.right) {
-                    selected.extend([equal.left.clone(), equal.right.clone()]);
-                }
-            }
-            if selected.len() == before {
-                break;
-            }
-        }
-    }
+    query.selected = told(&query);
     // No row can tell whether an OPTIONAL holds if nothing that only it gives a value is selected.
     let shows = |name: &String| query.selected.as_ref().is_none_or(|all| all.contains(name));
     for triple in &query.triples {
@@ -858,18 +973,7 @@ pub fn project(input: EnvelopeIn) -> Answer {
         }
     }
     let mut constants = BTreeMap::new();
-    let patterns: Vec<Pattern> = query
-        .triples
-        .into_iter()
-        .map(|triple| Pattern {
-            subject: term(triple.subject, &mut constants),
-            predicate: term(triple.predicate, &mut constants),
-            object: term(triple.object, &mut constants),
-            kind: None,
-            when: triple.when,
-            carries: Vec::new(),
-        })
-        .collect();
+    let patterns = patterns(query.triples, &mut constants);
     for row in &mut rows {
         row.extend(constants.iter().map(|(name, value)| (name.clone(), value.clone())));
     }
@@ -881,23 +985,18 @@ pub fn project(input: EnvelopeIn) -> Answer {
         })
         .collect();
 
-    let index = OntologyIndex::new(&ontology);
     let mut reader = Reader {
-        index: &index,
-        catalog: &catalog,
-        sub_classes: ontology.sub_class_edges.iter().map(|e| (e.sub_class.clone(), e.super_class.clone())).collect(),
         patterns,
         rows,
-        terms: constants.keys().map(|name| (name.clone(), Value::Null)).collect(),
-        compared: BTreeSet::new(),
+        terms: constants.into_keys().map(|name| (name, Value::Null)).collect(),
         skipped: query.skipped,
         selected: query.selected,
         equal: query.equal,
-        undeclared: BTreeSet::new(),
+        ..Reader::new(index, catalog)
     };
     reader.sort();
     reader.type_ends();
-    let stated: BTreeSet<String> = reader
+    let stated = reader
         .patterns
         .iter()
         .filter(|p| reader.is_relationship(p))
@@ -906,8 +1005,61 @@ pub fn project(input: EnvelopeIn) -> Answer {
     let mut unbound = reader.paths();
     reader.joins();
     unbound.extend(reader.identify());
-    unbound.sort();
     let Reader { patterns, rows, terms, compared, skipped, undeclared, .. } = reader;
+    Part { patterns, rows, terms, stated, compared, skipped, undeclared, masked, unbound, unreadable }
+}
+
+impl Part {
+    /// Gives its columns names of its own: `?a` of another question is another entity.
+    fn rename(&mut self, number: usize) {
+        let own = |name: &str| format!("{number} {name}");
+        let of = |term: &mut Term| {
+            if let Term::Var(name) = term {
+                *name = own(name);
+            }
+        };
+        for pattern in &mut self.patterns {
+            of(&mut pattern.subject);
+            of(&mut pattern.predicate);
+            of(&mut pattern.object);
+            for name in pattern.when.iter_mut().flatten().chain(pattern.carries.iter_mut().map(|(_, name)| name)) {
+                *name = own(name);
+            }
+        }
+        self.terms = std::mem::take(&mut self.terms).into_iter().map(|(name, v)| (own(&name), v)).collect();
+        for row in &mut self.rows {
+            *row = std::mem::take(row).into_iter().map(|(name, value)| (own(&name), value)).collect();
+        }
+    }
+
+    fn add(&mut self, other: Part) {
+        self.patterns.extend(other.patterns);
+        self.rows.extend(other.rows);
+        self.terms.extend(other.terms);
+        self.stated.extend(other.stated);
+        self.compared.extend(other.compared);
+        self.skipped.extend(other.skipped);
+        self.undeclared.extend(other.undeclared);
+        self.masked.extend(other.masked);
+        self.unbound.extend(other.unbound);
+        self.unreadable = self.unreadable.take().or(other.unreadable);
+    }
+}
+
+pub fn project(input: EnvelopeIn) -> Answer {
+    let EnvelopeIn { ontology, mut envelopes, catalog, tenant_id } = input;
+    let index = OntologyIndex::new(&ontology);
+    let several = envelopes.len() > 1;
+    let mut all = Part::default();
+    for (number, envelope) in envelopes.iter_mut().enumerate() {
+        let mut part = read(&index, &catalog, envelope);
+        if several {
+            part.rename(number);
+        }
+        all.add(part);
+    }
+    let Part { patterns, rows, terms, stated, compared, skipped, undeclared, masked, mut unbound, unreadable } = all;
+    unbound.sort();
 
     let Projection { mut nodes, mut edges, mut meta, report } = project::project(ProjectIn {
         ontology: ontology.clone(),
@@ -922,18 +1074,20 @@ pub fn project(input: EnvelopeIn) -> Answer {
         source_id: None,
     });
 
-    if refused {
-        meta["refusal"] = refusal(&envelope);
-    } else if let Some(message) = unreadable {
+    let refused = envelopes.iter().filter(|envelope| envelope.status == Status::Refused);
+    if let (Some(first), true) = (refused.clone().next(), refused.count() == envelopes.len()) {
+        meta["refusal"] = refusal(first);
+    } else if let (Some(message), true) = (unreadable, nodes.is_empty()) {
         meta["refusal"] = json!({ "code": "NO_GRAPH", "message": message });
     } else if meta.get("refusal").is_some() && !unbound.is_empty() {
         meta["refusal"]["message"] = json!("This answer's rows do not identify the entities behind them.");
     }
-    describe_sources(&envelope, &mut meta);
+    describe_sources(&envelopes, &mut meta);
 
-    let citations: Vec<Value> = envelope.citations.iter().filter_map(citation).collect();
+    let citations: Vec<Value> = envelopes.iter().flat_map(|e| &e.citations).filter_map(citation).collect();
     let cited: BTreeSet<&str> = citations.iter().filter_map(|c| c.get("sourceId")?.as_str()).collect();
-    let withheld = !envelope.withheld_sources.is_empty() || citations.iter().any(|c| c.get("withheld").is_some());
+    let withheld = envelopes.iter().any(|e| !e.withheld_sources.is_empty())
+        || citations.iter().any(|c| c.get("withheld").is_some());
     for node in &mut nodes {
         let source = source_of(&index, &catalog, &cited, withheld, &classes_of(node));
         if let Some(source) = source {
@@ -982,9 +1136,154 @@ pub fn project(input: EnvelopeIn) -> Answer {
     report["masked"] = json!(masked);
     report["skipped"] = json!(skipped);
     // Rows that are not there are not an error, but a reader wants to know why.
-    let empty = envelope.empty_reason.as_ref().and_then(|reason| reason.message.as_ref());
+    let empty = envelopes.iter().find_map(|e| e.empty_reason.as_ref()?.message.as_ref()).filter(|_| nodes.is_empty());
     if let Some(message) = empty {
         report["emptyReason"] = json!(message);
     }
     Answer { nodes, edges, meta, citations, report }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WidenIn {
+    ontology: Ontology,
+    #[serde(default, deserialize_with = "or_default")]
+    catalog: Catalog,
+    sparql: String,
+}
+
+/// A question that asks for everything its graph needs.
+#[derive(Debug, Serialize)]
+pub struct Widened {
+    sparql: String,
+    /// The columns that were added.
+    added: Vec<String>,
+    /// Why nothing can be drawn of its answer, however it is asked.
+    refusal: Option<Value>,
+}
+
+/// Adds the keys of the entities that a question is about to what it selects, and the entity itself
+/// where no key is declared. A question whose rows are groups or counts stays as it is: with one more
+/// column they would be others.
+pub fn widen(input: WidenIn) -> Widened {
+    let WidenIn { ontology, catalog, sparql: text } = input;
+    let mut query = match sparql::read(&text) {
+        Ok(query) => query,
+        Err(what) => {
+            let message = format!("This question has {what}, which cannot be drawn.");
+            return Widened {
+                sparql: text,
+                added: Vec::new(),
+                refusal: Some(json!({ "code": "NO_GRAPH", "message": message })),
+            };
+        }
+    };
+    if query.grouped {
+        return Widened { sparql: text, added: Vec::new(), refusal: None };
+    }
+    let index = OntologyIndex::new(&ontology);
+    let mut reader = Reader {
+        patterns: patterns(query.triples.clone(), &mut BTreeMap::new()),
+        selected: told(&query),
+        ..Reader::new(&index, &catalog)
+    };
+    reader.sort();
+    reader.type_ends();
+    let mut columns: Vec<String> = Vec::new();
+    let mut triples: Vec<(String, String)> = Vec::new();
+    let mut taken: BTreeSet<String> = query.names().into_iter().map(str::to_string).collect();
+    for entity in reader.entities().into_iter().filter(|entity| !entity.contains(' ')) {
+        let (keyed, keys) = reader.asked(&entity).map_or((false, Vec::new()), |(_, keyed, keys)| (keyed, keys));
+        if !keyed {
+            if reader.selected.as_ref().is_some_and(|all| !all.contains(&entity)) {
+                columns.push(entity);
+            }
+            continue;
+        }
+        for key in keys {
+            // A variable that only an OPTIONAL gives a value serves as well: it is there if the entity is.
+            let named = reader.columns(&entity, &key).map(|(column, _)| column).find(|column| !column.contains(' '));
+            if let Some(column) = named {
+                columns.push(column.to_string());
+                continue;
+            }
+            let safe: String =
+                project::local_name(&key).chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+            let mut column = format!("{entity}_{safe}");
+            while !taken.insert(column.clone()) {
+                column.push('_');
+            }
+            triples.push((entity.clone(), format!("?{entity} <{key}> ?{column} . ")));
+            columns.push(column);
+        }
+    }
+    let mut seen = BTreeSet::new();
+    columns.retain(|column| seen.insert(column.clone()));
+    query.triples.clear();
+    Widened { sparql: query.with(&text, &columns, &triples), added: columns, refusal: None }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinksIn {
+    ontology: Ontology,
+    #[serde(default, deserialize_with = "or_default")]
+    catalog: Catalog,
+}
+
+/// Two classes whose instances are related where two properties have the same value.
+#[derive(Debug, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "camelCase")]
+pub struct Relation {
+    property: String,
+    from: String,
+    from_property: String,
+    to: String,
+    to_property: String,
+}
+
+/// Every relationship that a catalog declares, by a link or by a join key: what [`project`] draws
+/// where the values are equal, so that a host knows what to ask for.
+pub fn relations(input: &LinksIn) -> Vec<Relation> {
+    let index = OntologyIndex::new(&input.ontology);
+    let reader = Reader::new(&index, &input.catalog);
+    let mut found = BTreeSet::new();
+    for link in &input.catalog.links {
+        let [from, to] = [&link.from, &link.to].map(|name| reader.name(name));
+        if index.class(&from).is_some() && index.class(&to).is_some() {
+            found.insert(Relation {
+                property: link.iri.clone(),
+                from,
+                from_property: reader.name(&link.from_property),
+                to,
+                to_property: reader.name(&link.to_property),
+            });
+        }
+    }
+    let keys: BTreeSet<String> =
+        input.catalog.sources.iter().flat_map(|source| &source.join_keys).map(|key| reader.name(key)).collect();
+    for key in &keys {
+        let Some(property) = input.ontology.properties.iter().find(|p| &p.iri == key) else { continue };
+        let sides: Vec<(&str, Side)> = input
+            .ontology
+            .classes
+            .iter()
+            .filter(|class| property.domain.iter().any(|domain| index.is_subclass_of(&class.iri, domain)))
+            .map(|class| (class.iri.as_str(), Side { classes: BTreeSet::from([class.iri.clone()]), property: key }))
+            .collect();
+        for (from_class, from) in &sides {
+            for (to_class, to) in sides.iter().filter(|(other, _)| other != from_class) {
+                if reader.refers(from, to) {
+                    found.insert(Relation {
+                        property: key.clone(),
+                        from: from_class.to_string(),
+                        from_property: key.clone(),
+                        to: to_class.to_string(),
+                        to_property: key.clone(),
+                    });
+                }
+            }
+        }
+    }
+    found.into_iter().collect()
 }

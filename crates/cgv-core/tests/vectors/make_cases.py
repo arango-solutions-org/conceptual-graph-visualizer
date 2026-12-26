@@ -1147,6 +1147,77 @@ fabric("an optional part of which nothing is selected is named",
        {"/ok/nodes/0/attributes": {CONCEPT + "accountId": "A-1"}, "/ok/nodes/1": None, "/ok/report/skipped": [CONCEPT + "parentAccountId", CONCEPT + "region"]},
        answered('?a a c:Account ; c:accountId ?k OPTIONAL { ?a c:region "EU" ; c:parentAccountId ?p }', [{"k": "A-1"}], "?k"))
 
+# What to ask a fabric for: the keys that a question leaves out, and the relationships that a catalog declares.
+HEAD = f"PREFIX c: <{CONCEPT}> "
+
+
+def IRI(name):
+    return f"<{CONCEPT}{name}>"
+
+
+def widen(name, question, wanted, added, ontology=FABRIC_ONTOLOGY, **more):
+    cases.append({"name": f"widen: {name}", "op": "widenFabricQuery", "input": {"ontology": ontology, "catalog": FABRIC_CATALOG, "sparql": HEAD + question},
+                  "expect": {"/ok/sparql": HEAD + wanted, "/ok/added": added, "/ok/refusal": None, **more}})
+
+
+widen("keys that the question has are selected",
+      "SELECT ?name WHERE { ?a a c:Account ; c:accountId ?k ; c:accountName ?name }",
+      "SELECT ?name ?k WHERE { ?a a c:Account ; c:accountId ?k ; c:accountName ?name }", ["k"])
+widen("keys that it does not have are asked for",
+      "SELECT ?name ?title { ?a a c:Account ; c:accountName ?name ; c:accountId ?k . ?d a c:Document ; c:title ?title ; c:accountId ?k } LIMIT 5",
+      f"SELECT ?name ?title ?k ?d_documentId {{ ?a a c:Account ; c:accountName ?name ; c:accountId ?k . ?d {IRI('documentId')} ?d_documentId . "
+      "?d a c:Document ; c:title ?title ; c:accountId ?k } LIMIT 5", ["k", "d_documentId"])
+widen("a question that has them stays as it is", "SELECT ?k { ?a a c:Account ; c:accountId ?k }", "SELECT ?k { ?a a c:Account ; c:accountId ?k }", [])
+widen("a key that it fixes or renames is there", "SELECT (?k AS ?id) ?n { ?a a c:Account ; c:accountId ?k ; c:accountName ?n . ?b a c:Account ; c:accountId 'A-1' }",
+      "SELECT (?k AS ?id) ?n { ?a a c:Account ; c:accountId ?k ; c:accountName ?n . ?b a c:Account ; c:accountId 'A-1' }", [])
+widen("in an optional part the key is asked for there", "SELECT ?k ?t WHERE { ?a a c:Account ; c:accountId ?k OPTIONAL { ?d a c:Document ; c:title ?t ; c:accountId ?k } }",
+      f"SELECT ?k ?t ?d_documentId WHERE {{ ?a a c:Account ; c:accountId ?k OPTIONAL {{ ?d {IRI('documentId')} ?d_documentId . ?d a c:Document ; c:title ?t ; c:accountId ?k }} }}",
+      ["d_documentId"])
+widen("with every column selected only the key is asked for", "SELECT * { ?a a c:Account ; c:accountName 'Søren\u2019s' }",
+      f"SELECT * {{ ?a {IRI('accountId')} ?a_accountId . ?a a c:Account ; c:accountName 'Søren\u2019s' }}", ["a_accountId"])
+widen("a name that is taken is not used again", "SELECT ?n { ?a a c:Account ; c:accountName ?n ; c:region ?a_accountId }",
+      f"SELECT ?n ?a_accountId_ {{ ?a {IRI('accountId')} ?a_accountId_ . ?a a c:Account ; c:accountName ?n ; c:region ?a_accountId }}", ["a_accountId_"])
+widen("without a declared key the entity itself is selected", "SELECT ?s { ?t a c:Ticket ; c:severity ?s }", "SELECT ?s ?t { ?t a c:Ticket ; c:severity ?s }", ["t"])
+COUNTED = "SELECT ?region (COUNT(?d) AS ?n) WHERE { ?a a c:Account ; c:region ?region ; c:accountId ?k . ?d a c:Document ; c:accountId ?k } GROUP BY ?region"
+widen("a count stays as it is", COUNTED, COUNTED, [])
+UNIONED = "SELECT ?k { { ?a c:accountId ?k } UNION { ?b c:region ?k } }"
+widen("a question that cannot be drawn says so", UNIONED, UNIONED, [],
+      **{"/ok/refusal": {"code": "NO_GRAPH", "message": "This question has UNION, which cannot be drawn."}})
+
+
+def relation(property_, from_, from_property, to, to_property):
+    return {"property": CONCEPT + property_, "from": CONCEPT + from_, "fromProperty": CONCEPT + from_property,
+            "to": CONCEPT + to, "toProperty": CONCEPT + to_property}
+
+
+cases.append({"name": "relations: links, and join keys where no link says more", "op": "fabricRelations",
+              "input": {"ontology": FABRIC_ONTOLOGY, "catalog": FABRIC_CATALOG},
+              "expect": {"/ok": [relation("accountId", "Contact", "accountId", "Account", "accountId"),
+                                 relation("documentsToAccounts", "Document", "accountId", "Account", "accountId"),
+                                 relation("parentAccount", "Account", "parentAccountId", "Account", "accountId")]}})
+cases.append({"name": "relations: none without a catalog", "op": "fabricRelations",
+              "input": {"ontology": FABRIC_ONTOLOGY, "catalog": None}, "expect": {"/ok": []}})
+
+
+def fabrics(name, expect, *answers):
+    cases.append({"name": f"fabric: {name}", "op": "projectCdfEnvelope", "expect": expect,
+                  "input": {"ontology": FABRIC_ONTOLOGY, "catalog": FABRIC_CATALOG, "envelopes": list(answers)}})
+
+
+NAMES = answered("?a a c:Account ; c:accountId ?k ; c:accountName ?n", [{"k": "A-1", "n": "Aster Foods"}, {"k": "A-2", "n": "Birch Retail"}],
+                 citations=READ[:1], retrieval_path=[{"source_id": "postgresql:crm", "stale": True, "as_of": "2026-12-01T08:00:00+00:00"}])
+TITLES = answered("?a a c:Document ; c:documentId ?k ; c:title ?n ; c:accountId ?x . ?b a c:Account ; c:accountId ?x", [{"k": "D-1", "n": "Renewal notes", "x": "A-1"}],
+                  citations=[{"source_id": "arango:documents", "kind": "arango"}])
+NOT_ALLOWED = {"status": "refused", "bindings": [], "refusal_reason": "Not allowed.", "withheld_sources": ["withheld"]}
+fabrics("several answers are one graph, and the same name in two is not the same entity",
+        {"/ok/nodes/0/label": "Aster Foods", "/ok/nodes/1/label": "Birch Retail", "/ok/nodes/2/label": "Renewal notes", "/ok/nodes/3": None,
+         "/ok/edges/0": link_to_account(document_id("D-1"), account_id("A-1")), "/ok/edges/1": None, "/ok/citations/1/sourceId": "arango:documents",
+         "/ok/meta/partial": None, "/ok/meta/staleSources/0/source": "postgresql:crm"}, NAMES, TITLES)
+fabrics("of several answers one is refused", {"/ok/nodes/1/label": "Birch Retail", "/ok/meta/refusal": None, "/ok/meta/partial": True, "/ok/meta/withheldSources": 1},
+        NAMES, NOT_ALLOWED)
+fabrics("of several answers all are refused", {"/ok/nodes": [], "/ok/meta/refusal": {"code": "REFUSED", "message": "Not allowed."}, "/ok/meta/partial": None},
+        NOT_ALLOWED, NOT_ALLOWED)
+
 cases.append({"name": "unknown operation is an error, not a crash", "op": "nope", "input": {},
               "expect": {"/error": "unknown operation \"nope\""}})
 
