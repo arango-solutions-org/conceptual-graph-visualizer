@@ -291,6 +291,12 @@ struct ProvenanceIn {
     citations: Option<Vec<Value>>,
 }
 
+fn coordinate_or_none<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<f64>, D::Error> {
+    #[derive(Deserialize)]
+    struct Within(#[serde(deserialize_with = "crate::resolve::coordinate")] f64);
+    Ok(Option::<Within>::deserialize(from)?.map(|within| within.0))
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct DeltaNode {
@@ -307,9 +313,9 @@ struct DeltaNode {
     attribute_state: Option<BTreeMap<String, String>>,
     #[serde(default)]
     provenance: Option<ProvenanceIn>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "coordinate_or_none")]
     x: Option<f64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "coordinate_or_none")]
     y: Option<f64>,
     /// `x` and `y` are only where to start from: a force layout has yet to find the place.
     #[serde(default)]
