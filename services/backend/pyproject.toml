@@ -1,7 +1,7 @@
 [project]
 name = "cgv-backend"
 version = "0.1.0"
-description = "Source-neutral conceptual graph visualizer FastAPI backend (ConceptualBackend + ArangoDB adapter)"
+description = "Source-neutral conceptual graph visualizer FastAPI backend (ConceptualBackend, with adapters for ArangoDB and a data fabric)"
 requires-python = ">=3.12"
 license = "MIT"
 dependencies = [

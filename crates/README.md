@@ -1,7 +1,9 @@
 # Rust contract core
 
 The rules every surface must agree on, written once: the spec validator, conceptual identity,
-canonical order, the seeded layout, class precedence, the palette and the style resolver.
+canonical order, the layouts, class precedence, the palette and the style resolver; the arena, a
+graph that changes in place and can be undone; what a SPARQL result or a data fabric's answer is
+as a graph; the summary of the classes; and what to tell a reader about a result or an element.
 They are in Rust so that the browser, the Python backend and a command-line tool all run the
 same code: one crate, compiled three ways, and held to the same recorded answers.
 
@@ -12,7 +14,8 @@ same code: one crate, compiled three ways, and held to the same recorded answers
 | [cgv-py](cgv-py) | Python extension (PyO3, built with maturin), module `cgv_core_rs`. The [backend](../services/backend/README.md) depends on it. |
 | [cgv-cli](cgv-cli/src/main.rs) | `cgv validate <spec.json> [ontology.json]`. |
 
-`@cgv/core` and the backend both run on this core. Neither keeps a copy of these rules.
+`@cgv/core` and the backend both run on this core. Neither keeps a copy of these rules. Two others
+are [still in TypeScript](../packages/core/README.md).
 
 ## Checking
 
@@ -25,7 +28,8 @@ This is the whole of the `rust-core` CI job. It needs `rustup`, Node 22 or later
 from [rust-toolchain.toml](../rust-toolchain.toml). It runs, in order:
 
 1. `cargo fmt --check` and `cargo clippy` with warnings as errors.
-2. The native tests: the schema checker against a reference validator, the shared cases, sessions.
+2. The native tests: the schema checker against a reference validator, the shared cases, sessions,
+   arenas and the projections.
 3. The three builds: WebAssembly module, Python extension, command-line tool.
 4. The shared cases through the Python extension, which must give the same bytes as the
    native run, and a smoke test of the command-line tool.

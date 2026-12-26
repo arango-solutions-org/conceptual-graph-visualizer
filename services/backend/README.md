@@ -6,7 +6,8 @@ the [Rust contract core](../../crates/README.md), through the Python extension `
 built from [crates/cgv-py](../../crates/cgv-py). The browser package `@cgv/core` calls the
 same core, so both give the same verdicts and mint the same ids.
 
-[projector.py](src/cgv_backend/projector.py) turns a SPARQL result, or the answer of a data fabric, into a graph, also in the core.
+[projector.py](src/cgv_backend/projector.py) turns a SPARQL result, or the answer of a data fabric,
+into a graph, also in the core.
 
 ## A graph from ArangoDB
 
@@ -15,13 +16,12 @@ same core, so both give the same verdicts and mint the same ids.
 Install the `arangodb` extra.
 
 ```python
-import httpx
-from cgv_backend.adapters.arangodb import ArangoSource, ArangoSparqlBackend, SparqlService
+from cgv_backend.adapters.arangodb import ArangoSource, ArangoSparqlBackend, SparqlService, connect
 from cgv_backend.protocol import LoadRequest, OntologyRef, SourceRef
 
-client = httpx.Client(base_url="http://localhost:8000")
-login = {"url": "http://localhost:8529", "database": "bank", "username": "root", "password": password}
-client.headers["X-Arango-Session"] = client.post("/connect", json=login).json()["token"]
+client = connect(
+    "http://localhost:8000", url="http://localhost:8529", database="bank", user="root", password=password
+)
 
 bank = SourceRef(
     backendKind="arangodb",
@@ -33,6 +33,7 @@ backend = ArangoSparqlBackend([ArangoSource(bank, SparqlService(client, turtle=t
 view = backend.load_subgraph(bank, LoadRequest(limit=200))
 ```
 
+- `connect` gives an `httpx.Client` that signs in, and again when its session has ended.
 - `turtle` is the ontology with its physical mapping. Without it, the service has to find one
   itself, which needs its schema analyzer. That one has no `owl:hasKey`, so its nodes are
   ephemeral and cannot be expanded.
@@ -94,10 +95,16 @@ the backend for a request, so it is where a host checks who is asking.
 
 | Endpoint | Answer |
 |---|---|
+| `GET /health` | The version, and the limits on size and time |
+| `GET /api/v1/spec/schema` | The JSON Schema of a `DisplaySpec` |
+| `POST /api/v1/spec/validate` | `ValidationResult`, from `{"spec", "ontology"}`; the ontology is optional |
 | `GET /api/v1/sources` | The sources that the backend lists |
 | `GET /api/v1/sources/{sourceId}/ontology` | `OntologyModel` |
 | `POST /api/v1/sources/{sourceId}/load` | `GraphView`, from a `LoadRequest` |
 | `POST /api/v1/sources/{sourceId}/expand` | `GraphView`, from an `ExpandRequest` |
+
+The first three are there without a `backend_for` too. Set `ROOT_PATH` when the service is behind a
+proxy that serves it under a path.
 
 Numbers beyond 2^53 come as text: all integers, and any key. A key can be sent back as it came.
 An error is `{"code", "message"}`. `graphService` in `@cgv/core` calls these.
@@ -129,8 +136,8 @@ uv run --extra dev python demo/run.py
 
 This needs Docker, `cargo`, and `npm ci` done at the repository's root. It starts a throwaway ArangoDB with
 a made-up bank, the services, and the page at http://localhost:5190/arena.html. The page
-opens on the classes; showing the instances of one puts them in its place. Ctrl+C stops everything
-and removes the database.
+opens on the classes; showing the instances of one puts them in its place. `CGV_DEMO_PORT` gives the
+page another port. Ctrl+C stops everything and removes the database.
 
 ## Setting up
 

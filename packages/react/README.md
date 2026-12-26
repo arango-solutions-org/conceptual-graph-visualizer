@@ -35,7 +35,7 @@ function Graph({ view, ontology, spec, theme }) {
 - The canvas fills its parent, which must have a size.
 - A page with a content security policy must allow `'wasm-unsafe-eval'` in `script-src`.
 
-`GraphCanvas` takes a ref with `fitAll()`, `focusNode(id)` and `positions()`.
+`GraphCanvas` takes a ref with `fitAll()`, `focusNode(id)`, `positions()` and `nodeViewport(id)`.
 
 For a graph that grows and shrinks in place, `useGraphArena` keeps it in an arena in the core
 and lays it out in steps:
@@ -52,6 +52,12 @@ const arena = useGraphArena({ wasm, ontology, spec, theme });
   onNodeDrop={arena.pin}
 />
 ```
+
+`wasm` is the bytes of `cgv_core.wasm`, for the worker, or null until they are fetched. `loadCore` is
+needed as well. The page's content security policy must allow `blob:` in `worker-src`; otherwise the
+arena runs on the page's own thread, and `arena.usingWorker` is false. The graph starts empty:
+`arena.apply({ upsertNodes, upsertEdges, meta })` adds to it, and `arena.collapse`, `pin`, `unpin`,
+`undo` and `redo` change it.
 
 `nodeScale="graph"` measures node sizes in layout units, as the layout does when it keeps nodes
 from overlapping (`preventOverlap`, on by default).
@@ -197,9 +203,10 @@ colour each is made for.
 ## Paint never relayouts
 
 A change of spec or theme sends only the spec to the core and repaints the existing graph.
-No node or edge is added or removed, and nothing is laid out again; a node moves only when
-the spec's own `layout` changes. The positions are the core's seeded layout, so they are the
-same wherever the same graph is drawn.
+No node or edge is added or removed, and nothing is laid out again. With `useConceptualGraph` a
+node moves only when the spec's own `layout` changes, and the positions are the core's seeded
+layout, so they are the same wherever the same graph is drawn. In an arena, nodes move when the
+graph or its `layout` changes.
 
 ## What is drawn
 
@@ -212,7 +219,8 @@ same wherever the same graph is drawn.
 | Edge `lineStyle` | Solid, dashed or dotted ([edgeProgram.ts](src/edgeProgram.ts)) |
 | `legend` | [GraphLegend](src/GraphLegend.tsx): classes, unknown and unclassed counts, relationships, rules that applied |
 
-Not drawn yet: icons (`icon` is resolved but there is no icon set), and hover information.
+Not drawn yet: icons (`icon` is resolved but there is no icon set), and hover information
+(`hoverInfo`): the pointer on a node shows its whole label only.
 
 Not built yet: dragging several selected nodes together, and a ready-built browser file for hosts
 without a build step.
@@ -220,15 +228,20 @@ without a build step.
 ## The harness
 
 ```sh
-npm run harness --workspace @cgv/react         # a page with switches for spec, theme, layout and size
-npm run harness:build --workspace @cgv/react   # the same page, built into harness/dist
-node packages/react/harness/check.mjs          # opens the built page in Chromium and checks it
+npm run harness --workspace @cgv/react         # two pages, served by Vite
+npm run harness:build --workspace @cgv/react   # the same pages, built into harness/dist
+node packages/react/harness/check.mjs          # opens the built pages in Chromium and checks them
 ```
+
+`index.html` has switches for spec, theme, layout and size. `arena.html` has a graph that changes:
+expand, collapse, pin, undo, the menu, details and the banner. It draws made-up data, or the sources
+of a running [backend](../../services/backend/README.md#over-http) if `CGV_API_URL` says where it is.
 
 [check.mjs](harness/check.mjs) serves the built harness under a strict content security
 policy and checks, in a real browser, that the graph is drawn, that a change of spec or theme
 moves no node, that a change of layout does, and that the page says so when the policy
-refuses WebAssembly. It needs a Chromium for Playwright (`npx playwright install chromium`,
+refuses WebAssembly. On the arena page it checks what is listed above, with a worker and without,
+and against a made-up backend. It needs a Chromium for Playwright (`npx playwright install chromium`,
 once) and does not run in CI.
 
 ## Testing
