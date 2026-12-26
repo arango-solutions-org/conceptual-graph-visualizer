@@ -150,33 +150,40 @@ impl<'a> OntologyIndex<'a> {
         self.depths.get(iri).copied().unwrap_or(0)
     }
 
-    /// Same traversal as the TypeScript, including how it breaks a cycle: a class reached
-    /// again while still being visited counts as depth 0.
+    /// A class reached again while still being visited, on a cycle, counts as depth 0 there. The
+    /// walk keeps its own stack, so a long chain of classes cannot overflow the thread's.
     fn compute_depths(&self) -> BTreeMap<&'a str, i64> {
-        fn depth_of<'a>(
-            index: &OntologyIndex<'a>,
-            iri: &'a str,
-            memo: &mut BTreeMap<&'a str, i64>,
-            visiting: &mut BTreeSet<&'a str>,
-        ) -> i64 {
-            if let Some(d) = memo.get(iri) {
-                return *d;
-            }
-            if !visiting.insert(iri) {
-                return 0;
-            }
-            let mut best = 0;
-            for edge in index.parents.get(iri).map_or(&[][..], Vec::as_slice) {
-                best = best.max(1 + depth_of(index, edge.super_class.as_str(), memo, visiting));
-            }
-            visiting.remove(iri);
-            memo.insert(iri, best);
-            best
-        }
-        let mut memo = BTreeMap::new();
-        let mut visiting = BTreeSet::new();
+        let mut memo: BTreeMap<&'a str, i64> = BTreeMap::new();
+        let mut visiting: BTreeSet<&'a str> = BTreeSet::new();
+        // (class, its next parent edge to follow, its depth by the parents seen so far)
+        let mut stack: Vec<(&'a str, usize, i64)> = Vec::new();
         for cls in &self.ontology.classes {
-            depth_of(self, cls.iri.as_str(), &mut memo, &mut visiting);
+            if memo.contains_key(cls.iri.as_str()) {
+                continue;
+            }
+            visiting.insert(cls.iri.as_str());
+            stack.push((cls.iri.as_str(), 0, 0));
+            while let Some(top) = stack.last_mut() {
+                let (iri, next, best) = *top;
+                if let Some(edge) = self.parents.get(iri).and_then(|edges| edges.get(next)) {
+                    let parent = edge.super_class.as_str();
+                    top.1 += 1;
+                    if let Some(depth) = memo.get(parent) {
+                        top.2 = best.max(depth + 1);
+                    } else if visiting.insert(parent) {
+                        stack.push((parent, 0, 0));
+                    } else {
+                        top.2 = best.max(1);
+                    }
+                } else {
+                    stack.pop();
+                    visiting.remove(iri);
+                    memo.insert(iri, best);
+                    if let Some(child) = stack.last_mut() {
+                        child.2 = child.2.max(best + 1);
+                    }
+                }
+            }
         }
         memo
     }
