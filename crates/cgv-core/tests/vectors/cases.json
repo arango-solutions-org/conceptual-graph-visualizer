@@ -29758,14 +29758,16 @@
      "class": "urn:arango-sparql:concept#Account",
      "keys": [
       "urn:arango-sparql:concept#accountId"
-     ]
+     ],
+     "rows": 3
     },
     {
      "variable": "d",
      "class": "urn:arango-sparql:concept#Document",
      "keys": [
       "urn:arango-sparql:concept#documentId"
-     ]
+     ],
+     "rows": 3
     }
    ]
   },
@@ -34095,7 +34097,8 @@
      "class": "urn:arango-sparql:concept#Document",
      "keys": [
       "urn:arango-sparql:concept#documentId"
-     ]
+     ],
+     "rows": 1
     }
    ]
   },
@@ -35601,6 +35604,3686 @@
      }
     ],
     "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT * WHERE { ?a a c:Account ; c:accountId ?k ; c:parentAccount+ ?b }"
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "fabric: the same value of two different keys is two entities",
+  "op": "projectCdfEnvelope",
+  "expect": {
+   "/ok/nodes/1/identityKind": "canonical",
+   "/ok/nodes/2": null
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "parties",
+     "version": "1"
+    },
+    "properties": [],
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Party",
+      "label": "Party"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Employee",
+      "label": "Employee",
+      "keyFields": [
+       "urn:arango-sparql:concept#staffId"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "urn:arango-sparql:concept#customerId"
+      ]
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "urn:arango-sparql:concept#Employee",
+      "superClass": "urn:arango-sparql:concept#Party"
+     },
+     {
+      "subClass": "urn:arango-sparql:concept#Customer",
+      "superClass": "urn:arango-sparql:concept#Party"
+     }
+    ]
+   },
+   "envelope": {
+    "status": "grounded",
+    "bindings": [
+     {
+      "s": "5",
+      "i": "5"
+     }
+    ],
+    "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT * WHERE { ?e a c:Employee ; c:staffId ?s . ?u a c:Customer ; c:customerId ?i }"
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "fabric: an optional part is not drawn because something else gives its variable a value",
+  "op": "projectCdfEnvelope",
+  "expect": {
+   "/ok/nodes/0/attributes": {
+    "urn:arango-sparql:concept#accountId": "A-1"
+   },
+   "/ok/edges": [],
+   "/ok/report/skipped": [
+    "urn:arango-sparql:concept#region"
+   ]
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "status": "grounded",
+    "bindings": [
+     {
+      "k": "A-1",
+      "r": "EU"
+     }
+    ],
+    "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT * WHERE { ?a a c:Account ; c:accountId ?k . VALUES ?r { \"EU\" } OPTIONAL { ?a c:region ?r } }"
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "fabric: a key as a number and as text is one key",
+  "op": "projectCdfEnvelope",
+  "expect": {
+   "/ok/nodes/0/id": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=1",
+   "/ok/nodes/0/identityKind": "canonical",
+   "/ok/nodes/2": null,
+   "/ok/report/unidentified": [],
+   "/ok/edges/0": {
+    "id": "urn:cgv:edge:urn%3Acdf%3Afn%23shortestPath:urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=1->urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=2",
+    "source": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=1",
+    "target": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=2",
+    "property": "urn:cdf:fn#shortestPath",
+    "synthetic": true,
+    "label": "Shortest path",
+    "attributes": {
+     "urn:cdf:fn#distance": 1
+    }
+   }
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "status": "grounded",
+    "bindings": [
+     {
+      "k": 1,
+      "l": 0,
+      "p": null
+     },
+     {
+      "k": 2,
+      "l": 1,
+      "p": "1"
+     }
+    ],
+    "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT * WHERE { ?b a c:Account ; c:accountId ?k ; cdf:shortestPath [ cdf:from \"1\" ; cdf:distance ?l ; cdf:parent ?p ] }"
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "fabric: a declared link gives its ends their class",
+  "op": "projectCdfEnvelope",
+  "expect": {
+   "/ok/nodes/0/id": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1",
+   "/ok/nodes/0/class": "urn:arango-sparql:concept#Account",
+   "/ok/report/unbound": [],
+   "/ok/edges/0": {
+    "id": "urn:cgv:edge:urn%3Aarango-sparql%3Aconcept%23documentsToAccounts:urn:cgv:urn%3Aarango-sparql%3Aconcept%23Document:urn%3Aarango-sparql%3Aconcept%23documentId=D-1->urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1",
+    "source": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Document:urn%3Aarango-sparql%3Aconcept%23documentId=D-1",
+    "target": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1",
+    "property": "urn:arango-sparql:concept#documentsToAccounts",
+    "synthetic": true
+   }
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "status": "grounded",
+    "bindings": [
+     {
+      "doc": "D-1",
+      "k": "A-1"
+     }
+    ],
+    "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT * WHERE { ?d a c:Document ; c:documentId ?doc ; c:documentsToAccounts ?a . ?a c:accountId ?k }"
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "fabric: a declared link to an entity of a wider class is still stored nowhere",
+  "op": "projectCdfEnvelope",
+  "expect": {
+   "/ok/edges/0/synthetic": true,
+   "/ok/edges/1": null
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Party",
+      "label": "Party"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#KeyAccount",
+      "label": "KeyAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "urn:arango-sparql:concept#Account",
+      "superClass": "urn:arango-sparql:concept#Party"
+     },
+     {
+      "subClass": "urn:arango-sparql:concept#KeyAccount",
+      "superClass": "urn:arango-sparql:concept#Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "status": "grounded",
+    "bindings": [
+     {
+      "doc": "D-1",
+      "a": "https://companies.example/A-1"
+     }
+    ],
+    "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT * WHERE { ?d a c:Document ; c:documentId ?doc ; c:documentsToAccounts ?a . ?a a c:Party }"
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "fabric: a link's name between other classes is a stored relationship",
+  "op": "projectCdfEnvelope",
+  "expect": {
+   "/ok/edges/0/synthetic": null,
+   "/ok/edges/0/property": "urn:arango-sparql:concept#documentsToAccounts",
+   "/ok/edges/1": null
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "status": "grounded",
+    "bindings": [
+     {
+      "doc": "D-1",
+      "c": "P-1"
+     }
+    ],
+    "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT * WHERE { ?d a c:Document ; c:documentId ?doc ; c:documentsToAccounts ?p . ?p a c:Contact ; c:contactId ?c }"
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "fabric: an entity of a narrower class is linked by its join key",
+  "op": "projectCdfEnvelope",
+  "expect": {
+   "/ok/edges/0/property": "urn:arango-sparql:concept#accountId",
+   "/ok/edges/0/synthetic": true,
+   "/ok/edges/1": null,
+   "/ok/report/undeclaredJoins": []
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Party",
+      "label": "Party"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#KeyAccount",
+      "label": "KeyAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "urn:arango-sparql:concept#Account",
+      "superClass": "urn:arango-sparql:concept#Party"
+     },
+     {
+      "subClass": "urn:arango-sparql:concept#KeyAccount",
+      "superClass": "urn:arango-sparql:concept#Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "status": "grounded",
+    "bindings": [
+     {
+      "k": "A-1",
+      "doc": "D-1"
+     }
+    ],
+    "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT * WHERE { ?a a c:KeyAccount ; c:accountId ?k . ?d a c:Document ; c:documentId ?doc ; c:accountId ?k }"
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": []
+   }
+  }
+ },
+ {
+  "name": "fabric: a key that the question fixes links as well",
+  "op": "projectCdfEnvelope",
+  "expect": {
+   "/ok/edges/0": {
+    "id": "urn:cgv:edge:urn%3Aarango-sparql%3Aconcept%23documentsToAccounts:urn:cgv:urn%3Aarango-sparql%3Aconcept%23Document:urn%3Aarango-sparql%3Aconcept%23documentId=D-1->urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1",
+    "source": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Document:urn%3Aarango-sparql%3Aconcept%23documentId=D-1",
+    "target": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1",
+    "property": "urn:arango-sparql:concept#documentsToAccounts",
+    "synthetic": true,
+    "label": "documentsToAccounts"
+   },
+   "/ok/edges/1": null
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "status": "grounded",
+    "bindings": [
+     {
+      "doc": "D-1"
+     }
+    ],
+    "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT * WHERE { ?a a c:Account ; c:accountId \"A-1\" . ?d a c:Document ; c:documentId ?doc ; c:accountId \"A-1\" }"
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "fabric: a key that the question fixes is reported if nothing declares the join",
+  "op": "projectCdfEnvelope",
+  "expect": {
+   "/ok/edges": [],
+   "/ok/report/undeclaredJoins": [
+    [
+     "urn:arango-sparql:concept#accountId"
+    ]
+   ]
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "status": "grounded",
+    "bindings": [
+     {
+      "doc": "D-1"
+     }
+    ],
+    "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT * WHERE { ?a a c:Account ; c:accountId \"A-1\" . ?d a c:Document ; c:documentId ?doc ; c:accountId \"A-1\" }"
+   },
+   "catalog": null
+  }
+ },
+ {
+  "name": "fabric: another value that the question fixes is not a join",
+  "op": "projectCdfEnvelope",
+  "expect": {
+   "/ok/nodes/1/id": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Document:urn%3Aarango-sparql%3Aconcept%23documentId=D-1",
+   "/ok/edges": [],
+   "/ok/report/undeclaredJoins": []
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "status": "grounded",
+    "bindings": [
+     {
+      "k": "A-1",
+      "doc": "D-1"
+     }
+    ],
+    "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT * WHERE { ?a a c:Account ; c:accountId ?k ; c:region \"EU\" . ?d a c:Document ; c:documentId ?doc ; c:region \"EU\" }"
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "fabric: two variables that a condition makes equal are a join",
+  "op": "projectCdfEnvelope",
+  "expect": {
+   "/ok/edges/0": {
+    "id": "urn:cgv:edge:urn%3Aarango-sparql%3Aconcept%23documentsToAccounts:urn:cgv:urn%3Aarango-sparql%3Aconcept%23Document:urn%3Aarango-sparql%3Aconcept%23documentId=D-1->urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1",
+    "source": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Document:urn%3Aarango-sparql%3Aconcept%23documentId=D-1",
+    "target": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1",
+    "property": "urn:arango-sparql:concept#documentsToAccounts",
+    "synthetic": true,
+    "label": "documentsToAccounts"
+   },
+   "/ok/edges/1": null
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "status": "grounded",
+    "bindings": [
+     {
+      "k": "A-1",
+      "j": "A-1",
+      "doc": "D-1"
+     }
+    ],
+    "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT * WHERE { ?a a c:Account ; c:accountId ?k . ?d a c:Document ; c:documentId ?doc ; c:accountId ?j FILTER(?j = ?k) }"
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "fabric: variables that need not be equal are no join",
+  "op": "projectCdfEnvelope",
+  "expect": {
+   "/ok/nodes/1/id": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Document:urn%3Aarango-sparql%3Aconcept%23documentId=D-1",
+   "/ok/edges": []
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "status": "grounded",
+    "bindings": [
+     {
+      "k": "A-1",
+      "j": "A-1",
+      "doc": "D-1"
+     }
+    ],
+    "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT * WHERE { ?a a c:Account ; c:accountId ?k . ?d a c:Document ; c:documentId ?doc ; c:accountId ?j FILTER(?j = ?k || ?k > 3) }"
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "fabric: a condition in an optional part counts where that part does",
+  "op": "projectCdfEnvelope",
+  "expect": {
+   "/ok/edges/0": {
+    "id": "urn:cgv:edge:urn%3Aarango-sparql%3Aconcept%23documentsToAccounts:urn:cgv:urn%3Aarango-sparql%3Aconcept%23Document:urn%3Aarango-sparql%3Aconcept%23documentId=D-1->urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1",
+    "source": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Document:urn%3Aarango-sparql%3Aconcept%23documentId=D-1",
+    "target": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1",
+    "property": "urn:arango-sparql:concept#documentsToAccounts",
+    "synthetic": true,
+    "label": "documentsToAccounts"
+   },
+   "/ok/edges/1": null,
+   "/ok/nodes/3/id": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Document:urn%3Aarango-sparql%3Aconcept%23documentId=D-2",
+   "/ok/nodes/4": null
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "status": "grounded",
+    "bindings": [
+     {
+      "k": "A-1",
+      "j": "A-1",
+      "doc": "D-1",
+      "n": "Aster Foods"
+     },
+     {
+      "k": "A-2",
+      "j": "A-7",
+      "doc": "D-2",
+      "n": null
+     }
+    ],
+    "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT * WHERE { ?a a c:Account ; c:accountId ?k . ?d a c:Document ; c:documentId ?doc ; c:accountId ?j OPTIONAL { ?a c:accountName ?n FILTER(?j = ?k) } }"
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "fabric: an optional part that matched nothing lacks nothing",
+  "op": "projectCdfEnvelope",
+  "expect": {
+   "/ok/nodes/0/id": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1",
+   "/ok/nodes/1": null,
+   "/ok/report/unbound": []
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "status": "grounded",
+    "bindings": [
+     {
+      "k": "A-1",
+      "doc": null
+     }
+    ],
+    "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT * WHERE { ?a a c:Account ; c:accountId ?k OPTIONAL { ?d a c:Document ; c:documentId ?doc ; c:accountId ?k } }"
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "fabric: rows without their key are counted, beside others that have it",
+  "op": "projectCdfEnvelope",
+  "expect": {
+   "/ok/nodes/0/id": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1",
+   "/ok/nodes/1": null,
+   "/ok/report/unbound": [
+    {
+     "variable": "a",
+     "class": "urn:arango-sparql:concept#Account",
+     "keys": [],
+     "rows": 1
+    }
+   ]
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "status": "grounded",
+    "bindings": [
+     {
+      "k": "A-1",
+      "n": "Aster Foods"
+     },
+     {
+      "k": null,
+      "n": "Cedar Labs"
+     }
+    ],
+    "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT * WHERE { ?a a c:Account ; c:accountId ?k ; c:accountName ?n }"
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "fabric: with a source withheld, what two sources hold is credited to neither",
+  "op": "projectCdfEnvelope",
+  "expect": {
+   "/ok/nodes/0/id": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1",
+   "/ok/nodes/0/provenance": null,
+   "/ok/nodes/0/locator/sourceId": null,
+   "/ok/nodes/1/provenance": {
+    "source": "postgresql:crm"
+   }
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "status": "grounded",
+    "bindings": [
+     {
+      "k": "A-1",
+      "c": "P-1"
+     }
+    ],
+    "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT * WHERE { ?a a c:Account ; c:accountId ?k . ?p a c:Contact ; c:contactId ?c }",
+    "citations": [
+     {
+      "source_id": "postgresql:crm",
+      "kind": "postgresql"
+     },
+     {
+      "source_id": "withheld",
+      "kind": "withheld"
+     }
+    ],
+    "withheld_sources": [
+     "withheld"
+    ]
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     },
+     {
+      "sourceId": "postgresql:billing",
+      "concepts": [
+       {
+        "iri": "urn:arango-sparql:concept#Account"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "fabric: a query with a base is refused by name",
+  "op": "projectCdfEnvelope",
+  "expect": {
+   "/ok/nodes": [],
+   "/ok/meta/refusal": {
+    "code": "NO_GRAPH",
+    "message": "This answer's query has BASE, which cannot be drawn."
+   }
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "status": "grounded",
+    "bindings": [
+     {
+      "k": "A-1"
+     }
+    ],
+    "conceptual_sparql": "BASE <urn:arango-sparql:concept#> SELECT * { ?a a <Account> ; <accountId> ?k }"
    },
    "catalog": {
     "conceptBase": "urn:arango-sparql:concept#",

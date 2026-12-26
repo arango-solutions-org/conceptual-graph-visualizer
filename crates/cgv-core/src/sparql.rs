@@ -37,6 +37,26 @@ pub struct Query {
     pub triples: Vec<Triple>,
     /// Predicates of what is not a plain triple, such as a path of several steps or a text search.
     pub skipped: BTreeSet<String>,
+    /// The columns it asks for, or nothing for `*`.
+    pub selected: Option<BTreeSet<String>>,
+    /// Variables that a condition makes the same.
+    pub equal: Vec<Equal>,
+}
+
+/// `FILTER(?left = ?right)`, or `BIND(?left AS ?right)`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Equal {
+    pub left: String,
+    pub right: String,
+    /// As for a [`Triple`].
+    pub when: Vec<Vec<String>>,
+}
+
+/// An OPTIONAL, by what was read within it: from and up to which triple, equality and variable.
+struct Part {
+    triples: (usize, usize),
+    equal: (usize, usize),
+    uses: (usize, usize),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -216,6 +236,10 @@ struct Parser {
     at: usize,
     prefixes: BTreeMap<String, String>,
     query: Query,
+    /// Each variable that something may give a value, as often as it is read.
+    uses: Vec<String>,
+    /// Inner ones before those around them.
+    parts: Vec<Part>,
     blanks: usize,
     depth: usize,
 }
@@ -284,7 +308,7 @@ impl Parser {
                 };
                 self.prefixes.insert(prefix, iri);
             } else if self.word("BASE") {
-                self.next()?;
+                return Err("BASE".to_string());
             } else {
                 break;
             }
@@ -292,11 +316,67 @@ impl Parser {
         if !self.word("SELECT") {
             return Err("something else than SELECT".to_string());
         }
-        while self.peek() != Some(&Token::Mark('{')) {
-            self.next()?;
-        }
+        self.query.selected = self.columns()?;
         self.group()?;
+        self.conditions();
         Ok(self.query)
+    }
+
+    /// `?a (COUNT(?b) AS ?n)` or `*`, up to the pattern.
+    fn columns(&mut self) -> Result<Option<BTreeSet<String>>, String> {
+        let mut columns = BTreeSet::new();
+        let mut all = false;
+        let mut level = 0;
+        let mut named = false;
+        while self.peek() != Some(&Token::Mark('{')) {
+            let token = self.next()?;
+            match &token {
+                Token::Mark('(') => level += 1,
+                Token::Mark(')') => level -= 1,
+                Token::Mark('*') if level == 0 => all = true,
+                Token::Var(name) if level == 0 || (level == 1 && named) => {
+                    columns.insert(name.clone());
+                }
+                _ => {}
+            }
+            named = matches!(&token, Token::Word(word) if word.eq_ignore_ascii_case("AS"));
+        }
+        Ok((!all).then_some(columns))
+    }
+
+    /// What is in an OPTIONAL holds for the rows in which one of the variables that only it can give
+    /// a value has one. If there is none, no row tells, and its properties are named as skipped.
+    fn conditions(&mut self) {
+        let mut total: BTreeMap<&str, usize> = BTreeMap::new();
+        for name in &self.uses {
+            *total.entry(name).or_default() += 1;
+        }
+        for part in &self.parts {
+            let mut within: BTreeMap<&str, usize> = BTreeMap::new();
+            for name in &self.uses[part.uses.0..part.uses.1] {
+                *within.entry(name).or_default() += 1;
+            }
+            let own: Vec<String> =
+                within.iter().filter(|(name, n)| total[*name] == **n).map(|(name, _)| name.to_string()).collect();
+            for triple in &mut self.query.triples[part.triples.0..part.triples.1] {
+                if let (true, Node::Iri(iri)) = (own.is_empty(), &triple.predicate) {
+                    self.query.skipped.insert(iri.clone());
+                }
+                triple.when.push(own.clone());
+            }
+            for equal in &mut self.query.equal[part.equal.0..part.equal.1] {
+                equal.when.push(own.clone());
+            }
+        }
+    }
+
+    /// Notes the variables from a place in the text up to here as ones that get a value.
+    fn note(&mut self, from: usize) {
+        let vars = self.tokens[from..self.at].iter().filter_map(|token| match token {
+            Token::Var(name) => Some(name.clone()),
+            _ => None,
+        });
+        self.uses.extend(vars);
     }
 
     fn group(&mut self) -> Result<(), String> {
@@ -321,11 +401,20 @@ impl Parser {
             } else if self.word("MINUS") {
                 self.skip('{', '}')?;
             } else if self.word("BIND") {
+                let from = self.at;
                 self.skip('(', ')')?;
+                let to = self.at;
+                if let [_, Token::Var(left), Token::Word(_), Token::Var(right), _] = &self.tokens[from..to] {
+                    self.query.equal.push(Equal { left: left.clone(), right: right.clone(), when: Vec::new() });
+                }
+                // Only what is named last gets a value.
+                self.note(to.saturating_sub(2));
             } else if self.word("VALUES") {
+                let from = self.at;
                 while self.peek() != Some(&Token::Mark('{')) {
                     self.next()?;
                 }
+                self.note(from);
                 self.skip('{', '}')?;
             } else if let Some(Token::Word(word)) = self.peek() {
                 let word = word.to_uppercase();
@@ -348,24 +437,43 @@ impl Parser {
         }
         // `FILTER(...)`, or a function's name before it.
         if self.peek() != Some(&Token::Mark('(')) {
-            self.next()?;
+            let same = self.word("sameTerm");
+            if !same {
+                self.next()?;
+            }
+            let from = self.at;
+            self.skip('(', ')')?;
+            if let (true, [_, Token::Var(left), Token::Mark(','), Token::Var(right), _]) =
+                (same, &self.tokens[from..self.at])
+            {
+                self.query.equal.push(Equal { left: left.clone(), right: right.clone(), when: Vec::new() });
+            }
+            return Ok(());
         }
-        self.skip('(', ')')
+        let from = self.at;
+        self.skip('(', ')')?;
+        let found = equalities(&self.tokens[from..self.at]);
+        self.query.equal.extend(found);
+        Ok(())
     }
 
-    /// Its triples hold for the rows in which one of the variables that only it binds has a value.
     fn optional(&mut self) -> Result<(), String> {
-        let from = self.query.triples.len();
-        let before = variables(&self.query.triples);
+        let sizes = |parser: &Self| (parser.query.triples.len(), parser.query.equal.len(), parser.uses.len());
+        let from = sizes(self);
         self.group()?;
-        let own: Vec<String> = variables(&self.query.triples[from..]).difference(&before).cloned().collect();
-        for triple in &mut self.query.triples[from..] {
-            triple.when.push(own.clone());
-        }
+        let to = sizes(self);
+        self.parts.push(Part { triples: (from.0, to.0), equal: (from.1, to.1), uses: (from.2, to.2) });
         Ok(())
     }
 
     fn triples(&mut self) -> Result<(), String> {
+        let from = self.at;
+        self.statement()?;
+        self.note(from);
+        Ok(())
+    }
+
+    fn statement(&mut self) -> Result<(), String> {
         let from_brackets = self.peek() == Some(&Token::Mark('['));
         let subject = self.term()?;
         // `[ :p ?x ] .` says it all within the brackets.
@@ -530,14 +638,43 @@ fn typed(text: String, datatype: &str) -> Value {
     }
 }
 
-fn variables(triples: &[Triple]) -> BTreeSet<String> {
-    let nodes = triples.iter().flat_map(|t| [&t.subject, &t.predicate, &t.object]);
-    nodes
-        .filter_map(|node| match node {
-            Node::Var(name) => Some(name.clone()),
-            _ => None,
-        })
-        .collect()
+/// The `?a = ?b` that must be true for a condition in brackets to be. None if it has an `||`.
+fn equalities(condition: &[Token]) -> Vec<Equal> {
+    let mut open = vec![condition];
+    let mut found = Vec::new();
+    while let Some(tokens) = open.pop() {
+        if let [Token::Var(left), Token::Mark('='), Token::Var(right)] = tokens {
+            found.push(Equal { left: left.clone(), right: right.clone(), when: Vec::new() });
+            continue;
+        }
+        let mut level = 0;
+        let mut start = 0;
+        let mut parts = Vec::new();
+        let mut either = false;
+        for (i, token) in tokens.iter().enumerate() {
+            match token {
+                Token::Mark('(') => level += 1,
+                Token::Mark(')') => level -= 1,
+                Token::Mark('|') if level == 0 => either = true,
+                Token::Mark('&') if level == 0 => {
+                    parts.push(&tokens[start..i]);
+                    start = i + 1;
+                }
+                _ => {}
+            }
+        }
+        if either {
+            continue;
+        }
+        if start > 0 {
+            parts.push(&tokens[start..]);
+            open.extend(parts);
+        } else if let [Token::Mark('('), inner @ .., Token::Mark(')')] = tokens {
+            open.push(inner);
+        }
+    }
+    found.sort_by(|a, b| (&a.left, &a.right).cmp(&(&b.left, &b.right)));
+    found
 }
 
 /// The patterns of a SELECT, or what in it cannot be read as patterns.
@@ -547,6 +684,8 @@ pub fn read(text: &str) -> Result<Query, String> {
         at: 0,
         prefixes: BTreeMap::new(),
         query: Query::default(),
+        uses: Vec::new(),
+        parts: Vec::new(),
         blanks: 0,
         depth: 0,
     };
@@ -624,6 +763,44 @@ mod tests {
     }
 
     #[test]
+    fn an_optional_holds_only_by_what_nothing_else_gives_a_value() {
+        assert_eq!(
+            lines(
+                "VALUES ?r { 1 } BIND(?q AS ?s) ?a c:up+ ?b OPTIONAL { ?a c:r ?r } OPTIONAL { ?a c:s ?s } \
+                 OPTIONAL { ?a c:t ?b } OPTIONAL { ?a c:u ?u BIND(1 AS ?hit) } OPTIONAL { ?a c:v ?v } ?a c:w ?v"
+            ),
+            ["?a r ?r if ", "?a s ?s if ", "?a t ?b if ", "?a u ?u if hit|u", "?a v ?v if ", "?a w ?v"]
+        );
+        let query = read("SELECT * { ?a <u:n> ?n OPTIONAL { ?a <u:vip> true } }").unwrap();
+        assert_eq!(query.skipped.into_iter().collect::<Vec<_>>(), ["u:vip"]);
+    }
+
+    #[test]
+    fn what_a_condition_makes_equal() {
+        let equal = |body: &str| {
+            let query = read(&format!("SELECT * {{ {body} }}")).unwrap();
+            let line = |e: Equal| format!("{}={}{}", e.left, e.right, e.when.concat().join("|"));
+            query.equal.into_iter().map(line).collect::<Vec<_>>()
+        };
+        assert_eq!(equal("FILTER(?a = ?b)"), ["a=b"]);
+        assert_eq!(equal("FILTER((?a = ?b) && (?c > 1 && ?c = ?d))"), ["a=b", "c=d"]);
+        assert_eq!(equal("FILTER sameTerm(?a, ?b) BIND(?c AS ?d)"), ["a=b", "c=d"]);
+        assert_eq!(equal("OPTIONAL { ?x <u:p> ?a FILTER(?a = ?b) }"), ["a=ba|x"]);
+        for other in ["!(?a = ?b)", "?a = ?b || ?c", "?a != ?b", "?a = ?b + 1", "(?a = ?b) = ?c", "?a = 1"] {
+            assert!(equal(&format!("FILTER({other})")).is_empty(), "{other}");
+        }
+        assert!(equal("FILTER NOT EXISTS { ?a <u:p> ?b FILTER(?a = ?b) } FILTER regex(?a, ?b)").is_empty());
+    }
+
+    #[test]
+    fn the_columns_it_asks_for() {
+        let columns = |head: &str| read(&format!("SELECT {head} {{ ?a <u:p> ?b }}")).unwrap().selected;
+        let names = |head: &str| columns(head).unwrap().into_iter().collect::<Vec<_>>();
+        assert_eq!(names("DISTINCT ?a ((COUNT(?b) * 2) AS ?n) WHERE"), ["a", "n"]);
+        assert_eq!(columns("*"), None);
+    }
+
+    #[test]
     fn what_is_not_a_plain_triple_is_named() {
         let query = read(
             "PREFIX c: <u#> SELECT * { ?a c:p+ ?b ; (c:q/^c:r)|c:s ?d ; !c:t ?e . \
@@ -641,6 +818,7 @@ mod tests {
         assert_eq!(refused("SELECT * { { SELECT ?a { ?a ?b ?c } } }"), "a query within the query");
         assert_eq!(refused("SELECT * { GRAPH ?g { ?a ?b ?c } }"), "GRAPH");
         assert_eq!(refused("SELECT * { ?a c:x ?b }"), "the undeclared prefix \"c\"");
+        assert_eq!(refused("BASE <http://x.example/> SELECT * { ?a a <Account> }"), "BASE");
         assert_eq!(refused("ASK { ?a ?b ?c }"), "something else than SELECT");
         for deep in ["{", "[ <u:p> "] {
             assert!(!refused(&format!("SELECT * {{ ?a <u:p> {}", deep.repeat(100_000))).is_empty());

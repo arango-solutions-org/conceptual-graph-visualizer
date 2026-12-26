@@ -19,7 +19,7 @@ use serde_json::{json, Map, Value};
 use crate::identity::key_text;
 use crate::ontology::{Ontology, OntologyIndex};
 use crate::project::{self, bound, key_rule, KeyRule, Pattern, ProjectIn, Projection, Row, Term, RDF_TYPE};
-use crate::sparql::{self, Node};
+use crate::sparql::{self, Equal, Node};
 
 const FUNCTIONS: &str = "urn:cdf:fn#";
 /// The name that a fabric gives every source it keeps from the reader.
@@ -142,8 +142,11 @@ struct Link {
 struct Unbound {
     variable: String,
     class: Option<String>,
-    /// The declared keys to select. Empty if none is declared.
+    /// The declared keys to select. Empty if none is declared, or if the question selects them and
+    /// the rows have no value there.
     keys: Vec<String>,
+    /// How many rows are about such an entity and do not say which.
+    rows: usize,
 }
 
 /// A column's name, and for which rows it counts.
@@ -153,6 +156,9 @@ type Column = (String, Vec<Vec<String>>);
 struct End<'p> {
     entity: &'p str,
     property: &'p str,
+    /// The variable itself, and what must hold for it to be the same as the others it is compared with.
+    value: &'p str,
+    same: Vec<Vec<String>>,
     when: &'p Vec<Vec<String>>,
 }
 
@@ -185,6 +191,10 @@ fn iri(term: &Term) -> Option<&str> {
     }
 }
 
+fn holds(when: &[Vec<String>], row: &Row) -> bool {
+    when.iter().all(|group| group.iter().any(|name| bound(row, name).is_some()))
+}
+
 fn computed(name: &str) -> String {
     format!("{FUNCTIONS}{name}")
 }
@@ -211,6 +221,9 @@ struct Reader<'a> {
     /// Properties that are drawn as relationships because their values are compared.
     compared: BTreeSet<String>,
     skipped: BTreeSet<String>,
+    /// The columns the question asks for, or nothing for all.
+    selected: Option<BTreeSet<String>>,
+    equal: Vec<Equal>,
     undeclared: BTreeSet<Vec<String>>,
 }
 
@@ -251,6 +264,36 @@ impl Reader<'_> {
                 self.terms.insert(name.to_string(), Value::Null);
             }
         }
+    }
+
+    /// A declared link names the classes of its ends, which the question need not say and the ontology
+    /// may not know.
+    fn type_ends(&mut self) {
+        let mut found = Vec::new();
+        for pattern in self.patterns.iter().filter(|p| self.is_relationship(p)) {
+            let links = || self.catalog.links.iter().filter(|link| iri(&pattern.predicate) == Some(&link.iri));
+            let from: BTreeSet<&String> = links().map(|link| &link.from).collect();
+            let to: BTreeSet<&String> = links().map(|link| &link.to).collect();
+            for (end, classes) in [(&pattern.subject, from), (&pattern.object, to)] {
+                let (Some(entity), [class]) = (var(end), &classes.into_iter().collect::<Vec<_>>()[..]) else {
+                    continue;
+                };
+                let class = self.name(class);
+                let stated = |p: &Pattern| p.kind.as_deref() == Some("type") && p.subject == *end;
+                if self.index.class(&class).is_none() || self.patterns.iter().any(stated) || self.is_a(entity, &class) {
+                    continue;
+                }
+                found.push(Pattern {
+                    subject: end.clone(),
+                    predicate: Term::Iri(RDF_TYPE.to_string()),
+                    object: Term::Iri(class),
+                    kind: Some("type".to_string()),
+                    when: pattern.when.clone(),
+                    carries: Vec::new(),
+                });
+            }
+        }
+        self.patterns.extend(found);
     }
 
     /// The classes that the question gives an entity, or else those that its properties imply.
@@ -308,32 +351,56 @@ impl Reader<'_> {
             };
             let known: Vec<(&KeyRule, _)> =
                 rules.iter().filter_map(|(_, rule)| keys(rule).map(|columns| (rule, columns))).collect();
+            // The rows that are about it: those of an OPTIONAL that matched nothing are not.
+            let about: Vec<&Pattern> = self
+                .patterns
+                .iter()
+                .filter(|p| {
+                    var(&p.subject) == Some(&entity) || (self.is_relationship(p) && var(&p.object) == Some(&entity))
+                })
+                .collect();
             let mut found = false;
+            let mut missing = 0;
             for row in &mut self.rows {
                 if bound(row, &entity).is_some() {
                     found = true;
                     continue;
                 }
-                let holds =
-                    |when: &[Vec<String>]| when.iter().all(|group| group.iter().any(|name| bound(row, name).is_some()));
                 let name = known.iter().find_map(|(rule, columns)| {
                     let value = |columns: &Vec<Column>| {
-                        let held = columns.iter().filter(|(_, when)| holds(when));
+                        let held = columns.iter().filter(|(_, when)| holds(when, row));
                         held.filter_map(|(name, _)| key_text(bound(row, name)?)).next()
                     };
                     let values = columns.iter().map(value).collect::<Option<Vec<String>>>()?;
                     // Not an id, and nothing that looks like one: it only tells entities apart.
-                    Some(json!([rule.root, values]).to_string())
+                    Some(json!([rule.root, rule.keys, values]).to_string())
                 });
                 if let Some(name) = name {
                     row.insert(entity.clone(), Value::String(name));
                     found = true;
+                } else if about.iter().any(|p| holds(&p.when, row)) {
+                    missing += 1;
                 }
             }
+            let is_selected = |key: &String| {
+                self.patterns.iter().any(|p| {
+                    let column = var(&p.object).unwrap_or_default();
+                    var(&p.subject) == Some(&entity)
+                        && iri(&p.predicate) == Some(key)
+                        && (column.starts_with("= ")
+                            || !column.contains(' ') && self.selected.as_ref().is_none_or(|all| all.contains(column)))
+                })
+            };
+            let to_select =
+                |rule: &KeyRule| rule.keys.iter().filter(|key| !is_selected(key)).cloned().collect::<Vec<_>>();
+            // Of several classes, the one whose keys the question has.
+            let asked = rules.iter().map(|(class, rule)| (class, rule, to_select(rule)));
+            let asked = asked.min_by_key(|(_, rule, keys)| (rule.keys.is_empty(), keys.len()));
+            let complete = asked.as_ref().is_some_and(|(_, rule, keys)| !rule.keys.is_empty() && keys.is_empty());
             // A blank node is nobody's to select, and an empty answer lacks nothing.
-            if !found && !self.rows.is_empty() && !entity.contains(' ') {
-                let (class, keys) = rules.into_iter().next().map_or((None, Vec::new()), |(c, r)| (Some(c), r.keys));
-                unbound.push(Unbound { variable: entity, class, keys });
+            if (missing > 0 || !(found || complete)) && !self.rows.is_empty() && !entity.contains(' ') {
+                let (class, keys) = asked.map_or((None, Vec::new()), |(class, _, keys)| (Some(class.clone()), keys));
+                unbound.push(Unbound { variable: entity, class, keys, rows: missing });
             }
         }
         unbound
@@ -435,14 +502,47 @@ impl Reader<'_> {
         let classes = self.classes(end.entity);
         self.catalog.sources.iter().any(|source| {
             source.join_keys.iter().any(|key| self.name(key) == end.property)
-                && source.concepts.iter().any(|concept| classes.contains(&concept.iri))
+                && source
+                    .concepts
+                    .iter()
+                    .any(|concept| classes.iter().any(|class| self.index.is_subclass_of(class, &concept.iri)))
         })
+    }
+
+    /// For each variable that a condition makes the same as others: the first of them, which stands for
+    /// all, and when that holds.
+    fn same(&self) -> BTreeMap<&str, (&str, Vec<Vec<String>>)> {
+        let names: BTreeSet<&str> = self.equal.iter().flat_map(|e| [e.left.as_str(), e.right.as_str()]).collect();
+        let mut same: BTreeMap<&str, (&str, Vec<Vec<String>>)> = BTreeMap::new();
+        for first in names {
+            if same.contains_key(first) {
+                continue;
+            }
+            same.insert(first, (first, Vec::new()));
+            let mut open = vec![first];
+            while let Some(name) = open.pop() {
+                for equal in &self.equal {
+                    let other = match (equal.left.as_str(), equal.right.as_str()) {
+                        (left, right) if left == name => right,
+                        (left, right) if right == name => left,
+                        _ => continue,
+                    };
+                    if !same.contains_key(other) {
+                        let when = same[name].1.iter().chain(&equal.when).cloned().collect();
+                        same.insert(other, (first, when));
+                        open.push(other);
+                    }
+                }
+            }
+        }
+        same
     }
 
     /// Two entities with the same value in the same row are related if the catalog declares it: by
     /// a link, or by a join key that identifies one of them. Two that only share the key of a third,
     /// as two documents of one account do, are not.
     fn joins(&mut self) {
+        let same = self.same();
         let mut ends: BTreeMap<&str, Vec<End>> = BTreeMap::new();
         for pattern in self.patterns.iter().filter(|p| p.kind.as_deref() == Some("property")) {
             let (Some(entity), Some(property), Some(value)) =
@@ -450,26 +550,30 @@ impl Reader<'_> {
             else {
                 continue;
             };
-            // Neither a constant nor a computed number makes a relationship.
-            if !value.contains(' ') && !property.starts_with(FUNCTIONS) {
-                ends.entry(value).or_default().push(End { entity, property, when: &pattern.when });
+            // A computed number makes no relationship.
+            if !property.starts_with(FUNCTIONS) {
+                let (first, same) = same.get(value).cloned().unwrap_or((value, Vec::new()));
+                ends.entry(first).or_default().push(End { entity, property, value, same, when: &pattern.when });
             }
         }
         let mut found = Vec::new();
         let mut compared = BTreeSet::new();
         let mut undeclared = BTreeSet::new();
+        let identifies =
+            |end: &End| self.classes(end.entity).iter().any(|class| self.rule(class).keys == [end.property]);
         for ends in ends.values() {
             let mut related = BTreeSet::new();
             for from in ends {
                 for to in ends.iter().filter(|to| to.entity != from.entity) {
                     let mut relate = |property: &str| {
                         let both = [from.entity, to.entity].map(|entity| vec![entity.to_string()]);
+                        let same = [from, to].into_iter().filter(|_| from.value != to.value).flat_map(|end| &end.same);
                         found.push(Pattern {
                             subject: Term::Var(from.entity.to_string()),
                             predicate: Term::Iri(property.to_string()),
                             object: Term::Var(to.entity.to_string()),
                             kind: Some("relationship".to_string()),
-                            when: from.when.iter().chain(to.when).cloned().chain(both).collect(),
+                            when: from.when.iter().chain(to.when).chain(same).cloned().chain(both).collect(),
                             carries: Vec::new(),
                         });
                         related.extend([from.entity, to.entity]);
@@ -485,9 +589,6 @@ impl Reader<'_> {
                         relate(&link.iri);
                         linked = true;
                     }
-                    let identifies = |end: &End| {
-                        self.classes(end.entity).iter().any(|class| self.rule(class).keys == [end.property])
-                    };
                     if !linked && identifies(to) && !identifies(from) && self.is_join_key(from) && self.is_join_key(to)
                     {
                         relate(from.property);
@@ -502,7 +603,9 @@ impl Reader<'_> {
             }
             let apart: Vec<&End> = ends.iter().filter(|end| !related.contains(end.entity)).collect();
             let entities: BTreeSet<&str> = ends.iter().map(|end| end.entity).collect();
-            if entities.len() > 1 && !apart.is_empty() {
+            // Two accounts in "EU" say nothing, unless it is a key that the question fixes.
+            let matters = |end: &End| !end.value.starts_with("= ") || self.is_join_key(end) || identifies(end);
+            if entities.len() > 1 && !apart.is_empty() && ends.iter().any(matters) {
                 let properties: BTreeSet<&str> = ends.iter().map(|end| end.property).collect();
                 undeclared.insert(properties.into_iter().map(str::to_string).collect::<Vec<_>>());
             }
@@ -598,20 +701,21 @@ fn classes_of(node: &Value) -> Vec<&str> {
 }
 
 /// The one source of the answer that holds a node's class. Several, or none that the reader may
-/// know of, name none.
+/// know of, name none. With a source withheld, any other in the catalog may be the one.
 fn source_of<'c>(
     index: &OntologyIndex,
     catalog: &'c Catalog,
     cited: &BTreeSet<&str>,
+    withheld: bool,
     classes: &[&str],
 ) -> Option<&'c str> {
     let holds = |source: &&Source| {
         let concept = |c: &Concept| classes.iter().any(|class| index.is_subclass_of(class, &c.iri));
-        cited.contains(source.source_id.as_str()) && source.concepts.iter().any(concept)
+        (withheld || cited.contains(source.source_id.as_str())) && source.concepts.iter().any(concept)
     };
     let mut all = catalog.sources.iter().filter(holds);
     let first = all.next()?;
-    all.next().is_none().then_some(first.source_id.as_str())
+    (all.next().is_none() && cited.contains(first.source_id.as_str())).then_some(first.source_id.as_str())
 }
 
 /// A [`Projection`] with what each source did, and a report with what only a fabric leaves out.
@@ -686,9 +790,12 @@ pub fn project(input: EnvelopeIn) -> Answer {
         terms: constants.keys().map(|name| (name.clone(), Value::Null)).collect(),
         compared: BTreeSet::new(),
         skipped: query.skipped,
+        selected: query.selected,
+        equal: query.equal,
         undeclared: BTreeSet::new(),
     };
     reader.sort();
+    reader.type_ends();
     reader.paths();
     reader.joins();
     let mut unbound = reader.identify();
@@ -719,8 +826,9 @@ pub fn project(input: EnvelopeIn) -> Answer {
 
     let citations: Vec<Value> = envelope.citations.iter().filter_map(citation).collect();
     let cited: BTreeSet<&str> = citations.iter().filter_map(|c| c.get("sourceId")?.as_str()).collect();
+    let withheld = !envelope.withheld_sources.is_empty() || citations.iter().any(|c| c.get("withheld").is_some());
     for node in &mut nodes {
-        let source = source_of(&index, &catalog, &cited, &classes_of(node));
+        let source = source_of(&index, &catalog, &cited, withheld, &classes_of(node));
         if let Some(source) = source {
             node["provenance"] = json!({ "source": source });
             if node.get("locator").is_some() {
@@ -734,14 +842,18 @@ pub fn project(input: EnvelopeIn) -> Answer {
     for edge in &mut edges {
         let ends = ["source", "target"].map(|end| edge[end].as_str().and_then(|id| by_id.get(id).copied()));
         let property = edge["property"].as_str().unwrap_or_default().to_string();
-        let is_a = |end: Option<&Value>, concept: &str| {
+        // An end of no known class, or of a wider one, may still be what the link says.
+        let may_be = |end: Option<&Value>, concept: &str| {
             let concept = format!("{}{concept}", catalog.concept_base);
-            end.is_some_and(|node| classes_of(node).iter().any(|class| index.is_subclass_of(class, &concept)))
+            let classes = end.map(classes_of).unwrap_or_default();
+            let known: Vec<&str> = classes.into_iter().filter(|class| index.class(class).is_some()).collect();
+            let fits = |class: &&str| index.is_subclass_of(class, &concept) || index.is_subclass_of(&concept, class);
+            known.is_empty() || known.iter().any(fits)
         };
         let linked = catalog
             .links
             .iter()
-            .any(|link| link.iri == property && is_a(ends[0], &link.from) && is_a(ends[1], &link.to));
+            .any(|link| link.iri == property && may_be(ends[0], &link.from) && may_be(ends[1], &link.to));
         if property == path {
             edge["label"] = json!("Shortest path");
         }

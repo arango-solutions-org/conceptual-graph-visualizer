@@ -113,8 +113,11 @@ export interface FabricEnvelope {
 }
 
 export interface FabricReport extends ProjectionReport {
-  /** Entities that the rows do not identify, and the declared keys to select for them. */
-  unbound: Array<{ variable: string; class: string | null; keys: string[] }>;
+  /**
+   * Entities that rows are about and do not identify: the declared keys to select, and how many such
+   * rows there are. Without keys, none is declared, or the question selects them and they are empty.
+   */
+  unbound: Array<{ variable: string; class: string | null; keys: string[]; rows: number }>;
   /** Properties with the same value on entities that the catalog does not relate. */
   undeclaredJoins: string[][];
   /** Properties whose values a policy hides. */

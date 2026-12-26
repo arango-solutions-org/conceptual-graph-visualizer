@@ -432,14 +432,16 @@ pub fn identity_keys(ontology: &Ontology, class: &str) -> KeyRule {
     key_rule(&OntologyIndex::new(ontology), &edges, class)
 }
 
-/// The one value an entity has for a key. Several do not identify it, nor does an empty one.
+/// The one value an entity has for a key. Several do not identify it, nor does an empty one. `1` and
+/// `"1"` give the same id, so they are one.
 fn single(entity: &Entity, key: &str) -> Option<Value> {
-    let values = entity.values.get(key).filter(|values| values.len() == 1)?;
-    let value = match values.values().next()? {
+    let mut values = entity.values.get(key)?.values().map(|value| match value {
         Value::Array(items) if items.len() == 1 => &items[0],
         value => value,
-    };
-    key_text(value).map(|_| value.clone())
+    });
+    let first = values.next()?;
+    let text = key_text(first)?;
+    values.all(|other| key_text(other).as_ref() == Some(&text)).then(|| first.clone())
 }
 
 /// A node in the making: one or more of the store's entities that are the same thing.
@@ -638,7 +640,12 @@ pub fn project(input: ProjectIn) -> Projection {
             let classes: Vec<String> = entity.classes().iter().filter(|class| !follows(class)).cloned().collect();
             let asserted: Vec<&str> = classes.iter().map(String::as_str).collect();
             let resolution = index.resolve_effective_class(&asserted);
-            let attributes = attributes(&entity.values);
+            let mut attributes = attributes(&entity.values);
+            for (key, value) in &draft.keys {
+                if entity.values.get(key).is_some_and(|values| values.len() > 1) {
+                    attributes.insert(key.clone(), value.clone());
+                }
+            }
             // What its class can have and the rows do not hold is not known, which is not the same as
             // not there: a query need not ask, and an OPTIONAL can fail on another of its patterns.
             let asked = expected.entry(classes.clone()).or_insert_with(|| {

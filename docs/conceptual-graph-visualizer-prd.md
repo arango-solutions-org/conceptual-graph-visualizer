@@ -239,9 +239,10 @@ entities; any other is reported. `cdf:pageRank`, `cdf:component`, and
 `cdf:shortestPath` map onto node or edge attributes the lenses can read.
 
 An envelope holds only the selected columns. An entity is drawn if the rows
-hold its declared key, and otherwise reported with the keys to select. A
-masked value is neither shown nor used as a key. A refused envelope, or one
-whose query is not a plain pattern, is a refusal and not an empty graph.
+hold its declared key, and otherwise reported with the number of rows and
+the keys still to select. A masked value is neither shown nor used as a
+key. A refused envelope, or one whose query is not a plain pattern, is a
+refusal and not an empty graph.
 
 Results stream per leg. A late or refused leg updates the arena by delta.
 The four lenses are Semantic, Source and Delivery Mode, Freshness and

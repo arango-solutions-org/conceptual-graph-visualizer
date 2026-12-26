@@ -76,11 +76,13 @@ def project_sparql_result(
 
 
 class UnboundEntity(BaseModel):
-    """An entity that the rows do not identify, and the declared keys to select for it."""
+    """An entity that rows are about and do not identify, the declared keys still to select for it,
+    and how many such rows there are."""
 
     variable: str
     class_iri: str | None = Field(alias="class")
     keys: list[str]
+    rows: int
 
     model_config = {"populate_by_name": True}
 
