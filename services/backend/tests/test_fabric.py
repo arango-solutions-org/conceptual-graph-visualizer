@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -530,6 +531,72 @@ def test_only_rows_about_what_is_shown_are_projected(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr("cgv_backend.adapters.fabric.backend.project_cdf_envelope", project)
     view = adapter(Fabric()).load_subgraph(REF, LoadRequest(limit=3))
     assert rows[-1] == len(view.nodes) + len(view.edges)
+
+
+def test_many_classes_leave_room_for_their_relationships() -> None:
+    held: dict[str, str | None] = {"id": "string", "next": "string"}
+    names = [f"C{n:02}" for n in range(60)]
+    links = [link("then", a, "next", b, "id") for a, b in pairwise(names)]
+    fabric, records = made_up(
+        [("a:one", dict.fromkeys(names, held), dict.fromkeys(names, "id"))], links
+    )
+    for name in names:
+        add(records, name, "1", id="1", next="1")
+    view = adapter(fabric).load_subgraph(REF, LoadRequest())
+    assert len(fabric.asked) <= 50 and len(view.nodes) == 25 and len(view.edges) == 24
+    assert view.meta and view.meta.truncated
+    seeds = [n.locator for n in view.nodes if n.locator]
+    assert adapter(fabric).expand_nodes(REF, ExpandRequest(seeds=seeds)).edges
+
+
+def test_the_key_is_the_one_that_others_refer_to() -> None:
+    fabric = Fabric({**CATALOG, "sources": [dict(source) for source in CATALOG["sources"]]})
+    fabric.catalog["sources"][0]["uniqueConstraints"] = {"Account": [["Name"], ["accountId"]]}
+    [account_] = [c for c in adapter(fabric).get_ontology(REF).classes if c.label == "Account"]
+    assert account_.key_fields == [NS + "accountId"]
+
+
+def test_two_links_with_one_name_over_other_values() -> None:
+    order: dict[str, str | None] = {"id": "string", "billed": "string", "shipped": "string"}
+    fabric, records = made_up(
+        [("a:one", {"Firm": {"id": "string"}, "Order": order}, {"Firm": "id", "Order": "id"})],
+        [
+            link("firm", "Order", "billed", "Firm", "id"),
+            link("firm", "Order", "shipped", "Firm", "id"),
+        ],
+    )
+    for n in "12":
+        add(records, "Firm", n, id=f"F-{n}")
+    add(records, "Order", "1", id="O-1", billed="F-1", shipped="F-2")
+    assert len(adapter(fabric).load_subgraph(REF, LoadRequest()).edges) == 2
+
+
+def test_a_refusal_beside_nothing_is_not_an_empty_graph() -> None:
+    fabric = Fabric()
+    fabric.answers[f"?a a <{NS}Document>"] = httpx.Response(422, json={"detail": "no"})
+    fabric.answers[f"?a a <{NS}Account>"] = {}
+    request = LoadRequest(classIris=[NS + "Account", NS + "Document"])
+    view = adapter(fabric).load_subgraph(REF, request)
+    assert view.nodes == [] and view.meta and view.meta.partial
+
+
+def test_a_withheld_source_has_no_name() -> None:
+    fabric = Fabric()
+    fabric.answers["COUNT"] = {"status": "refused", "failed_sources": ["withheld"]}
+    request = LoadRequest(abstractionLevel="classSummary")
+    view = adapter(fabric).load_subgraph(REF, request)
+    assert view.meta and view.meta.partial and not view.meta.failed_sources
+
+
+def test_a_question_over_more_than_can_be_drawn_shows_the_first() -> None:
+    fabric = Fabric()
+    rows = [{"n": n, "k": f"K-{n}", "o": f"A-{n}"} for n in range(60_000)]
+    fabric.answers["?o"] = {"bindings": rows}
+    sparql = f"""SELECT ?n ?k ?o {{ ?d a <{NS}Document> ; <{NS}number> ?n ; <{NS}title> ?k .
+        ?d <{NS}accountId> ?o . ?a a <{NS}Account> ; <{NS}accountId> ?o }}"""
+    view = adapter(fabric).execute_query(REF, "sparql", sparql, {}, limit=50)
+    assert len(view.nodes) == 50 and view.meta and view.meta.truncated
+    assert view.meta.admission_refusal is None
 
 
 @pytest.mark.parametrize(

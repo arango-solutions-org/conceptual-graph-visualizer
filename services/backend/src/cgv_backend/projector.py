@@ -95,6 +95,8 @@ class FabricReport(ProjectionReport):
     masked: list[str]
     # Properties in the query that are not a plain relationship or value.
     skipped: list[str]
+    # Of several answers, why one is not drawn.
+    unreadable: str | None = None
     empty_reason: str | None = Field(default=None, alias="emptyReason")
 
 

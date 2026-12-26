@@ -414,6 +414,17 @@ impl<'a> Reader<'a> {
         })
     }
 
+    /// The selected column that has a property of an entity in every row that has the entity: not one of
+    /// an OPTIONAL, if the entity is also spoken of outside it.
+    fn always(&self, entity: &str, property: &str) -> Option<String> {
+        let about = self.patterns.iter().filter(|p| var(&p.subject) == Some(entity) || var(&p.object) == Some(entity));
+        let own = about.map(|p| &p.when).min_by_key(|when| when.len())?;
+        self.columns(entity, property)
+            .filter(|(_, when)| when.iter().all(|group| own.contains(group)))
+            .map(|(column, _)| column.to_string())
+            .next()
+    }
+
     /// The class of an entity, whether it has a declared key, and the keys still to select. Of several
     /// classes, the one whose keys the question has.
     fn asked(&self, entity: &str) -> Option<(String, bool, Vec<String>)> {
@@ -1077,12 +1088,16 @@ pub fn project(input: EnvelopeIn) -> Answer {
     let refused = envelopes.iter().filter(|envelope| envelope.status == Status::Refused);
     if let (Some(first), true) = (refused.clone().next(), refused.count() == envelopes.len()) {
         meta["refusal"] = refusal(first);
-    } else if let (Some(message), true) = (unreadable, nodes.is_empty()) {
+    } else if let (Some(message), true) = (&unreadable, nodes.is_empty()) {
         meta["refusal"] = json!({ "code": "NO_GRAPH", "message": message });
     } else if meta.get("refusal").is_some() && !unbound.is_empty() {
         meta["refusal"]["message"] = json!("This answer's rows do not identify the entities behind them.");
     }
     describe_sources(&envelopes, &mut meta);
+    let unread = unreadable.filter(|_| !nodes.is_empty());
+    if unread.is_some() {
+        meta["partial"] = json!(true);
+    }
 
     let citations: Vec<Value> = envelopes.iter().flat_map(|e| &e.citations).filter_map(citation).collect();
     let cited: BTreeSet<&str> = citations.iter().filter_map(|c| c.get("sourceId")?.as_str()).collect();
@@ -1135,6 +1150,9 @@ pub fn project(input: EnvelopeIn) -> Answer {
     report["undeclaredJoins"] = json!(undeclared);
     report["masked"] = json!(masked);
     report["skipped"] = json!(skipped);
+    if let Some(message) = unread {
+        report["unreadable"] = json!(message);
+    }
     // Rows that are not there are not an error, but a reader wants to know why.
     let empty = envelopes.iter().find_map(|e| e.empty_reason.as_ref()?.message.as_ref()).filter(|_| nodes.is_empty());
     if let Some(message) = empty {
@@ -1193,7 +1211,8 @@ pub fn widen(input: WidenIn) -> Widened {
     let mut triples: Vec<(String, String)> = Vec::new();
     let mut taken: BTreeSet<String> = query.names().into_iter().map(str::to_string).collect();
     for entity in reader.entities().into_iter().filter(|entity| !entity.contains(' ')) {
-        let (keyed, keys) = reader.asked(&entity).map_or((false, Vec::new()), |(_, keyed, keys)| (keyed, keys));
+        let (keyed, keys) =
+            reader.asked(&entity).map_or((false, Vec::new()), |(class, keyed, _)| (keyed, reader.rule(&class).keys));
         if !keyed {
             if reader.selected.as_ref().is_some_and(|all| !all.contains(&entity)) {
                 columns.push(entity);
@@ -1201,10 +1220,11 @@ pub fn widen(input: WidenIn) -> Widened {
             continue;
         }
         for key in keys {
-            // A variable that only an OPTIONAL gives a value serves as well: it is there if the entity is.
-            let named = reader.columns(&entity, &key).map(|(column, _)| column).find(|column| !column.contains(' '));
-            if let Some(column) = named {
-                columns.push(column.to_string());
+            if let Some(column) = reader.always(&entity, &key) {
+                let told = reader.selected.as_ref().is_none_or(|all| all.contains(&column));
+                if !told && !column.contains(' ') {
+                    columns.push(column);
+                }
                 continue;
             }
             let safe: String =

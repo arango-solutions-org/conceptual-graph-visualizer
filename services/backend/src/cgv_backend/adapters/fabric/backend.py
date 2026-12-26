@@ -161,9 +161,10 @@ class _Gathering:
     def cut(self) -> bool:
         return self.more or any(asked.cut for asked in self.answered)
 
-    def ask(self, asked: Sequence[_Asked]) -> None:
-        """Asks several questions at once. One that is refused is noted, and the others stand."""
-        room = QUESTIONS - self.questions
+    def ask(self, asked: Sequence[_Asked], *, spare: int = 0) -> None:
+        """Asks several questions at once. One that is refused is noted, and the others stand. Leaves
+        room for `spare` later ones, but no more than half."""
+        room = QUESTIONS - self.questions - min(spare, QUESTIONS // 2)
         self.more = self.more or len(asked) > room
         asked = asked[:room]
         self.questions += len(asked)
@@ -309,7 +310,7 @@ def _only(view: FabricProjection, ids: Collection[str], gathering: _Gathering) -
     if meta.failed_sources and meta.refusal is not None:
         # The question was made up here, so its refusal says nothing to a reader. The source does.
         meta = meta.model_copy(update={"refusal": None})
-    if (gathering.unavailable and nodes) or gathering.missing:
+    if (gathering.unavailable and (nodes or meta.refusal is None)) or gathering.missing:
         meta = meta.model_copy(update={"partial": True})
     return view.model_copy(update={"nodes": nodes, "edges": edges, "meta": meta, "report": report})
 
@@ -378,7 +379,8 @@ class CdfFederationAdapter:
         wanted = list(schema.classes) if request.class_iris is None else request.class_iris
         classes = schema.askable(wanted)
         listings = [gathering.listing(c, request.limit, classes) for c in classes]
-        gathering.ask([one.asked for one in listings])
+        spare = sum(len(schema.between(near, classes)) for near in classes)
+        gathering.ask([one.asked for one in listings], spare=spare)
         shares = _share([len(one.asked.rows) for one in listings], request.limit)
         for one, share in zip(listings, shares, strict=True):
             one.asked.keep(share)
@@ -446,8 +448,9 @@ class CdfFederationAdapter:
                 )
         meta = view.meta or GraphViewMeta()
         if gathering.failed:
-            missing = {"partial": True, "failed_sources": sorted(gathering.failed)}
-            meta = meta.model_copy(update=missing)
+            # One that the caller may not see has no name.
+            named = sorted(gathering.failed - {"withheld"})
+            meta = meta.model_copy(update={"partial": True, "failed_sources": named or None})
         in_order = [edges[key] for key in sorted(edges)]
         return view.model_copy(update={"edges": in_order, "meta": meta})
 
@@ -514,7 +517,8 @@ class CdfFederationAdapter:
                 for locator in seeds.values()
                 for class_iri in schema.alike(locator.class_iri)
                 for reading in self._readings(schema, class_iri, locator)
-            ]
+            ],
+            spare=QUESTIONS,
         )
         view = gathering.project()
         known = {node.id: node for node in view.nodes}
@@ -592,14 +596,15 @@ class CdfFederationAdapter:
         wide = widen_fabric_query(schema.ontology, query, catalog=schema.catalog)
         if wide.refusal is not None:
             return GraphView(meta=GraphViewMeta(refusal=wide.refusal, seedless=True))
-        envelope = gathering.federate(wide.sparql)
-        view = project_cdf_envelope(
-            schema.ontology,
-            envelope,
-            catalog=schema.catalog,
-            tenant_id=gathering.source.ref.tenant_id,
-        )
-        if len(view.nodes) <= limit:
+        asked = _Asked(Question(schema, ""), DRAWN, envelope=gathering.federate(wide.sparql))
+        gathering.answered.append(asked)
+        asked.keep(DRAWN)
+        view = gathering.project()
+        while view.meta and view.meta.admission_refusal and len(asked.rows) > 1:
+            # Each row can have several entities.
+            asked.keep(len(asked.rows) // 2)
+            view = gathering.project()
+        if len(view.nodes) <= limit and not gathering.cut:
             return view
         gathering.more = True
         return _only(view, {node.id for node in view.nodes[:limit]}, gathering)

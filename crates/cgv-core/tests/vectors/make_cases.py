@@ -1184,6 +1184,9 @@ widen("with no more columns the rows stay distinct", "SELECT DISTINCT ?k { ?a a 
 widen("a key is not asked for in an optional part that only mentions the entity",
       "SELECT ?n { OPTIONAL { ?d c:about ?a } ?a a c:Account ; c:accountName ?n }",
       f"SELECT ?n ?a_accountId ?d {{ OPTIONAL {{ ?d c:about ?a }} ?a {IRI('accountId')} ?a_accountId . ?a a c:Account ; c:accountName ?n }}", ["a_accountId", "d"])
+PARTLY = "{ ?a a c:Account ; c:accountName ?n OPTIONAL { ?a c:accountId ?k . ?d a c:Document ; c:documentId ?i ; c:accountId ?k } }"
+widen("a key that only an optional part has is asked for outside it", f"SELECT ?n ?i {PARTLY}",
+      f"SELECT ?n ?i ?a_accountId {PARTLY.replace('{ ?a a', '{ ?a ' + IRI('accountId') + ' ?a_accountId . ?a a', 1)}", ["a_accountId"])
 COUNTED = "SELECT ?region (COUNT(?d) AS ?n) WHERE { ?a a c:Account ; c:region ?region ; c:accountId ?k . ?d a c:Document ; c:accountId ?k } GROUP BY ?region"
 widen("a count stays as it is", COUNTED, COUNTED, [])
 UNIONED = "SELECT ?k { { ?a c:accountId ?k } UNION { ?b c:region ?k } }"
@@ -1223,6 +1226,10 @@ fabrics("of several answers one is refused", {"/ok/nodes/1/label": "Birch Retail
         NAMES, NOT_ALLOWED)
 fabrics("of several answers all are refused", {"/ok/nodes": [], "/ok/meta/refusal": {"code": "REFUSED", "message": "Not allowed."}, "/ok/meta/partial": None},
         NOT_ALLOWED, NOT_ALLOWED)
+
+UNREAD = {"status": "grounded", "bindings": [{"k": "A-3"}]}
+fabrics("of several answers one cannot be read", {"/ok/nodes/1/label": "Birch Retail", "/ok/nodes/2": None, "/ok/meta/refusal": None, "/ok/meta/partial": True,
+                                                  "/ok/report/unreadable": "This answer does not say which query it is for."}, NAMES, UNREAD)
 
 cases.append({"name": "unknown operation is an error, not a crash", "op": "nope", "input": {},
               "expect": {"/error": "unknown operation \"nope\""}})

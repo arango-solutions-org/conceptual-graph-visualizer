@@ -36,12 +36,19 @@ def read_catalog(catalog: Mapping[str, Any], ref: OntologyRef) -> OntologyModel:
     """
     try:
         base = str(catalog["conceptBase"])
+        links = catalog.get("links") or []
         classes: dict[str, ClassDef] = {}
         held: dict[str, _Held] = {}
         for source in catalog["sources"]:
             unique = source.get("uniqueConstraints") or {}
             for concept in source["concepts"]:
-                keys = min(unique.get(concept["name"]) or [[]], key=lambda k: (len(k), k))
+                # Of several, the one that others refer to: relationships are found by it.
+                joined = set(source.get("joinKeys") or [])
+                joined |= {link["toProperty"] for link in links if link["to"] == concept["name"]}
+                keys = min(
+                    unique.get(concept["name"]) or [[]],
+                    key=lambda k: (not joined.issuperset(k), len(k), k),
+                )
                 mapping = concept.get("mapping") or {}
                 classes[concept["iri"]] = ClassDef(
                     iri=concept["iri"],
@@ -67,7 +74,7 @@ def read_catalog(catalog: Mapping[str, Any], ref: OntologyRef) -> OntologyModel:
             )
             for iri, found in held.items()
         }
-        for link in catalog.get("links") or []:
+        for link in links:
             already = properties.get(link["iri"])
             ends = ([base + link["from"]], [base + link["to"]])
             if already is not None and already.kind == "object":
@@ -195,7 +202,17 @@ class Schema:
                     and self.above(other).intersection(prop.range)
                 ]
         # One that a class and its parent both declare is one.
-        once = {(one.property, one.source, one.target): one for one in found}
+        # Two over other values are two.
+        once = {
+            (
+                one.property,
+                one.source,
+                one.target,
+                one.by.from_property if one.by else "",
+                one.by.to_property if one.by else "",
+            ): one
+            for one in found
+        }
         return [once[key] for key in sorted(once)]
 
     def check_class(self, class_iri: str) -> None:

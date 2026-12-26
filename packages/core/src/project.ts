@@ -124,6 +124,8 @@ export interface FabricReport extends ProjectionReport {
   masked: string[];
   /** Properties in the query that are not a plain relationship or value, such as those of a path. */
   skipped: string[];
+  /** Of several answers, why one is not drawn. */
+  unreadable?: string;
   /** Why a complete answer has no rows. */
   emptyReason?: string;
 }

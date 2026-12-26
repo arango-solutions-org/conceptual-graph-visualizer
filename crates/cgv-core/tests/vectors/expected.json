@@ -1008,6 +1008,10 @@
     "name": "widen: a key is not asked for in an optional part that only mentions the entity"
   },
   {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT ?n ?i ?a_accountId { ?a <urn:arango-sparql:concept#accountId> ?a_accountId . ?a a c:Account ; c:accountName ?n OPTIONAL { ?a c:accountId ?k . ?d a c:Document ; c:documentId ?i ; c:accountId ?k } }\",\"added\":[\"a_accountId\"],\"refusal\":null}}",
+    "name": "widen: a key that only an optional part has is asked for outside it"
+  },
+  {
     "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT ?region (COUNT(?d) AS ?n) WHERE { ?a a c:Account ; c:region ?region ; c:accountId ?k . ?d a c:Document ; c:accountId ?k } GROUP BY ?region\",\"added\":[],\"refusal\":null}}",
     "name": "widen: a count stays as it is"
   },
@@ -1034,6 +1038,10 @@
   {
     "answer": "{\"ok\":{\"nodes\":[],\"edges\":[],\"meta\":{\"abstractionLevel\":\"instance\",\"refusal\":{\"code\":\"REFUSED\",\"message\":\"Not allowed.\"},\"seedless\":true,\"withheldSources\":1},\"citations\":[],\"report\":{\"ambiguous\":[],\"masked\":[],\"physicalKeys\":[],\"rows\":0,\"skipped\":[],\"unbound\":[],\"undeclaredJoins\":[],\"unidentified\":[],\"unreadClasses\":0,\"unreadEntities\":0}}}",
     "name": "fabric: of several answers all are refused"
+  },
+  {
+    "answer": "{\"ok\":{\"nodes\":[{\"attributeState\":{\"urn:arango-sparql:concept#parentAccountId\":\"partial\",\"urn:arango-sparql:concept#region\":\"partial\"},\"attributes\":{\"urn:arango-sparql:concept#accountId\":\"A-1\",\"urn:arango-sparql:concept#accountName\":\"Aster Foods\"},\"class\":\"urn:arango-sparql:concept#Account\",\"id\":\"urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1\",\"identityKind\":\"canonical\",\"label\":\"Aster Foods\",\"locator\":{\"classIri\":\"urn:arango-sparql:concept#Account\",\"keys\":{\"urn:arango-sparql:concept#accountId\":\"A-1\"},\"sourceId\":\"postgresql:crm\"},\"provenance\":{\"source\":\"postgresql:crm\"}},{\"attributeState\":{\"urn:arango-sparql:concept#parentAccountId\":\"partial\",\"urn:arango-sparql:concept#region\":\"partial\"},\"attributes\":{\"urn:arango-sparql:concept#accountId\":\"A-2\",\"urn:arango-sparql:concept#accountName\":\"Birch Retail\"},\"class\":\"urn:arango-sparql:concept#Account\",\"id\":\"urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-2\",\"identityKind\":\"canonical\",\"label\":\"Birch Retail\",\"locator\":{\"classIri\":\"urn:arango-sparql:concept#Account\",\"keys\":{\"urn:arango-sparql:concept#accountId\":\"A-2\"},\"sourceId\":\"postgresql:crm\"},\"provenance\":{\"source\":\"postgresql:crm\"}}],\"edges\":[],\"meta\":{\"abstractionLevel\":\"instance\",\"partial\":true,\"seedless\":true,\"staleSources\":[{\"asOf\":\"2026-12-01T08:00:00+00:00\",\"source\":\"postgresql:crm\"}]},\"citations\":[{\"kind\":\"postgresql\",\"sourceId\":\"postgresql:crm\"}],\"report\":{\"ambiguous\":[],\"masked\":[],\"physicalKeys\":[],\"rows\":3,\"skipped\":[],\"unbound\":[],\"undeclaredJoins\":[],\"unidentified\":[],\"unreadClasses\":0,\"unreadEntities\":0,\"unreadable\":\"This answer does not say which query it is for.\"}}}",
+    "name": "fabric: of several answers one cannot be read"
   },
   {
     "answer": "{\"error\":\"unknown operation \\\"nope\\\"\"}",
