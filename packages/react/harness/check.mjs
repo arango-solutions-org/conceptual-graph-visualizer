@@ -73,11 +73,13 @@ const view = (nodes, edges, meta = {}) => [200, { nodes: nodes.map(account), edg
 function expanded({ seeds, propertyIris }) {
   const from = seeds.map(({ keys }) => keys.number).join();
   if (propertyIris?.[0] === "refersTo") return view([5, 8], [refers(5, 8)]);
+  if (from === "77") return [200, { nodes: [nestEgg("Savings")], edges: [], meta: { abstractionLevel: "instance" } }];
   if (from === "5") return view([5, 6, 7], [transfer(5, 6), transfer(5, 7)], cut);
   if (from === "2") return view([1, 2, 5], [transfer(1, 2), transfer(2, 5), transfer(4, 5)]);
   if (seeds.length > 1) return view(seeds.map(({ keys }) => keys.number), [], cut);
   return view([1, 2, 4], [transfer(1, 2), transfer(1, 4)], without);
 }
+const nestEgg = (kind) => ({ id: "s2", label: "Second egg", class: kind, attributes: { number: 77, name: "Second egg" }, locator: { classIri: kind, keys: { number: 77 } } });
 const ANSWERS = {
   "": () => (sources === 200 ? [200, [{ backendKind: "check", sourceId: "bank/1", displayName: "Bank", ontologyRef: { system: "external", ontology_id: "bank", version: "1" }, queryLanguages: ["sparql"], takesQuestions: true }]] : [sources, {}]),
   "/bank%2F1/ontology": () => [200, {
@@ -99,6 +101,8 @@ const ANSWERS = {
     if (query.includes("?above")) return [200, { nodes: [{ id: "s1", label: "DE, 7", class: "Account", attributes: { land: "DE", number: 7 }, attributeState: { name: "partial" }, locator: { classIri: "Account", keys: { land: "DE", number: 7 } } }], edges: [], meta: { abstractionLevel: "instance" } }];
     if (query.includes("?below")) return [200, { nodes: [{ id: "s1", label: "Nest egg", class: "Savings", attributes: { land: "DE", number: 7, name: "Nest egg" }, locator: { classIri: "Savings", keys: { land: "DE", number: 7 } } }], edges: [], meta: { abstractionLevel: "instance" } }];
     if (query.includes("?wrong")) return [400, { code: "BAD_QUERY", message: "The query cannot be read." }];
+    if (query.includes("?parent")) return [200, { nodes: [nestEgg("Account")], edges: [], meta: { abstractionLevel: "instance" } }];
+    if (query.includes("?why")) return [200, { nodes: [], edges: [], meta: { abstractionLevel: "instance" }, report: { emptyReason: "No account is that old." } }];
     if (query.includes("?none")) return [200, { nodes: [], edges: [], meta: { abstractionLevel: "instance" } }];
     if (query.includes("?count")) return [200, { nodes: [], edges: [], meta: { abstractionLevel: "instance", refusal: { code: "NO_GRAPH", message: "These rows are not a graph." } } }];
     const bare = { ...account(2), attributeState: { risk: "partial" } };
@@ -951,7 +955,7 @@ for (const which of ["worker", "allowed"]) {
   await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
   const sparql = page.getByLabel("SPARQL");
   check((await sparql.inputValue()).includes("?item a <Account> ."), "ask: the box opens with a query to begin with");
-  for (const [query, why] of [["SELECT ?wrong", "The query cannot be read."], ["SELECT ?none", "Nothing matches this query."], ["SELECT ?count", "These rows are not a graph."]]) {
+  for (const [query, why] of [["SELECT ?wrong", "The query cannot be read."], ["SELECT ?none", "Nothing matches this query."], ["SELECT ?why", "No account is that old."], ["SELECT ?count", "These rows are not a graph."]]) {
     await sparql.fill(query);
     await sparql.press("Control+Enter");
     check(await says(why) && (await ids()) === "a1,a2,a3", `ask: "${why}" is said, and the graph stays`);
@@ -977,7 +981,7 @@ for (const which of ["worker", "allowed"]) {
   check(await says("This cannot be answered.") && queries().length === before, "ask: a question that is not understood says so, and nothing is run");
   await words.fill("Which accounts?");
   await words.press("Enter");
-  check(await reach("a2,a3,a9") && (await sparql.inputValue()) === "SELECT ?asked" && queries().at(-1).body.query === "SELECT ?asked", "ask: a question in words is answered, and its SPARQL is there to change");
+  check(await reach("a2,a3,a9") && (await sparql.inputValue()) === "SELECT ?asked" && queries().at(-1).body.query === "SELECT ?asked" && await says("Check that the SPARQL says what you asked. To expand these nodes, also select number of Account."), "ask: a question in words is answered, and its SPARQL is there to change");
   await button("Close").click();
   await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
   check((await sparql.inputValue()) === "SELECT ?asked", "ask: closing the box keeps what was written");
@@ -1094,7 +1098,22 @@ for (const which of ["worker", "allowed"]) {
 
   await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
   const sparql = page.getByLabel("SPARQL");
-  for (const query of ["SELECT ?below", "SELECT ?above"]) {
+  const example = await sparql.inputValue();
+  await sparql.fill("SELECT ?parent");
+  await sparql.press("Control+Enter");
+  await reach("s2");
+  await page.evaluate(() => window.__cgvArena.select("s2"));
+  await button("Expand").click();
+  await page.waitForFunction(() => window.__cgvArena.canUndo && !/loading/.test(document.getElementById("status").textContent), null, { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.__cgvArena.select(null));
+  check(await page.getByRole("complementary").getByText("Savings", { exact: true }).waitFor({ timeout: 3000 }).then(() => true, () => false), "ask: a node found by a parent class is drawn as its own class once that is known");
+  await button("Close").click();
+  await page.evaluate(() => window.__cgvArena.select("s2"));
+  await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  check((await sparql.inputValue()).includes("?parent"), "ask: what someone wrote is not replaced by an example");
+  check(example.includes("?item a <") && !example.includes("<Account>"), "ask: the example is of a class with none below it");
+  for (const query of ["SELECT ?above", "SELECT ?below", "SELECT ?above"]) {
     const before = asked.length;
     await sparql.fill(query);
     await sparql.press("Control+Enter");

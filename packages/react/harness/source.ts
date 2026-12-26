@@ -244,7 +244,7 @@ function example(ontology: OntologyModel, classIri: string): string {
 const list = new Intl.ListFormat("en-US", { type: "conjunction" });
 
 /** Why a query's answer has nothing to draw. */
-function nothingFound(meta: GraphViewMeta | undefined): RefusalInfo {
+function nothingFound(meta: GraphViewMeta | undefined, why: string | undefined): RefusalInfo {
   const refused = meta?.refusal ?? meta?.admissionRefusal;
   if (refused) return refused;
   const withheld = meta?.withheldSources ?? 0;
@@ -253,7 +253,7 @@ function nothingFound(meta: GraphViewMeta | undefined): RefusalInfo {
     message: meta?.failedSources?.length ? `Nothing to show. No answer from ${list.format(meta.failedSources)}.`
       : withheld > 0 ? `Nothing to show, with ${withheld} ${withheld === 1 ? "source" : "sources"} withheld by policy.`
       : meta?.partial || meta?.truncated ? "Nothing to show. The answer was incomplete."
-      : "Nothing matches this query.",
+      : why || "Nothing matches this query.",
   };
 }
 
@@ -399,19 +399,22 @@ export function live(service: GraphService, listed: ListedSource, ontology: Onto
     ...(listed.queryLanguages?.includes("sparql") ? { questions: {
       words: listed.takesQuestions === true,
       example: (wanted) => {
-        const some = [...classes].find(([iri, { empty }]) => !empty && identityKeys(ontology, iri).keys.length > 0)?.[0];
-        const iri = wanted ?? some ?? ontology.classes[0]?.iri;
+        // A class with others below it may have no instances of its own, and then cannot be asked for by name.
+        const usable = (iri: string) => below(iri).size === 1 && !ontology.classes.find((each) => each.iri === iri)?.abstract;
+        const all = wanted === undefined ? [...classes.keys()] : [...below(wanted)];
+        const leaves = all.filter((iri) => usable(iri) && !classes.get(iri)?.empty);
+        const iri = leaves.find((each) => identityKeys(ontology, each).keys.length > 0) ?? leaves[0] ?? wanted ?? ontology.classes[0]?.iri;
         return iri === undefined ? "" : example(ontology, iri);
       },
       translate: async (question) => (await service.translate(sourceId, question)).query,
       run: async (query) => {
         const view = await service.query(sourceId, { query, limit: ANSWERED });
-        if (view.nodes.length === 0) return { ids: [], problem: nothingFound(view.meta) };
+        const report: { unidentified?: SparqlProjection["report"]["unidentified"]; emptyReason?: string } = (view as Partial<SparqlProjection>).report ?? {};
+        if (view.nodes.length === 0) return { ids: [], problem: nothingFound(view.meta, report.emptyReason) };
         known.addSelected(view, ontology);
-        const { unidentified = [] } = (view as Partial<SparqlProjection>).report ?? {};
         const name = (iri: string) => ontology.classes.find((each) => each.iri === iri)?.label ?? iri;
         const property = (iri: string) => ontology.properties.find((each) => each.iri === iri)?.label ?? iri;
-        const lacking = unidentified.flatMap(({ class: iri, keys }) => (iri !== null && keys.length > 0 ? [`${list.format(keys.map(property))} of ${name(iri)}`] : []));
+        const lacking = (report.unidentified ?? []).flatMap(({ class: iri, keys }) => (iri !== null && keys.length > 0 ? [`${list.format(keys.map(property))} of ${name(iri)}`] : []));
         return {
           ids: view.nodes.map((node) => node.id),
           meta: view.meta ?? { abstractionLevel: "instance" },

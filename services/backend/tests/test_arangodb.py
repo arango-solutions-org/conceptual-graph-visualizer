@@ -13,7 +13,7 @@ import pytest
 from bank import NS, TURTLE
 
 from cgv_backend.adapters.arangodb import ArangoSource, ArangoSparqlBackend, SparqlService
-from cgv_backend.adapters.arangodb.queries import Query, iri, literal
+from cgv_backend.adapters.arangodb.queries import Query, iri, literal, only_rows
 from cgv_backend.adapters.arangodb.turtle import read_turtle
 from cgv_backend.errors import BackendError
 from cgv_backend.protocol import (
@@ -760,6 +760,57 @@ def test_an_answer_that_the_graph_run_does_not_hold_is_refused() -> None:
     view = backend(answer).execute_query(REF, "sparql", query, {})
     assert view.nodes == [] and view.meta is not None and view.meta.refusal is not None
     assert view.meta.refusal.code == "TOO_MANY_ROWS"
+
+
+def test_an_answer_that_the_graph_run_lacks_is_asked_for_by_its_values() -> None:
+    texts: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        texts.append(body["sparql"])
+        if not body["graph"]:
+            return httpx.Response(200, json={"bindings": [{"a": "x9", "id": "A-9"}]})
+        pattern = {
+            "subject": {"var": "a"},
+            "predicate": {"iri": NS + "accountId"},
+            "object": {"var": "id"},
+            "kind": "property",
+        }
+        shape = {"patterns": [pattern], "widened": True}
+        narrow = "FILTER" in body["sparql"]
+        rows = [{"a": "x9", "id": "A-9"}] if narrow else [{"a": "x1", "id": "A-1"}]
+        answered = {"bindings": rows, "truncated": not narrow, "graph": shape}
+        return httpx.Response(200, json=answered)
+
+    query = f"SELECT ?a ?id WHERE {{ ?a <{NS}accountId> ?id }} ORDER BY DESC(?id) LIMIT 1"
+    view = backend(answer).execute_query(REF, "sparql", query, {})
+    assert [node.label for node in view.nodes] == ["A-9"]
+    assert view.meta is None or view.meta.refusal is None
+    assert len(texts) == 3 and '?id IN ("A-9")' in texts[2]
+
+
+def test_which_value_tells_rows_apart() -> None:
+    def pattern(name: str, kind: str = "property", subject: str = "a") -> dict[str, Any]:
+        predicate, found = {"iri": f"u:{name}"}, {"var": name}
+        return {
+            "subject": {"var": subject},
+            "predicate": predicate,
+            "object": found,
+            "kind": kind,
+        }
+
+    patterns = [pattern("same"), pattern("id"), pattern("maybe"), pattern("b", "relationship")]
+    rows = [
+        {"a": "x1", "b": "y1", "same": "s", "id": 'A"1', "maybe": "m"},
+        {"a": "x2", "b": "y2", "same": "s", "id": "A2"},
+    ]
+    query = "SELECT * { ?a ?p ?id } LIMIT 2"
+    fewer = only_rows(query, rows, patterns, {})
+    assert fewer == 'SELECT * { ?a ?p ?id  FILTER(?id IN ("A2", "A\\"1")) } LIMIT 2'
+    # An entity is bound to an id of the store's own, which says nothing in a query.
+    assert only_rows(query, rows, [pattern("b", "relationship")], {}) is None
+    assert only_rows(query, rows * 300, patterns, {}) is None
+    assert only_rows(query + " # the first two", rows, patterns, {}) is None
 
 
 def test_two_tenants_of_one_source_are_kept_apart() -> None:

@@ -8,7 +8,7 @@
 import "@fontsource-variable/inter";
 import "@fontsource-variable/geist-mono";
 
-import { graphService, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type RefusalInfo, type ListedSource, type ThemeMode } from "@cgv/core";
+import { getNodeClasses, graphService, identityKeys, resolveEffectiveClass, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type RefusalInfo, type ListedSource, type ThemeMode } from "@cgv/core";
 import wasmUrl from "@cgv/core/cgv_core.wasm?url";
 import { ChevronDown, CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, MessageCircleQuestion, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, Shapes, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -242,6 +242,13 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
 
   const shown = useMemo(() => new Set(arena.graph?.view.nodes.map((node) => node.id) ?? []), [arena.graph]);
 
+  /** The class that each node is drawn as. */
+  const drawnClasses = useRef(new Map<string, string>());
+  useEffect(() => {
+    const { view, columns } = arena.graph ?? {};
+    drawnClasses.current = new Map(view?.nodes.map((node, i) => [node.id, columns!.strings[columns!.nodes.resolvedClass[i]!] ?? ""]) ?? []);
+  }, [arena.graph]);
+
   const shownEdges = useMemo(() => new Set(arena.graph?.view.edges.map((edge) => edge.id) ?? []), [arena.graph]);
   const meta = arena.graph?.view.meta as PageMeta | undefined;
   const delta = useCallback((id: string) => {
@@ -262,7 +269,13 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
         const fresh = ids.filter((id) => !present.has(id) && source.nodes.has(id));
         // A node that a query found may have had no name until now.
         const labels = new Map(nodes.map((node) => [node.id, node.label]));
-        const renamed = ids.filter((id) => present.has(id) && source.nodes.has(id) && delta(id).label !== labels.get(id));
+        // Or only a class further up than its own.
+        const drawn = drawnClasses.current;
+        const moved = (id: string) => {
+          const [was, now] = [drawn.get(id), resolveEffectiveClass(ontology, getNodeClasses(source.nodes.get(id)!)).primaryClass];
+          return was !== undefined && now !== null && was !== now && ontology.classes.some((each) => each.iri === now);
+        };
+        const renamed = ids.filter((id) => present.has(id) && source.nodes.has(id) && (delta(id).label !== labels.get(id) || moved(id)));
         for (const id of fresh) present.add(id);
         const links = new Map<string, GraphEdge>();
         // An answer can also link nodes that were here before it.
@@ -500,7 +513,7 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
     id: "open", label: "Show instances", icon: <Maximize2 size={16} />, disabled: !canOpen(ids), disabledReason: "It has no instances", run: () => void open(...ids.filter((id) => canOpen([id]))),
   });
   const whyNot = (ids: readonly string[]) =>
-    !ids.every((id) => source.canAsk(id)) ? "The ontology gives this node no key"
+    !ids.every((id) => source.canAsk(id)) ? (ids.some((id) => !source.canAsk(id) && getNodeClasses(source.nodes.get(id)!).some((iri) => identityKeys(ontology, iri).keys.length > 0)) ? "The query did not select its key" : "The ontology gives this node no key")
       : ids.some((id) => source.known(id) === "first") ? "It has more neighbors than can be added"
       : "All neighbors are shown";
   const toggle = (id: string) => setChosen((was) => {

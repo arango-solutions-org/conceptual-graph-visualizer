@@ -114,6 +114,9 @@ query that is wrong is `BAD_QUERY`, with what to change. `/translate` needs a ba
 `translate_question`, as the fabric's has. Each source says how it is asked in `queryLanguages` and
 `takesQuestions`.
 
+ArangoDB's service reads at most 10,000 rows for a graph. For a query with a LIMIT, the rows that
+this leaves out are asked for again by one of their values.
+
 Numbers beyond 2^53 come as text: all integers, and any key. A key can be sent back as it came.
 An error is `{"code", "message"}`. `graphService` in `@cgv/core` calls these.
 

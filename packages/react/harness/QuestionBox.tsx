@@ -46,6 +46,8 @@ export function useAsking<T extends Remark>(questions: Questions | undefined, fi
       const found = await find(sparql);
       if (!current()) return;
       if (!found.problem) await show(found);
+      // What the question says and the query leaves out is only for the reader to see.
+      if (how === "words" && !found.problem) found.note = ["Check that the SPARQL says what you asked.", ...(found.note ? [found.note] : [])].join(" ");
       if (current()) setSaid({ ...(found.problem ? { problem: found.problem } : {}), ...(found.note ? { note: found.note } : {}) });
     } catch (thrown) {
       if (current()) setSaid({ problem: { code: "FAILED", message: thrown instanceof Error ? thrown.message : String(thrown) } });
