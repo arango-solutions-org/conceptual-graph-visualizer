@@ -11,6 +11,7 @@ use serde_json::{Number, Value};
 
 const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const XSD: &str = "http://www.w3.org/2001/XMLSchema#";
+const AGGREGATES: [&str; 7] = ["COUNT", "SUM", "MIN", "MAX", "AVG", "SAMPLE", "GROUP_CONCAT"];
 /// Deeper nesting is refused, so that no text can use up the stack.
 const DEPTH: usize = 32;
 
@@ -41,6 +42,57 @@ pub struct Query {
     pub selected: Option<BTreeSet<String>>,
     /// Variables that a condition makes the same.
     pub equal: Vec<Equal>,
+    /// Whether its rows are groups or counts, which one more column would change.
+    pub grouped: bool,
+    /// Where in the text, by its characters, a further column goes.
+    columns_end: usize,
+    /// From where to where in the text it asks for distinct rows.
+    distinct: Option<(usize, usize)>,
+    /// Where each statement starts, how many OPTIONALs it is within, and the variables in it.
+    statements: Vec<(usize, usize, BTreeSet<String>)>,
+}
+
+impl Query {
+    /// The query with these columns, and with these triples of a variable beside what it says of it,
+    /// where possible outside an OPTIONAL. With more columns other rows are distinct, and a source may
+    /// be unable to compare the new ones, so all rows are asked for.
+    pub fn with(&self, text: &str, columns: &[String], triples: &[(String, String)]) -> String {
+        let mut added: BTreeMap<usize, String> = BTreeMap::new();
+        if self.selected.is_some() {
+            added.insert(self.columns_end, columns.iter().map(|name| format!("?{name} ")).collect());
+        }
+        for (variable, triple) in triples {
+            let about = self.statements.iter().filter(|(.., names)| names.contains(variable));
+            if let Some((at, ..)) = about.min_by_key(|(_, within, _)| within) {
+                added.entry(*at).or_default().push_str(triple);
+            }
+        }
+        let more = !columns.is_empty() || !triples.is_empty();
+        let distinct = self.distinct.filter(|_| more).unwrap_or_default();
+        let mut out = String::new();
+        for (i, c) in text.chars().enumerate() {
+            if (distinct.0..distinct.1).contains(&i) {
+                continue;
+            }
+            if let Some(more) = added.get(&i) {
+                out.push_str(more);
+            }
+            out.push(c);
+        }
+        out
+    }
+
+    /// Every variable of the query, selected or not.
+    pub fn names(&self) -> BTreeSet<&str> {
+        let nodes = self.triples.iter().flat_map(|t| [&t.subject, &t.predicate, &t.object]);
+        let named = nodes.filter_map(|node| match node {
+            Node::Var(name) => Some(name.as_str()),
+            _ => None,
+        });
+        let equal = self.equal.iter().flat_map(|e| [e.left.as_str(), e.right.as_str()]);
+        let within = self.statements.iter().flat_map(|(.., names)| names).chain(self.selected.iter().flatten());
+        named.chain(equal).chain(within.map(String::as_str)).collect()
+    }
 }
 
 /// `FILTER(?left = ?right)`, or `BIND(?left AS ?right)`.
@@ -77,17 +129,19 @@ fn is_name(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '_' | '-')
 }
 
-fn tokens(text: &str) -> Result<Vec<Token>, String> {
+/// The parts of a query, each with the character it starts at.
+fn tokens(text: &str) -> Result<Vec<(Token, usize)>, String> {
     let chars: Vec<char> = text.chars().collect();
     let at = |i: usize| chars.get(i).copied().unwrap_or('\0');
     let run = |from: usize, fits: &dyn Fn(char) -> bool| {
         (from..chars.len()).find(|i| !fits(chars[*i])).unwrap_or(chars.len())
     };
     let word = |from: usize, to: usize| chars[from..to].iter().collect::<String>();
-    let mut out = Vec::new();
+    let mut out: Vec<(Token, usize)> = Vec::new();
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
+        let begin = i;
         match c {
             _ if c.is_whitespace() => i += 1,
             '#' => i = run(i, &|c| c != '\n'),
@@ -95,16 +149,16 @@ fn tokens(text: &str) -> Result<Vec<Token>, String> {
                 let end =
                     run(i + 1, &|c| !c.is_whitespace() && !matches!(c, '<' | '>' | '"' | '{' | '}' | '|' | '^' | '`'));
                 if at(end) == '>' {
-                    out.push(Token::Iri(word(i + 1, end)));
+                    out.push((Token::Iri(word(i + 1, end)), begin));
                     i = end + 1;
                 } else {
-                    out.push(Token::Mark(c));
+                    out.push((Token::Mark(c), begin));
                     i += 1;
                 }
             }
             '?' | '$' if is_name(at(i + 1)) => {
                 let end = run(i + 1, &is_name);
-                out.push(Token::Var(word(i + 1, end)));
+                out.push((Token::Var(word(i + 1, end)), begin));
                 i = end;
             }
             '"' | '\'' => {
@@ -147,15 +201,15 @@ fn tokens(text: &str) -> Result<Vec<Token>, String> {
                         i += 1;
                     }
                 }
-                out.push(Token::Text(read));
+                out.push((Token::Text(read), begin));
                 i += quotes;
             }
             '@' => {
-                out.push(Token::Lang);
+                out.push((Token::Lang, begin));
                 i = run(i + 1, &is_name);
             }
             '^' if at(i + 1) == '^' => {
-                out.push(Token::Typed);
+                out.push((Token::Typed, begin));
                 i += 2;
             }
             _ if c.is_ascii_digit()
@@ -173,12 +227,12 @@ fn tokens(text: &str) -> Result<Vec<Token>, String> {
                         i = run(i + 1 + sign, &|c| c.is_ascii_digit());
                     }
                 }
-                out.push(Token::Number(word(start, i)));
+                out.push((Token::Number(word(start, i)), begin));
             }
             _ if is_name(c) || c == ':' => {
                 let end = run(i, &is_name);
                 if at(end) != ':' {
-                    out.push(Token::Word(word(i, end)));
+                    out.push((Token::Word(word(i, end)), begin));
                     i = end;
                     continue;
                 }
@@ -204,10 +258,10 @@ fn tokens(text: &str) -> Result<Vec<Token>, String> {
                         break;
                     }
                 }
-                out.push(if prefix == "_" { Token::Blank(local) } else { Token::Name(prefix, local) });
+                out.push((if prefix == "_" { Token::Blank(local) } else { Token::Name(prefix, local) }, begin));
             }
             _ => {
-                out.push(Token::Mark(c));
+                out.push((Token::Mark(c), begin));
                 i += 1;
             }
         }
@@ -233,6 +287,8 @@ enum Term {
 
 struct Parser {
     tokens: Vec<Token>,
+    /// Where each of them starts.
+    starts: Vec<usize>,
     at: usize,
     prefixes: BTreeMap<String, String>,
     query: Query,
@@ -242,6 +298,8 @@ struct Parser {
     parts: Vec<Part>,
     blanks: usize,
     depth: usize,
+    /// How many OPTIONALs this is within.
+    optionals: usize,
 }
 
 impl Parser {
@@ -316,8 +374,14 @@ impl Parser {
         if !self.word("SELECT") {
             return Err("something else than SELECT".to_string());
         }
+        let from = self.at;
+        if self.word("DISTINCT") || self.word("REDUCED") {
+            self.query.distinct = self.starts.get(self.at).map(|to| (self.starts[from], *to));
+        }
         self.query.selected = self.columns()?;
         self.group()?;
+        let grouped = |token: &Token| matches!(token, Token::Word(w) if w.eq_ignore_ascii_case("GROUP") || w.eq_ignore_ascii_case("HAVING"));
+        self.query.grouped |= self.tokens[self.at..].iter().any(grouped);
         self.conditions();
         Ok(self.query)
     }
@@ -329,9 +393,16 @@ impl Parser {
         let mut all = false;
         let mut level = 0;
         let mut named = false;
+        let mut end = None;
         while self.peek() != Some(&Token::Mark('{')) {
             let token = self.next()?;
             match &token {
+                Token::Word(w) if level == 0 && ["WHERE", "FROM"].iter().any(|own| w.eq_ignore_ascii_case(own)) => {
+                    end = end.or(Some(self.at - 1));
+                }
+                Token::Word(w) if AGGREGATES.iter().any(|own| w.eq_ignore_ascii_case(own)) => {
+                    self.query.grouped = true;
+                }
                 Token::Mark('(') => level += 1,
                 Token::Mark(')') => level -= 1,
                 Token::Mark('*') if level == 0 => all = true,
@@ -342,6 +413,7 @@ impl Parser {
             }
             named = matches!(&token, Token::Word(word) if word.eq_ignore_ascii_case("AS"));
         }
+        self.query.columns_end = self.starts[end.unwrap_or(self.at)];
         for part in self.tokens[from..self.at].windows(5) {
             if let [Token::Mark('('), Token::Var(left), Token::Word(_), Token::Var(right), Token::Mark(')')] = part {
                 self.query.equal.push(Equal { left: left.clone(), right: right.clone(), when: Vec::new() });
@@ -463,7 +535,9 @@ impl Parser {
     fn optional(&mut self) -> Result<(), String> {
         let sizes = |parser: &Self| (parser.query.triples.len(), parser.query.equal.len(), parser.uses.len());
         let from = sizes(self);
+        self.optionals += 1;
         self.group()?;
+        self.optionals -= 1;
         let to = sizes(self);
         self.parts.push(Part { triples: (from.0, to.0), equal: (from.1, to.1), uses: (from.2, to.2) });
         Ok(())
@@ -472,7 +546,10 @@ impl Parser {
     fn triples(&mut self) -> Result<(), String> {
         let from = self.at;
         self.statement()?;
+        let uses = self.uses.len();
         self.note(from);
+        let names = self.uses[uses..].iter().cloned().collect();
+        self.query.statements.push((self.starts[from], self.optionals, names));
         Ok(())
     }
 
@@ -682,8 +759,10 @@ fn equalities(condition: &[Token]) -> Vec<Equal> {
 
 /// The patterns of a SELECT, or what in it cannot be read as patterns.
 pub fn read(text: &str) -> Result<Query, String> {
+    let (tokens, starts) = tokens(text)?.into_iter().unzip();
     let parser = Parser {
-        tokens: tokens(text)?,
+        tokens,
+        starts,
         at: 0,
         prefixes: BTreeMap::new(),
         query: Query::default(),
@@ -691,6 +770,7 @@ pub fn read(text: &str) -> Result<Query, String> {
         parts: Vec::new(),
         blanks: 0,
         depth: 0,
+        optionals: 0,
     };
     parser.select()
 }

@@ -124,6 +124,8 @@ export interface FabricReport extends ProjectionReport {
   masked: string[];
   /** Properties in the query that are not a plain relationship or value, such as those of a path. */
   skipped: string[];
+  /** Of several answers, why one is not drawn. */
+  unreadable?: string;
   /** Why a complete answer has no rows. */
   emptyReason?: string;
 }
@@ -138,12 +140,41 @@ export interface FabricProjection {
   report: FabricReport;
 }
 
+/** Several answers are drawn as one graph: what they say of one entity is one node. */
 export function projectCdfEnvelope(
   ontology: OntologyModel,
-  envelope: FabricEnvelope,
+  envelope: FabricEnvelope | FabricEnvelope[],
   options: { catalog?: FabricCatalog | null; tenantId?: string } = {},
 ): FabricProjection {
-  return call("projectCdfEnvelope", { ...options, ontology, envelope });
+  const given = Array.isArray(envelope) ? { envelopes: envelope } : { envelope };
+  return call("projectCdfEnvelope", { ...options, ontology, ...given });
+}
+
+export interface WidenedQuery {
+  sparql: string;
+  /** The variables that are selected in addition. */
+  added: string[];
+  /** Why the answer could not be drawn. The query is then as it was. */
+  refusal: { code: string; message: string } | null;
+}
+
+/** Selects the keys that a question for a fabric lacks, so that its answer can be drawn. */
+export function widenFabricQuery(ontology: OntologyModel, sparql: string, catalog?: FabricCatalog | null): WidenedQuery {
+  return call("widenFabricQuery", { ontology, sparql, catalog });
+}
+
+/** A relationship between two classes that holds where two properties have the same value. */
+export interface FabricRelation {
+  property: string;
+  from: string;
+  fromProperty: string;
+  to: string;
+  toProperty: string;
+}
+
+/** The relationships that a catalog declares, by a link or by a join key. */
+export function fabricRelations(ontology: OntologyModel, catalog?: FabricCatalog | null): FabricRelation[] {
+  return call("fabricRelations", { ontology, catalog });
 }
 
 export function projectSparqlResult(ontology: OntologyModel, result: SparqlResult, options: ProjectOptions = {}): SparqlProjection {

@@ -964,6 +964,86 @@
     "name": "fabric: an optional part of which nothing is selected is named"
   },
   {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT ?name ?k WHERE { ?a a c:Account ; c:accountId ?k ; c:accountName ?name }\",\"added\":[\"k\"],\"refusal\":null}}",
+    "name": "widen: keys that the question has are selected"
+  },
+  {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT ?name ?title ?k ?d_documentId { ?a a c:Account ; c:accountName ?name ; c:accountId ?k . ?d <urn:arango-sparql:concept#documentId> ?d_documentId . ?d a c:Document ; c:title ?title ; c:accountId ?k } LIMIT 5\",\"added\":[\"k\",\"d_documentId\"],\"refusal\":null}}",
+    "name": "widen: keys that it does not have are asked for"
+  },
+  {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT ?k { ?a a c:Account ; c:accountId ?k }\",\"added\":[],\"refusal\":null}}",
+    "name": "widen: a question that has them stays as it is"
+  },
+  {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT (?k AS ?id) ?n { ?a a c:Account ; c:accountId ?k ; c:accountName ?n . ?b a c:Account ; c:accountId 'A-1' }\",\"added\":[],\"refusal\":null}}",
+    "name": "widen: a key that it fixes or renames is there"
+  },
+  {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT ?k ?t ?d_documentId WHERE { ?a a c:Account ; c:accountId ?k OPTIONAL { ?d <urn:arango-sparql:concept#documentId> ?d_documentId . ?d a c:Document ; c:title ?t ; c:accountId ?k } }\",\"added\":[\"d_documentId\"],\"refusal\":null}}",
+    "name": "widen: in an optional part the key is asked for there"
+  },
+  {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT * { ?a <urn:arango-sparql:concept#accountId> ?a_accountId . ?a a c:Account ; c:accountName 'Søren’s' }\",\"added\":[\"a_accountId\"],\"refusal\":null}}",
+    "name": "widen: with every column selected only the key is asked for"
+  },
+  {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT ?n ?a_accountId_ { ?a <urn:arango-sparql:concept#accountId> ?a_accountId_ . ?a a c:Account ; c:accountName ?n ; c:region ?a_accountId }\",\"added\":[\"a_accountId_\"],\"refusal\":null}}",
+    "name": "widen: a name that is taken is not used again"
+  },
+  {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT ?s ?t { ?t a c:Ticket ; c:severity ?s }\",\"added\":[\"t\"],\"refusal\":null}}",
+    "name": "widen: without a declared key the entity itself is selected"
+  },
+  {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT ?s ?t { ?t a c:Ticket ; c:severity ?s }\",\"added\":[\"t\"],\"refusal\":null}}",
+    "name": "widen: with one more column all rows are asked for"
+  },
+  {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT DISTINCT ?k { ?a a c:Account ; c:accountId ?k }\",\"added\":[],\"refusal\":null}}",
+    "name": "widen: with no more columns the rows stay distinct"
+  },
+  {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT ?n ?a_accountId ?d { OPTIONAL { ?d c:about ?a } ?a <urn:arango-sparql:concept#accountId> ?a_accountId . ?a a c:Account ; c:accountName ?n }\",\"added\":[\"a_accountId\",\"d\"],\"refusal\":null}}",
+    "name": "widen: a key is not asked for in an optional part that only mentions the entity"
+  },
+  {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT ?n ?i ?a_accountId { ?a <urn:arango-sparql:concept#accountId> ?a_accountId . ?a a c:Account ; c:accountName ?n OPTIONAL { ?a c:accountId ?k . ?d a c:Document ; c:documentId ?i ; c:accountId ?k } }\",\"added\":[\"a_accountId\"],\"refusal\":null}}",
+    "name": "widen: a key that only an optional part has is asked for outside it"
+  },
+  {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT ?region (COUNT(?d) AS ?n) WHERE { ?a a c:Account ; c:region ?region ; c:accountId ?k . ?d a c:Document ; c:accountId ?k } GROUP BY ?region\",\"added\":[],\"refusal\":null}}",
+    "name": "widen: a count stays as it is"
+  },
+  {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT ?k { { ?a c:accountId ?k } UNION { ?b c:region ?k } }\",\"added\":[],\"refusal\":{\"code\":\"NO_GRAPH\",\"message\":\"This question has UNION, which cannot be drawn.\"}}}",
+    "name": "widen: a question that cannot be drawn says so"
+  },
+  {
+    "answer": "{\"ok\":[{\"property\":\"urn:arango-sparql:concept#accountId\",\"from\":\"urn:arango-sparql:concept#Contact\",\"fromProperty\":\"urn:arango-sparql:concept#accountId\",\"to\":\"urn:arango-sparql:concept#Account\",\"toProperty\":\"urn:arango-sparql:concept#accountId\"},{\"property\":\"urn:arango-sparql:concept#documentsToAccounts\",\"from\":\"urn:arango-sparql:concept#Document\",\"fromProperty\":\"urn:arango-sparql:concept#accountId\",\"to\":\"urn:arango-sparql:concept#Account\",\"toProperty\":\"urn:arango-sparql:concept#accountId\"},{\"property\":\"urn:arango-sparql:concept#parentAccount\",\"from\":\"urn:arango-sparql:concept#Account\",\"fromProperty\":\"urn:arango-sparql:concept#parentAccountId\",\"to\":\"urn:arango-sparql:concept#Account\",\"toProperty\":\"urn:arango-sparql:concept#accountId\"}]}",
+    "name": "relations: links, and join keys where no link says more"
+  },
+  {
+    "answer": "{\"ok\":[]}",
+    "name": "relations: none without a catalog"
+  },
+  {
+    "answer": "{\"ok\":{\"nodes\":[{\"attributeState\":{\"urn:arango-sparql:concept#parentAccountId\":\"partial\",\"urn:arango-sparql:concept#region\":\"partial\"},\"attributes\":{\"urn:arango-sparql:concept#accountId\":\"A-1\",\"urn:arango-sparql:concept#accountName\":\"Aster Foods\"},\"class\":\"urn:arango-sparql:concept#Account\",\"id\":\"urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1\",\"identityKind\":\"canonical\",\"label\":\"Aster Foods\",\"locator\":{\"classIri\":\"urn:arango-sparql:concept#Account\",\"keys\":{\"urn:arango-sparql:concept#accountId\":\"A-1\"},\"sourceId\":\"postgresql:crm\"},\"provenance\":{\"source\":\"postgresql:crm\"}},{\"attributeState\":{\"urn:arango-sparql:concept#parentAccountId\":\"partial\",\"urn:arango-sparql:concept#region\":\"partial\"},\"attributes\":{\"urn:arango-sparql:concept#accountId\":\"A-2\",\"urn:arango-sparql:concept#accountName\":\"Birch Retail\"},\"class\":\"urn:arango-sparql:concept#Account\",\"id\":\"urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-2\",\"identityKind\":\"canonical\",\"label\":\"Birch Retail\",\"locator\":{\"classIri\":\"urn:arango-sparql:concept#Account\",\"keys\":{\"urn:arango-sparql:concept#accountId\":\"A-2\"},\"sourceId\":\"postgresql:crm\"},\"provenance\":{\"source\":\"postgresql:crm\"}},{\"attributes\":{\"urn:arango-sparql:concept#accountId\":\"A-1\",\"urn:arango-sparql:concept#documentId\":\"D-1\",\"urn:arango-sparql:concept#title\":\"Renewal notes\"},\"class\":\"urn:arango-sparql:concept#Document\",\"id\":\"urn:cgv:urn%3Aarango-sparql%3Aconcept%23Document:urn%3Aarango-sparql%3Aconcept%23documentId=D-1\",\"identityKind\":\"canonical\",\"label\":\"Renewal notes\",\"locator\":{\"classIri\":\"urn:arango-sparql:concept#Document\",\"keys\":{\"urn:arango-sparql:concept#documentId\":\"D-1\"},\"sourceId\":\"arango:documents\"},\"provenance\":{\"source\":\"arango:documents\"}}],\"edges\":[{\"id\":\"urn:cgv:edge:urn%3Aarango-sparql%3Aconcept%23documentsToAccounts:urn:cgv:urn%3Aarango-sparql%3Aconcept%23Document:urn%3Aarango-sparql%3Aconcept%23documentId=D-1->urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1\",\"label\":\"documentsToAccounts\",\"property\":\"urn:arango-sparql:concept#documentsToAccounts\",\"source\":\"urn:cgv:urn%3Aarango-sparql%3Aconcept%23Document:urn%3Aarango-sparql%3Aconcept%23documentId=D-1\",\"synthetic\":true,\"target\":\"urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1\"}],\"meta\":{\"abstractionLevel\":\"instance\",\"seedless\":true,\"staleSources\":[{\"asOf\":\"2026-12-01T08:00:00+00:00\",\"source\":\"postgresql:crm\"}]},\"citations\":[{\"kind\":\"postgresql\",\"sourceId\":\"postgresql:crm\"},{\"kind\":\"arango\",\"sourceId\":\"arango:documents\"}],\"report\":{\"ambiguous\":[],\"masked\":[],\"physicalKeys\":[],\"rows\":3,\"skipped\":[],\"unbound\":[],\"undeclaredJoins\":[],\"unidentified\":[],\"unreadClasses\":0,\"unreadEntities\":0}}}",
+    "name": "fabric: several answers are one graph, and the same name in two is not the same entity"
+  },
+  {
+    "answer": "{\"ok\":{\"nodes\":[{\"attributeState\":{\"urn:arango-sparql:concept#parentAccountId\":\"partial\",\"urn:arango-sparql:concept#region\":\"partial\"},\"attributes\":{\"urn:arango-sparql:concept#accountId\":\"A-1\",\"urn:arango-sparql:concept#accountName\":\"Aster Foods\"},\"class\":\"urn:arango-sparql:concept#Account\",\"id\":\"urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1\",\"identityKind\":\"canonical\",\"label\":\"Aster Foods\",\"locator\":{\"classIri\":\"urn:arango-sparql:concept#Account\",\"keys\":{\"urn:arango-sparql:concept#accountId\":\"A-1\"},\"sourceId\":\"postgresql:crm\"},\"provenance\":{\"source\":\"postgresql:crm\"}},{\"attributeState\":{\"urn:arango-sparql:concept#parentAccountId\":\"partial\",\"urn:arango-sparql:concept#region\":\"partial\"},\"attributes\":{\"urn:arango-sparql:concept#accountId\":\"A-2\",\"urn:arango-sparql:concept#accountName\":\"Birch Retail\"},\"class\":\"urn:arango-sparql:concept#Account\",\"id\":\"urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-2\",\"identityKind\":\"canonical\",\"label\":\"Birch Retail\",\"locator\":{\"classIri\":\"urn:arango-sparql:concept#Account\",\"keys\":{\"urn:arango-sparql:concept#accountId\":\"A-2\"},\"sourceId\":\"postgresql:crm\"},\"provenance\":{\"source\":\"postgresql:crm\"}}],\"edges\":[],\"meta\":{\"abstractionLevel\":\"instance\",\"partial\":true,\"seedless\":true,\"staleSources\":[{\"asOf\":\"2026-12-01T08:00:00+00:00\",\"source\":\"postgresql:crm\"}],\"withheldSources\":1},\"citations\":[{\"kind\":\"postgresql\",\"sourceId\":\"postgresql:crm\"}],\"report\":{\"ambiguous\":[],\"masked\":[],\"physicalKeys\":[],\"rows\":2,\"skipped\":[],\"unbound\":[],\"undeclaredJoins\":[],\"unidentified\":[],\"unreadClasses\":0,\"unreadEntities\":0}}}",
+    "name": "fabric: of several answers one is refused"
+  },
+  {
+    "answer": "{\"ok\":{\"nodes\":[],\"edges\":[],\"meta\":{\"abstractionLevel\":\"instance\",\"refusal\":{\"code\":\"REFUSED\",\"message\":\"Not allowed.\"},\"seedless\":true,\"withheldSources\":1},\"citations\":[],\"report\":{\"ambiguous\":[],\"masked\":[],\"physicalKeys\":[],\"rows\":0,\"skipped\":[],\"unbound\":[],\"undeclaredJoins\":[],\"unidentified\":[],\"unreadClasses\":0,\"unreadEntities\":0}}}",
+    "name": "fabric: of several answers all are refused"
+  },
+  {
+    "answer": "{\"ok\":{\"nodes\":[{\"attributeState\":{\"urn:arango-sparql:concept#parentAccountId\":\"partial\",\"urn:arango-sparql:concept#region\":\"partial\"},\"attributes\":{\"urn:arango-sparql:concept#accountId\":\"A-1\",\"urn:arango-sparql:concept#accountName\":\"Aster Foods\"},\"class\":\"urn:arango-sparql:concept#Account\",\"id\":\"urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1\",\"identityKind\":\"canonical\",\"label\":\"Aster Foods\",\"locator\":{\"classIri\":\"urn:arango-sparql:concept#Account\",\"keys\":{\"urn:arango-sparql:concept#accountId\":\"A-1\"},\"sourceId\":\"postgresql:crm\"},\"provenance\":{\"source\":\"postgresql:crm\"}},{\"attributeState\":{\"urn:arango-sparql:concept#parentAccountId\":\"partial\",\"urn:arango-sparql:concept#region\":\"partial\"},\"attributes\":{\"urn:arango-sparql:concept#accountId\":\"A-2\",\"urn:arango-sparql:concept#accountName\":\"Birch Retail\"},\"class\":\"urn:arango-sparql:concept#Account\",\"id\":\"urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-2\",\"identityKind\":\"canonical\",\"label\":\"Birch Retail\",\"locator\":{\"classIri\":\"urn:arango-sparql:concept#Account\",\"keys\":{\"urn:arango-sparql:concept#accountId\":\"A-2\"},\"sourceId\":\"postgresql:crm\"},\"provenance\":{\"source\":\"postgresql:crm\"}}],\"edges\":[],\"meta\":{\"abstractionLevel\":\"instance\",\"partial\":true,\"seedless\":true,\"staleSources\":[{\"asOf\":\"2026-12-01T08:00:00+00:00\",\"source\":\"postgresql:crm\"}]},\"citations\":[{\"kind\":\"postgresql\",\"sourceId\":\"postgresql:crm\"}],\"report\":{\"ambiguous\":[],\"masked\":[],\"physicalKeys\":[],\"rows\":3,\"skipped\":[],\"unbound\":[],\"undeclaredJoins\":[],\"unidentified\":[],\"unreadClasses\":0,\"unreadEntities\":0,\"unreadable\":\"This answer does not say which query it is for.\"}}}",
+    "name": "fabric: of several answers one cannot be read"
+  },
+  {
     "answer": "{\"error\":\"unknown operation \\\"nope\\\"\"}",
     "name": "unknown operation is an error, not a crash"
   }

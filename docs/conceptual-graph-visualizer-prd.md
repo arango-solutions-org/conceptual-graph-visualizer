@@ -244,6 +244,11 @@ the keys still to select. A masked value is neither shown nor used as a
 key. A refused envelope, or one whose query is not a plain pattern, is a
 refusal and not an empty graph.
 
+`CdfFederationAdapter` asks a running fabric over HTTP: loads, the class
+overview, expansions, and questions in SPARQL or in words. The fabric does
+every join. A question that selects no keys is widened with them first, and
+the answers to several questions are projected as one graph.
+
 Results stream per leg. A late or refused leg updates the arena by delta.
 The four lenses are Semantic, Source and Delivery Mode, Freshness and
 Governance, and Centrality. A lens changes paint. It does not recompute

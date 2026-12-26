@@ -17,8 +17,12 @@ arangodb = [
     "httpx>=0.27.0",
     "rdflib>=7.0",
 ]
+# For adapters.fabric. It calls the fabric's service over HTTP.
+fabric = [
+    "httpx>=0.27.0",
+]
 dev = [
-    "cgv-backend[arangodb]",
+    "cgv-backend[arangodb,fabric]",
     "pytest>=8.3.0",
     "ruff>=0.8.0",
     "mypy>=1.13.0",

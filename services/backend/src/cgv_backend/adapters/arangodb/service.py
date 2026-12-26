@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 import copy
-import logging
 from collections.abc import Mapping
 from typing import Any
 
 import httpx
 
+from cgv_backend.adapters.http import send
 from cgv_backend.errors import BackendError
-
-_log = logging.getLogger(__name__)
 
 TENANT = "X-Tenant-Id"
 
@@ -43,47 +41,15 @@ class SparqlService:
         self, method: str, path: str, timeout_ms: int, body: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         try:
-            answer = self._client.request(
-                method, path, json=body, headers=self._headers, timeout=timeout_ms / 1000
-            )
-        except httpx.TimeoutException as error:
-            raise BackendError(
-                "TIMEOUT", f"The source gave no answer within {timeout_ms / 1000:g} seconds."
-            ) from error
-        except httpx.HTTPError as error:
-            raise BackendError(
-                "SOURCE_UNREACHABLE", "The source could not be reached.", detail=str(error)
-            ) from error
-        if answer.status_code == 401:
-            raise BackendError("SESSION_EXPIRED", "The session with the source has ended.")
-        if answer.status_code == 429:
-            raise BackendError(
-                "RATE_LIMITED", "The source has had too many queries. Try again in a minute."
-            )
-        if answer.status_code == 504:
-            raise BackendError("TIMEOUT", "The source stopped the query, because it took too long.")
-        if answer.status_code >= 400:
-            if "ANALYZER_NOT_INSTALLED" in answer.text:
+            return send(self._client, method, path, timeout_ms, body, self._headers)
+        except BackendError as error:
+            if "ANALYZER_NOT_INSTALLED" in (error.detail or ""):
                 raise BackendError(
                     "ANALYZER_NOT_INSTALLED",
                     "The source has no schema analyzer, so it cannot say what it holds.",
-                    detail=answer.text,
-                )
-            _log.warning("%s was refused (%s): %s", path, answer.status_code, answer.text)
-            if answer.status_code >= 500:
-                raise BackendError("SOURCE_FAILED", "The source has failed.", detail=answer.text)
-            raise BackendError(
-                "SOURCE_REFUSED", "The source refused the query.", detail=answer.text
-            )
-        try:
-            out = answer.json()
-        except ValueError as error:
-            raise BackendError(
-                "SOURCE_UNREADABLE", "The source's answer could not be read."
-            ) from error
-        if not isinstance(out, dict):
-            raise BackendError("SOURCE_UNREADABLE", "The source's answer could not be read.")
-        return out
+                    detail=error.detail,
+                ) from error
+            raise
 
     def execute(
         self,

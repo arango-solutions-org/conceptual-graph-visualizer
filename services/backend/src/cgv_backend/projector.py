@@ -12,7 +12,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from cgv_backend._core import call
-from cgv_backend.protocol import GraphView, OntologyModel
+from cgv_backend.protocol import GraphView, OntologyModel, RefusalInfo
 
 
 class UnidentifiedEntities(BaseModel):
@@ -95,6 +95,8 @@ class FabricReport(ProjectionReport):
     masked: list[str]
     # Properties in the query that are not a plain relationship or value.
     skipped: list[str]
+    # Of several answers, why one is not drawn.
+    unreadable: str | None = None
     empty_reason: str | None = Field(default=None, alias="emptyReason")
 
 
@@ -106,23 +108,75 @@ class FabricProjection(GraphView):
 
 def project_cdf_envelope(
     ontology: OntologyModel,
-    envelope: Mapping[str, Any],
+    envelope: Mapping[str, Any] | Sequence[Mapping[str, Any]],
     *,
     catalog: Mapping[str, Any] | None = None,
     tenant_id: str | None = None,
 ) -> FabricProjection:
-    """Projects a data fabric's answer, with the links that its `catalog` declares.
+    """Projects a data fabric's answer, with the links that its `catalog` declares. Several answers
+    are projected as one graph.
 
     Edges that only a comparison of values makes are `synthetic`. An answer that was refused, or
     whose rows are not a graph, comes back as a refusal in `meta`.
     """
+    several = [envelope] if isinstance(envelope, Mapping) else envelope
     out = call(
         "projectCdfEnvelope",
         {
             "ontology": ontology.model_dump(by_alias=True, exclude_none=True),
-            "envelope": dict(envelope),
+            "envelopes": [dict(one) for one in several],
             "catalog": None if catalog is None else dict(catalog),
             "tenantId": tenant_id,
         },
     )
     return FabricProjection.model_validate(out)
+
+
+class WidenedQuery(BaseModel):
+    """A question that also selects what its graph needs, or why its answer cannot be drawn."""
+
+    sparql: str
+    added: list[str]
+    refusal: RefusalInfo | None = None
+
+
+def widen_fabric_query(
+    ontology: OntologyModel, sparql: str, *, catalog: Mapping[str, Any] | None = None
+) -> WidenedQuery:
+    """Adds the keys of the entities that a question is about to what it selects. One whose rows are
+    groups or counts stays as it is."""
+    out = call(
+        "widenFabricQuery",
+        {
+            "ontology": ontology.model_dump(by_alias=True, exclude_none=True),
+            "catalog": None if catalog is None else dict(catalog),
+            "sparql": sparql,
+        },
+    )
+    return WidenedQuery.model_validate(out)
+
+
+class FabricRelation(BaseModel):
+    """Two classes whose instances are related where two properties have the same value."""
+
+    model_config = {"populate_by_name": True, "frozen": True}
+
+    property: str
+    from_class: str = Field(alias="from")
+    from_property: str = Field(alias="fromProperty")
+    to_class: str = Field(alias="to")
+    to_property: str = Field(alias="toProperty")
+
+
+def fabric_relations(
+    ontology: OntologyModel, catalog: Mapping[str, Any] | None
+) -> list[FabricRelation]:
+    """The relationships that a catalog declares, by a link or by a join key."""
+    out = call(
+        "fabricRelations",
+        {
+            "ontology": ontology.model_dump(by_alias=True, exclude_none=True),
+            "catalog": None if catalog is None else dict(catalog),
+        },
+    )
+    return [FabricRelation.model_validate(one) for one in out]
