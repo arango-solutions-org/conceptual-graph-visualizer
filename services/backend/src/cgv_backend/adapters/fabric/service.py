@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx
 
-from cgv_backend.adapters.http import send
+from cgv_backend.adapters.http import said, send
 from cgv_backend.errors import BackendError
 
 
@@ -35,13 +35,23 @@ class FabricService:
         body = {"sparql": sparql, "allow_partial": True}
         return send(self._client, "POST", "/federate", timeout_ms, body)
 
+    @staticmethod
+    def wrong(error: BackendError) -> BackendError:
+        """The error of a query that a person wrote, with the fabric's reason. It writes that for
+        whoever asks, without what they may not see. Any other status is not about the query."""
+        reason = said(error)
+        if error.status != 422 or not isinstance(reason, str) or not reason.strip():
+            return error
+        message = f"The source cannot answer this query: {reason.strip()}"
+        return BackendError("BAD_QUERY", message, detail=error.detail)
+
     def translate(self, question: str, timeout_ms: int) -> str:
         """The SPARQL that the fabric makes of a question, which is not run yet."""
         out = send(self._client, "POST", "/nl-preview", timeout_ms, {"question": question})
         sparql = out.get("sparql")
         if isinstance(sparql, str) and sparql.strip():
             return sparql
-        said = out.get("error")
+        why = out.get("error")
         # The fabric writes this for whoever asks, without what they may not see.
-        message = said if isinstance(said, str) and said else "The source does not understand this."
+        message = why if isinstance(why, str) and why else "The source does not understand this."
         raise BackendError("NOT_UNDERSTOOD", message)

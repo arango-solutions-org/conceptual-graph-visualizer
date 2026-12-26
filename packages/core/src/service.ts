@@ -1,8 +1,9 @@
 /**
- * The graph endpoints of `services/backend`: its sources, their ontology, loading and expanding.
+ * The graph endpoints of `services/backend`: its sources, their ontology, loading, expanding and queries.
  * Only calls and types; what comes back is a `GraphView`.
  */
 
+import { type QueryLanguage } from "./actions.js";
 import { type OntologyModel, type OntologyRef } from "./ontology.js";
 import { type EntityLocator, type GraphView } from "./view.js";
 
@@ -12,6 +13,13 @@ export interface SourceRef {
   displayName: string;
   ontologyRef: OntologyRef;
   tenantId?: string;
+}
+
+/** A source as the backend lists it, with the ways to ask it. */
+export interface ListedSource extends SourceRef {
+  queryLanguages?: QueryLanguage[];
+  /** It takes questions in words, for `translate`. */
+  takesQuestions?: boolean;
 }
 
 export interface LoadRequest {
@@ -33,6 +41,20 @@ export interface ExpandRequest {
   timeoutMs?: number;
 }
 
+export interface QueryRequest {
+  /** SPARQL, without it. */
+  language?: QueryLanguage;
+  query: string;
+  limit?: number;
+  timeoutMs?: number;
+}
+
+/** What a question in words comes to. */
+export interface TranslatedQuestion {
+  language: QueryLanguage;
+  query: string;
+}
+
 /** An answer that is an error. `message` is for the reader; `code` is stable, `status` is HTTP's. */
 export class GraphServiceError extends Error {
   constructor(readonly code: string, message: string, readonly status: number) {
@@ -48,10 +70,14 @@ export type Fetch = (
 ) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
 
 export interface GraphService {
-  sources: () => Promise<SourceRef[]>;
+  sources: () => Promise<ListedSource[]>;
   ontology: (sourceId: string) => Promise<OntologyModel>;
   load: (sourceId: string, request?: LoadRequest) => Promise<GraphView>;
   expand: (sourceId: string, request: ExpandRequest) => Promise<GraphView>;
+  /** Draws the answer to a query that someone wrote. An answer that is not a graph says so in `meta.refusal`. */
+  query: (sourceId: string, request: QueryRequest) => Promise<GraphView>;
+  /** The query that a question in words comes to. It is not run. */
+  translate: (sourceId: string, question: string) => Promise<TranslatedQuestion>;
 }
 
 /** `base` is where the API is, such as `/api/v1`. */
@@ -79,5 +105,7 @@ export function graphService(base: string, fetch: Fetch): GraphService {
     ontology: (sourceId) => ask(`${at(sourceId)}/ontology`),
     load: (sourceId, request = {}) => ask(`${at(sourceId)}/load`, request),
     expand: (sourceId, request) => ask(`${at(sourceId)}/expand`, request),
+    query: (sourceId, request) => ask(`${at(sourceId)}/query`, request),
+    translate: (sourceId, question) => ask(`${at(sourceId)}/translate`, { question }),
   };
 }

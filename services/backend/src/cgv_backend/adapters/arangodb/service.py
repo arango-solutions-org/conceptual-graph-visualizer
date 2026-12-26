@@ -3,15 +3,26 @@
 from __future__ import annotations
 
 import copy
+import re
 from collections.abc import Mapping
 from typing import Any
 
 import httpx
 
-from cgv_backend.adapters.http import send
+from cgv_backend.adapters.http import said, send
 from cgv_backend.errors import BackendError
 
 TENANT = "X-Tenant-Id"
+
+# What is wrong with a query, by the code that the service refuses it with. Its own words can name
+# collections, or say what it runs.
+_WRONG = {
+    "E_SCHEMA_RESOLVE": "The query names something that is not in the ontology.",
+    "E_SPARQL_UNSUPPORTED": "The query has something in it that this source cannot answer.",
+    "E_SPARQL_PATH_DEPTH": "The query follows a path that is too long.",
+}
+_UNREAD = "E_SPARQL_PARSE"
+_AT = re.compile(r"\s*\(at char \d+\), \(line:(\d+), col:(\d+)\)")
 
 
 class SparqlService:
@@ -65,6 +76,21 @@ class SparqlService:
         if params:
             body["params"] = dict(params)
         return self._send("POST", "/execute", timeout_ms, body)
+
+    @staticmethod
+    def wrong(error: BackendError) -> BackendError:
+        """The error of a query that a person wrote, which says what to change if that is known."""
+        detail = said(error)
+        code = detail.get("code") if isinstance(detail, dict) else None
+        message = _WRONG.get(code) if isinstance(code, str) else None
+        if code == _UNREAD:
+            # Only this one quotes the query and nothing else.
+            reason = str(detail.get("error", "")).partition("SPARQL: ")[2].strip()
+            where = _AT.sub(r" (line \1, column \2)", reason)
+            message = f"The query cannot be read. {where}".strip()
+        if error.code != "SOURCE_REFUSED" or message is None:
+            return error
+        return BackendError("BAD_QUERY", message, detail=error.detail)
 
     def turtle(self, timeout_ms: int) -> str:
         """The ontology that queries are asked in: the host's, or the one the service has found."""

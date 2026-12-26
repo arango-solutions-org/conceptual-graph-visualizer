@@ -65,3 +65,17 @@ def large_number(value: Any, datatype: str | None) -> int | float | None:
         return None
     large = abs(number) >= 2**53 and json.dumps(number) == value
     return number if large and fits(number, datatype) else None
+
+
+# What may stand before the kind of query: space, comments and declarations.
+_PROLOGUE = re.compile(
+    r"(?:\s+|#[^\n\r]*|BASE\s*<[^>]*>|PREFIX\s*[^\s:#<]*:\s*<[^>]*>)", re.IGNORECASE
+)
+
+
+def selects(query: str) -> bool:
+    """Whether this is a SELECT, or something that cannot be read: that is for the service to say."""
+    at = 0
+    while found := _PROLOGUE.match(query, at):
+        at = found.end()
+    return re.match(r"(?:ASK|CONSTRUCT|DESCRIBE)\b", query[at:], re.IGNORECASE) is None

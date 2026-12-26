@@ -136,3 +136,42 @@ def union(texts: Sequence[str], names: Iterable[str]) -> str:
     """Several SELECTs as one, each with its own order and limit."""
     branches = "\nUNION ".join(f"{{ {text} }}" for text in texts)
     return f"SELECT {' '.join(f'?{name}' for name in names)} WHERE {{\n{branches}\n}}"
+
+
+# The most rows that `only_rows` names one by one.
+NAMED_ROWS = 500
+
+
+def only_rows(
+    query: str,
+    rows: Sequence[Mapping[str, Any]],
+    patterns: Iterable[Mapping[str, Any]],
+    ranges: Mapping[str, str],
+) -> str | None:
+    """A query that someone wrote, kept to a value that its rows have, so that it can be asked
+    without its LIMIT. It can still find other rows with these values. None, if no value will do."""
+    head, close, tail = query.rpartition("}")
+    if not close or "#" in tail or not 0 < len(rows) <= NAMED_ROWS:
+        return None
+    values: dict[str, str] = {}
+    entities = set()
+    for pattern in patterns:
+        entities.add(pattern["subject"].get("var"))
+        name = pattern["object"].get("var")
+        if name is not None and pattern.get("kind") == "property":
+            values[name] = pattern["predicate"].get("iri", "")
+        else:
+            entities.add(name)
+    best: set[str] = set()
+    test = None
+    for name, property_iri in values.items():
+        found = [row.get(name) for row in rows]
+        datatype = ranges.get(property_iri)
+        if name in entities or not all(
+            isinstance(value, (str, int, float)) and fits(value, datatype) for value in found
+        ):
+            continue
+        texts = {literal(value, datatype) for value in found}
+        if len(texts) > len(best):
+            best, test = texts, f"?{name} IN ({', '.join(sorted(texts))})"
+    return f"{head} FILTER({test}) }}{tail}" if test else None

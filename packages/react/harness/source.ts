@@ -4,6 +4,8 @@
 import {
   classSummary,
   getNodeClasses,
+  identityKeys,
+  isSubclassOf,
   type ConceptualActionDef,
   type DisplaySpec,
   type EntityLocator,
@@ -12,8 +14,10 @@ import {
   type GraphService,
   type GraphView,
   type GraphViewMeta,
+  type ListedSource,
   type OntologyModel,
   type RefusalInfo,
+  type SparqlProjection,
 } from "@cgv/core";
 
 import { accountSpec, actions, answer, makeView, ontology as accounts, specs, type LayoutName } from "./data.js";
@@ -37,6 +41,17 @@ export interface ClassNode {
   count: number | null;
   /** Neither it nor a class below it has any. */
   empty: boolean;
+}
+
+export interface Questions {
+  /** Also in words, not only in SPARQL. */
+  words: boolean;
+  /** A query to begin with: some instances of a class, by name. */
+  example: (classIri?: string) => string;
+  /** The SPARQL that a question in words comes to. */
+  translate: (question: string) => Promise<string>;
+  /** Everything that a query finds. `problem` says why that is nothing, and `note` what the query lacks. */
+  run: (query: string) => Promise<Found & { problem?: RefusalInfo; note?: string }>;
 }
 
 export interface GraphSource {
@@ -68,6 +83,8 @@ export interface GraphSource {
   known: (id: string, property?: string) => "all" | "first" | "no";
   /** Whether the source can be asked about a node at all. */
   canAsk: (id: string) => boolean;
+  /** How it takes a question that someone writes. Nothing, if it does not. */
+  questions?: Questions;
   /** What one of `actions` finds from a node or an edge. */
   act: (action: string, id: string) => string[];
 }
@@ -107,6 +124,33 @@ class Known {
         this.touching.set(end, [...(this.touching.get(end) ?? []), edge]);
       }
     }
+  }
+
+  /** An answer that has only what its query selects. What was known besides stays, as in the arena. */
+  addSelected(view: GraphView, ontology: OntologyModel): void {
+    const names = new Set(ontology.classes.flatMap((each) => each.labelProperty ?? []));
+    this.add({ ...view, nodes: view.nodes.map((node) => {
+      const before = this.nodes.get(node.id);
+      if (!before) return node;
+      const attributes = { ...before.attributes, ...node.attributes };
+      const states = { ...before.attributeState, ...node.attributeState };
+      const attributeState = Object.fromEntries(Object.entries(states).filter(([name, state]) => state !== "partial" || !(name in attributes)));
+      // If the query does not select the name, the label is only a stand-in for it.
+      const named = [...names].some((name) => String(before.attributes?.[name] ?? "") === before.label && !(name in (node.attributes ?? {})) && node.attributeState?.[name] === "partial");
+      // A query can ask for a class further up than the one that is known.
+      const all = [...new Set([...getNodeClasses(before), ...getNodeClasses(node)])];
+      const classes = all.filter((iri) => !all.some((other) => other !== iri && isSubclassOf(ontology, other, iri)));
+      const { class: _, classes: __, ...rest } = { ...before, ...node };
+      const closer = before.locator && node.locator && isSubclassOf(ontology, before.locator.classIri, node.locator.classIri);
+      return {
+        ...rest,
+        ...(classes.length === 1 ? { class: classes[0]! } : classes.length > 1 ? { classes } : {}),
+        ...(named ? { label: before.label } : {}),
+        ...(closer ? { locator: before.locator! } : {}),
+        attributes,
+        attributeState,
+      };
+    }) });
   }
 
   around(ids: readonly string[], property?: string): string[] {
@@ -153,6 +197,8 @@ const INSTANCES = 100;
 /** The most that one load is asked for. */
 const MOST = 2000;
 const NEIGHBOURS = 100;
+/** The most nodes of one query. */
+const ANSWERED = 500;
 
 const SUB_CLASS_OF = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
 /** Set on the nodes that stand for a class, so that the style can tell them from instances. */
@@ -161,7 +207,58 @@ export const WHOLE_CLASS = "wholeClass";
 const failed = (meta: GraphViewMeta | undefined) =>
   meta?.refusal !== undefined || meta?.admissionRefusal !== undefined || (meta?.failedSources ?? []).length > 0;
 
-export function live(service: GraphService, sourceId: string, ontology: OntologyModel): GraphSource {
+/** An IRI as SPARQL writes it, with `:` for the namespace if it is in that. */
+const short = (iri: string, namespace: string): string => {
+  const name = namespace !== "" && iri.startsWith(namespace) ? iri.slice(namespace.length) : "";
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? `:${name}` : `<${iri}>`;
+};
+
+function example(ontology: OntologyModel, classIri: string): string {
+  const namespace = classIri.slice(0, Math.max(classIri.lastIndexOf("#"), classIri.lastIndexOf("/")) + 1);
+  // A label property can be declared further up.
+  const named = (iri: string, seen = new Set<string>()): string | undefined => {
+    if (seen.has(iri)) return undefined;
+    seen.add(iri);
+    const own = ontology.classes.find((each) => each.iri === iri)?.labelProperty;
+    return own ?? (ontology.subClassEdges ?? []).filter((edge) => edge.subClass === iri).map((edge) => named(edge.superClass, seen)).find(Boolean);
+  };
+  const [keys, name] = [identityKeys(ontology, classIri).keys, named(classIri)];
+  const wanted = [...new Set([...keys, ...(name ? [name] : [])])];
+  // Called what the property is called, if that can be the name of a variable.
+  const local = wanted.map((iri) => /[A-Za-z][A-Za-z0-9_]*$/.exec(iri)?.[0] ?? "");
+  const variables = local.map((name, i) => (name === "" || name === "item" || local.indexOf(name) !== i ? `?value${i + 1}` : `?${name}`));
+  const lines = wanted.map((iri, i) => {
+    const triple = `?item ${short(iri, namespace)} ${variables[i]}`;
+    return keys.includes(iri) ? `  ${triple} .` : `  OPTIONAL { ${triple} }`;
+  });
+  return [
+    ...(namespace ? [`PREFIX : <${namespace}>`] : []),
+    `SELECT ${["?item", ...variables].join(" ")} WHERE {`,
+    `  ?item a ${short(classIri, namespace)} .`,
+    ...lines,
+    "}",
+    "LIMIT 25",
+  ].join("\n");
+}
+
+const list = new Intl.ListFormat("en-US", { type: "conjunction" });
+
+/** Why a query's answer has nothing to draw. */
+function nothingFound(meta: GraphViewMeta | undefined, why: string | undefined): RefusalInfo {
+  const refused = meta?.refusal ?? meta?.admissionRefusal;
+  if (refused) return refused;
+  const withheld = meta?.withheldSources ?? 0;
+  return {
+    code: "NO_RESULTS",
+    message: meta?.failedSources?.length ? `Nothing to show. No answer from ${list.format(meta.failedSources)}.`
+      : withheld > 0 ? `Nothing to show, with ${withheld} ${withheld === 1 ? "source" : "sources"} withheld by policy.`
+      : meta?.partial || meta?.truncated ? "Nothing to show. The answer was incomplete."
+      : why || "Nothing matches this query.",
+  };
+}
+
+export function live(service: GraphService, listed: ListedSource, ontology: OntologyModel): GraphSource {
+  const { sourceId } = listed;
   const known = new Known();
   const classes = new Map<string, ClassNode>();
   let summary: GraphViewMeta | undefined;
@@ -299,5 +396,31 @@ export function live(service: GraphService, sourceId: string, ontology: Ontology
     },
     canAsk: (id) => locator(id) !== undefined,
     act: () => [],
+    ...(listed.queryLanguages?.includes("sparql") ? { questions: {
+      words: listed.takesQuestions === true,
+      example: (wanted) => {
+        // A class with others below it may have no instances of its own, and then cannot be asked for by name.
+        const usable = (iri: string) => below(iri).size === 1 && !ontology.classes.find((each) => each.iri === iri)?.abstract;
+        const all = wanted === undefined ? [...classes.keys()] : [...below(wanted)];
+        const leaves = all.filter((iri) => usable(iri) && !classes.get(iri)?.empty);
+        const iri = leaves.find((each) => identityKeys(ontology, each).keys.length > 0) ?? leaves[0] ?? wanted ?? ontology.classes[0]?.iri;
+        return iri === undefined ? "" : example(ontology, iri);
+      },
+      translate: async (question) => (await service.translate(sourceId, question)).query,
+      run: async (query) => {
+        const view = await service.query(sourceId, { query, limit: ANSWERED });
+        const report: { unidentified?: SparqlProjection["report"]["unidentified"]; emptyReason?: string } = (view as Partial<SparqlProjection>).report ?? {};
+        if (view.nodes.length === 0) return { ids: [], problem: nothingFound(view.meta, report.emptyReason) };
+        known.addSelected(view, ontology);
+        const name = (iri: string) => ontology.classes.find((each) => each.iri === iri)?.label ?? iri;
+        const property = (iri: string) => ontology.properties.find((each) => each.iri === iri)?.label ?? iri;
+        const lacking = (report.unidentified ?? []).flatMap(({ class: iri, keys }) => (iri !== null && keys.length > 0 ? [`${list.format(keys.map(property))} of ${name(iri)}`] : []));
+        return {
+          ids: view.nodes.map((node) => node.id),
+          meta: view.meta ?? { abstractionLevel: "instance" },
+          ...(lacking.length > 0 ? { note: `To expand these nodes, also select ${list.format(lacking)}.` } : {}),
+        };
+      },
+    } } : {}),
   };
 }

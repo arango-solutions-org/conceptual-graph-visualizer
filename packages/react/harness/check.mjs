@@ -15,7 +15,8 @@
 // once, that a change moves the nodes already on screen only a little,
 // that the picture holds still under someone who has zoomed in, and that light and dark mode
 // move no node. With an API behind it, made up here, it checks that a graph loads and expands, that
-// a node is asked for by its locator, and that a request that fails says why.
+// a node is asked for by its locator, that a request that fails says why, and that a query and a
+// question in words show their answer or why there is none.
 //
 // Needs a Chromium for Playwright: `npx playwright install chromium`, once.
 import { readFileSync, mkdirSync } from "node:fs";
@@ -72,15 +73,17 @@ const view = (nodes, edges, meta = {}) => [200, { nodes: nodes.map(account), edg
 function expanded({ seeds, propertyIris }) {
   const from = seeds.map(({ keys }) => keys.number).join();
   if (propertyIris?.[0] === "refersTo") return view([5, 8], [refers(5, 8)]);
+  if (from === "77") return [200, { nodes: [nestEgg("Savings")], edges: [], meta: { abstractionLevel: "instance" } }];
   if (from === "5") return view([5, 6, 7], [transfer(5, 6), transfer(5, 7)], cut);
   if (from === "2") return view([1, 2, 5], [transfer(1, 2), transfer(2, 5), transfer(4, 5)]);
   if (seeds.length > 1) return view(seeds.map(({ keys }) => keys.number), [], cut);
   return view([1, 2, 4], [transfer(1, 2), transfer(1, 4)], without);
 }
+const nestEgg = (kind) => ({ id: "s2", label: "Second egg", class: kind, attributes: { number: 77, name: "Second egg" }, locator: { classIri: kind, keys: { number: 77 } } });
 const ANSWERS = {
-  "": () => (sources === 200 ? [200, [{ backendKind: "check", sourceId: "bank/1", displayName: "Bank", ontologyRef: { system: "external", ontology_id: "bank", version: "1" } }]] : [sources, {}]),
+  "": () => (sources === 200 ? [200, [{ backendKind: "check", sourceId: "bank/1", displayName: "Bank", ontologyRef: { system: "external", ontology_id: "bank", version: "1" }, queryLanguages: ["sparql"], takesQuestions: true }]] : [sources, {}]),
   "/bank%2F1/ontology": () => [200, {
-    ref: { system: "external", ontology_id: "bank", version: "1" }, subClassEdges: [], classes: classes.map(([iri]) => ({ iri, label: iri })),
+    ref: { system: "external", ontology_id: "bank", version: "1" }, subClassEdges: classes.some(([iri]) => iri === "Savings") ? [{ subClass: "Savings", superClass: "Account", confidence: 1 }] : [], classes: classes.map(([iri]) => ({ iri, label: iri, ...(iri === "Savings" ? { labelProperty: "name" } : {}) })),
     properties: ["Transfers to", "Refers to"].map((label) => ({ iri: label === "Refers to" ? "refersTo" : "transfersTo", label, kind: "object", domain: ["Account"], range: ["Account"] })),
   }],
   "/bank%2F1/load": ({ abstractionLevel, classIris }) => {
@@ -93,6 +96,19 @@ const ANSWERS = {
     const [, answer] = view([1, 2, 3], [transfer(1, 2)], { withheldSources: 2 });
     return [200, !classIris.includes("Bank") ? answer : { ...answer, nodes: [...answer.nodes, bank, ...(classIris.includes("Branch") ? [{ id: "r1", label: "Main Street", class: "Branch" }] : [])], edges: [...answer.edges, { id: "h1", source: "a1", target: "b1", property: "heldAt" }] }];
   },
+  "/bank%2F1/query": ({ query }) => {
+    if (query.includes("?slow")) return new Promise((resolve) => setTimeout(resolve, 1500, view([7, 8], [])));
+    if (query.includes("?above")) return [200, { nodes: [{ id: "s1", label: "DE, 7", class: "Account", attributes: { land: "DE", number: 7 }, attributeState: { name: "partial" }, locator: { classIri: "Account", keys: { land: "DE", number: 7 } } }], edges: [], meta: { abstractionLevel: "instance" } }];
+    if (query.includes("?below")) return [200, { nodes: [{ id: "s1", label: "Nest egg", class: "Savings", attributes: { land: "DE", number: 7, name: "Nest egg" }, locator: { classIri: "Savings", keys: { land: "DE", number: 7 } } }], edges: [], meta: { abstractionLevel: "instance" } }];
+    if (query.includes("?wrong")) return [400, { code: "BAD_QUERY", message: "The query cannot be read." }];
+    if (query.includes("?parent")) return [200, { nodes: [nestEgg("Account")], edges: [], meta: { abstractionLevel: "instance" } }];
+    if (query.includes("?why")) return [200, { nodes: [], edges: [], meta: { abstractionLevel: "instance" }, report: { emptyReason: "No account is that old." } }];
+    if (query.includes("?none")) return [200, { nodes: [], edges: [], meta: { abstractionLevel: "instance" } }];
+    if (query.includes("?count")) return [200, { nodes: [], edges: [], meta: { abstractionLevel: "instance", refusal: { code: "NO_GRAPH", message: "These rows are not a graph." } } }];
+    const bare = { ...account(2), attributeState: { risk: "partial" } };
+    return [200, { nodes: [bare, account(9), account(3)], edges: [transfer(2, 9)], meta: { abstractionLevel: "instance", ...cut }, report: { unidentified: [{ class: "Account", keys: ["number"], count: 1 }] } }];
+  },
+  "/bank%2F1/translate": ({ question }) => (question === "Why?" ? [400, { code: "NOT_UNDERSTOOD", message: "This cannot be answered." }] : [200, { language: "sparql", query: "SELECT ?asked" }]),
   "/bank%2F1/expand": (body) => (asked.filter(({ path }) => path.endsWith("/expand")).length === 1
     ? [504, { code: "TIMEOUT", message: "The source gave no answer within 15 seconds." }]
     : expanded(body)),
@@ -103,9 +119,9 @@ const server = http.createServer((request, response) => {
   if (url.pathname.startsWith("/api/v1/sources")) {
     const path = url.pathname.slice("/api/v1/sources".length);
     let body = "";
-    request.on("data", (part) => (body += part)).on("end", () => {
+    request.on("data", (part) => (body += part)).on("end", async () => {
       asked.push({ path, body: body ? JSON.parse(body) : null });
-      const [status, answer] = ANSWERS[path]?.(asked.at(-1).body) ?? [404, {}];
+      const [status, answer] = (await ANSWERS[path]?.(asked.at(-1).body)) ?? [404, {}];
       response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(answer));
     });
     return;
@@ -928,6 +944,75 @@ for (const which of ["worker", "allowed"]) {
   await page.close();
 }
 {
+  const { page, errors } = await open("worker", "arena.html?live");
+  const ids = () => page.evaluate(() => window.__cgvArena.ids().sort().join());
+  const reach = (wanted) => page.waitForFunction((text) => window.__cgvArena?.ids().sort().join() === text && window.__cgvArena.settled, wanted, { timeout: 15000 }).then(() => true, () => false);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const says = (text) => page.getByText(text, { exact: true }).waitFor({ timeout: 5000 }).then(() => true, () => false);
+  const queries = () => asked.filter(({ path }) => path.endsWith("/query"));
+  await openAccounts(page);
+  await reach("a1,a2,a3");
+  await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  const sparql = page.getByLabel("SPARQL");
+  check((await sparql.inputValue()).includes("?item a <Account> ."), "ask: the box opens with a query to begin with");
+  for (const [query, why] of [["SELECT ?wrong", "The query cannot be read."], ["SELECT ?none", "Nothing matches this query."], ["SELECT ?why", "No account is that old."], ["SELECT ?count", "These rows are not a graph."]]) {
+    await sparql.fill(query);
+    await sparql.press("Control+Enter");
+    check(await says(why) && (await ids()) === "a1,a2,a3", `ask: "${why}" is said, and the graph stays`);
+  }
+  await sparql.fill("SELECT ?a");
+  await sparql.press("End");
+  await sparql.pressSequentially("b");
+  await sparql.press("ControlOrMeta+z");
+  check((await sparql.inputValue()) !== "SELECT ?ab" && (await ids()) === "a1,a2,a3", "ask: Ctrl+Z in the box is about its text");
+  await sparql.fill("SELECT ?a");
+  await button("Run query").click();
+  check(await reach("a2,a3,a9") && (await page.evaluate(() => window.__cgvArena.edgeList())).length === 1, "ask: the answer takes the place of the graph");
+  check(await says("Showing the first 3 (node limit)") && await says("To expand these nodes, also select number of Account.") && (await page.getByText("These rows are not a graph.").count()) === 0, "ask: what the answer leaves out is said, and what the query lacks");
+  check(same(queries().at(-1).body, { query: "SELECT ?a", limit: 500 }), "ask: the query is sent as it was written");
+  await page.evaluate(() => window.__cgvArena.select("a2"));
+  await shot(page, "9-ask");
+  await button("Undo").click();
+  check(await reach("a1,a2,a3"), "ask: one undo goes back to the graph before");
+  const words = page.getByLabel("Question");
+  const before = queries().length;
+  await words.fill("Why?");
+  await words.press("Enter");
+  check(await says("This cannot be answered.") && queries().length === before, "ask: a question that is not understood says so, and nothing is run");
+  await words.fill("Which accounts?");
+  await words.press("Enter");
+  check(await reach("a2,a3,a9") && (await sparql.inputValue()) === "SELECT ?asked" && queries().at(-1).body.query === "SELECT ?asked" && await says("Check that the SPARQL says what you asked. To expand these nodes, also select number of Account."), "ask: a question in words is answered, and its SPARQL is there to change");
+  await button("Close").click();
+  await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  check((await sparql.inputValue()) === "SELECT ?asked", "ask: closing the box keeps what was written");
+
+  await sparql.fill("SELECT ?slow");
+  await button("Run query").click();
+  await button("Close").click();
+  await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  await sparql.fill("SELECT ?a");
+  await button("Run query").click();
+  await reach("a2,a3,a9");
+  await page.waitForTimeout(2000);
+  check((await ids()) === "a2,a3,a9" && (await sparql.inputValue()) === "SELECT ?a", "ask: closing the box drops the query that was running, and a later one stands");
+
+  await page.keyboard.press("Escape");
+  for (let left = 12; left > 0 && (await page.evaluate(() => window.__cgvArena.nodes)) > 0; left -= 1) {
+    await button("Undo").click();
+    await page.waitForTimeout(200);
+  }
+  const emptied = await page.getByText("No nodes shown.").isVisible();
+  await button("Run query").click({ timeout: 3000 }).catch(() => {});
+  check(emptied && await reach("a2,a3,a9"), "ask: the box can be used while no nodes are shown");
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.waitForTimeout(300);
+  check((await page.locator(".canvas").boundingBox()).height > 200, "ask: on a phone the box leaves room for the graph");
+  await shot(page, "9-ask-phone");
+  const unexpected = errors.filter((text) => !/status of 400/.test(text));
+  check(unexpected.length === 0, `ask: no console errors${unexpected.length ? `: ${unexpected.slice(0, 3).join(" | ")}` : ""}`);
+  await page.close();
+}
+{
   classes = [["Account", 1200], ["Bank", 1], ["Branch", 1], ["Savings", null], ["Vault", 0]];
   const { page } = await open("worker", "arena.html?live");
   const ids = () => page.evaluate(() => window.__cgvArena.ids().sort());
@@ -1010,6 +1095,34 @@ for (const which of ["worker", "allowed"]) {
   await page.getByRole("menuitem", { name: "Remove from view" }).click();
   const emptied = await reach("Bank,Branch,Savings,Vault");
   check(emptied && (await page.getByText("2 sources withheld by policy", { exact: true }).count()) === 0, "classes: with no instances left, no notice is about them");
+
+  await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  const sparql = page.getByLabel("SPARQL");
+  const example = await sparql.inputValue();
+  await sparql.fill("SELECT ?parent");
+  await sparql.press("Control+Enter");
+  await reach("s2");
+  await page.evaluate(() => window.__cgvArena.select("s2"));
+  await button("Expand").click();
+  await page.waitForFunction(() => window.__cgvArena.canUndo && !/loading/.test(document.getElementById("status").textContent), null, { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.__cgvArena.select(null));
+  check(await page.getByRole("complementary").getByText("Savings", { exact: true }).waitFor({ timeout: 3000 }).then(() => true, () => false), "ask: a node found by a parent class is drawn as its own class once that is known");
+  await button("Close").click();
+  await page.evaluate(() => window.__cgvArena.select("s2"));
+  await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  check((await sparql.inputValue()).includes("?parent"), "ask: what someone wrote is not replaced by an example");
+  check(example.includes("?item a <") && !example.includes("<Account>"), "ask: the example is of a class with none below it");
+  for (const query of ["SELECT ?above", "SELECT ?below", "SELECT ?above"]) {
+    const before = asked.length;
+    await sparql.fill(query);
+    await sparql.press("Control+Enter");
+    await page.waitForFunction(() => window.__cgvArena.ids().join() === "s1" && !document.querySelector(".question[aria-busy=true]"), null, { timeout: 5000 }).catch(() => {});
+    check(asked.length === before + 1, `ask: ${query} is sent once`);
+  }
+  await page.evaluate(() => window.__cgvArena.select("s1"));
+  const kept = await page.getByRole("complementary").innerText();
+  check(kept.startsWith("Savings") && kept.includes("Nest egg") && !kept.includes("DE, 7"), "ask: a node keeps its class and its name after a query that says less of it");
   await page.close();
 }
 {

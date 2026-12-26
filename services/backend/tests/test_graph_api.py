@@ -27,6 +27,7 @@ from cgv_backend.protocol import (
     OntologyModel,
     OntologyRef,
     SourceRef,
+    TranslatedQuestion,
 )
 
 REF = SourceRef(
@@ -50,6 +51,9 @@ class MadeUp:
         self.error = error
         self.asked: list[Any] = []
 
+    def supported_query_languages(self) -> list[str]:
+        return ["sparql"]
+
     def list_sources(self) -> list[SourceRef]:
         return self.refs
 
@@ -71,6 +75,22 @@ class MadeUp:
         locator = EntityLocator(classIri="A", keys=keys)
         found = GraphNode(id="b", label="B", attributes=keys, locator=locator)
         return GraphView(nodes=[found, GraphNode(id="c", label="C", review=None, locator=None)])
+
+    def execute_query(
+        self, source: SourceRef, language: str, query: str, params: dict[str, Any], **limits: int
+    ) -> GraphView:
+        self.asked.append((source, language, query, params, limits))
+        if self.error is not None:
+            raise self.error
+        return GraphView(nodes=[GraphNode(id="q", label="Q")])
+
+
+class InWords(MadeUp):
+    def translate_question(
+        self, source: SourceRef, question: str, *, timeout_ms: int
+    ) -> TranslatedQuestion:
+        self.asked.append((source, question, timeout_ms))
+        return TranslatedQuestion(query="SELECT")
 
 
 def client(backend: Any) -> TestClient:
@@ -118,6 +138,36 @@ def test_expanding() -> None:
     assert node["attributes"]["large"] == "9007199254740993"
     assert backend.asked[0][1].seeds[0].keys == {"k": 1}
     assert client(backend).post("/api/v1/sources/bank/expand", json={}).status_code == 422
+
+
+def test_a_query_that_someone_wrote() -> None:
+    backend = MadeUp([REF])
+    api = client(backend)
+    path = "/api/v1/sources/bank/query"
+    given = {"query": "SELECT ?a", "limit": 7, "timeoutMs": 900}
+    assert api.post(path, json=given).json()["nodes"] == [{"id": "q", "label": "Q"}]
+    assert backend.asked == [(REF, "sparql", "SELECT ?a", {}, {"limit": 7, "timeout_ms": 900})]
+    other = api.post(path, json={"query": "FOR a IN b RETURN a", "language": "aql"})
+    assert (other.status_code, other.json()["code"]) == (400, "UNSUPPORTED_LANGUAGE")
+    for wrong in ({}, {"query": ""}, {"query": "x" * 20_001}, {"query": "x", "limit": 0}):
+        assert api.post(path, json=wrong).status_code == 422
+    assert len(backend.asked) == 1
+
+
+def test_a_question_in_words_becomes_a_query_that_is_not_run() -> None:
+    backend = InWords([REF])
+    path = "/api/v1/sources/bank/translate"
+    answer = client(backend).post(path, json={"question": "Which accounts?"})
+    assert answer.json() == {"language": "sparql", "query": "SELECT"}
+    assert backend.asked == [(REF, "Which accounts?", 15_000)]
+    none = client(MadeUp([REF])).post(path, json={"question": "Which accounts?"})
+    assert (none.status_code, none.json()["code"]) == (400, "NO_QUESTIONS")
+
+
+def test_a_source_says_how_it_is_asked() -> None:
+    for backend, words in ((MadeUp([REF]), False), (InWords([REF]), True)):
+        [source] = client(backend).get("/api/v1/sources").json()
+        assert (source["queryLanguages"], source["takesQuestions"]) == (["sparql"], words)
 
 
 @pytest.mark.parametrize(
