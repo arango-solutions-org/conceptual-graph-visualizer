@@ -59,7 +59,7 @@ h1, h2, h3 { font-weight: 500; }
 .button.secondary:hover { background: var(--button-secondary-hover); }
 .button:disabled { opacity: 0.5; cursor: default; pointer-events: none; }
 
-.button:focus-visible, .select:focus-visible, .link-row:focus-visible, summary:focus-visible {
+.button:focus-visible, .field:focus-visible, .select:focus-visible, .link-row:focus-visible, summary:focus-visible {
   outline: none; box-shadow: 0 0 0 3px var(--ring-focus);
 }
 
@@ -84,6 +84,25 @@ h1, h2, h3 { font-weight: 500; }
   border-bottom: 1px solid var(--border);
 }
 .toolbar .rule { width: 1px; height: 20px; margin: 0 4px; background: var(--border); }
+
+.question {
+  flex: none; display: grid; gap: 12px; padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.question form { display: grid; gap: 8px; }
+.question .in-words { display: flex; }
+.question .run { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.question label { font-weight: 500; }
+.question .note { color: var(--muted-foreground); }
+.field {
+  width: 100%; min-width: 0; padding: 8px 10px;
+  border: 1px solid var(--input); border-radius: var(--radius);
+  background: var(--background); color: var(--foreground);
+  font: 14px/20px var(--font-family-sans);
+}
+input.field { height: 36px; }
+textarea.field { resize: vertical; min-height: 76px; max-height: 40vh; font: 13px/20px var(--font-family-mono); }
+.field::placeholder { color: var(--muted-foreground); }
 
 .status {
   flex: none; margin: 0; padding: 8px 16px; border-top: 1px solid var(--border);
@@ -144,7 +163,9 @@ details.card summary { cursor: pointer; border-radius: var(--radius); font-size:
   .topbar .wide, .topbar .rule { display: none; }
   .topbar h1 { font-size: 16px; line-height: 24px; }
   .workspace { flex-direction: column; }
-  .stage { flex: none; height: 60vh; }
+  .stage { flex: none; min-height: 60vh; }
+  /* The box to ask in goes on top of this, not out of it. */
+  .canvas { flex: 1 0 auto; height: 45vh; }
   .inspector { width: 100%; border-left: 0; border-top: 1px solid var(--border); overflow: visible; }
 }
 

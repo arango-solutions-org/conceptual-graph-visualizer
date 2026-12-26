@@ -98,6 +98,14 @@ the backend for a request, so it is where a host checks who is asking.
 | `GET /api/v1/sources/{sourceId}/ontology` | `OntologyModel` |
 | `POST /api/v1/sources/{sourceId}/load` | `GraphView`, from a `LoadRequest` |
 | `POST /api/v1/sources/{sourceId}/expand` | `GraphView`, from an `ExpandRequest` |
+| `POST /api/v1/sources/{sourceId}/query` | `GraphView`, from a `QueryRequest`: `language`, `query`, `limit` |
+| `POST /api/v1/sources/{sourceId}/translate` | The query that a `question` in words comes to. It is not run |
+
+`/query` takes any query that a caller writes. The two adapters here send it to services that read
+SPARQL queries and no updates. With a backend of your own, give it a login that can only read. A
+query that is wrong is `BAD_QUERY`, with what to change. `/translate` needs a backend that has
+`translate_question`, as the fabric's has. Each source says how it is asked in `queryLanguages` and
+`takesQuestions`.
 
 Numbers beyond 2^53 come as text: all integers, and any key. A key can be sent back as it came.
 An error is `{"code", "message"}`. `graphService` in `@cgv/core` calls these.
@@ -129,8 +137,9 @@ uv run --extra dev python demo/run.py
 
 This needs Docker, `cargo`, and `npm ci` done at the repository's root. It starts a throwaway ArangoDB with
 a made-up bank, the services, and the page at http://localhost:5190/arena.html. The page
-opens on the classes; showing the instances of one puts them in its place. Ctrl+C stops everything
-and removes the database.
+opens on the classes; showing the instances of one puts them in its place. Ask opens a box for a
+query in SPARQL, and its answer takes the place of the graph. Ctrl+C stops everything and removes
+the database.
 
 ## Setting up
 

@@ -16,7 +16,7 @@ from typing import Any
 from cgv_backend.adapters.arangodb.queries import Query, union
 from cgv_backend.adapters.arangodb.service import SparqlService
 from cgv_backend.adapters.arangodb.turtle import Storage, read_turtle
-from cgv_backend.adapters.sparql import fits, iri
+from cgv_backend.adapters.sparql import fits, iri, selects
 from cgv_backend.errors import BackendError
 from cgv_backend.identity import mint_conceptual_id
 from cgv_backend.projector import SparqlProjection, project_sparql_result
@@ -803,14 +803,23 @@ class ArangoSparqlBackend:
     ) -> GraphView:
         if language != "sparql":
             raise BackendError("UNSUPPORTED_LANGUAGE", "This source is asked in SPARQL only.")
+        if not selects(query):
+            raise BackendError("BAD_QUERY", "Only the answer to a SELECT query can be drawn.")
         asked = self._source(source)
         schema, gathering = self._gather(source, timeout_ms)
+
+        def run(*, graph: bool) -> dict[str, Any]:
+            try:
+                left = gathering.left_ms()
+                return asked.service.execute(query, left, graph=graph, params=params)
+            except BackendError as error:
+                raise asked.service.wrong(error) from error
+
         rows = None
         if re.search(r"\b(LIMIT|OFFSET)\b", query, re.IGNORECASE):
             # A `graph` run drops these. Only what is behind the rows of the answer is drawn.
-            plain = asked.service.execute(query, gathering.left_ms(), params=params)
-            rows = plain.get("bindings") or []
-        result = asked.service.execute(query, gathering.left_ms(), graph=True, params=params)
+            rows = run(graph=False).get("bindings") or []
+        result = run(graph=True)
         view = project_sparql_result(
             schema.ontology,
             result,

@@ -224,7 +224,7 @@ bounded instance level, and `expand_nodes`. Expand is bounded, ordered by
 conceptual id, and returns truncation when the cap is hit. The nearest
 neighbours stay, and a seed is named by its `locator`, since an id cannot be
 turned back into a query. `services/backend` serves a backend's sources,
-ontologies, loads and expansions over HTTP; the host decides which sources a
+ontologies, loads, expansions and queries over HTTP; the host decides which sources a
 caller reaches. The `#4` vs
 `#5` test in `CGV-FR-5` runs against this backend.
 
@@ -247,7 +247,9 @@ refusal and not an empty graph.
 `CdfFederationAdapter` asks a running fabric over HTTP: loads, the class
 overview, expansions, and questions in SPARQL or in words. The fabric does
 every join. A question that selects no keys is widened with them first, and
-the answers to several questions are projected as one graph.
+the answers to several questions are projected as one graph. A question in
+words becomes SPARQL that the reader can see and change before it is run
+again. A query that is refused says why and leaves the graph as it was.
 
 Results stream per leg. A late or refused leg updates the arena by delta.
 The four lenses are Semantic, Source and Delivery Mode, Freshness and

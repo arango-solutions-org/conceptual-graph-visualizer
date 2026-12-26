@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Mapping
 from typing import Any
@@ -51,3 +52,12 @@ def send(
     if not isinstance(out, dict):
         raise BackendError("SOURCE_UNREADABLE", "The source's answer could not be read.")
     return out
+
+
+def said(error: BackendError) -> Any:
+    """What the service said of a request that it refused: the `detail` of its answer."""
+    try:
+        answer = json.loads(error.detail or "")
+    except ValueError:
+        return None
+    return answer.get("detail") if isinstance(answer, dict) else None

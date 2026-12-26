@@ -240,6 +240,45 @@ class ExpandRequest(BaseModel):
 
 QueryLanguage = Literal["sparql", "cypher", "aql"]
 
+# The longest that a query and a question in words may be.
+MAX_QUERY_LENGTH = 20_000
+MAX_QUESTION_LENGTH = 2_000
+
+
+class QueryRequest(BaseModel):
+    """A query as a caller wrote it. Its answer is drawn."""
+
+    language: QueryLanguage = "sparql"
+    query: str = Field(min_length=1, max_length=MAX_QUERY_LENGTH)
+    limit: int = Field(default=200, ge=1, le=PERFORMANCE_BUDGETS["admission_refusal_nodes"])
+    timeout_ms: int = Field(
+        default=PERFORMANCE_BUDGETS["default_query_timeout_ms"],
+        alias="timeoutMs",
+        ge=100,
+        le=PERFORMANCE_BUDGETS["max_query_timeout_ms"],
+    )
+
+    model_config = {"populate_by_name": True}
+
+
+class TranslateRequest(BaseModel):
+    """A question in words, to be turned into a query."""
+
+    question: str = Field(min_length=1, max_length=MAX_QUESTION_LENGTH)
+    timeout_ms: int = Field(
+        default=PERFORMANCE_BUDGETS["default_query_timeout_ms"],
+        alias="timeoutMs",
+        ge=100,
+        le=PERFORMANCE_BUDGETS["max_query_timeout_ms"],
+    )
+
+    model_config = {"populate_by_name": True}
+
+
+class TranslatedQuestion(BaseModel):
+    language: QueryLanguage = "sparql"
+    query: str
+
 
 class ActionQueryDef(BaseModel):
     language: QueryLanguage
@@ -321,3 +360,14 @@ class ConceptualBackend(Protocol):
         selection: list[str],
         params: dict[str, Any] | None = None,
     ) -> GraphView: ...
+
+
+@runtime_checkable
+class QuestionBackend(Protocol):
+    """A `ConceptualBackend` that also takes questions in words."""
+
+    def translate_question(
+        self, source: SourceRef, question: str, *, timeout_ms: int = 15_000
+    ) -> TranslatedQuestion:
+        """The query that a question comes to. It is not run."""
+        ...

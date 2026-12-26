@@ -473,21 +473,27 @@ def test_what_the_mapping_says_can_be_asked() -> None:
 
 
 def test_a_property_below_label_names_the_instances() -> None:
-    turtle = GAPS + """
+    turtle = (
+        GAPS
+        + """
 :called rdfs:subPropertyOf rdfs:label .
 :title a owl:DatatypeProperty ; rdfs:subPropertyOf :called ; rdfs:domain :Account, :Branch .
 """
+    )
     ontology, _ = read_turtle(turtle, ONTOLOGY_REF)
     named = {c.iri: c.label_property for c in ontology.classes if c.label_property}
     assert named == {NS + "Account": NS + "title", NS + "Branch": NS + "title"}
 
 
 def test_a_naming_property_without_a_domain_is_for_classes_without_another() -> None:
-    turtle = GAPS + """
+    turtle = (
+        GAPS
+        + """
 :called a owl:DatatypeProperty ; rdfs:subPropertyOf rdfs:label .
 :title a owl:DatatypeProperty ; rdfs:subPropertyOf rdfs:label ; rdfs:domain :Account .
 :Saving a owl:Class ; rdfs:subClassOf :Account .
 """
+    )
     ontology, _ = read_turtle(turtle, ONTOLOGY_REF)
     named = {c.iri: c.label_property for c in ontology.classes}
     assert named[NS + "Account"] == NS + "title" and named[NS + "Branch"] == NS + "called"
@@ -559,6 +565,54 @@ def test_a_query_with_a_limit_draws_only_what_its_answer_holds() -> None:
     assert [body["graph"] for body in bodies] == [False, True]
     assert len(backend(answer).execute_query(REF, "sparql", query, {}).nodes) == 4
     assert [body["graph"] for body in bodies] == [False, True, True]
+
+
+@pytest.mark.parametrize(
+    ("code", "said", "message"),
+    [
+        (
+            "E_SPARQL_PARSE",
+            "failed to parse SPARQL: Expected SelectQuery, found '?'  (at char 9), (line:2, col:5)",
+            "The query cannot be read. Expected SelectQuery, found '?' (line 2, column 5)",
+        ),
+        ("E_SPARQL_PARSE", "secret_accounts", "The query cannot be read."),
+        (
+            "E_SCHEMA_RESOLVE",
+            "secret_accounts",
+            "The query names something that is not in the ontology.",
+        ),
+        (
+            "E_SPARQL_UNSUPPORTED",
+            "secret_accounts",
+            "The query has something in it that this source cannot answer.",
+        ),
+    ],
+)
+@pytest.mark.parametrize("ending", ["", " LIMIT 1"])
+def test_a_query_that_is_wrong_says_what_to_change(
+    code: str, said: str, message: str, ending: str
+) -> None:
+    refused = httpx.Response(422, json={"detail": {"code": code, "error": said}})
+    asked = backend(lambda _: refused)
+    error = refusal(lambda: asked.execute_query(REF, "sparql", "SELECT ?a" + ending, {}))
+    assert (error.code, error.message) == ("BAD_QUERY", message)
+    assert said in (error.detail or "")
+
+
+@pytest.mark.parametrize("detail", ["secret_accounts", {"code": "E_AQL_1203"}, {"code": 7}, None])
+def test_another_refusal_of_a_query_keeps_the_store_out_of_the_message(detail: Any) -> None:
+    asked = backend(lambda _: httpx.Response(400, json={"detail": detail}))
+    error = refusal(lambda: asked.execute_query(REF, "sparql", "SELECT ?a", {}))
+    assert (error.code, error.message) == ("SOURCE_REFUSED", "The source refused the query.")
+
+
+@pytest.mark.parametrize("form", ["ASK { ?a a :B }", "construct { ?a a :B } { }", "DESCRIBE :a"])
+def test_only_a_select_is_drawn(form: str) -> None:
+    prologue = "# SELECT\nBASE <http://x/#>\nPREFIX : <http://x/#> prefix b-c: <u:y>\n"
+    asked = backend(nothing)
+    error = refusal(lambda: asked.execute_query(REF, "sparql", prologue + form, {}))
+    assert error.code == "BAD_QUERY" and "SELECT" in error.message
+    assert asked.execute_query(REF, "sparql", prologue + "SELECT ?ask { }", {}).nodes == []
 
 
 def test_the_tenant_of_the_ids_is_the_tenant_that_is_read() -> None:
