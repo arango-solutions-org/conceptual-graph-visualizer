@@ -5,7 +5,7 @@ org: arango-solutions-org
 status: draft
 version: 1.0.0
 date: 2026-12-17
-reconciled: 2026-12-17
+reconciled: 2026-12-26
 consumers:
   - arango-solutions-org/arango-sparql-py
   - arango-solutions-org/contextual-data-fabric
@@ -26,6 +26,9 @@ consumers:
 > the SPARQL and CDF integration forward and keeps the Phase 8 schema slots in
 > spec 1.0. The archived phase numbers are historical; the roadmap below is
 > the one to build.
+>
+> Reconciled 2026-12-26 with the code on `main`: §2, §3, and the "Open" notes
+> below say what is built and what is not.
 
 ---
 
@@ -55,10 +58,25 @@ cases in `crates/cgv-core/tests/vectors` hold the three builds to the same
 bytes. The canvas draws a resolved graph, including click selection and node
 drag.
 
-The archived Phases 1 and later did not start: no live adapter, no `expand`,
-no mounted context menu, no incremental discovery session, and no scalable
-layout. The seeded layout that shipped is force, circular, and grid, with a
-pairwise force loop.
+Phases 1, 2, and 4 of the roadmap below, and most of Phase 3, followed from
+2026-12-18 through 2026-12-25:
+
+- **Phase 1.** The arena with undo, its worker bridge, the Barnes-Hut and
+  LinLog layouts, and whole-graph arrangements.
+- **Phase 2.** The SPARQL projector, `ArangoSparqlBackend`, the class summary,
+  the graph endpoints, and the `#4` vs `#5` test, which CI runs against a real
+  ArangoDB.
+- **Phase 3, in part.** `project_cdf_envelope` and `CdfFederationAdapter`.
+- **Phase 4.** The context menu, detail panel, status banner, edge picking,
+  drag-to-pin, and the `arango` and `arangoDark` themes.
+
+**Open:**
+
+- Per-leg streaming and the four lenses (`CGV-FR-8`).
+- The diagnostic for a populated slot that nothing executes (`CGV-CC-6`).
+- `buildContextMenu` and `getLegalPropertiesForClass` are still TypeScript
+  (`CGV-CC-1`).
+- All of Phase 5 (`CGV-FR-10`).
 
 ## 3. Roadmap
 
@@ -68,11 +86,11 @@ not the build order.
 | Phase | Build | Archived phase |
 |---|---|---|
 | 0 | Contract core, validator, identity, resolver, canvas shell. **Done.** | Phase 0 |
-| 1 | Mutable WASM `GraphArena`, binary `TypedArray` Web Worker bridge, Barnes-Hut ForceAtlas2 / LinLog, anchored radial expansion, `layeredDag`. | New. Replaces the pairwise seeded layout as the scale path. |
-| 2 | Rust conceptual projector: `EntityLocator`, `project_sparql_result` over `arango-sparql-py` `GraphShape`, `ArangoSparqlBackend` with `classSummary`, `expand_nodes`, and the `#4` vs `#5` invariance test. | Old Phases 1 and 7, pulled forward. |
-| 3 | `project_cdf_envelope` and `CdfFederationAdapter`: dashed `synthetic: true` edges for CDF value-based `joinKeys` / `manifest.links`, mapping of `cdf:pageRank`, `cdf:component`, and `cdf:shortestPath`, progressive per-leg delta streaming, and the four standard lenses. | Old Phase 6, pulled forward. |
-| 4 | `@cgv/react` object-centric workspace: `<GraphContextMenu/>`, `<GraphDetailPanel/>` with SQL/AQL citations, `<GraphStatusBanner/>`, edge picking, drag-to-pin sync, `"arango"` theme. | Old Phase 2, plus the federation chrome. |
-| 5 | Standalone BYOC container and the one-way stock `_graphThemeStore` lifter. | Old Phases 3 and 5. |
+| 1 | Mutable WASM `GraphArena`, binary `TypedArray` Web Worker bridge, Barnes-Hut ForceAtlas2 / LinLog, anchored radial expansion, `layeredDag`. **Done.** | New. Replaces the pairwise seeded layout as the scale path. |
+| 2 | Rust conceptual projector: `EntityLocator`, `project_sparql_result` over `arango-sparql-py` `GraphShape`, `ArangoSparqlBackend` with `classSummary`, `expand_nodes`, and the `#4` vs `#5` invariance test. **Done.** | Old Phases 1 and 7, pulled forward. |
+| 3 | `project_cdf_envelope` and `CdfFederationAdapter`: dashed `synthetic: true` edges for CDF value-based `joinKeys` / `manifest.links`, mapping of `cdf:pageRank`, `cdf:component`, and `cdf:shortestPath`, progressive per-leg delta streaming, and the four standard lenses. **Projector and adapter done; streaming and lenses open.** | Old Phase 6, pulled forward. |
+| 4 | `@cgv/react` object-centric workspace: `<GraphContextMenu/>`, `<GraphDetailPanel/>` with SQL/AQL citations, `<GraphStatusBanner/>`, edge picking, drag-to-pin sync, `"arango"` theme. **Done.** | Old Phase 2, plus the federation chrome. |
+| 5 | Standalone BYOC container and the one-way stock `_graphThemeStore` lifter. **Not started.** | Old Phases 3 and 5. |
 | — | `(binding → effect)` execution, expression grammar, client analytics, `describe` verbalization. Schema slots stay in spec 1.0. Execution stays unscheduled. | Old Phase 8. |
 
 ## 4. Cross-cutting requirements
@@ -85,6 +103,9 @@ call that crate. They do not restate the rule. The same input produces the
 same bytes from the native build, the WebAssembly module, and the Python
 extension. Recorded answers live in `crates/cgv-core/tests/vectors`. A rule
 change re-records them and names every answer that moved.
+
+**Open.** Two rules are still TypeScript, in `@cgv/core`: `buildContextMenu`
+and `getLegalPropertiesForClass`. They move to the core.
 
 ### CGV-CC-6 — Phase 8 slots stay in spec 1.0
 
@@ -102,6 +123,9 @@ unexecuted. It does not drop the slot, and it does not return `valid: true`
 with an empty diagnostic list. The shared vectors that pin today's syntax
 checks stay green; a new vector covers the unexecuted diagnostic when that
 check lands.
+
+**Open.** That check has not landed. Today a spec with a well-formed populated
+slot validates with `valid: true` and no diagnostic.
 
 `legend` is not in this set. The resolver already returns a legend.
 
@@ -249,6 +273,9 @@ overview, expansions, and questions in SPARQL or in words. The fabric does
 every join. A question that selects no keys is widened with them first, and
 the answers to several questions are projected as one graph.
 
+**Open** from here to the end of this requirement: an answer arrives whole
+today, and there are no lenses.
+
 Results stream per leg. A late or refused leg updates the arena by delta.
 The four lenses are Semantic, Source and Delivery Mode, Freshness and
 Governance, and Centrality. A lens changes paint. It does not recompute
@@ -282,6 +309,8 @@ A single container serves the static UI and the HTTP API. It can run
 without an ArGOS host. Stock `_graphThemeStore` documents lift one way
 into a display spec. The lift reports every property it could not carry.
 It does not write the stock document back.
+
+**Open.** Not started.
 
 ## 6. Performance budgets
 
@@ -331,7 +360,7 @@ graph as JSON. Positions the user pinned survive that repaint.
                                ▼
 ┌────────────────────────────────────────────────────────────────────────────┐
 │ @cgv/react                                                                 │
-│  Canvas and legend (shipped) · context menu, detail, banners (Phase 4)     │
+│  Canvas, legend, context menu, detail panel, status banner                 │
 │  A control-plane-graph 0.1.0 GraphView still mounts                        │
 └────────────────────────────────────────────────────────────────────────────┘
 ```

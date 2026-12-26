@@ -28,11 +28,13 @@ request from a contributor who has not signed.
 npm ci
 crates/check.sh                          # everything about the Rust core, as CI runs it
 npm run typecheck && npm run build && npm test   # the TypeScript packages
-cd services/backend && uv sync --extra dev && uv run ruff check src tests && uv run mypy src && uv run pytest
+cd services/backend && uv sync --extra dev && uv run ruff check src tests demo && uv run mypy src && uv run pytest
 ```
 
-These are the three CI jobs. `crates/check.sh` also runs the `@cgv/core` and backend tests,
-so it alone is enough for a change inside `crates/`.
+These are the three CI jobs, except that CI also runs the backend tests that need an ArangoDB.
+Without one they are skipped; [the backend's README](services/backend/README.md#checking) says how
+to run them. `crates/check.sh` also runs the `@cgv/core` and backend tests, so it alone is enough
+for a change inside `crates/`.
 
 To see the canvas draw: `npm run harness --workspace @cgv/react`.
 
@@ -40,10 +42,14 @@ To see the canvas draw: `npm run harness --workspace @cgv/react`.
 
 | Change | Where | Read first |
 |---|---|---|
-| A rule: validation, identity, ordering, layout, class precedence, palette, resolving | `crates/cgv-core` | [crates/README.md](crates/README.md) |
+| A rule: validation, identity, ordering, layout, class precedence, palette, resolving, changing a graph in place, turning a query result into a graph | `crates/cgv-core` | [crates/README.md](crates/README.md) |
 | The TypeScript types and typed calls | `packages/core` | [packages/core/README.md](packages/core/README.md) |
 | Drawing | `packages/react` | [packages/react/README.md](packages/react/README.md) |
-| The HTTP service | `services/backend` | [services/backend/README.md](services/backend/README.md) |
+| The HTTP service and the data adapters | `services/backend` | [services/backend/README.md](services/backend/README.md) |
+
+What the project is to do, and how far it is, is in the
+[requirements](docs/conceptual-graph-visualizer-prd.md). Name the `CGV-*` marker that a change
+belongs to in its pull request.
 
 ## The one rule that matters
 
