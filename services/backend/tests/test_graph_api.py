@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import socket
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -13,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from cgv_backend.adapters.arangodb import SparqlService, connect
 from cgv_backend.adapters.arangodb.server import from_environment
+from cgv_backend.adapters.fabric import server as fabric_server
 from cgv_backend.app import create_app
 from cgv_backend.errors import BackendError
 from cgv_backend.identity import mint_conceptual_id
@@ -235,3 +238,54 @@ def test_the_server_from_the_environment(monkeypatch: pytest.MonkeyPatch, tmp_pa
     # A page elsewhere that has its own name point here is not answered.
     elsewhere = api.get("/api/v1/sources", headers={"Host": "evil.example"})
     assert elsewhere.status_code == 400
+
+
+def test_a_refused_sign_in_does_not_log_the_password(caplog: pytest.LogCaptureFixture) -> None:
+    def repeats(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(422, json={"detail": [{"input": json.loads(request.content)}]})
+
+    service = connect(
+        "http://service",
+        url="http://db",
+        database="bank",
+        user="root",
+        password="hunter2",
+        transport=httpx.MockTransport(repeats),
+    )
+    with pytest.raises(BackendError) as refused:
+        SparqlService(service).execute("SELECT * {}", 1000)
+    answer = client(MadeUp([REF], refused.value)).post("/api/v1/sources/bank/load", json={})
+    assert answer.json()["code"] == "SIGN_IN_REFUSED"
+    assert "SIGN_IN_REFUSED: status 422" in caplog.text
+    assert "hunter2" not in caplog.text + answer.text
+
+
+@pytest.mark.parametrize("given", ["hunter2\n", " hunter2\r\n", "hunter2"])
+def test_space_around_the_token_is_dropped(given: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: list[Any] = []
+
+    def made(**options: Any) -> httpx.Client:
+        sent.append(options)
+        return httpx.Client()
+
+    monkeypatch.setenv("CGV_FABRIC_URL", "http://fabric")
+    monkeypatch.setenv("CGV_FABRIC_TOKEN", given)
+    monkeypatch.delenv("CGV_ONTOLOGY", raising=False)
+    monkeypatch.setattr(fabric_server, "httpx", SimpleNamespace(Client=made))
+    fabric_server.from_environment()
+    assert sent[0]["headers"] == {"Authorization": "Bearer hunter2"}
+
+
+def test_a_token_that_cannot_be_sent_is_not_logged(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("CGV_FABRIC_TOKEN", "hunter2\nhunter3")
+    monkeypatch.delenv("CGV_ONTOLOGY", raising=False)
+    # The headers are looked at only once there is a connection.
+    with socket.create_server(("127.0.0.1", 0)) as listening:
+        monkeypatch.setenv("CGV_FABRIC_URL", f"http://127.0.0.1:{listening.getsockname()[1]}")
+        api = TestClient(fabric_server.from_environment(), base_url="http://localhost")
+        answer = api.get("/api/v1/sources/fabric/ontology")
+    assert answer.json()["code"] == "SOURCE_UNREACHABLE"
+    assert "Check the token" in caplog.text
+    assert "hunter" not in caplog.text + answer.text

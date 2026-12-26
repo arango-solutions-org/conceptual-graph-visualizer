@@ -27,6 +27,14 @@ def send(
         raise BackendError(
             "TIMEOUT", f"The source gave no answer within {timeout_ms / 1000:g} seconds."
         ) from error
+    except httpx.LocalProtocolError:
+        # The request could not be written. The message quotes what was wrong with it, which can
+        # be the header that holds the token, and details are logged.
+        raise BackendError(
+            "SOURCE_UNREACHABLE",
+            "The source could not be reached.",
+            detail="The request could not be written. Check the token for stray characters.",
+        ) from None
     except httpx.HTTPError as error:
         raise BackendError(
             "SOURCE_UNREACHABLE", "The source could not be reached.", detail=str(error)

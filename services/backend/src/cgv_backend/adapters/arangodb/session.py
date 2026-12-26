@@ -33,7 +33,8 @@ class _Session(httpx.Auth):
             raise BackendError(
                 "SIGN_IN_REFUSED",
                 "The source did not accept the sign-in.",
-                detail=f"{answer.status_code} {answer.text}",
+                # Details are logged, and what a service says of a sign-in can repeat the password.
+                detail=f"status {answer.status_code}",
             )
         self._token = token
         return token
