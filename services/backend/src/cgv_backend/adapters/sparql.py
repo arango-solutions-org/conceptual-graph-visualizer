@@ -50,3 +50,18 @@ def fits(value: Any, datatype: str | None) -> bool:
     if isinstance(value, (int, float)):
         return datatype in NUMBERS
     return datatype not in NUMBERS and datatype != XSD + "boolean"
+
+
+def large_number(value: Any, datatype: str | None) -> int | float | None:
+    """The number that a key given as text may stand for. Large ones come as text, since a browser
+    would change them."""
+    if not isinstance(value, str) or not re.fullmatch(
+        r"-?[0-9][0-9.e+]{15,}|-?[0-9.]+e\+[0-9]+", value
+    ):
+        return None
+    try:
+        number = json.loads(value)
+    except ValueError:
+        return None
+    large = abs(number) >= 2**53 and json.dumps(number) == value
+    return number if large and fits(number, datatype) else None

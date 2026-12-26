@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+from decimal import Decimal
 from typing import Any
 
 import httpx
@@ -16,7 +17,7 @@ XSD = "http://www.w3.org/2001/XMLSchema#"
 CRM, DOCS = "postgresql:crm", "arango:documents"
 
 
-def _concept(name: str, properties: dict[str, str | None], joined: str | None) -> dict[str, Any]:
+def concept(name: str, properties: dict[str, str | None], joined: str | None) -> dict[str, Any]:
     held = [
         {"name": p, "iri": NS + p, "datatype": t and XSD + t, "joinKey": p == joined}
         for p, t in properties.items()
@@ -24,7 +25,7 @@ def _concept(name: str, properties: dict[str, str | None], joined: str | None) -
     return {"name": name, "iri": NS + name, "mapping": {"properties": held}}
 
 
-def _link(name: str, from_: str, from_property: str, to: str, to_property: str) -> dict[str, str]:
+def link(name: str, from_: str, from_property: str, to: str, to_property: str) -> dict[str, str]:
     ends = {"from": from_, "fromProperty": from_property, "to": to, "toProperty": to_property}
     return {"relationship": name, "iri": NS + name, **ends}
 
@@ -39,12 +40,12 @@ CATALOG: dict[str, Any] = {
             "joinKeys": ["accountId"],
             "uniqueConstraints": {"Account": [["accountId"]]},
             "concepts": [
-                _concept(
+                concept(
                     "Account",
                     {"accountId": "string", "name": "string", "parentId": "string"},
                     "accountId",
                 ),
-                _concept("Contact", {"accountId": "string", "fullName": "string"}, "accountId"),
+                concept("Contact", {"accountId": "string", "fullName": "string"}, "accountId"),
             ],
         },
         {
@@ -54,7 +55,7 @@ CATALOG: dict[str, Any] = {
             "uniqueConstraints": {"Document": [["number"]]},
             # Nothing says what kinds of values this source has.
             "concepts": [
-                _concept("Document", {"number": None, "title": None, "accountId": None}, None)
+                concept("Document", {"number": None, "title": None, "accountId": None}, None)
             ],
         },
     ],
@@ -69,8 +70,8 @@ CATALOG: dict[str, Any] = {
         }
     ],
     "links": [
-        _link("parent", "Account", "parentId", "Account", "accountId"),
-        _link("about", "Document", "accountId", "Account", "accountId"),
+        link("parent", "Account", "parentId", "Account", "accountId"),
+        link("about", "Document", "accountId", "Account", "accountId"),
     ],
 }
 
@@ -84,31 +85,39 @@ CONTACTS: list[tuple[str, str | None]] = [
 DOCUMENTS = [(n, f"A-{n % 4}") for n in range(12)]
 
 
+def add(graph: Graph, kind: str, record: str, **values: Any) -> None:
+    one = URIRef(f"http://crm.example/{kind}/{record}")
+    graph.add((one, RDF.type, URIRef(NS + kind)))
+    for name, value in values.items():
+        if value is not None:
+            graph.add((one, URIRef(NS + name), Literal(value)))
+
+
 def _records() -> Graph:
     graph = Graph()
-
-    def add(kind: str, record: str, **values: Any) -> None:
-        one = URIRef(f"http://crm.example/{kind}/{record}")
-        graph.add((one, RDF.type, URIRef(NS + kind)))
-        for name, value in values.items():
-            if value is not None:
-                graph.add((one, URIRef(NS + name), Literal(value)))
-
     for key in ACCOUNTS:
-        add("Account", key, accountId=key, name=f"Company {key}", parentId=PARENTS.get(key))
+        add(graph, "Account", key, accountId=key, name=f"Company {key}", parentId=PARENTS.get(key))
     for key, account in CONTACTS:
-        add("Contact", key, accountId=account, fullName=f"Contact {key}")
+        add(graph, "Contact", key, accountId=account, fullName=f"Contact {key}")
     for number, account in DOCUMENTS:
-        add("Document", str(number), number=number, title=f"Note {number}", accountId=account)
+        note = f"Note {number}"
+        add(graph, "Document", str(number), number=number, title=note, accountId=account)
     return graph
+
+
+def _value(term: Any) -> Any:
+    value = term.toPython() if isinstance(term, Literal) else str(term)
+    if isinstance(value, Decimal):
+        return float(value)
+    return value if isinstance(value, (str, int, float)) else str(term)
 
 
 class Fabric:
     """What it was asked is in `asked`. `answers` has other answers, by a text in the question."""
 
-    def __init__(self) -> None:
-        self.catalog: dict[str, Any] = CATALOG
-        self.records = _records()
+    def __init__(self, catalog: dict[str, Any] = CATALOG, records: Graph | None = None) -> None:
+        self.catalog = catalog
+        self.records = _records() if records is None else records
         self.asked: list[str] = []
         self.catalogs = 0
         self.answers: dict[str, httpx.Response | dict[str, Any]] = {}
@@ -141,13 +150,7 @@ class Fabric:
         with self._lock:
             found: Any = self.records.query(sparql)
         rows = [
-            {
-                str(name): row[name].toPython()
-                if isinstance(row[name], Literal)
-                else str(row[name])
-                for name in found.vars
-                if row[name] is not None
-            }
+            {str(name): _value(row[name]) for name in found.vars if row[name] is not None}
             for row in found
         ]
         return httpx.Response(200, json=self._envelope(sparql, rows))
@@ -172,14 +175,23 @@ class Fabric:
         for name in re.findall(r"\?(\w+)", " ".join(re.findall(r"FILTER\((.*)\)", sparql))):
             if f" ?{name} ." not in required:
                 return f"FILTER on unbound variable ?{name}"
+        types = {
+            (concept["iri"], prop["iri"]): (prop["datatype"] or "").removeprefix(XSD)
+            for source in self.catalog["sources"]
+            for concept in source["concepts"]
+            for prop in concept["mapping"]["properties"]
+        }
+        class_of = dict(re.findall(r"\?(\w+) a <([^>]*)>", sparql))
         order = re.search(r"ORDER BY \?(\w+)", sparql)
-        if order:
-            sorted_by = re.search(rf"<([^>]*)> \?{order[1]} \.", sparql)
-            typed = {
-                prop["iri"]
-                for concept in self.catalog["sources"][0]["concepts"]
-                for prop in concept["mapping"]["properties"]
-            }
-            if f"<{NS}Document>" in sparql or not sorted_by or sorted_by[1] not in typed:
+        for entity, prop, name in re.findall(r"\?(\w+) <([^>]*)> \?(\w+) \.", sparql):
+            if entity not in class_of:  # Of a question that was written by hand, with prefixes.
+                continue
+            datatype = types.get((class_of[entity], prop))
+            if datatype is None:
+                return f"unmapped property {prop}"
+            if order and order[1] == name and datatype not in ("string", "integer", "date"):
                 return "ORDER BY"
+            text = re.search(rf'FILTER\(.*\?{name} [<=]+ "[^"]*"(\^\^)?', sparql)
+            if text and datatype == "date" and not text[1]:
+                return "a date compared with a text"
         return None

@@ -2,26 +2,47 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
-from crm import ACCOUNTS, CATALOG, CONTACTS, CRM, DOCUMENTS, NS, PARENTS, XSD, Fabric
+from crm import (
+    ACCOUNTS,
+    CATALOG,
+    CONTACTS,
+    CRM,
+    DOCUMENTS,
+    NS,
+    PARENTS,
+    XSD,
+    Fabric,
+    add,
+    concept,
+    link,
+)  # fmt: skip
 from fastapi.testclient import TestClient
+from rdflib import Graph
 
 from cgv_backend.adapters.fabric import CdfFederationAdapter, FabricService, FabricSource
+from cgv_backend.adapters.fabric.backend import _same_order
 from cgv_backend.adapters.fabric.catalog import Schema, read_catalog
 from cgv_backend.adapters.fabric.questions import Question
+from cgv_backend.app import create_app
 from cgv_backend.errors import BackendError
+from cgv_backend.projector import project_cdf_envelope
 from cgv_backend.protocol import (
     EntityLocator,
     ExpandRequest,
     GraphView,
     LoadRequest,
     OntologyRef,
+    PropertyDef,
     SourceRef,
+    SubClassEdge,
 )
 
 REF = SourceRef(
@@ -83,10 +104,8 @@ def test_the_ontology_is_what_the_catalog_says() -> None:
     assert classes["Account"].key_fields == [NS + "accountId"]
     assert classes["Contact"].key_fields is None
     assert classes["Party"].abstract
-    assert {(e.sub_class, e.super_class) for e in ontology.sub_class_edges} == {
-        (NS + "Account", NS + "Party"),
-        (NS + "Contact", NS + "Party"),
-    }
+    # That both are parties does not make an account and a contact with one number the same.
+    assert ontology.sub_class_edges == []
     held = {p.label: p for p in ontology.properties}
     assert held["about"].kind == "object" and held["about"].range == [NS + "Account"]
     # One source gives its datatype and the other does not.
@@ -211,6 +230,8 @@ def test_the_classes_with_their_counts_and_relationships() -> None:
         (e.source.removeprefix(NS), e.target.removeprefix(NS)) for e in view.edges if e.synthetic
     }
     assert ends == {("Account", "Account"), ("Contact", "Account"), ("Document", "Account")}
+    below = {e.source.removeprefix(NS) for e in view.edges if e.target == NS + "Party"}
+    assert below == {"Account", "Contact"}
 
 
 # Expanding.
@@ -349,6 +370,181 @@ def test_a_value_stays_inside_its_quotes() -> None:
     assert filtered("size", "9007199254740993") == "(?a1 = 9007199254740993)"
     assert filtered("size", "nan") == '(?a1 = "nan")'
     assert filtered("size", "1) || (1 = 1") == '(?a1 = "1) || (1 = 1")'
+
+
+# Other catalogs.
+
+
+def made_up(
+    sources: list[tuple[str, dict[str, dict[str, str | None]], dict[str, str]]],
+    links: Iterable[dict[str, str]] = (),
+    parent: tuple[str, ...] = (),
+) -> tuple[Fabric, Graph]:
+    """A fabric with these classes per source, and their keys."""
+    records = Graph()
+    catalog = {
+        "conceptBase": NS,
+        "contentHash": "one",
+        "sources": [
+            {
+                "sourceId": source,
+                "uniqueConstraints": {name: [[key]] for name, key in keys.items()},
+                "concepts": [concept(name, held, None) for name, held in classes.items()],
+            }
+            for source, classes, keys in sources
+        ],
+        "parents": [
+            {
+                "name": "Customer",
+                "iri": NS + "Customer",
+                "contributors": [{"concept": name} for name in parent],
+            }
+        ]
+        if parent
+        else [],
+        "links": list(links),
+    }
+    return Fabric(catalog, records), records
+
+
+def two_sources() -> Fabric:
+    held: dict[str, str | None] = {"id": "string"}
+    order: dict[str, str | None] = {"id": "string", "of": "string"}
+    fabric, records = made_up(
+        [
+            ("a:one", {"Buyer": held, "Order": order}, {"Buyer": "id", "Order": "id"}),
+            ("b:two", {"Caller": held, "Call": order}, {"Caller": "id", "Call": "id"}),
+        ],
+        [link("placed", "Order", "of", "Buyer", "id"), link("made", "Call", "of", "Caller", "id")],
+        ("Buyer", "Caller"),
+    )
+    add(records, "Buyer", "7", id="C-7")
+    add(records, "Caller", "7", id="C-7")
+    add(records, "Order", "1", id="O-1", of="C-7")
+    add(records, "Call", "1", id="P-1", of="C-7")
+    return fabric
+
+
+def test_the_same_key_in_two_sources_is_two_entities() -> None:
+    view = adapter(two_sources()).load_subgraph(REF, LoadRequest())
+    assert len(view.nodes) == 4 and len(view.edges) == 2
+
+
+def test_one_entity_that_two_sources_have_is_expanded_in_both() -> None:
+    fabric = two_sources()
+    ontology = adapter(fabric).get_ontology(REF)
+    same = [SubClassEdge(subClass=NS + c, superClass=NS + "Customer") for c in ("Buyer", "Caller")]
+    ontology = ontology.model_copy(update={"sub_class_edges": same})
+    asked = CdfFederationAdapter([FabricSource(REF, FabricService(fabric.client()), ontology)])
+    view = asked.load_subgraph(REF, LoadRequest())
+    assert len(view.nodes) == 3 and len(view.edges) == 2
+    [seed] = [n for n in view.nodes if (n.attributes or {}).get(NS + "id") == "C-7"]
+    assert seed.locator is not None
+    grown = asked.expand_nodes(REF, ExpandRequest(seeds=[seed.locator], seedIds=[seed.id]))
+    assert {e.id for e in grown.edges} == {e.id for e in view.edges}
+
+
+@pytest.mark.parametrize("datatype", ["date", "decimal", "dateTime", "integer", None])
+def test_keys_of_each_kind(datatype: str | None) -> None:
+    held: dict[str, str | None] = {"key": datatype, "next": datatype}
+    fabric, records = made_up(
+        [("a:one", {"Day": held}, {"Day": "key"})], [link("then", "Day", "next", "Day", "key")]
+    )
+    kinds: dict[str | None, Callable[[int], Any]] = {
+        "date": lambda n: date(2026, 1, n),
+        "dateTime": lambda n: datetime(2026, 1, n, tzinfo=UTC),
+        "decimal": lambda n: Decimal(f"{n}.5"),
+    }
+    make = kinds.get(datatype, lambda n: 2**53 + 2 * n + 1)
+    for n in range(1, 6):
+        add(records, "Day", str(n), key=make(n), next=make(n + 1))
+    client = TestClient(create_app(backend_for=lambda: adapter(fabric)))
+    for limit in (3, 10):
+        body = client.post("/api/v1/sources/fabric/load", json={"limit": limit}).json()
+        assert len(body["nodes"]) == min(limit, 5) and not body["meta"].get("partial")
+        if limit == 10 or datatype in ("date", "integer"):
+            assert len(body["edges"]) == min(limit, 5) - 1
+    for node in body["nodes"]:
+        # As a browser sends it back.
+        seed = {"seeds": [node["locator"]], "seedIds": [node["id"]]}
+        answer = client.post("/api/v1/sources/fabric/expand", json=seed)
+        assert answer.status_code == 200 and answer.json()["edges"], answer.text
+
+
+def test_an_instance_without_what_its_class_is_sorted_by_keeps_its_relationships() -> None:
+    note: dict[str, str | None] = {"about": "string", "owner": "string"}
+    fabric, records = made_up(
+        [
+            (
+                "a:one",
+                {"Firm": {"id": "string"}, "Person": {"id": "string"}, "Note": note},
+                {"Firm": "id", "Person": "id"},
+            )
+        ],
+        [
+            link("about1", "Note", "about", "Firm", "id"),
+            link("owner1", "Note", "owner", "Person", "id"),
+        ],
+    )
+    add(records, "Firm", "1", id="F-1")
+    add(records, "Person", "1", id="P-1")
+    for n in range(4):
+        add(records, "Note", str(n), about="F-1" if n > 1 else None, owner="P-1")
+    view = adapter(fabric).load_subgraph(REF, LoadRequest(limit=5))
+    notes = [n for n in view.nodes if n.primary_class == NS + "Note"]
+    assert len(notes) == 3
+    assert sum(e.property == NS + "owner1" for e in view.edges) == 3
+
+
+def test_links_with_one_name_relate_only_the_classes_they_say() -> None:
+    held: dict[str, str | None] = {"id": "string", "by": "string"}
+    fabric, _ = made_up(
+        [("a:one", {c: held for c in "ABCD"}, {c: "id" for c in "ABCD"})],
+        [link("owner", "A", "by", "B", "id"), link("owner", "C", "by", "D", "id")],
+    )
+    request = LoadRequest(abstractionLevel="classSummary")
+    view = adapter(fabric).load_subgraph(REF, request)
+    ends = {(e.source[-1], e.target[-1]) for e in view.edges}
+    assert ends == {("A", "B"), ("C", "D")} and all(e.synthetic for e in view.edges)
+
+
+def test_what_the_catalog_leaves_out_is_not_asked_for() -> None:
+    fabric = Fabric()
+    ontology = adapter(fabric).get_ontology(REF)
+    withheld = PropertyDef(
+        iri=NS + "salary", label="salary", kind="datatype", domain=[NS + "Account"], range=[]
+    )
+    ontology = ontology.model_copy(update={"properties": [*ontology.properties, withheld]})
+    asked = CdfFederationAdapter([FabricSource(REF, FabricService(fabric.client()), ontology)])
+    assert related(asked.load_subgraph(REF, LoadRequest())) == ALL
+    assert not any("salary" in question for question in fabric.asked)
+
+
+def test_only_rows_about_what_is_shown_are_projected(monkeypatch: pytest.MonkeyPatch) -> None:
+    rows: list[int] = []
+
+    def project(ontology: Any, envelopes: Any, **given: Any) -> Any:
+        rows.append(sum(len(one["bindings"]) for one in envelopes))
+        return project_cdf_envelope(ontology, envelopes, **given)
+
+    monkeypatch.setattr("cgv_backend.adapters.fabric.backend.project_cdf_envelope", project)
+    view = adapter(Fabric()).load_subgraph(REF, LoadRequest(limit=3))
+    assert rows[-1] == len(view.nodes) + len(view.edges)
+
+
+@pytest.mark.parametrize(
+    ("values", "same"),
+    [
+        (["A-1", "A-10", "B-2"], True),
+        (["9f2c", "a01b"], True),
+        ([3, 20], True),
+        (["Z1", "a1"], False),
+        (["a-1", "ab1"], False),
+        (["zoe", "\u00e9mile"], False),
+    ],
+)
+def test_text_that_every_source_sorts_alike(values: list[Any], same: bool) -> None:
+    assert _same_order(values) is same
 
 
 # Over HTTP.

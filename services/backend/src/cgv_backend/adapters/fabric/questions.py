@@ -11,7 +11,7 @@ from collections.abc import Collection
 from typing import Any
 
 from cgv_backend.adapters.fabric.catalog import Relationship, Schema
-from cgv_backend.adapters.sparql import NUMBERS, iri, literal
+from cgv_backend.adapters.sparql import NUMBERS, XSD, iri, literal
 
 _NUMBER = re.compile(r"[-+]?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?")
 
@@ -55,6 +55,10 @@ class Question:
                 self._where.append(triple)
         return name
 
+    def column(self, entity: str, property_iri: str) -> str | None:
+        """The variable of a property, if it is asked for."""
+        return self._values.get((entity, property_iri))
+
     def attributes(self, entity: str) -> None:
         for attribute in self._schema.attributes(self._classes[entity]):
             self.value(entity, attribute, optional=True)
@@ -76,8 +80,8 @@ class Question:
 
     def compare(self, entity: str, property_iri: str, sign: str, value: Any) -> None:
         name = self.value(entity, property_iri)
-        text = literal(value)
         datatype = self._schema.datatype(self._classes[entity], property_iri)
+        text = literal(value, datatype)
         if isinstance(value, str) and datatype in NUMBERS:
             # A large number comes as text, since a browser would change it.
             text = value if _NUMBER.fullmatch(value) else text
@@ -100,6 +104,10 @@ def count(class_iri: str) -> str:
     return f"SELECT (COUNT(?a) AS ?n) WHERE {{ ?a a {iri(class_iri)} }}"
 
 
+# What a fabric can put in order.
+_SORTED = {XSD + name for name in ("string", "integer", "date")}
+
+
 def sort_key(schema: Schema, class_iri: str, among: Collection[str]) -> str | None:
     """What to list a class by, so that the first of it are the same each time: its key. Without
     one, what relates it to the other classes, so that what is listed is related."""
@@ -107,4 +115,4 @@ def sort_key(schema: Schema, class_iri: str, among: Collection[str]) -> str | No
     wanted = keys if len(keys) == 1 else []
     if not keys:
         wanted = [r.by.from_property for r in schema.between(class_iri, among) if r.by is not None]
-    return next((key for key in wanted if schema.datatype(class_iri, key)), None)
+    return next((key for key in wanted if schema.datatype(class_iri, key) in _SORTED), None)

@@ -996,6 +996,18 @@
     "name": "widen: without a declared key the entity itself is selected"
   },
   {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT ?s ?t { ?t a c:Ticket ; c:severity ?s }\",\"added\":[\"t\"],\"refusal\":null}}",
+    "name": "widen: with one more column all rows are asked for"
+  },
+  {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT DISTINCT ?k { ?a a c:Account ; c:accountId ?k }\",\"added\":[],\"refusal\":null}}",
+    "name": "widen: with no more columns the rows stay distinct"
+  },
+  {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT ?n ?a_accountId ?d { OPTIONAL { ?d c:about ?a } ?a <urn:arango-sparql:concept#accountId> ?a_accountId . ?a a c:Account ; c:accountName ?n }\",\"added\":[\"a_accountId\",\"d\"],\"refusal\":null}}",
+    "name": "widen: a key is not asked for in an optional part that only mentions the entity"
+  },
+  {
     "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT ?region (COUNT(?d) AS ?n) WHERE { ?a a c:Account ; c:region ?region ; c:accountId ?k . ?d a c:Document ; c:accountId ?k } GROUP BY ?region\",\"added\":[],\"refusal\":null}}",
     "name": "widen: a count stays as it is"
   },

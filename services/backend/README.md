@@ -75,6 +75,9 @@ view = backend.ask_question(crm, "Which accounts have documents?")
 - The ontology is read from the fabric's catalog, which does not say what an entity is called.
   Pass an `OntologyModel` as `ontology` to add `labelProperty`, and keys that the catalog lacks.
 - A class without a key can be drawn, but not expanded.
+- Classes under one parent in the catalog keep ids of their own. If two sources number the same
+  things alike, say so with subclass edges in `ontology`: then they are one node.
+- The fabric has a time limit of its own. A longer one here has no effect.
 - A question that selects only names is asked with the keys that it lacks. One that cannot be drawn
   is not asked, and `meta.refusal` says why. It takes no parameters.
 - One request asks the fabric at most 50 questions, four at a time. What is left out then counts as

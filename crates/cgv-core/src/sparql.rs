@@ -46,24 +46,34 @@ pub struct Query {
     pub grouped: bool,
     /// Where in the text, by its characters, a further column goes.
     columns_end: usize,
-    /// Where each statement starts, and the variables in it.
-    statements: Vec<(usize, BTreeSet<String>)>,
+    /// From where to where in the text it asks for distinct rows.
+    distinct: Option<(usize, usize)>,
+    /// Where each statement starts, how many OPTIONALs it is within, and the variables in it.
+    statements: Vec<(usize, usize, BTreeSet<String>)>,
 }
 
 impl Query {
-    /// The query with these columns, and with these triples of a variable beside what it says of it.
+    /// The query with these columns, and with these triples of a variable beside what it says of it,
+    /// where possible outside an OPTIONAL. With more columns other rows are distinct, and a source may
+    /// be unable to compare the new ones, so all rows are asked for.
     pub fn with(&self, text: &str, columns: &[String], triples: &[(String, String)]) -> String {
         let mut added: BTreeMap<usize, String> = BTreeMap::new();
         if self.selected.is_some() {
             added.insert(self.columns_end, columns.iter().map(|name| format!("?{name} ")).collect());
         }
         for (variable, triple) in triples {
-            if let Some((at, _)) = self.statements.iter().find(|(_, names)| names.contains(variable)) {
+            let about = self.statements.iter().filter(|(.., names)| names.contains(variable));
+            if let Some((at, ..)) = about.min_by_key(|(_, within, _)| within) {
                 added.entry(*at).or_default().push_str(triple);
             }
         }
+        let more = !columns.is_empty() || !triples.is_empty();
+        let distinct = self.distinct.filter(|_| more).unwrap_or_default();
         let mut out = String::new();
         for (i, c) in text.chars().enumerate() {
+            if (distinct.0..distinct.1).contains(&i) {
+                continue;
+            }
             if let Some(more) = added.get(&i) {
                 out.push_str(more);
             }
@@ -80,7 +90,7 @@ impl Query {
             _ => None,
         });
         let equal = self.equal.iter().flat_map(|e| [e.left.as_str(), e.right.as_str()]);
-        let within = self.statements.iter().flat_map(|(_, names)| names).chain(self.selected.iter().flatten());
+        let within = self.statements.iter().flat_map(|(.., names)| names).chain(self.selected.iter().flatten());
         named.chain(equal).chain(within.map(String::as_str)).collect()
     }
 }
@@ -288,6 +298,8 @@ struct Parser {
     parts: Vec<Part>,
     blanks: usize,
     depth: usize,
+    /// How many OPTIONALs this is within.
+    optionals: usize,
 }
 
 impl Parser {
@@ -361,6 +373,10 @@ impl Parser {
         }
         if !self.word("SELECT") {
             return Err("something else than SELECT".to_string());
+        }
+        let from = self.at;
+        if self.word("DISTINCT") || self.word("REDUCED") {
+            self.query.distinct = self.starts.get(self.at).map(|to| (self.starts[from], *to));
         }
         self.query.selected = self.columns()?;
         self.group()?;
@@ -519,7 +535,9 @@ impl Parser {
     fn optional(&mut self) -> Result<(), String> {
         let sizes = |parser: &Self| (parser.query.triples.len(), parser.query.equal.len(), parser.uses.len());
         let from = sizes(self);
+        self.optionals += 1;
         self.group()?;
+        self.optionals -= 1;
         let to = sizes(self);
         self.parts.push(Part { triples: (from.0, to.0), equal: (from.1, to.1), uses: (from.2, to.2) });
         Ok(())
@@ -530,7 +548,8 @@ impl Parser {
         self.statement()?;
         let uses = self.uses.len();
         self.note(from);
-        self.query.statements.push((self.starts[from], self.uses[uses..].iter().cloned().collect()));
+        let names = self.uses[uses..].iter().cloned().collect();
+        self.query.statements.push((self.starts[from], self.optionals, names));
         Ok(())
     }
 
@@ -751,6 +770,7 @@ pub fn read(text: &str) -> Result<Query, String> {
         parts: Vec::new(),
         blanks: 0,
         depth: 0,
+        optionals: 0,
     };
     parser.select()
 }

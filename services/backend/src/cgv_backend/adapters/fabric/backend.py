@@ -7,16 +7,19 @@ relates are the Rust core's to say.
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Collection, Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from itertools import zip_longest
 from typing import Any
 
 from cgv_backend.adapters.fabric.catalog import Relationship, Schema, read_catalog
 from cgv_backend.adapters.fabric.questions import Question, count, sort_key
 from cgv_backend.adapters.fabric.service import FabricService
+from cgv_backend.adapters.sparql import large_number
 from cgv_backend.errors import BackendError
 from cgv_backend.identity import mint_conceptual_edge_id, mint_conceptual_id
 from cgv_backend.projector import FabricProjection, project_cdf_envelope, widen_fabric_query
@@ -26,7 +29,6 @@ from cgv_backend.protocol import (
     EntityLocator,
     ExpandRequest,
     GraphEdge,
-    GraphNode,
     GraphView,
     GraphViewMeta,
     LoadRequest,
@@ -35,7 +37,7 @@ from cgv_backend.protocol import (
     SourceRef,
     TruncationInfo,
 )
-from cgv_backend.summary import class_summary, identity_keys
+from cgv_backend.summary import class_summary
 
 # Rows taken from a question about a relationship.
 ROWS = 10_000
@@ -43,6 +45,9 @@ ROWS = 10_000
 # may ask, and how many at once. What is left out then counts as truncated.
 QUESTIONS = 50
 AT_ONCE = PERFORMANCE_BUDGETS["max_concurrent_queries_per_session"]
+# Rows to draw of all answers together, well below what the core takes. A row of an expansion has
+# one new entity.
+DRAWN = 40_000
 
 
 @dataclass
@@ -64,6 +69,8 @@ class _Asked:
 
     question: Question
     limit: int
+    # The entities it is about, by their variable: their classes.
+    entities: dict[str, str] = field(default_factory=dict)
     envelope: dict[str, Any] | None = None
     cut: bool = False
 
@@ -87,10 +94,25 @@ class _Listing:
     by: tuple[str, str] | None
 
     def last(self) -> Any:
-        """Where it stopped. Nothing, if it has all of them or no order."""
+        """Where it stopped. Nothing, if it has all of them, or no order that its source shares."""
         if self.by is None or not self.asked.cut or not self.asked.rows:
             return None
-        return self.asked.rows[-1].get(self.by[1])
+        values = [row.get(self.by[1]) for row in self.asked.rows]
+        return values[-1] if _same_order(values) else None
+
+
+def _same_order(values: Sequence[Any]) -> bool:
+    """Whether these are in one order wherever they are sorted. The fabric sorts text by its
+    characters, and a source may by the rules of a language: with a and B it depends."""
+    texts = [value for value in values if isinstance(value, str)]
+    if not all(re.fullmatch("[ -~]*", text) for text in texts):
+        return False
+    joined = "".join(texts)
+    if joined != joined.lower() and joined != joined.upper():
+        return False
+    # Some pass over what is not a letter or digit, unless it is at the same place in all.
+    marks = [{c if not c.isalnum() else "" for c in at if c} for at in zip_longest(*texts)]
+    return all(len(found) == 1 for found in marks)
 
 
 @dataclass
@@ -113,6 +135,7 @@ class _Gathering:
     failed: set[str] = field(default_factory=set)
     # Whether the fabric may hold something else than its catalog said.
     stale: bool = False
+    _ids: dict[str, str] = field(default_factory=dict)
 
     def left_ms(self) -> int:
         left = int((self.ends - time.monotonic()) * 1000)
@@ -171,6 +194,24 @@ class _Gathering:
         if refusals and not self.answered:
             raise refusals[0]
 
+    def ids(self, asked: _Asked, row: dict[str, Any]) -> list[str | None]:
+        """What tells the entities of a row apart. Nothing for one that the row does not identify."""
+        out: list[str | None] = []
+        for name, class_iri in asked.entities.items():
+            rule = self.schema.rule(class_iri)
+            if not rule.keys:
+                out.append(row.get(name))
+                continue
+            values = {key: row.get(asked.question.column(name, key) or "") for key in rule.keys}
+            if not all(isinstance(value, (str, int, float)) for value in values.values()):
+                out.append(None)
+                continue
+            text = repr((rule.root_class, values))
+            if text not in self._ids:
+                self._ids[text] = mint_conceptual_id(rule.root_class, rule.keys, values)[0]
+            out.append(self._ids[text])
+        return out
+
     def project(self, asked: Iterable[_Asked] | None = None) -> FabricProjection:
         chosen = self.answered if asked is None else asked
         envelopes = [this.envelope for this in chosen if this.envelope is not None]
@@ -191,7 +232,7 @@ class _Gathering:
         column = question.ordered("a", by) if by is not None else None
         question.attributes("a")
         order = (by, column) if by is not None and column is not None else None
-        return _Listing(class_iri, _Asked(question, limit), order)
+        return _Listing(class_iri, _Asked(question, limit, {"a": class_iri}), order)
 
     def between(self, listings: Sequence[_Listing]) -> list[_Asked]:
         """What relates the instances of some listings."""
@@ -203,13 +244,15 @@ class _Gathering:
                 question.entity("a", how.source)
                 question.entity("b", how.target)
                 question.related("a", "b", how)
-                for name, class_iri in (("a", how.source), ("b", how.target)):
-                    # Past the last one that is listed there is nothing to relate.
+                ends = {"a": how.source, "b": how.target}
+                for name, class_iri in ends.items():
+                    # Past the last one that is listed there is nothing to relate. What the question
+                    # does not ask for anyway stays out: not every instance has it.
                     one = shown[class_iri]
                     last = one.last()
-                    if one.by is not None and last is not None:
+                    if one.by and last is not None and question.column(name, one.by[0]):
                         question.compare(name, one.by[0], "<=", last)
-                asked.append(_Asked(question, ROWS))
+                asked.append(_Asked(question, ROWS, ends))
         return asked
 
     def about(self, locator: EntityLocator, class_iri: str) -> _Asked:
@@ -297,11 +340,13 @@ class CdfFederationAdapter:
 
     def _schema(self, source: FabricSource, timeout_ms: int) -> Schema:
         key = (source.ref.source_id, source.ref.tenant_id)
-        if key not in self._schemas:
+        # Read once: another request may forget it at any time.
+        schema = self._schemas.get(key)
+        if schema is None:
             catalog = source.service.catalog(timeout_ms)
             read = read_catalog(catalog, source.ref.ontology_ref)
-            self._schemas[key] = Schema(catalog, source.ontology or read)
-        return self._schemas[key]
+            schema = self._schemas[key] = Schema(catalog, source.ontology or read)
+        return schema
 
     @contextmanager
     def _gather(self, ref: SourceRef, timeout_ms: int) -> Iterator[_Gathering]:
@@ -340,6 +385,15 @@ class CdfFederationAdapter:
         chosen = {node.id for node in gathering.project().nodes}
         related = gathering.between(listings)
         gathering.ask(related)
+        # Only what relates two of them. All the rows could be more than can be drawn.
+        listed = {
+            i for one in listings for row in one.asked.rows for i in gathering.ids(one.asked, row)
+        }
+        listed.discard(None)
+        for asked in related:
+            if asked.envelope is not None:
+                rows = [row for row in asked.rows if listed.issuperset(gathering.ids(asked, row))]
+                asked.envelope["bindings"] = rows
         return _only(gathering.project(), chosen, gathering)
 
     def _summary(self, gathering: _Gathering, class_iris: list[str] | None) -> GraphView:
@@ -371,10 +425,13 @@ class CdfFederationAdapter:
             else c
             for c in schema.ontology.classes
         ]
-        view = class_summary(schema.ontology.model_copy(update={"classes": classes}), only)
+        update = {"classes": classes, "sub_class_edges": schema.edges}
+        view = class_summary(schema.ontology.model_copy(update=update), only)
         labels = {p.iri: p.label for p in schema.ontology.properties}
         shown = {node.id for node in view.nodes}
-        edges = {edge.id: edge for edge in view.edges}
+        # Of links with one name, the ontology does not say which class goes with which. They do.
+        linked = {relation.property for relation in schema.relations}
+        edges = {edge.id: edge for edge in view.edges if edge.property not in linked}
         for relation in schema.relations:
             ends = (relation.from_class, relation.to_class)
             if shown.issuperset(ends):
@@ -400,7 +457,7 @@ class CdfFederationAdapter:
         seeds = {}
         for locator in request.seeds:
             schema.check_class(locator.class_iri)
-            rule = identity_keys(schema.ontology, locator.class_iri)
+            rule = schema.rule(locator.class_iri)
             minted, kind = mint_conceptual_id(
                 rule.root_class, rule.keys, locator.keys, tenant_id=ref.tenant_id
             )
@@ -429,11 +486,16 @@ class CdfFederationAdapter:
                 )
 
     @staticmethod
-    def _asked_as(schema: Schema, locator: EntityLocator, node: GraphNode | None) -> list[str]:
-        """The classes to ask for to find one entity: its own, if an answer has already told."""
-        own = node.primary_class if node is not None else None
-        classes = [own] if own in schema.held else schema.askable([locator.class_iri])
-        return [c for c in classes if c and set(schema.keys(c)) == set(locator.keys)]
+    def _readings(schema: Schema, class_iri: str, locator: EntityLocator) -> list[EntityLocator]:
+        """The keys as they came. If the catalog does not say whether a large number that came as
+        text is one, also as a number."""
+        out = [locator]
+        for key, value in locator.keys.items():
+            number = large_number(value, None)
+            if number is not None and schema.datatype(class_iri, key) is None:
+                keys = [one.keys | {key: number} for one in out]
+                out += [locator.model_copy(update={"keys": each}) for each in keys]
+        return out
 
     def expand_nodes(self, source: SourceRef, request: ExpandRequest) -> GraphView:
         """The seeds and their neighbours. Past the limit, the nearest ones stay."""
@@ -448,9 +510,10 @@ class CdfFederationAdapter:
         self._check_properties(schema, request.property_iris)
         gathering.ask(
             [
-                gathering.about(locator, class_iri)
+                gathering.about(reading, class_iri)
                 for locator in seeds.values()
-                for class_iri in self._asked_as(schema, locator, None)
+                for class_iri in schema.alike(locator.class_iri)
+                for reading in self._readings(schema, class_iri, locator)
             ]
         )
         view = gathering.project()
@@ -463,23 +526,26 @@ class CdfFederationAdapter:
             raise BackendError("NODE_NOT_FOUND", "The source does not have this node any more.")
         gathering.missing = not seeds.keys() <= known.keys()
         chosen: set[str] = set()
-        frontier = [(locator, known[i]) for i, locator in seeds.items() if i in known]
+        # As the source has their keys, not as they came.
+        frontier = [known[i].locator or seed for i, seed in seeds.items() if i in known]
         for _ in range(request.hops):
             asked = [
                 gathering.neighbours(locator, how, request.limit, outward=outward)
-                for locator, node in frontier
-                for class_iri in self._asked_as(schema, locator, node)
+                for locator in frontier
+                for class_iri in schema.alike(locator.class_iri)
                 for outward in (True, False)
                 if request.direction != ("in" if outward else "out")
                 for how in self._followed(schema, class_iri, request.property_iris, outward=outward)
             ]
             gathering.ask(asked)
+            for one in gathering.answered:
+                one.keep(DRAWN // len(gathering.answered))
             nodes = gathering.project().nodes
             new = [node for node in nodes if node.id not in seeds and node.id not in chosen]
             room = request.limit - len(chosen)
             gathering.more = gathering.more or len(new) > room
             chosen |= {node.id for node in new[:room]}
-            frontier = [(node.locator, node) for node in new[:room] if node.locator is not None]
+            frontier = [node.locator for node in new[:room] if node.locator is not None]
             if gathering.more or not frontier:
                 break
         return _only(gathering.project(), seeds.keys() | chosen, gathering)

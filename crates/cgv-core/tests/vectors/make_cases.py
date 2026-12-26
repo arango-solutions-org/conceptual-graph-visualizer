@@ -1178,6 +1178,12 @@ widen("with every column selected only the key is asked for", "SELECT * { ?a a c
 widen("a name that is taken is not used again", "SELECT ?n { ?a a c:Account ; c:accountName ?n ; c:region ?a_accountId }",
       f"SELECT ?n ?a_accountId_ {{ ?a {IRI('accountId')} ?a_accountId_ . ?a a c:Account ; c:accountName ?n ; c:region ?a_accountId }}", ["a_accountId_"])
 widen("without a declared key the entity itself is selected", "SELECT ?s { ?t a c:Ticket ; c:severity ?s }", "SELECT ?s ?t { ?t a c:Ticket ; c:severity ?s }", ["t"])
+widen("with one more column all rows are asked for", "SELECT DISTINCT ?s { ?t a c:Ticket ; c:severity ?s }", "SELECT ?s ?t { ?t a c:Ticket ; c:severity ?s }", ["t"])
+widen("with no more columns the rows stay distinct", "SELECT DISTINCT ?k { ?a a c:Account ; c:accountId ?k }",
+      "SELECT DISTINCT ?k { ?a a c:Account ; c:accountId ?k }", [])
+widen("a key is not asked for in an optional part that only mentions the entity",
+      "SELECT ?n { OPTIONAL { ?d c:about ?a } ?a a c:Account ; c:accountName ?n }",
+      f"SELECT ?n ?a_accountId ?d {{ OPTIONAL {{ ?d c:about ?a }} ?a {IRI('accountId')} ?a_accountId . ?a a c:Account ; c:accountName ?n }}", ["a_accountId", "d"])
 COUNTED = "SELECT ?region (COUNT(?d) AS ?n) WHERE { ?a a c:Account ; c:region ?region ; c:accountId ?k . ?d a c:Document ; c:accountId ?k } GROUP BY ?region"
 widen("a count stays as it is", COUNTED, COUNTED, [])
 UNIONED = "SELECT ?k { { ?a c:accountId ?k } UNION { ?b c:region ?k } }"

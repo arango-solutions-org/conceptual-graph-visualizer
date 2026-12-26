@@ -15,7 +15,7 @@ from cgv_backend.protocol import (
     PropertyDef,
     SubClassEdge,
 )
-from cgv_backend.summary import identity_keys
+from cgv_backend.summary import IdentityKeys, identity_keys
 
 
 @dataclass
@@ -29,12 +29,15 @@ class _Held:
 
 def read_catalog(catalog: Mapping[str, Any], ref: OntologyRef) -> OntologyModel:
     """The ontology of a catalog. A class has a key if the catalog declares one to be unique, and
-    no label property, since the catalog names none."""
+    no label property, since the catalog names none.
+
+    It has no subclass edges, since ids are minted under the topmost class. That two sources have the
+    same kind of thing does not say that they number them alike.
+    """
     try:
         base = str(catalog["conceptBase"])
         classes: dict[str, ClassDef] = {}
         held: dict[str, _Held] = {}
-        edges: dict[tuple[str, str], SubClassEdge] = {}
         for source in catalog["sources"]:
             unique = source.get("uniqueConstraints") or {}
             for concept in source["concepts"]:
@@ -53,9 +56,6 @@ def read_catalog(catalog: Mapping[str, Any], ref: OntologyRef) -> OntologyModel:
             classes[parent["iri"]] = ClassDef(
                 iri=parent["iri"], label=parent["name"], abstract=True
             )
-            for one in parent["contributors"]:
-                below = base + one["concept"]
-                edges[below, parent["iri"]] = SubClassEdge(subClass=below, superClass=parent["iri"])
         properties = {
             iri: PropertyDef(
                 iri=iri,
@@ -85,7 +85,7 @@ def read_catalog(catalog: Mapping[str, Any], ref: OntologyRef) -> OntologyModel:
         return OntologyModel(
             ref=ref,
             classes=list(classes.values()),
-            subClassEdges=[e for e in edges.values() if e.sub_class in classes],
+            subClassEdges=[],
             properties=list(properties.values()),
         )
     except (KeyError, TypeError, AttributeError) as error:
@@ -104,18 +104,25 @@ class Schema:
         self.sources = {source["sourceId"] for source in catalog["sources"]}
         # The classes that a source has, and which.
         self.held: dict[str, str] = {}
-        self._types: dict[tuple[str, str], str] = {}
+        self._types: dict[tuple[str, str], str | None] = {}
         for source in catalog["sources"]:
             for concept in source["concepts"]:
                 self.held[concept["iri"]] = source["sourceId"]
                 for prop in (concept.get("mapping") or {}).get("properties") or []:
-                    if prop.get("datatype"):
-                        self._types[concept["iri"], prop["iri"]] = prop["datatype"]
+                    self._types[concept["iri"], prop["iri"]] = prop.get("datatype")
+        # What the ontology says, and which classes the catalog puts under one parent.
+        known = {(edge.sub_class, edge.super_class) for edge in ontology.sub_class_edges}
+        self.edges = list(ontology.sub_class_edges)
+        for parent in catalog.get("parents") or []:
+            for one in parent["contributors"]:
+                pair = (str(catalog["conceptBase"]) + one["concept"], parent["iri"])
+                if pair not in known and self.classes.keys() >= set(pair):
+                    self.edges.append(SubClassEdge(subClass=pair[0], superClass=pair[1]))
         self._parents: dict[str, set[str]] = {}
-        for edge in ontology.sub_class_edges:
+        for edge in self.edges:
             self._parents.setdefault(edge.sub_class, set()).add(edge.super_class)
         self.relations: list[FabricRelation] = fabric_relations(ontology, catalog)
-        self._keys: dict[str, list[str]] = {}
+        self._rules: dict[str, IdentityKeys] = {}
 
     @property
     def version(self) -> Any:
@@ -137,17 +144,26 @@ class Schema:
         within = set(wanted)
         return sorted(c for c in self.held if c in self.classes and within & self.above(c))
 
+    def rule(self, class_iri: str) -> IdentityKeys:
+        if class_iri not in self._rules:
+            self._rules[class_iri] = identity_keys(self.ontology, class_iri)
+        return self._rules[class_iri]
+
     def keys(self, class_iri: str) -> list[str]:
-        if class_iri not in self._keys:
-            self._keys[class_iri] = identity_keys(self.ontology, class_iri).keys
-        return self._keys[class_iri]
+        return self.rule(class_iri).keys
+
+    def alike(self, class_iri: str) -> list[str]:
+        """The classes that a source has whose instances can be the same entity as one of this."""
+        rule = self.rule(class_iri)
+        held = sorted(self.held.keys() & self.classes.keys())
+        return [c for c in held if self.rule(c) == rule]
 
     def attributes(self, class_iri: str) -> list[str]:
-        above = self.above(class_iri)
+        """What the catalog lists for the class. The fabric refuses a question about any other."""
         return sorted(
             p.iri
             for p in self.ontology.properties
-            if p.kind == "datatype" and above.intersection(p.domain)
+            if p.kind == "datatype" and (class_iri, p.iri) in self._types
         )
 
     def datatype(self, class_iri: str, property_iri: str) -> str | None:

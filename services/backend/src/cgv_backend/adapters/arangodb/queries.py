@@ -7,30 +7,13 @@ would. What the rows mean as a graph is then the core's to say.
 
 from __future__ import annotations
 
-import json
-import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from cgv_backend.adapters.sparql import fits, iri, literal
+from cgv_backend.adapters.sparql import fits, iri, large_number, literal
 
 RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
 Keys = Mapping[str, Any]
-
-
-def _number(value: Any, datatype: str | None) -> int | float | None:
-    """The number that a key given as text may stand for. Large ones come as text, since a browser
-    would change them."""
-    if not isinstance(value, str) or not re.fullmatch(
-        r"-?[0-9][0-9.e+]{15,}|-?[0-9.]+e\+[0-9]+", value
-    ):
-        return None
-    try:
-        number = json.loads(value)
-    except ValueError:
-        return None
-    large = abs(number) >= 2**53 and json.dumps(number) == value
-    return number if large and fits(number, datatype) else None
 
 
 def _compared(value: Any, datatype: str | None) -> str:
@@ -101,7 +84,10 @@ class Query:
             for test, group in (
                 (f"?{name}", [v for v in values if fits(v, ranges.get(key))]),
                 (f"STR(?{name})", [v for v in values if not fits(v, ranges.get(key))]),
-                (f"?{name}", [n for v in values if (n := _number(v, ranges.get(key))) is not None]),
+                (
+                    f"?{name}",
+                    [n for v in values if (n := large_number(v, ranges.get(key))) is not None],
+                ),
             ):
                 if group:
                     some = (_compared(v, ranges.get(key)) for v in group)
@@ -111,7 +97,7 @@ class Query:
             def same(name: str, value: Any, datatype: str | None) -> str:
                 held = f"?{name}" if fits(value, datatype) else f"STR(?{name})"
                 test = f"{held} = {_compared(value, datatype)}"
-                number = _number(value, datatype)
+                number = large_number(value, datatype)
                 return test if number is None else f"({test} || ?{name} = {literal(number)})"
 
             tests = [
