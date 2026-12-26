@@ -751,14 +751,18 @@ fn quadrant_offset(child: usize, half: f64) -> (f64, f64) {
 /// A body: its position and mass.
 type Body = (f64, f64, f64);
 
-fn insert(cells: &mut Vec<Cell>, idx: usize, body: usize, bodies: &[Body]) {
+/// How often a cell may be split. Halving the widest square that callers can ask for this many
+/// times leaves less than a hundredth of a unit, so only bodies at one spot are ever this deep.
+const DEEPEST: usize = 48;
+
+fn insert(cells: &mut Vec<Cell>, idx: usize, depth: usize, body: usize, bodies: &[Body]) {
     let (bx, by, bm) = bodies[body];
     if cells[idx].is_empty() {
         cells[idx].set_body(body, bx, by, bm);
         return;
     }
     if cells[idx].children.is_none() {
-        if cells[idx].half < 1.0e-3 {
+        if cells[idx].half < 1.0e-3 || depth >= DEEPEST {
             cells[idx].add_mass(bx, by, bm);
             return;
         }
@@ -773,13 +777,13 @@ fn insert(cells: &mut Vec<Cell>, idx: usize, body: usize, bodies: &[Body]) {
         cells[idx].children = Some(kids);
         if let Some(existing) = existing {
             let k = quadrant(cx, cy, bodies[existing].0, bodies[existing].1);
-            insert(cells, kids[k], existing, bodies);
+            insert(cells, kids[k], depth + 1, existing, bodies);
         }
     }
     let (cx, cy) = (cells[idx].cx, cells[idx].cy);
     cells[idx].add_mass(bx, by, bm);
     let child = cells[idx].children.expect("split")[quadrant(cx, cy, bx, by)];
-    insert(cells, child, body, bodies);
+    insert(cells, child, depth + 1, body, bodies);
 }
 
 /// Adds ForceAtlas2 repulsion, `kr * m1 * m2 / d`, to `fx` and `fy`. A cell that is small and
@@ -805,7 +809,7 @@ fn repel(x: &[f64], y: &[f64], mass: &[f64], theta: f64, fx: &mut [f64], fy: &mu
     let mut cells = vec![Cell::new(cx, cy, half)];
     let bodies: Vec<Body> = (0..n).map(|i| (x[i], y[i], mass[i])).collect();
     for body in 0..n {
-        insert(&mut cells, 0, body, &bodies);
+        insert(&mut cells, 0, 0, body, &bodies);
     }
     for i in 0..n {
         walk(&cells, 0, i, bodies[i], theta, (&mut fx[i], &mut fy[i]));
@@ -846,6 +850,15 @@ fn walk(cells: &[Cell], idx: usize, body: usize, at: Body, theta: f64, force: (&
 #[cfg(test)]
 mod tests {
     use super::{force_ticks, longest_path_depths, repel, working_layout, ForceOptions, Schedule, SCALING_RATIO, UNIT};
+
+    #[test]
+    fn bodies_at_one_spot_or_beyond_any_number_end_the_splitting() {
+        for x in [[1.0e12, 1.0e12, -1.0e12], [1.7e308, 1.7e308, -1.7e308], [f64::INFINITY, f64::INFINITY, 0.0]] {
+            let n = x.len();
+            let (mut fx, mut fy) = (vec![0.0; n], vec![0.0; n]);
+            repel(&x, &vec![0.0; n], &vec![1.0; n], 1.2, &mut fx, &mut fy);
+        }
+    }
 
     /// Two linked leaves, run long enough to come to rest. Returns their distance in
     /// ForceAtlas2 units.
