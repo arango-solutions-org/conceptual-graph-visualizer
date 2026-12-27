@@ -89,12 +89,20 @@ def test_what_is_sent_back_or_comes_from_elsewhere_may_say_more() -> None:
     assert LoadRequest(class_iris=["A"]) == LoadRequest(classIris=["A"])
 
 
-@pytest.mark.parametrize("spec", ["[" * 500 + "]" * 500, '{"a": "\\ud800"}'])
-def test_a_spec_that_the_core_cannot_read(spec: str) -> None:
+@pytest.mark.parametrize(
+    ("spec", "cause"),
+    [
+        ("[" * 500 + "]" * 500, "nested too deep"),
+        ('{"a": 1' + "0" * 400 + "}", "a number in it is too large"),
+        ('{"a": "\\ud800"}', "a text in it is not Unicode"),
+    ],
+)
+def test_a_spec_that_the_core_cannot_read(spec: str, cause: str) -> None:
     # Also without a backend.
     answer = TestClient(create_app()).post(VALIDATE, content=f'{{"spec": {spec}}}', headers=JSON)
-    status, code, _ = refusal(answer)
+    status, code, message = refusal(answer)
     assert (status, code) == (400, "INVALID_REQUEST")
+    assert cause in message
 
 
 def test_no_such_route_or_method() -> None:

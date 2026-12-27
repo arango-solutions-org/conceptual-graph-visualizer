@@ -74,8 +74,8 @@ def create_app(backend_for: Callable[..., ConceptualBackend] | None = None) -> F
         except ValueError as error:
             raise BackendError(
                 INVALID,
-                "The spec or the ontology cannot be read. It is nested too deep, or a text in it "
-                "is not Unicode.",
+                "The spec or the ontology cannot be read. It is nested too deep, a number in it is "
+                "too large, or a text in it is not Unicode.",
                 detail=str(error),
             ) from error
 
