@@ -422,6 +422,23 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
         }
     }
 
+    // A source can draw relationships that no ontology declares, so to name one is no error.
+    let unknown_relationship = |path: String, name: &str, what: &str| {
+        let (message, suggestion) = if class_set.contains(name) {
+            (format!("\"{name}\" is a class. {what} names a relationship."), None)
+        } else {
+            let message = format!("Relationship \"{name}\" is not declared in the ontology.");
+            (message, relationship_names.did_you_mean(name))
+        };
+        diag(path, "UNKNOWN_RELATIONSHIP", message, suggestion)
+    };
+    if let (Some(Value::Object(styles)), Some(_)) = (spec.pointer("/styles/relationships"), ontology) {
+        for name in styles.keys().filter(|name| !defined.contains_key(name.as_str())) {
+            let path = join("/styles/relationships", name);
+            warnings.add(|| unknown_relationship(path, name, "The key of a relationship style"));
+        }
+    }
+
     if let Some(Value::Array(rules)) = spec.pointer("/styles/rules") {
         let mut seen_ids: BTreeSet<&str> = BTreeSet::new();
         for (idx, rule) in rules.iter().enumerate() {
@@ -441,17 +458,9 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
             let rule_class = rule.get("class").and_then(Value::as_str);
             if let (Some(cls), Some(_)) = (rule_class, ontology) {
                 if of_edge {
-                    // A source can draw relationships that no ontology declares, so this is no error.
                     if !cls.is_empty() && !defined.contains_key(cls) {
-                        warnings.add(|| {
-                            let (message, suggestion) = if class_set.contains(cls) {
-                                (format!("\"{cls}\" is a class. The class of an edge rule names a relationship."), None)
-                            } else {
-                                let message = format!("Relationship \"{cls}\" is not declared in the ontology.");
-                                (message, relationship_names.did_you_mean(cls))
-                            };
-                            diag(format!("{rpath}/class"), "UNKNOWN_RELATIONSHIP", message, suggestion)
-                        });
+                        warnings
+                            .add(|| unknown_relationship(format!("{rpath}/class"), cls, "The class of an edge rule"));
                     }
                 } else if !class_set.contains(cls) {
                     errors.add(|| {
@@ -553,11 +562,16 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
 const SLOTS: [&str; 5] = ["bindings", "analytics", "composition", "layers", "describe"];
 
 /// Settings that nothing acts on: at any value, or at the one named here. What to say of them.
-const IGNORED: [(&str, Option<&str>, &str); 5] = [
+const IGNORED: [(&str, Option<&str>, &str); 6] = [
     (
         "/palette/mode",
         Some("categorical"),
         "\"categorical\" is not available in this version. Classes get tree colors.",
+    ),
+    (
+        "/styles/defaults/nodeColor",
+        None,
+        "Classes get tree colors, and \"unknownClassColor\" is for nodes without a class. Only a class in a cycle of subclasses gets this one.",
     ),
     ("/styles/defaults/partialAttributeStyle", None, NO_EFFECT),
     ("/layout/policy", Some("reflow"), "\"reflow\" is not available in this version. Nodes keep their places."),
@@ -593,6 +607,10 @@ fn without_effect(spec: &Value, warnings: &mut Report) {
         if at.is_none_or(|at| at == value) {
             ignored(path.into(), message.into(), None);
         }
+    }
+    let seed = |path: &str| spec.pointer(path).and_then(Value::as_f64).filter(|seed| seed.fract() == 0.0);
+    if seed("/palette/seed").is_some_and(|palette| seed("/layout/seed").is_some_and(|layout| layout != palette)) {
+        ignored("/palette/seed".into(), "\"layout.seed\" is used instead of this one.".into(), None);
     }
     if let Some(Value::Object(styles)) = spec.pointer("/styles/relationships") {
         for (iri, style) in styles {

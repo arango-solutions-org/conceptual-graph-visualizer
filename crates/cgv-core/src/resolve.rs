@@ -1120,6 +1120,7 @@ pub fn resolve_rows(
         let mut line_style = if edge.synthetic == Some(true) { dashed } else { solid };
         let mut opacity = 1.0f64;
         let mut status = evaluated;
+        let mut saw_partial = false;
         let mut label_attribute: Option<&str> = None;
         let property = filled(&edge.property);
 
@@ -1159,7 +1160,7 @@ pub fn resolve_rows(
             let name = rule.when.property.as_str();
             let state = attribute_state(edge.attributes.as_ref(), edge.attribute_state.as_ref(), name);
             if state == State::Partial {
-                status = partial;
+                saw_partial = true;
                 opacity = opacity.min(0.65);
                 continue;
             }
@@ -1198,6 +1199,10 @@ pub fn resolve_rows(
             if let Some(l) = filled(&apply.label_attribute) {
                 label_attribute = Some(l);
             }
+        }
+
+        if saw_partial {
+            status = partial;
         }
 
         let fallback = edge.label.as_deref().or(edge.property.as_deref()).unwrap_or("");

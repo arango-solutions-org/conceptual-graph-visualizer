@@ -164,8 +164,10 @@ property, domain mismatch, nullable `missing` policy, duplicate rule ids,
 `==` on a rule operator, non-canonical `#/controls/…` `$ref`, `fa6-solid:`
 icon prefixes, collection-prefixed class keys, and `source.` / `target.` on
 a rule property. Diagnostics carry a JSON Pointer, a stable code, and a
-suggestion where one exists. `working` ontology versions, hue-only class
-styles, and multi-parent classes warn and still validate.
+suggestion where one exists. These warn and still validate: `working`
+ontology versions, hue-only class styles, multi-parent classes, relationship
+names that the ontology does not declare, populated slots that nothing
+executes, and settings without effect.
 
 ### CGV-FR-2 — Conceptual identity
 

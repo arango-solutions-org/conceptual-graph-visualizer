@@ -128,7 +128,6 @@ for name, spec, valid in SPECS:
 cases.append({"name": "validate: unknown class passes when no ontology is given", "op": "validateSpec",
               "input": {"spec": SPECS[7][1]}, "expect": {"/ok/valid": True}})
 
-# --- canonical order -------------------------------------------------------------------
 def warns(name, change, *found):
     """A valid spec with these warnings, by code and path, in this order."""
     expect = {"/ok/valid": True, f"/ok/warnings/{len(found)}": None}
@@ -202,6 +201,26 @@ warns("edge rule on an unknown relationship", edge_rule("transferTo"), ("UNKNOWN
 cases[-1]["expect"]["/ok/warnings/0/suggestion"] = "Did you mean \"transfersTo\"?"
 warns("edge rule on a class", edge_rule("Account"), ("UNKNOWN_RELATIONSHIP", "/styles/rules/1/class"))
 
+# The key of a relationship style is matched the same way.
+def edge_style(name):
+    return lambda s: s["styles"]["relationships"].update({name: {"color": "#ff0000"}})
+
+warns("style of an unknown relationship", edge_style("transferTo"),
+      ("UNKNOWN_RELATIONSHIP", "/styles/relationships/transferTo"))
+cases[-1]["expect"]["/ok/warnings/0/suggestion"] = "Did you mean \"transfersTo\"?"
+warns("style of a relationship that is a class", edge_style("Account"),
+      ("UNKNOWN_RELATIONSHIP", "/styles/relationships/Account"))
+# A source can draw an edge for a property with a value, such as a join key.
+warns("edge rule and style on a property with a value",
+      lambda s: (edge_rule("riskScore")(s), edge_style("riskScore")(s)))
+
+warns("another seed for the palette than for the layout", lambda s: s["palette"].update(seed=7),
+      (IGNORED, "/palette/seed"))
+warns("a seed for the palette alone", lambda s: s["layout"].pop("seed"))
+warns("a default node color", lambda s: s["styles"].update(defaults={"nodeColor": "#ff0000"}),
+      (IGNORED, "/styles/defaults/nodeColor"))
+
+# --- canonical order -------------------------------------------------------------------
 def order_case(name, ids, edges, expect):
     cases.append({"name": f"order: {name}", "op": "canonicalOrder",
                   "input": {"nodes": ids, "edges": edges}, "expect": expect})
@@ -495,6 +514,20 @@ resolve("an edge rule mixes colours and marks what it could not judge",
         view={"nodes": [{"id": "n1", "label": "A", "class": "Account"}, {"id": "n2", "label": "B", "class": "Account"}],
               "edges": [{"id": id_, "source": "n1", "target": "n2", "property": "transfersTo", "attributes": attributes}
                         for id_, attributes in (("big", {"amount": 5000}), ("small", {"amount": 10}), ("unsaid", {}))]})
+
+# A value that is not loaded and one that is missing: whichever rule comes last, the status is partial.
+def unjudged(id_, property_, **missing):
+    return [{"id": f"{scope}-{id_}", "label": id_, "scope": scope, "apply": {"color": "#ff0000"},
+             "when": {"property": property_, "op": ">", "value": 1, **missing}} for scope in ("node", "edge")]
+
+UNJUDGED = {"attributes": {"tier": None}, "attributeState": {"riskScore": "partial", "tier": "null"}}
+resolve("a value that is not loaded outranks a missing one, on an edge as on a node",
+        {"/ok/nodes/n1/status": "partial", "/ok/edges/e1/status": "partial", "/ok/edges/e1/opacity": 0.65,
+         "/ok/diagnostics/missingPolicyAffectedCount": 3, "/ok/diagnostics/partialAttributeNodeCount": 1},   # n1, n2 and e1 have no tier
+        spec={"specVersion": "1.0", "id": "unjudged", "ontologyRef": GOLDEN_SPEC["ontologyRef"], "styles": {
+            "rules": unjudged("1-risk", "riskScore") + unjudged("2-tier", "tier", missing={"policy": "notEvaluated"})}},
+        view={"nodes": [{"id": "n1", "label": "A", "class": "Account", **UNJUDGED}, {"id": "n2", "label": "B"}],
+              "edges": [{"id": "e1", "source": "n1", "target": "n2", "property": "transfersTo", **UNJUDGED}]})
 
 # Size by degree: n1 has two edges, n2 and n3 one each, and n4 none. n2's own class size is
 # scaled like the default is, and n1 stops at `max`.
