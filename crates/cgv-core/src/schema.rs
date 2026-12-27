@@ -70,11 +70,13 @@ struct Found {
     bytes: usize,
     most: usize,
     most_bytes: usize,
+    /// An error was left out. A list can be full without that.
+    cut: bool,
 }
 
 impl Found {
     fn up_to(most: usize, most_bytes: usize) -> Self {
-        Self { errors: Vec::new(), bytes: 0, most, most_bytes }
+        Self { errors: Vec::new(), bytes: 0, most, most_bytes, cut: false }
     }
 
     fn is_full(&self) -> bool {
@@ -83,6 +85,7 @@ impl Found {
 
     fn add(&mut self, path: &Path, keyword: &'static str, message: String, property: Option<String>) {
         if self.is_full() {
+            self.cut = true;
             return;
         }
         let error = SchemaError { path: path.to_string(), keyword, message, property };
@@ -149,23 +152,23 @@ impl Schema {
     }
 
     /// The first errors, until there are `most` of them or their text reaches `most_bytes`, and
-    /// whether the check stopped there.
+    /// whether there were more.
     pub fn errors_up_to(&self, instance: &Value, most: usize, most_bytes: usize) -> (Vec<SchemaError>, bool) {
         let mut out = Found::up_to(most, most_bytes);
         self.check(&self.root, instance, &Path::Root, &mut out);
-        let stopped = out.is_full();
-        (out.errors, stopped)
+        (out.errors, out.cut)
     }
 
     fn is_valid(&self, schema: &Value, instance: &Value) -> bool {
-        let mut out = Found::up_to(1, usize::MAX);
+        // With room for none, the check stops at the first error.
+        let mut out = Found::up_to(0, usize::MAX);
         self.check(schema, instance, &Path::Root, &mut out);
-        out.errors.is_empty()
+        !out.cut
     }
 
     fn check(&self, schema: &Value, inst: &Value, path: &Path, out: &mut Found) {
         let Value::Object(s) = schema else { return };
-        if out.is_full() {
+        if out.cut {
             return;
         }
         let mut fail = |keyword: &'static str, message: String, property: Option<String>| {

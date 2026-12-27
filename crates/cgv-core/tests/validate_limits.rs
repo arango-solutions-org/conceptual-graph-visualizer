@@ -60,6 +60,16 @@ fn schema_errors_are_limited_too() {
 }
 
 #[test]
+fn a_list_that_is_just_full_was_not_cut() {
+    for (wrong, cut) in [(999, false), (1_000, false), (1_001, true)] {
+        let classes: Map<String, Value> = (0..wrong).map(|i| (format!("c{i}"), json!({ "size": "big" }))).collect();
+        let (result, _) = validate(&spec(json!({ "classes": classes })), None);
+        let found = codes(&result["errors"]);
+        assert_eq!((found.len(), found[0] == "DIAGNOSTICS_TRUNCATED"), (wrong.min(1_000) + usize::from(cut), cut));
+    }
+}
+
+#[test]
 fn a_wide_domain_is_not_listed_whole_for_each_rule() {
     let domain: Vec<String> = (0..5_000).map(|i| format!("urn:example:class:{i}")).collect();
     let rules: Vec<Value> = (0..900)
