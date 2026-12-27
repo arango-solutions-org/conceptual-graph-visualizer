@@ -324,7 +324,7 @@ fn schema_errors(spec: &Value, errors: &mut Report) {
     let taken: BTreeSet<String> = errors.found.iter().map(|e| e.path.clone()).collect();
     // Those at a path already taken do not count.
     let most = MAX_DIAGNOSTICS + taken.len();
-    let (found, stopped) = spec_schema().errors_up_to(spec, most, 2 * MAX_DIAGNOSTIC_BYTES);
+    let (found, cut) = spec_schema().errors_up_to(spec, most, 2 * MAX_DIAGNOSTIC_BYTES);
     let found = found.into_iter().map(|e| {
         // Missing and unexpected properties are reported at the property, not its parent.
         let path = match &e.property {
@@ -348,7 +348,7 @@ fn schema_errors(spec: &Value, errors: &mut Report) {
     for new in found.filter(|d| !taken.contains(&d.path)) {
         errors.add(|| new);
     }
-    errors.cut |= stopped;
+    errors.cut |= cut;
 }
 
 fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warnings: &mut Report) {
