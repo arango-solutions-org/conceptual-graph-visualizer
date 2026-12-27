@@ -10,7 +10,7 @@ use crate::identity::mint_conceptual_edge_id;
 use crate::ontology::{Ontology, PropertyDef};
 use crate::project::local_name;
 
-const SUB_CLASS_OF: &str = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
+pub(crate) const SUB_CLASS_OF: &str = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]

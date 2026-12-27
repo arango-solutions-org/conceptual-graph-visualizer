@@ -202,6 +202,46 @@ warns("edge rule on an unknown relationship", edge_rule("transferTo"), ("UNKNOWN
 cases[-1]["expect"]["/ok/warnings/0/suggestion"] = "Did you mean \"transfersTo\"?"
 warns("edge rule on a class", edge_rule("Account"), ("UNKNOWN_RELATIONSHIP", "/styles/rules/1/class"))
 
+def styled_relationships(s):
+    s["styles"]["relationships"].update({
+        "transferTo": {"width": 1}, "Account": {"width": 1},
+        # The core draws these itself.
+        "http://www.w3.org/2000/01/rdf-schema#subClassOf": {"width": 1}, "urn:cdf:fn#shortestPath": {"width": 1}})
+
+warns("styles of unknown relationships", styled_relationships,
+      ("UNKNOWN_RELATIONSHIP", "/styles/relationships/Account"), ("UNKNOWN_RELATIONSHIP", "/styles/relationships/transferTo"))
+cases[-1]["expect"]["/ok/warnings/1/suggestion"] = "Did you mean \"transfersTo\"?"
+
+def edge_colours(*colours):
+    """Edge rules that set, and one that mixes, these colours."""
+    def fn(s):
+        s["styles"]["rules"] = [
+            {"id": f"r{i}", "label": "R", "scope": "edge", "when": {"property": "tier", "op": "notNull"}, "apply": {"color": c}}
+            for i, c in enumerate(colours)]
+        s["styles"]["rules"].append({**s["styles"]["rules"][0], "id": "mix",
+                                     "apply": {"mode": "modulate", "modulate": {"mix": colours[-1], "amount": 0.5}}})
+    return fn
+
+UNREADABLE = "UNREADABLE_COLOR"
+warns("colours that can be read", edge_colours("#f00", "#FF0000", "semantic.bad", "semantic.edge", "#abc"))
+warns("colours that cannot be read", edge_colours("red", "bad", "ff0000", "rgb(255, 0, 0)", "#ff000080", "semantic.worse"),
+      *((UNREADABLE, f"/styles/rules/{path}") for path in (
+          "0/apply/color", "1/apply/color", "2/apply/color", "3/apply/color", "4/apply/color", "5/apply/color",
+          "6/apply/modulate/mix")))
+cases[-1]["expect"] |= {"/ok/warnings/0/suggestion": None, "/ok/warnings/1/suggestion": "Did you mean \"semantic.bad\"?",
+                        "/ok/warnings/2/suggestion": "Did you mean \"#ff0000\"?"}
+
+def colours_elsewhere(s):
+    s["palette"]["semantic"] = {"own": "#123", "good": "green", "warn": "semantic.own"}
+    s["styles"]["defaults"] = {"nodeColor": "semantic.own", "edgeColor": "grey", "unknownClassColor": ""}
+    s["styles"]["classes"]["Account"].update(color="semantic.own", borderColor="navy")
+    s["styles"]["relationships"]["transfersTo"]["color"] = "orange"
+
+warns("colours that cannot be read, outside the rules", colours_elsewhere,
+      *((UNREADABLE, path) for path in (
+          "/palette/semantic/good", "/palette/semantic/warn", "/styles/classes/Account/borderColor",
+          "/styles/defaults/edgeColor", "/styles/relationships/transfersTo/color")))
+
 def order_case(name, ids, edges, expect):
     cases.append({"name": f"order: {name}", "op": "canonicalOrder",
                   "input": {"nodes": ids, "edges": edges}, "expect": expect})
@@ -495,6 +535,30 @@ resolve("an edge rule mixes colours and marks what it could not judge",
         view={"nodes": [{"id": "n1", "label": "A", "class": "Account"}, {"id": "n2", "label": "B", "class": "Account"}],
               "edges": [{"id": id_, "source": "n1", "target": "n2", "property": "transfersTo", "attributes": attributes}
                         for id_, attributes in (("big", {"amount": 5000}), ("small", {"amount": 10}), ("unsaid", {}))]})
+
+# `#f00` is the same colour as `#ff0000` wherever it is written, and a default can be a semantic role.
+SHORT_COLOURS = {
+    "specVersion": "1.0", "id": "short", "ontologyRef": GOLDEN_SPEC["ontologyRef"],
+    "palette": {"semantic": {"own": "#00f", "bad": "#f00"}},
+    "styles": {"classes": {"Account": {"color": "#0f0", "borderColor": "semantic.own"}},
+               "relationships": {"transfersTo": {"color": "#0F0"}},
+               "defaults": {"nodeColor": "semantic.own", "edgeColor": "semantic.bad", "unknownClassColor": "#123"},
+               "rules": [{"id": id_, "label": "Mixed", "scope": scope, "when": {"property": "p", "op": "=", "value": 1},
+                          "apply": {"mode": "modulate", "modulate": {"mix": mix, "amount": 0.5}}}
+                         for id_, scope, mix in (("a", "node", "#f00"), ("b", "edge", "semantic.bad"))]},
+}
+SHORT_VIEW = {
+    "nodes": [{"id": "n1", "label": "Plain", "class": "Account"},
+              {"id": "n2", "label": "Mixed", "class": "Account", "attributes": {"p": 1}},
+              {"id": "n3", "label": "Unknown", "class": "Mystery"}],
+    "edges": [{"id": "e1", "source": "n1", "target": "n2", "property": "transfersTo", "attributes": {"p": 1}},
+              {"id": "e2", "source": "n1", "target": "n3"}]}
+resolve("short colours, and defaults that are semantic roles",
+        {"/ok/nodes/n1/color": "#00ff00", "/ok/nodes/n1/borderColor": "#0000ff", "/ok/nodes/n2/color": "#808000",
+         "/ok/nodes/n3/color": "#112233", "/ok/edges/e1/color": "#808000", "/ok/edges/e2/color": "#ff0000",
+         "/ok/legend/rules/0/color": "#ff0000", "/ok/legend/rules/1/color": "#ff0000",
+         "/ok/legend/unknownClass/color": "#112233", "/ok/legend/relationships/1/color": "#00FF00"},
+        spec=SHORT_COLOURS, view=SHORT_VIEW)
 
 # Size by degree: n1 has two edges, n2 and n3 one each, and n4 none. n2's own class size is
 # scaled like the default is, and n1 stops at `max`.

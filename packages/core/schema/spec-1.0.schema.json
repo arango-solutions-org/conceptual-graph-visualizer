@@ -49,6 +49,7 @@
     },
     "styles": {
       "type": "object",
+      "description": "Colors are written #rrggbb or #rgb, or semantic.<role> for one of palette.semantic or of the theme.",
       "additionalProperties": false,
       "properties": {
         "classes": {

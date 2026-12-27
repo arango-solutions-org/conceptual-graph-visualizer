@@ -21,7 +21,7 @@ use crate::ontology::{Ontology, OntologyIndex};
 use crate::project::{self, bound, key_rule, KeyRule, Pattern, ProjectIn, Projection, Row, Term, RDF_TYPE};
 use crate::sparql::{self, Equal, Node};
 
-const FUNCTIONS: &str = "urn:cdf:fn#";
+pub(crate) const FUNCTIONS: &str = "urn:cdf:fn#";
 /// The name that a fabric gives every source it keeps from the reader.
 const WITHHELD: &str = "withheld";
 

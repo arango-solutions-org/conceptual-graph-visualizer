@@ -12,8 +12,11 @@ use std::sync::OnceLock;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::fabric::FUNCTIONS;
 use crate::ontology::{Ontology, OntologyIndex, PropertyDef};
+use crate::palette::{self, default_semantic, Theme};
 use crate::schema::{Path, Schema};
+use crate::summary::SUB_CLASS_OF;
 
 /// The schema file the TypeScript package publishes, compiled into the binary.
 pub const SPEC_SCHEMA_JSON: &str = include_str!("../../../packages/core/schema/spec-1.0.schema.json");
@@ -377,6 +380,29 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
     }
     let index = ontology.map(OntologyIndex::new);
 
+    // A source can draw relationships that no ontology declares, so an unknown one is no error.
+    let unknown_relationship = |iri: &str, path: String, is_class: String, warnings: &mut Report| {
+        if ontology.is_none() || defined.contains_key(iri) || is_drawn_by_the_core(iri) {
+            return;
+        }
+        warnings.add(|| {
+            let (message, suggestion) = if class_set.contains(iri) {
+                (is_class, None)
+            } else {
+                let message = format!("Relationship \"{iri}\" is not declared in the ontology.");
+                (message, relationship_names.did_you_mean(iri))
+            };
+            diag(path, "UNKNOWN_RELATIONSHIP", message, suggestion)
+        });
+    };
+
+    if let Some(Value::Object(styles)) = spec.pointer("/styles/relationships") {
+        for iri in styles.keys() {
+            let is_class = format!("\"{iri}\" is a class, not a relationship.");
+            unknown_relationship(iri, join("/styles/relationships", iri), is_class, warnings);
+        }
+    }
+
     if let Some(Value::Object(classes)) = spec.pointer("/styles/classes") {
         for (iri, style) in classes {
             let path = join("/styles/classes", iri);
@@ -441,17 +467,9 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
             let rule_class = rule.get("class").and_then(Value::as_str);
             if let (Some(cls), Some(_)) = (rule_class, ontology) {
                 if of_edge {
-                    // A source can draw relationships that no ontology declares, so this is no error.
-                    if !cls.is_empty() && !defined.contains_key(cls) {
-                        warnings.add(|| {
-                            let (message, suggestion) = if class_set.contains(cls) {
-                                (format!("\"{cls}\" is a class. The class of an edge rule names a relationship."), None)
-                            } else {
-                                let message = format!("Relationship \"{cls}\" is not declared in the ontology.");
-                                (message, relationship_names.did_you_mean(cls))
-                            };
-                            diag(format!("{rpath}/class"), "UNKNOWN_RELATIONSHIP", message, suggestion)
-                        });
+                    if !cls.is_empty() {
+                        let is_class = format!("\"{cls}\" is a class. The class of an edge rule names a relationship.");
+                        unknown_relationship(cls, format!("{rpath}/class"), is_class, warnings);
                     }
                 } else if !class_set.contains(cls) {
                     errors.add(|| {
@@ -546,6 +564,66 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
                 ));
             }
         }
+    }
+}
+
+/// Relationships between classes and along computed paths. No ontology needs to declare them.
+fn is_drawn_by_the_core(relationship: &str) -> bool {
+    relationship == SUB_CLASS_OF || relationship.strip_prefix(FUNCTIONS) == Some("shortestPath")
+}
+
+/// Warns of colours that not everything which draws can read. A canvas, a legend and the mixing of
+/// colours each do something else with them.
+fn unreadable_colors(spec: &Value, warnings: &mut Report) {
+    let named = |path: &str| spec.pointer(path).and_then(Value::as_object).into_iter().flatten();
+    let own: BTreeSet<&str> = named("/palette/semantic").map(|(role, _)| role.as_str()).collect();
+    let is_role =
+        |name: &str| own.contains(name) || default_semantic(Theme::Dark).iter().any(|(role, _)| *role == name);
+
+    // A role's own colour cannot be another role.
+    let mut check = |path: String, color: Option<&Value>, may_be_role: bool| {
+        let Some(color) = color.and_then(Value::as_str) else { return };
+        let role = color.strip_prefix("semantic.").filter(|_| may_be_role);
+        if role.is_some_and(is_role) || palette::readable(color).is_some() {
+            return;
+        }
+        warnings.add(|| {
+            let (message, suggestion) = if let Some(role) = role {
+                let message = format!("There is no semantic color \"{role}\". The neutral one is used.");
+                (message, Some("Declare it in palette.semantic.".to_string()))
+            } else {
+                let suggestion = if may_be_role && is_role(color) {
+                    Some(format!("Did you mean \"semantic.{color}\"?"))
+                } else {
+                    palette::readable(&format!("#{color}")).map(|hex| format!("Did you mean \"{hex}\"?"))
+                };
+                (format!("Color \"{color}\" may be drawn as another, or not at all. Write it as \"#rrggbb\" or \"#rgb\"."), suggestion)
+            };
+            diag(path, "UNREADABLE_COLOR", message, suggestion)
+        });
+    };
+    // An empty one of these is as good as none.
+    let set = |value: &&Value| value.as_str() != Some("");
+
+    for (role, color) in named("/palette/semantic") {
+        check(join("/palette/semantic", role), Some(color), false);
+    }
+    for (field, color) in named("/styles/defaults").filter(|(field, _)| field.ends_with("Color")) {
+        check(join("/styles/defaults", field), Some(color).filter(set), true);
+    }
+    for styles in ["/styles/classes", "/styles/relationships"] {
+        for (iri, style) in named(styles) {
+            for field in ["color", "borderColor"] {
+                check(join(styles, iri) + "/" + field, style.get(field).filter(set), true);
+            }
+        }
+    }
+    for (i, rule) in spec.pointer("/styles/rules").and_then(Value::as_array).into_iter().flatten().enumerate() {
+        let Some(apply) = rule.get("apply") else { continue };
+        for field in ["color", "borderColor"] {
+            check(format!("/styles/rules/{i}/apply/{field}"), apply.get(field).filter(set), true);
+        }
+        check(format!("/styles/rules/{i}/apply/modulate/mix"), apply.pointer("/modulate/mix"), true);
     }
 }
 
@@ -671,6 +749,7 @@ pub fn validate_spec(spec: &Value, ontology: Option<&Ontology>) -> ValidationRes
     schema_errors(spec, &mut errors);
     // First, so that no other warnings leave these out.
     without_effect(spec, &mut warnings);
+    unreadable_colors(spec, &mut warnings);
     semantic(spec, ontology, &mut errors, &mut warnings);
 
     let errors = errors.into_sorted();
