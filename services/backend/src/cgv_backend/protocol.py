@@ -278,6 +278,9 @@ class TranslateRequest(BaseModel):
 class TranslatedQuestion(BaseModel):
     language: QueryLanguage = "sparql"
     query: str
+    # The words of the question that the query does not use, as far as the source can tell. None
+    # of them is no promise that the query says all of the question.
+    unmatched: list[str] = Field(default_factory=list)
 
 
 class ActionQueryDef(BaseModel):

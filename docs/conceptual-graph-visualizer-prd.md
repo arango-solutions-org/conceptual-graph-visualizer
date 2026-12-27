@@ -164,8 +164,11 @@ property, domain mismatch, nullable `missing` policy, duplicate rule ids,
 `==` on a rule operator, non-canonical `#/controls/…` `$ref`, `fa6-solid:`
 icon prefixes, collection-prefixed class keys, and `source.` / `target.` on
 a rule property. Diagnostics carry a JSON Pointer, a stable code, and a
-suggestion where one exists. `working` ontology versions, hue-only class
-styles, and multi-parent classes warn and still validate.
+suggestion where one exists. These warn and still validate: `working`
+ontology versions, hue-only class styles, multi-parent classes, relationship
+names that the ontology does not declare, colors that are not `#rrggbb`,
+`#rgb` or a known semantic role, populated slots that nothing executes, and
+settings without effect.
 
 ### CGV-FR-2 — Conceptual identity
 
@@ -272,7 +275,7 @@ overview, expansions, and questions in SPARQL or in words. The fabric does
 every join. A question that selects no keys is widened with them first, and
 the answers to several questions are projected as one graph. A question in
 words becomes SPARQL that the reader can see and change before it is run
-again. A query that is refused says why and leaves the graph as it was.
+again, and the words that it does not use are named. A query that is refused says why and leaves the graph as it was.
 
 **Open** from here to the end of this requirement: an answer arrives whole
 today, and there are no lenses.

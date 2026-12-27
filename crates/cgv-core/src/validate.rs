@@ -381,13 +381,13 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
     let index = ontology.map(OntologyIndex::new);
 
     // A source can draw relationships that no ontology declares, so an unknown one is no error.
-    let unknown_relationship = |iri: &str, path: String, is_class: String, warnings: &mut Report| {
+    let unknown_relationship = |iri: &str, path: String, what: &str, warnings: &mut Report| {
         if ontology.is_none() || defined.contains_key(iri) || is_drawn_by_the_core(iri) {
             return;
         }
         warnings.add(|| {
             let (message, suggestion) = if class_set.contains(iri) {
-                (is_class, None)
+                (format!("\"{iri}\" is a class. {what} names a relationship."), None)
             } else {
                 let message = format!("Relationship \"{iri}\" is not declared in the ontology.");
                 (message, relationship_names.did_you_mean(iri))
@@ -398,8 +398,7 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
 
     if let Some(Value::Object(styles)) = spec.pointer("/styles/relationships") {
         for iri in styles.keys() {
-            let is_class = format!("\"{iri}\" is a class, not a relationship.");
-            unknown_relationship(iri, join("/styles/relationships", iri), is_class, warnings);
+            unknown_relationship(iri, join("/styles/relationships", iri), "The key of a relationship style", warnings);
         }
     }
 
@@ -468,8 +467,7 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
             if let (Some(cls), Some(_)) = (rule_class, ontology) {
                 if of_edge {
                     if !cls.is_empty() {
-                        let is_class = format!("\"{cls}\" is a class. The class of an edge rule names a relationship.");
-                        unknown_relationship(cls, format!("{rpath}/class"), is_class, warnings);
+                        unknown_relationship(cls, format!("{rpath}/class"), "The class of an edge rule", warnings);
                     }
                 } else if !class_set.contains(cls) {
                     errors.add(|| {
@@ -631,11 +629,16 @@ fn unreadable_colors(spec: &Value, warnings: &mut Report) {
 const SLOTS: [&str; 5] = ["bindings", "analytics", "composition", "layers", "describe"];
 
 /// Settings that nothing acts on: at any value, or at the one named here. What to say of them.
-const IGNORED: [(&str, Option<&str>, &str); 5] = [
+const IGNORED: [(&str, Option<&str>, &str); 6] = [
     (
         "/palette/mode",
         Some("categorical"),
         "\"categorical\" is not available in this version. Classes get tree colors.",
+    ),
+    (
+        "/styles/defaults/nodeColor",
+        None,
+        "Classes get tree colors, and \"unknownClassColor\" is for nodes without a class. Only a class in a cycle of subclasses gets this one.",
     ),
     ("/styles/defaults/partialAttributeStyle", None, NO_EFFECT),
     ("/layout/policy", Some("reflow"), "\"reflow\" is not available in this version. Nodes keep their places."),
@@ -671,6 +674,10 @@ fn without_effect(spec: &Value, warnings: &mut Report) {
         if at.is_none_or(|at| at == value) {
             ignored(path.into(), message.into(), None);
         }
+    }
+    let seed = |path: &str| spec.pointer(path).and_then(Value::as_f64).filter(|seed| seed.fract() == 0.0);
+    if seed("/palette/seed").is_some_and(|palette| seed("/layout/seed").is_some_and(|layout| layout != palette)) {
+        ignored("/palette/seed".into(), "\"layout.seed\" is used instead of this one.".into(), None);
     }
     if let Some(Value::Object(styles)) = spec.pointer("/styles/relationships") {
         for (iri, style) in styles {

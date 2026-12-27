@@ -180,8 +180,36 @@
     "name": "validate: edge rule on a class"
   },
   {
-    "answer": "{\"ok\":{\"valid\":true,\"errors\":[],\"warnings\":[{\"path\":\"/styles/relationships/Account\",\"code\":\"UNKNOWN_RELATIONSHIP\",\"message\":\"\\\"Account\\\" is a class, not a relationship.\"},{\"path\":\"/styles/relationships/transferTo\",\"code\":\"UNKNOWN_RELATIONSHIP\",\"message\":\"Relationship \\\"transferTo\\\" is not declared in the ontology.\",\"suggestion\":\"Did you mean \\\"transfersTo\\\"?\"}]}}",
-    "name": "validate: styles of unknown relationships"
+    "answer": "{\"ok\":{\"valid\":true,\"errors\":[],\"warnings\":[{\"path\":\"/styles/relationships/transferTo\",\"code\":\"UNKNOWN_RELATIONSHIP\",\"message\":\"Relationship \\\"transferTo\\\" is not declared in the ontology.\",\"suggestion\":\"Did you mean \\\"transfersTo\\\"?\"}]}}",
+    "name": "validate: style of an unknown relationship"
+  },
+  {
+    "answer": "{\"ok\":{\"valid\":true,\"errors\":[],\"warnings\":[{\"path\":\"/styles/relationships/Account\",\"code\":\"UNKNOWN_RELATIONSHIP\",\"message\":\"\\\"Account\\\" is a class. The key of a relationship style names a relationship.\"}]}}",
+    "name": "validate: style of a relationship that is a class"
+  },
+  {
+    "answer": "{\"ok\":{\"valid\":true,\"errors\":[],\"warnings\":[]}}",
+    "name": "validate: edge rule and style on a property with a value"
+  },
+  {
+    "answer": "{\"ok\":{\"valid\":true,\"errors\":[],\"warnings\":[]}}",
+    "name": "validate: edge rule and style on http://www.w3.org/2000/01/rdf-schema#subClassOf"
+  },
+  {
+    "answer": "{\"ok\":{\"valid\":true,\"errors\":[],\"warnings\":[]}}",
+    "name": "validate: edge rule and style on urn:cdf:fn#shortestPath"
+  },
+  {
+    "answer": "{\"ok\":{\"valid\":true,\"errors\":[],\"warnings\":[{\"path\":\"/palette/seed\",\"code\":\"SETTING_WITHOUT_EFFECT\",\"message\":\"\\\"layout.seed\\\" is used instead of this one.\"}]}}",
+    "name": "validate: another seed for the palette than for the layout"
+  },
+  {
+    "answer": "{\"ok\":{\"valid\":true,\"errors\":[],\"warnings\":[]}}",
+    "name": "validate: a seed for the palette alone"
+  },
+  {
+    "answer": "{\"ok\":{\"valid\":true,\"errors\":[],\"warnings\":[{\"path\":\"/styles/defaults/nodeColor\",\"code\":\"SETTING_WITHOUT_EFFECT\",\"message\":\"Classes get tree colors, and \\\"unknownClassColor\\\" is for nodes without a class. Only a class in a cycle of subclasses gets this one.\"}]}}",
+    "name": "validate: a default node color"
   },
   {
     "answer": "{\"ok\":{\"valid\":true,\"errors\":[],\"warnings\":[]}}",
@@ -414,6 +442,10 @@
   {
     "answer": "{\"ok\":{\"specId\":\"short\",\"theme\":\"dark\",\"abstractionLevel\":\"instance\",\"nodes\":{\"n1\":{\"id\":\"n1\",\"color\":\"#00ff00\",\"borderColor\":\"#0000ff\",\"shape\":\"circle\",\"size\":10.0,\"opacity\":1.0,\"hidden\":false,\"label\":\"Plain\",\"hoverInfo\":{},\"resolvedClass\":\"Account\",\"status\":\"evaluated\",\"isProposed\":false,\"confidence\":1.0,\"x\":15.4424,\"y\":1.8138},\"n2\":{\"id\":\"n2\",\"color\":\"#808000\",\"borderColor\":\"#0000ff\",\"shape\":\"circle\",\"size\":10.0,\"opacity\":1.0,\"hidden\":false,\"label\":\"Mixed\",\"hoverInfo\":{},\"resolvedClass\":\"Account\",\"status\":\"evaluated\",\"isProposed\":false,\"confidence\":1.0,\"x\":16.6971,\"y\":134.3222},\"n3\":{\"id\":\"n3\",\"color\":\"#112233\",\"borderColor\":\"#112233\",\"shape\":\"circle\",\"size\":10.0,\"opacity\":1.0,\"hidden\":false,\"label\":\"Unknown\",\"hoverInfo\":{},\"resolvedClass\":null,\"status\":\"not-evaluated\",\"isProposed\":false,\"confidence\":1.0,\"x\":14.178,\"y\":-130.2766}},\"edges\":{\"e1\":{\"id\":\"e1\",\"source\":\"n1\",\"target\":\"n2\",\"color\":\"#808000\",\"width\":1.5,\"lineStyle\":\"solid\",\"opacity\":1.0,\"hidden\":false,\"label\":\"transfersTo\",\"status\":\"evaluated\"},\"e2\":{\"id\":\"e2\",\"source\":\"n1\",\"target\":\"n3\",\"color\":\"#ff0000\",\"width\":1.5,\"lineStyle\":\"solid\",\"opacity\":1.0,\"hidden\":false,\"label\":\"\",\"status\":\"evaluated\"}},\"diagnostics\":{\"unknownClassNodeCount\":1,\"partialAttributeNodeCount\":0,\"ambiguousPrecedenceNodeCount\":0,\"missingPolicyAffectedCount\":0},\"legend\":{\"classes\":[{\"class\":\"Account\",\"color\":\"#00ff00\",\"borderColor\":\"#0000ff\",\"shape\":\"circle\",\"opacity\":1.0,\"isProposed\":false,\"confidence\":1.0,\"count\":2,\"hiddenCount\":0}],\"unknownClass\":{\"color\":\"#112233\",\"count\":1,\"hiddenCount\":0,\"classes\":[\"Mystery\"]},\"noClass\":{\"color\":\"#112233\",\"count\":0,\"hiddenCount\":0},\"relationships\":[{\"property\":null,\"color\":\"#ff0000\",\"width\":1.5,\"lineStyle\":\"solid\",\"opacity\":1.0,\"count\":1,\"hiddenCount\":0},{\"property\":\"transfersTo\",\"color\":\"#00FF00\",\"width\":1.5,\"lineStyle\":\"solid\",\"opacity\":1.0,\"count\":1,\"hiddenCount\":0}],\"rules\":[{\"id\":\"a\",\"label\":\"Mixed\",\"scope\":\"node\",\"count\":1,\"color\":\"#ff0000\"},{\"id\":\"b\",\"label\":\"Mixed\",\"scope\":\"edge\",\"count\":1,\"color\":\"#ff0000\"}]}}}",
     "name": "resolve: short colours, and defaults that are semantic roles"
+  },
+  {
+    "answer": "{\"ok\":{\"specId\":\"unjudged\",\"theme\":\"dark\",\"abstractionLevel\":\"instance\",\"nodes\":{\"n1\":{\"id\":\"n1\",\"color\":\"#00a4a4\",\"borderColor\":\"#00cece\",\"shape\":\"circle\",\"size\":10.0,\"opacity\":0.7,\"hidden\":false,\"label\":\"A\",\"hoverInfo\":{},\"resolvedClass\":\"Account\",\"status\":\"partial\",\"isProposed\":false,\"confidence\":1.0,\"x\":72.9957,\"y\":-0.203},\"n2\":{\"id\":\"n2\",\"color\":\"#64748b\",\"borderColor\":\"#64748b\",\"shape\":\"circle\",\"size\":10.0,\"opacity\":1.0,\"hidden\":false,\"label\":\"B\",\"hoverInfo\":{},\"resolvedClass\":null,\"status\":\"not-evaluated\",\"isProposed\":false,\"confidence\":1.0,\"x\":-68.46,\"y\":1.3832}},\"edges\":{\"e1\":{\"id\":\"e1\",\"source\":\"n1\",\"target\":\"n2\",\"color\":\"#64748b\",\"width\":1.5,\"lineStyle\":\"solid\",\"opacity\":0.65,\"hidden\":false,\"label\":\"transfersTo\",\"status\":\"partial\"}},\"diagnostics\":{\"unknownClassNodeCount\":1,\"partialAttributeNodeCount\":1,\"ambiguousPrecedenceNodeCount\":0,\"missingPolicyAffectedCount\":3},\"legend\":{\"classes\":[{\"class\":\"Account\",\"color\":\"#00a4a4\",\"borderColor\":\"#00cece\",\"shape\":\"circle\",\"opacity\":1.0,\"isProposed\":false,\"confidence\":1.0,\"count\":1,\"hiddenCount\":0}],\"unknownClass\":{\"color\":\"#64748b\",\"count\":0,\"hiddenCount\":0,\"classes\":[]},\"noClass\":{\"color\":\"#64748b\",\"count\":1,\"hiddenCount\":0},\"relationships\":[{\"property\":\"transfersTo\",\"color\":\"#64748b\",\"width\":1.5,\"lineStyle\":\"solid\",\"opacity\":1.0,\"count\":1,\"hiddenCount\":0}],\"rules\":[]}}}",
+    "name": "resolve: a value that is not loaded outranks a missing one, on an edge as on a node"
   },
   {
     "answer": "{\"ok\":{\"specId\":\"degree\",\"theme\":\"arango\",\"abstractionLevel\":\"instance\",\"nodes\":{\"n1\":{\"id\":\"n1\",\"color\":\"#00a3bd\",\"borderColor\":\"#007a98\",\"shape\":\"circle\",\"size\":16.0,\"opacity\":1.0,\"hidden\":false,\"label\":\"Hub\",\"hoverInfo\":{},\"resolvedClass\":\"Account\",\"status\":\"evaluated\",\"isProposed\":false,\"confidence\":1.0,\"x\":0.0,\"y\":0.0},\"n2\":{\"id\":\"n2\",\"color\":\"#008ad0\",\"borderColor\":\"#0064b1\",\"shape\":\"diamond\",\"size\":30.0,\"opacity\":1.0,\"hidden\":false,\"label\":\"Vendor\",\"hoverInfo\":{},\"resolvedClass\":\"VendorAccount\",\"status\":\"evaluated\",\"isProposed\":false,\"confidence\":1.0,\"x\":100.0,\"y\":0.0},\"n3\":{\"id\":\"n3\",\"color\":\"#90a1b9\",\"borderColor\":\"#90a1b9\",\"shape\":\"circle\",\"size\":15.0,\"opacity\":1.0,\"hidden\":false,\"label\":\"Unclassed\",\"hoverInfo\":{},\"resolvedClass\":null,\"status\":\"not-evaluated\",\"isProposed\":false,\"confidence\":1.0,\"x\":0.0,\"y\":100.0},\"n4\":{\"id\":\"n4\",\"color\":\"#00a3bd\",\"borderColor\":\"#007a98\",\"shape\":\"circle\",\"size\":10.0,\"opacity\":1.0,\"hidden\":false,\"label\":\"Alone\",\"hoverInfo\":{},\"resolvedClass\":\"Account\",\"status\":\"evaluated\",\"isProposed\":false,\"confidence\":1.0,\"x\":100.0,\"y\":100.0}},\"edges\":{\"e1\":{\"id\":\"e1\",\"source\":\"n1\",\"target\":\"n2\",\"color\":\"#90a1b9\",\"width\":1.5,\"lineStyle\":\"solid\",\"opacity\":1.0,\"hidden\":false,\"label\":\"\",\"status\":\"evaluated\"},\"e2\":{\"id\":\"e2\",\"source\":\"n3\",\"target\":\"n1\",\"color\":\"#90a1b9\",\"width\":1.5,\"lineStyle\":\"solid\",\"opacity\":1.0,\"hidden\":false,\"label\":\"\",\"status\":\"evaluated\"}},\"diagnostics\":{\"unknownClassNodeCount\":1,\"partialAttributeNodeCount\":0,\"ambiguousPrecedenceNodeCount\":0,\"missingPolicyAffectedCount\":0},\"legend\":{\"classes\":[{\"class\":\"Account\",\"color\":\"#00a3bd\",\"borderColor\":\"#007a98\",\"shape\":\"circle\",\"opacity\":1.0,\"isProposed\":false,\"confidence\":1.0,\"count\":2,\"hiddenCount\":0},{\"class\":\"VendorAccount\",\"color\":\"#008ad0\",\"borderColor\":\"#0064b1\",\"shape\":\"diamond\",\"opacity\":1.0,\"isProposed\":false,\"confidence\":1.0,\"count\":1,\"hiddenCount\":0}],\"unknownClass\":{\"color\":\"#90a1b9\",\"count\":0,\"hiddenCount\":0,\"classes\":[]},\"noClass\":{\"color\":\"#90a1b9\",\"count\":1,\"hiddenCount\":0},\"relationships\":[{\"property\":null,\"color\":\"#90a1b9\",\"width\":1.5,\"lineStyle\":\"solid\",\"opacity\":1.0,\"count\":2,\"hiddenCount\":0}],\"rules\":[]}}}",

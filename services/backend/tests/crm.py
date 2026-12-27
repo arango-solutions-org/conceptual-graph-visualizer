@@ -122,6 +122,13 @@ class Fabric:
         self.catalogs = 0
         self.answers: dict[str, httpx.Response | dict[str, Any]] = {}
         self.sparql: str | None = None
+        self.unmatched: Any = []
+        self.error = "This cannot be answered."
+        # When each request said to stop, and whether such a request is refused.
+        self.deadlines: list[str | None] = []
+        self.takes_deadlines = True
+        # What its answers say besides, such as when they were made.
+        self.headers: dict[str, str] = {}
         # rdflib reads one query at a time.
         self._lock = threading.Lock()
 
@@ -129,13 +136,23 @@ class Fabric:
         return httpx.Client(transport=httpx.MockTransport(self), base_url="http://fabric")
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
+        answer = self._answer(request)
+        answer.headers.update(self.headers)
+        return answer
+
+    def _answer(self, request: httpx.Request) -> httpx.Response:
+        self.deadlines.append(request.headers.get("X-CDF-Deadline"))
+        if self.deadlines[-1] is not None and not self.takes_deadlines:
+            return httpx.Response(400, json={"detail": "deadline exceeds the configured maximum"})
         if request.url.path == "/catalog/manifest":
             self.catalogs += 1
             return httpx.Response(200, json=self.catalog)
         body = json.loads(request.content)
         if request.url.path == "/nl-preview":
-            error = None if self.sparql else "This cannot be answered."
-            return httpx.Response(200, json={"sparql": self.sparql, "error": error})
+            error = None if self.sparql else self.error
+            return httpx.Response(
+                200, json={"sparql": self.sparql, "error": error, "unmatched_terms": self.unmatched}
+            )
         assert request.url.path == "/federate" and body.keys() == {"sparql", "allow_partial"}
         sparql = body["sparql"]
         self.asked.append(sparql)

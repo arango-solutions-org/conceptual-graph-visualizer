@@ -161,7 +161,7 @@ def test_a_question_in_words_becomes_a_query_that_is_not_run() -> None:
     backend = InWords([REF])
     path = "/api/v1/sources/bank/translate"
     answer = client(backend).post(path, json={"question": "Which accounts?"})
-    assert answer.json() == {"language": "sparql", "query": "SELECT"}
+    assert answer.json() == {"language": "sparql", "query": "SELECT", "unmatched": []}
     assert backend.asked == [(REF, "Which accounts?", 15_000)]
     none = client(MadeUp([REF])).post(path, json={"question": "Which accounts?"})
     assert (none.status_code, none.json()["code"]) == (400, "NO_QUESTIONS")

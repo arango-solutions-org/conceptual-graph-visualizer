@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import httpx
@@ -21,7 +21,9 @@ def send(
     timeout_ms: int,
     body: Mapping[str, Any] | None = None,
     headers: Mapping[str, str] | None = None,
+    heard: Callable[[httpx.Response], None] | None = None,
 ) -> dict[str, Any]:
+    """`heard` is given any answer that comes, a refusal as well."""
     try:
         answer = client.request(method, path, json=body, headers=headers, timeout=timeout_ms / 1000)
     except httpx.TimeoutException as error:
@@ -40,6 +42,8 @@ def send(
         raise BackendError(
             "SOURCE_UNREACHABLE", "The source could not be reached.", detail=str(error)
         ) from error
+    if heard is not None:
+        heard(answer)
     if answer.status_code == 401:
         raise BackendError("SESSION_EXPIRED", "The session with the source has ended.")
     if answer.status_code == 429:

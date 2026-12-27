@@ -18,6 +18,7 @@ import {
   type OntologyModel,
   type RefusalInfo,
   type SparqlProjection,
+  type TranslatedQuestion,
 } from "@cgv/core";
 
 import { accountSpec, actions, answer, makeView, ontology as accounts, specs, type LayoutName } from "./data.js";
@@ -49,7 +50,7 @@ export interface Questions {
   /** A query to begin with: some instances of a class, by name. */
   example: (classIri?: string) => string;
   /** The SPARQL that a question in words comes to. */
-  translate: (question: string) => Promise<string>;
+  translate: (question: string) => Promise<TranslatedQuestion>;
   /** Everything that a query finds. `problem` says why that is nothing, and `note` what the query lacks. */
   run: (query: string) => Promise<Found & { problem?: RefusalInfo; note?: string }>;
 }
@@ -199,6 +200,8 @@ const MOST = 2000;
 const NEIGHBOURS = 100;
 /** The most nodes of one query. */
 const ANSWERED = 500;
+/** How long someone who asks may wait, as they can also stop it: the longest that the backend allows. */
+const PATIENCE = 60_000;
 
 const SUB_CLASS_OF = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
 /** Set on the nodes that stand for a class, so that the style can tell them from instances. */
@@ -406,9 +409,9 @@ export function live(service: GraphService, listed: ListedSource, ontology: Onto
         const iri = leaves.find((each) => identityKeys(ontology, each).keys.length > 0) ?? leaves[0] ?? wanted ?? ontology.classes[0]?.iri;
         return iri === undefined ? "" : example(ontology, iri);
       },
-      translate: async (question) => (await service.translate(sourceId, question)).query,
+      translate: (question) => service.translate(sourceId, question, { timeoutMs: PATIENCE }),
       run: async (query) => {
-        const view = await service.query(sourceId, { query, limit: ANSWERED });
+        const view = await service.query(sourceId, { query, limit: ANSWERED, timeoutMs: PATIENCE });
         const report: { unidentified?: SparqlProjection["report"]["unidentified"]; emptyReason?: string } = (view as Partial<SparqlProjection>).report ?? {};
         if (view.nodes.length === 0) return { ids: [], problem: nothingFound(view.meta, report.emptyReason) };
         known.addSelected(view, ontology);

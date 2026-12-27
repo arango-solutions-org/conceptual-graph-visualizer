@@ -108,7 +108,7 @@ const ANSWERS = {
     const bare = { ...account(2), attributeState: { risk: "partial" } };
     return [200, { nodes: [bare, account(9), account(3)], edges: [transfer(2, 9)], meta: { abstractionLevel: "instance", ...cut }, report: { unidentified: [{ class: "Account", keys: ["number"], count: 1 }] } }];
   },
-  "/bank%2F1/translate": ({ question }) => (question === "Why?" ? [400, { code: "NOT_UNDERSTOOD", message: "This cannot be answered." }] : [200, { language: "sparql", query: "SELECT ?asked" }]),
+  "/bank%2F1/translate": ({ question }) => (question === "Why?" ? [400, { code: "NOT_UNDERSTOOD", message: "This cannot be answered." }] : question.includes("Bonn") ? [200, { language: "sparql", query: "SELECT ?wrong", unmatched: ["bonn"] }] : question.includes("Berlin") ? [200, { language: "sparql", query: "SELECT ?a", unmatched: ["berlin", "open"] }] : [200, { language: "sparql", query: "SELECT ?asked" }]),
   "/bank%2F1/expand": (body) => (asked.filter(({ path }) => path.endsWith("/expand")).length === 1
     ? [504, { code: "TIMEOUT", message: "The source gave no answer within 15 seconds." }]
     : expanded(body)),
@@ -969,7 +969,7 @@ for (const which of ["worker", "allowed"]) {
   await button("Run query").click();
   check(await reach("a2,a3,a9") && (await page.evaluate(() => window.__cgvArena.edgeList())).length === 1, "ask: the answer takes the place of the graph");
   check(await says("Showing the first 3 (node limit)") && await says("To expand these nodes, also select number of Account.") && (await page.getByText("These rows are not a graph.").count()) === 0, "ask: what the answer leaves out is said, and what the query lacks");
-  check(same(queries().at(-1).body, { query: "SELECT ?a", limit: 500 }), "ask: the query is sent as it was written");
+  check(same(queries().at(-1).body, { query: "SELECT ?a", limit: 500, timeoutMs: 60000 }), "ask: the query is sent as it was written");
   await page.evaluate(() => window.__cgvArena.select("a2"));
   await shot(page, "9-ask");
   await button("Undo").click();
@@ -982,6 +982,19 @@ for (const which of ["worker", "allowed"]) {
   await words.fill("Which accounts?");
   await words.press("Enter");
   check(await reach("a2,a3,a9") && (await sparql.inputValue()) === "SELECT ?asked" && queries().at(-1).body.query === "SELECT ?asked" && await says("Check that the SPARQL says what you asked. To expand these nodes, also select number of Account."), "ask: a question in words is answered, and its SPARQL is there to change");
+  await words.fill("Which open accounts in Berlin?");
+  await words.press("Enter");
+  check(await says('The query does not use "berlin" and "open".') && (await page.getByText("Check that the SPARQL").count()) === 0, "ask: words that the query leaves out are named");
+  await shot(page, "9-ask-missing");
+  await sparql.press("Control+Enter");
+  await page.getByText("The query does not use").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+  check((await page.getByText("The query does not use").count()) === 0, "ask: a query run by hand is not measured against the question");
+  await words.fill("Which accounts in Bonn?");
+  await words.press("Enter");
+  check(await says("The query cannot be read.") && await says('The query does not use "bonn".'), "ask: the words left out are still named when the query fails");
+  await words.fill("Which accounts?");
+  await words.press("Enter");
+  await page.waitForFunction(() => document.getElementById("sparql").value === "SELECT ?asked" && !document.querySelector(".question[aria-busy=true]"), null, { timeout: 5000 }).catch(() => {});
   await button("Close").click();
   await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
   check((await sparql.inputValue()) === "SELECT ?asked", "ask: closing the box keeps what was written");

@@ -128,7 +128,6 @@ for name, spec, valid in SPECS:
 cases.append({"name": "validate: unknown class passes when no ontology is given", "op": "validateSpec",
               "input": {"spec": SPECS[7][1]}, "expect": {"/ok/valid": True}})
 
-# --- canonical order -------------------------------------------------------------------
 def warns(name, change, *found):
     """A valid spec with these warnings, by code and path, in this order."""
     expect = {"/ok/valid": True, f"/ok/warnings/{len(found)}": None}
@@ -202,15 +201,28 @@ warns("edge rule on an unknown relationship", edge_rule("transferTo"), ("UNKNOWN
 cases[-1]["expect"]["/ok/warnings/0/suggestion"] = "Did you mean \"transfersTo\"?"
 warns("edge rule on a class", edge_rule("Account"), ("UNKNOWN_RELATIONSHIP", "/styles/rules/1/class"))
 
-def styled_relationships(s):
-    s["styles"]["relationships"].update({
-        "transferTo": {"width": 1}, "Account": {"width": 1},
-        # The core draws these itself.
-        "http://www.w3.org/2000/01/rdf-schema#subClassOf": {"width": 1}, "urn:cdf:fn#shortestPath": {"width": 1}})
+# The key of a relationship style is matched the same way.
+def edge_style(name):
+    return lambda s: s["styles"]["relationships"].update({name: {"color": "#ff0000"}})
 
-warns("styles of unknown relationships", styled_relationships,
-      ("UNKNOWN_RELATIONSHIP", "/styles/relationships/Account"), ("UNKNOWN_RELATIONSHIP", "/styles/relationships/transferTo"))
-cases[-1]["expect"]["/ok/warnings/1/suggestion"] = "Did you mean \"transfersTo\"?"
+warns("style of an unknown relationship", edge_style("transferTo"),
+      ("UNKNOWN_RELATIONSHIP", "/styles/relationships/transferTo"))
+cases[-1]["expect"]["/ok/warnings/0/suggestion"] = "Did you mean \"transfersTo\"?"
+warns("style of a relationship that is a class", edge_style("Account"),
+      ("UNKNOWN_RELATIONSHIP", "/styles/relationships/Account"))
+# A source can draw an edge for a property with a value, such as a join key.
+warns("edge rule and style on a property with a value",
+      lambda s: (edge_rule("riskScore")(s), edge_style("riskScore")(s)))
+
+# The core draws these itself, so no ontology needs to declare them.
+for drawn in ("http://www.w3.org/2000/01/rdf-schema#subClassOf", "urn:cdf:fn#shortestPath"):
+    warns(f"edge rule and style on {drawn}", lambda s: (edge_rule(drawn)(s), edge_style(drawn)(s)))
+
+warns("another seed for the palette than for the layout", lambda s: s["palette"].update(seed=7),
+      (IGNORED, "/palette/seed"))
+warns("a seed for the palette alone", lambda s: s["layout"].pop("seed"))
+warns("a default node color", lambda s: s["styles"].update(defaults={"nodeColor": "#ff0000"}),
+      (IGNORED, "/styles/defaults/nodeColor"))
 
 def edge_colours(*colours):
     """Edge rules that set, and one that mixes, these colours."""
@@ -233,7 +245,7 @@ cases[-1]["expect"] |= {"/ok/warnings/0/suggestion": None, "/ok/warnings/1/sugge
 
 def colours_elsewhere(s):
     s["palette"]["semantic"] = {"own": "#123", "good": "green", "warn": "semantic.own"}
-    s["styles"]["defaults"] = {"nodeColor": "semantic.own", "edgeColor": "grey", "unknownClassColor": ""}
+    s["styles"]["defaults"] = {"edgeColor": "grey", "unknownClassColor": ""}
     s["styles"]["classes"]["Account"].update(color="semantic.own", borderColor="navy")
     s["styles"]["relationships"]["transfersTo"]["color"] = "orange"
 
@@ -242,6 +254,7 @@ warns("colours that cannot be read, outside the rules", colours_elsewhere,
           "/palette/semantic/good", "/palette/semantic/warn", "/styles/classes/Account/borderColor",
           "/styles/defaults/edgeColor", "/styles/relationships/transfersTo/color")))
 
+# --- canonical order -------------------------------------------------------------------
 def order_case(name, ids, edges, expect):
     cases.append({"name": f"order: {name}", "op": "canonicalOrder",
                   "input": {"nodes": ids, "edges": edges}, "expect": expect})
@@ -559,6 +572,20 @@ resolve("short colours, and defaults that are semantic roles",
          "/ok/legend/rules/0/color": "#ff0000", "/ok/legend/rules/1/color": "#ff0000",
          "/ok/legend/unknownClass/color": "#112233", "/ok/legend/relationships/1/color": "#00FF00"},
         spec=SHORT_COLOURS, view=SHORT_VIEW)
+
+# A value that is not loaded and one that is missing: whichever rule comes last, the status is partial.
+def unjudged(id_, property_, **missing):
+    return [{"id": f"{scope}-{id_}", "label": id_, "scope": scope, "apply": {"color": "#ff0000"},
+             "when": {"property": property_, "op": ">", "value": 1, **missing}} for scope in ("node", "edge")]
+
+UNJUDGED = {"attributes": {"tier": None}, "attributeState": {"riskScore": "partial", "tier": "null"}}
+resolve("a value that is not loaded outranks a missing one, on an edge as on a node",
+        {"/ok/nodes/n1/status": "partial", "/ok/edges/e1/status": "partial", "/ok/edges/e1/opacity": 0.65,
+         "/ok/diagnostics/missingPolicyAffectedCount": 3, "/ok/diagnostics/partialAttributeNodeCount": 1},   # n1, n2 and e1 have no tier
+        spec={"specVersion": "1.0", "id": "unjudged", "ontologyRef": GOLDEN_SPEC["ontologyRef"], "styles": {
+            "rules": unjudged("1-risk", "riskScore") + unjudged("2-tier", "tier", missing={"policy": "notEvaluated"})}},
+        view={"nodes": [{"id": "n1", "label": "A", "class": "Account", **UNJUDGED}, {"id": "n2", "label": "B"}],
+              "edges": [{"id": "e1", "source": "n1", "target": "n2", "property": "transfersTo", **UNJUDGED}]})
 
 # Size by degree: n1 has two edges, n2 and n3 one each, and n4 none. n2's own class size is
 # scaled like the default is, and n1 stops at `max`.
