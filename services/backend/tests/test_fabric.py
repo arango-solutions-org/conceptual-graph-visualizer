@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Iterable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -401,6 +402,16 @@ def test_the_fabrics_clock_is_allowed_for(
     assert abs(until - before - timedelta(seconds=58 + counted)) < timedelta(seconds=2)
 
 
+def test_a_date_that_is_no_time_is_ignored() -> None:
+    fabric = Fabric()
+    service = FabricService(fabric.client())
+    fabric.headers = {"Date": "Fri, 31 Dec 9999 23:59:59 GMT"}
+    service.catalog(60_000)
+    service.catalog(60_000)
+    until = datetime.fromisoformat(fabric.deadlines[-1] or "")
+    assert until <= datetime.now(UTC) + timedelta(seconds=58)
+
+
 @pytest.mark.parametrize(
     ("known", "dated", "ahead"),
     [
@@ -411,7 +422,10 @@ def test_the_fabrics_clock_is_allowed_for(
         (45, 25, 45),
         (0, 25, 25),
         (-300, -20, -20),
-        (300, 0, 21),
+        # Then it is the least that it can be. More could be too much.
+        (300, 0, 0),
+        (0, -300, -300),
+        (45, 90_000, 45),
     ],
 )
 def test_a_slow_answer_says_less_of_the_time(known: int, dated: int, ahead: int) -> None:
@@ -419,7 +433,7 @@ def test_a_slow_answer_says_less_of_the_time(known: int, dated: int, ahead: int)
     now = datetime.now(UTC)
     service._ahead = timedelta(seconds=known)
     date_ = format_datetime(now + timedelta(seconds=dated))
-    service._heard(httpx.Response(200, headers={"Date": date_}), now - timedelta(seconds=20))
+    service._heard(httpx.Response(200, headers={"Date": date_}), time.monotonic() - 20)
     assert abs(service._ahead - timedelta(seconds=ahead)) < timedelta(seconds=1.5)
 
 

@@ -22,6 +22,8 @@ LONG_MS = 30_000
 SPARE_MS = 2000
 # After a refusal it is not told for this long. The cause can be one that passes.
 UNTOLD_S = 600
+# A date that is this far off says nothing of a clock.
+NO_CLOCK = timedelta(days=1)
 
 
 class FabricService:
@@ -45,7 +47,7 @@ class FabricService:
         body: dict[str, Any] | None,
         headers: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        asked = datetime.now(UTC)
+        started = time.monotonic()
         return send(
             self._client,
             method,
@@ -53,21 +55,24 @@ class FabricService:
             timeout_ms,
             body,
             headers,
-            lambda answer: self._heard(answer, asked),
+            lambda answer: self._heard(answer, started),
         )
 
-    def _heard(self, answer: httpx.Response, asked: datetime) -> None:
-        now = datetime.now(UTC)
+    def _heard(self, answer: httpx.Response, started: float) -> None:
+        took = timedelta(seconds=time.monotonic() - started)
         if "age" in answer.headers:  # Not from the fabric, but kept by something in between.
             return
         try:
-            dated = parsedate_to_datetime(answer.headers["date"])
-            # Some servers date an answer when it is asked for, and others when it is made. The date
-            # leaves out a part of a second. What is known stays if it is possible.
-            least, most = dated - now, dated + timedelta(seconds=1) - asked
+            least = parsedate_to_datetime(answer.headers["date"]) - datetime.now(UTC)
         except (KeyError, TypeError, ValueError):
             return
-        self._ahead = min(max(self._ahead, least), most)
+        # Some servers date an answer when it is asked for, and others when it is made. The date
+        # leaves out a part of a second.
+        most = least + took + timedelta(seconds=1)
+        if abs(least) < NO_CLOCK and not least <= self._ahead <= most:
+            # Rather too little than too much: a fabric that is told too late a time is not waited
+            # for, and what it found is lost.
+            self._ahead = least
 
     def _ask(
         self, method: str, path: str, timeout_ms: int, body: dict[str, Any] | None = None
