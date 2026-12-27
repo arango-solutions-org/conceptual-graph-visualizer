@@ -80,7 +80,7 @@ view = backend.ask_question(crm, "Which accounts have documents?")
   things alike, say so with subclass edges in `ontology`: then they are one node.
 - The fabric has a time limit of its own. For a request that may take longer than 30 seconds it is
   told until when it may work: the time limit of the request, less a little for the answer to
-  arrive. That is a time of day, so the `Date` of its quick answers is read to allow for a clock that
+  arrive. That is a time of day, so the `Date` of its answers is read to allow for a clock that
   differs. If it refuses the time, it is asked again without, and its own limit holds for the next
   ten minutes.
 - Of a question in words, `report.unmatched` lists the words that the query does not use. If it is

@@ -22,12 +22,6 @@ LONG_MS = 30_000
 SPARE_MS = 2000
 # After a refusal it is not told for this long. The cause can be one that passes.
 UNTOLD_S = 600
-# An answer can be dated when it was asked for, and not when it was made. So only one that came
-# this soon says what time it is there.
-QUICK = timedelta(seconds=2)
-# Such a date is in whole seconds and took some time to arrive. Less than this is no difference
-# between the clocks.
-SAME_CLOCK = timedelta(seconds=5)
 
 
 class FabricService:
@@ -64,14 +58,16 @@ class FabricService:
 
     def _heard(self, answer: httpx.Response, asked: datetime) -> None:
         now = datetime.now(UTC)
-        # With an age it is not from the fabric, but kept by something in between.
-        if "age" in answer.headers or now - asked > QUICK:
+        if "age" in answer.headers:  # Not from the fabric, but kept by something in between.
             return
         try:
-            ahead = parsedate_to_datetime(answer.headers["date"]) - now
+            dated = parsedate_to_datetime(answer.headers["date"])
+            # Some servers date an answer when it is asked for, and others when it is made. The date
+            # leaves out a part of a second. What is known stays if it is possible.
+            least, most = dated - now, dated + timedelta(seconds=1) - asked
         except (KeyError, TypeError, ValueError):
             return
-        self._ahead = ahead if abs(ahead) > SAME_CLOCK else timedelta()
+        self._ahead = min(max(self._ahead, least), most)
 
     def _ask(
         self, method: str, path: str, timeout_ms: int, body: dict[str, Any] | None = None

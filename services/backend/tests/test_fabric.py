@@ -383,7 +383,7 @@ def test_the_fabric_is_told_how_long_it_may_work() -> None:
 
 @pytest.mark.parametrize(
     ("ahead", "more", "counted"),
-    [(45, {}, 45), (-300, {}, -300), (2, {}, 0), (-300, {"Age": "300"}, 0), (None, {}, 0)],
+    [(45, {}, 45), (-300, {}, -300), (0, {}, 0), (-300, {"Age": "300"}, 0), (None, {}, 0)],
 )
 def test_the_fabrics_clock_is_allowed_for(
     ahead: int | None, more: dict[str, str], counted: int
@@ -401,17 +401,26 @@ def test_the_fabrics_clock_is_allowed_for(
     assert abs(until - before - timedelta(seconds=58 + counted)) < timedelta(seconds=2)
 
 
-def test_a_slow_answer_does_not_say_what_time_it_is(monkeypatch: pytest.MonkeyPatch) -> None:
-    fabric = Fabric()
-    service = FabricService(fabric.client())
-    fabric.headers = {"Date": format_datetime(datetime.now(UTC) - timedelta(seconds=20))}
-    # As if it had been asked for that long ago.
-    monkeypatch.setattr("cgv_backend.adapters.fabric.service.QUICK", timedelta(seconds=-1))
-    service.federate("SELECT ?a WHERE { ?a ?b ?c } LIMIT 1", 60_000)
-    before = datetime.now(UTC)
-    service.federate("SELECT ?a WHERE { ?a ?b ?c } LIMIT 1", 60_000)
-    until = datetime.fromisoformat(fabric.deadlines[-1] or "")
-    assert until >= before + timedelta(seconds=58)
+@pytest.mark.parametrize(
+    ("known", "dated", "ahead"),
+    [
+        # It was asked for 20 seconds ago. The clock is right, whether it was dated then or now.
+        (0, -20, 0),
+        (0, 0, 0),
+        # What is known stays, unless it is no longer possible.
+        (45, 25, 45),
+        (0, 25, 25),
+        (-300, -20, -20),
+        (300, 0, 21),
+    ],
+)
+def test_a_slow_answer_says_less_of_the_time(known: int, dated: int, ahead: int) -> None:
+    service = FabricService(Fabric().client())
+    now = datetime.now(UTC)
+    service._ahead = timedelta(seconds=known)
+    date_ = format_datetime(now + timedelta(seconds=dated))
+    service._heard(httpx.Response(200, headers={"Date": date_}), now - timedelta(seconds=20))
+    assert abs(service._ahead - timedelta(seconds=ahead)) < timedelta(seconds=1.5)
 
 
 def test_a_fabric_that_takes_no_such_deadline_keeps_its_own(
