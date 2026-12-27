@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from email.utils import format_datetime
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
@@ -370,23 +371,53 @@ def test_a_translation_without_enough_time_is_no_misunderstanding() -> None:
 def test_the_fabric_is_told_how_long_it_may_work() -> None:
     fabric = Fabric()
     service = FabricService(fabric.client())
-    works = timedelta(seconds=59.5)
+    works = timedelta(seconds=58)
     before = datetime.now(UTC)
     service.federate("SELECT ?a WHERE { ?a ?b ?c } LIMIT 1", 60_000)
     until = datetime.fromisoformat(fabric.deadlines[-1] or "")
     assert before + works <= until <= datetime.now(UTC) + works
-    # Its own limit is long enough, whatever its clock says.
+    # Its own limit is long enough.
     service.federate("SELECT ?a WHERE { ?a ?b ?c } LIMIT 1", 15_000)
     assert fabric.deadlines[-1] is None
 
 
-def test_a_fabric_that_takes_no_such_deadline_keeps_its_own() -> None:
+@pytest.mark.parametrize(
+    ("ahead", "more", "counted"),
+    [(45, {}, 45), (-300, {}, -300), (2, {}, 0), (-300, {"Age": "300"}, 0), (None, {}, 0)],
+)
+def test_the_fabrics_clock_is_allowed_for(
+    ahead: int | None, more: dict[str, str], counted: int
+) -> None:
+    fabric = Fabric()
+    service = FabricService(fabric.client())
+    made = (
+        "then" if ahead is None else format_datetime(datetime.now(UTC) + timedelta(seconds=ahead))
+    )
+    fabric.headers = {"Date": made, **more}
+    service.catalog(15_000)
+    before = datetime.now(UTC)
+    service.catalog(60_000)
+    until = datetime.fromisoformat(fabric.deadlines[-1] or "")
+    assert abs(until - before - timedelta(seconds=58 + counted)) < timedelta(seconds=2)
+
+
+def test_a_fabric_that_takes_no_such_deadline_keeps_its_own(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     fabric = Fabric()
     fabric.takes_deadlines = False
     request_ = LoadRequest(limit=5, timeoutMs=60_000)
     assert len(adapter(fabric).load_subgraph(REF, request_).nodes) == 5
     # The first request, for the catalog, is asked again without. The others are not asked twice.
     assert fabric.deadlines[0] is not None and set(fabric.deadlines[1:]) == {None}
+    # Not for good.
+    monkeypatch.setattr("cgv_backend.adapters.fabric.service.UNTOLD_S", 0)
+    fabric.deadlines.clear()
+    service = FabricService(fabric.client())
+    service.catalog(60_000)
+    fabric.takes_deadlines = True
+    service.catalog(60_000)
+    assert [told is not None for told in fabric.deadlines] == [True, False, True]
     refused = httpx.Client(
         transport=httpx.MockTransport(lambda _: httpx.Response(400)), base_url="http://fabric"
     )

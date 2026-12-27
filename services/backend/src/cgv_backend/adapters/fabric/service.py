@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
@@ -14,12 +15,16 @@ from cgv_backend.protocol import TranslatedQuestion
 
 # Until when the fabric may work on a request. Without it, it stops at a time of its own.
 DEADLINE = "X-CDF-Deadline"
-# Only a longer wait than this is told. For a shorter one the fabric's own limit is long enough, and
-# a time of day would cost some of it wherever the two clocks differ.
+# Only a longer wait than this is told. For a shorter one the fabric's own limit is long enough.
 LONG_MS = 30_000
 # The fabric is to stop this much earlier than the wait for it ends, so that what it did find
-# still arrives: a tenth of the time, and no more than this.
-SPARE_MS = 500
+# still arrives. It can stop a source up to a second late.
+SPARE_MS = 2000
+# After a refusal it is not told for this long. The cause can be one that passes.
+UNTOLD_S = 600
+# An answer's date is in whole seconds and took some time to arrive. Less than this is no
+# difference between the clocks.
+SAME_CLOCK = timedelta(seconds=5)
 
 
 class FabricService:
@@ -31,25 +36,36 @@ class FabricService:
 
     def __init__(self, client: httpx.Client) -> None:
         self._client = client
-        self._takes_deadlines = True
+        self._told_from = 0.0
+        # How far the fabric's clock is ahead of this one.
+        self._ahead = timedelta()
+
+    def _heard(self, answer: httpx.Response) -> None:
+        if "age" in answer.headers:  # Not from the fabric, but kept by something in between.
+            return
+        try:
+            ahead = parsedate_to_datetime(answer.headers["date"]) - datetime.now(UTC)
+        except (KeyError, TypeError, ValueError):
+            return
+        self._ahead = ahead if abs(ahead) > SAME_CLOCK else timedelta()
 
     def _ask(
         self, method: str, path: str, timeout_ms: int, body: dict[str, Any] | None = None
     ) -> dict[str, Any]:
-        if timeout_ms <= LONG_MS or not self._takes_deadlines:
-            return send(self._client, method, path, timeout_ms, body)
         started = time.monotonic()
-        works_ms = timeout_ms - min(timeout_ms // 10, SPARE_MS)
-        until = datetime.now(UTC) + timedelta(milliseconds=works_ms)
+        if timeout_ms <= LONG_MS or started < self._told_from:
+            return send(self._client, method, path, timeout_ms, body, heard=self._heard)
+        until = datetime.now(UTC) + self._ahead + timedelta(milliseconds=timeout_ms - SPARE_MS)
+        told = {DEADLINE: until.isoformat()}
         try:
-            return send(self._client, method, path, timeout_ms, body, {DEADLINE: until.isoformat()})
+            return send(self._client, method, path, timeout_ms, body, told, self._heard)
         except BackendError as error:
             if error.status != 400:
                 raise
         left = timeout_ms - int((time.monotonic() - started) * 1000)
-        out = send(self._client, method, path, max(left, 1), body)
-        # It takes no time as late as this, or its clock is not ours. From now on its own limit holds.
-        self._takes_deadlines = False
+        out = send(self._client, method, path, max(left, 1), body, heard=self._heard)
+        # It was the time that it refused: it allows less, or its clock is not ours.
+        self._told_from = time.monotonic() + UNTOLD_S
         return out
 
     def catalog(self, timeout_ms: int) -> dict[str, Any]:
