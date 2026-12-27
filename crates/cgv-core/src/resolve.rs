@@ -605,12 +605,11 @@ impl Colors {
         self.semantic.get(name).or_else(|| self.semantic.get("neutral")).map_or("", String::as_str)
     }
 
-    /// `semantic.<role>` becomes that role's colour; anything else is taken as a colour.
+    /// `semantic.<role>` becomes that role's colour; anything else is taken as a colour. One that is not
+    /// readable stays as it is, and the validator says so.
     fn resolve(&self, color_or_role: &str) -> String {
-        match color_or_role.strip_prefix("semantic.") {
-            Some(role) => self.role(role).to_string(),
-            None => color_or_role.to_string(),
-        }
+        let color = color_or_role.strip_prefix("semantic.").map_or(color_or_role, |role| self.role(role));
+        palette::readable(color).unwrap_or_else(|| color.to_string())
     }
 }
 
@@ -848,13 +847,13 @@ pub fn resolve_rows(
     let default_node_size =
         defaults.and_then(|d| d.node_size).unwrap_or(if abstraction_level == "classSummary" { 18.0 } else { 10.0 });
     let default_node_color =
-        strings.id(defaults.and_then(|d| d.node_color.as_deref()).unwrap_or_else(|| colors.role("neutral")));
+        strings.id(&colors.resolve(defaults.and_then(|d| filled(&d.node_color)).unwrap_or("semantic.neutral")));
     let default_edge_color =
-        strings.id(defaults.and_then(|d| d.edge_color.as_deref()).unwrap_or_else(|| colors.role("edge")));
+        strings.id(&colors.resolve(defaults.and_then(|d| filled(&d.edge_color)).unwrap_or("semantic.edge")));
     let default_edge_width = defaults.and_then(|d| d.edge_width).unwrap_or(1.5);
     let unknown_class_color = strings
-        .id(defaults.and_then(|d| d.unknown_class_color.as_deref()).unwrap_or_else(|| colors.role("notEvaluated")));
-    let neutral = strings.id(colors.role("neutral"));
+        .id(&colors.resolve(defaults.and_then(|d| filled(&d.unknown_class_color)).unwrap_or("semantic.notEvaluated")));
+    let neutral = strings.id(&colors.resolve("semantic.neutral"));
     let evaluated = strings.id("evaluated");
     let not_evaluated = strings.id("not-evaluated");
     let partial = strings.id("partial");

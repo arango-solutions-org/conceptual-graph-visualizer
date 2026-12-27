@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Iterable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -383,7 +384,7 @@ def test_the_fabric_is_told_how_long_it_may_work() -> None:
 
 @pytest.mark.parametrize(
     ("ahead", "more", "counted"),
-    [(45, {}, 45), (-300, {}, -300), (2, {}, 0), (-300, {"Age": "300"}, 0), (None, {}, 0)],
+    [(45, {}, 45), (-300, {}, -300), (0, {}, 0), (-300, {"Age": "300"}, 0), (None, {}, 0)],
 )
 def test_the_fabrics_clock_is_allowed_for(
     ahead: int | None, more: dict[str, str], counted: int
@@ -399,6 +400,41 @@ def test_the_fabrics_clock_is_allowed_for(
     service.catalog(60_000)
     until = datetime.fromisoformat(fabric.deadlines[-1] or "")
     assert abs(until - before - timedelta(seconds=58 + counted)) < timedelta(seconds=2)
+
+
+def test_a_date_that_is_no_time_is_ignored() -> None:
+    fabric = Fabric()
+    service = FabricService(fabric.client())
+    fabric.headers = {"Date": "Fri, 31 Dec 9999 23:59:59 GMT"}
+    service.catalog(60_000)
+    service.catalog(60_000)
+    until = datetime.fromisoformat(fabric.deadlines[-1] or "")
+    assert until <= datetime.now(UTC) + timedelta(seconds=58)
+
+
+@pytest.mark.parametrize(
+    ("known", "dated", "ahead"),
+    [
+        # It was asked for 20 seconds ago. The clock is right, whether it was dated then or now.
+        (0, -20, 0),
+        (0, 0, 0),
+        # What is known stays, unless it is no longer possible.
+        (45, 25, 45),
+        (0, 25, 25),
+        (-300, -20, -20),
+        # Then it is the least that it can be. More could be too much.
+        (300, 0, 0),
+        (0, -300, -300),
+        (45, 90_000, 45),
+    ],
+)
+def test_a_slow_answer_says_less_of_the_time(known: int, dated: int, ahead: int) -> None:
+    service = FabricService(Fabric().client())
+    now = datetime.now(UTC)
+    service._ahead = timedelta(seconds=known)
+    date_ = format_datetime(now + timedelta(seconds=dated))
+    service._heard(httpx.Response(200, headers={"Date": date_}), time.monotonic() - 20)
+    assert abs(service._ahead - timedelta(seconds=ahead)) < timedelta(seconds=1.5)
 
 
 def test_a_fabric_that_takes_no_such_deadline_keeps_its_own(

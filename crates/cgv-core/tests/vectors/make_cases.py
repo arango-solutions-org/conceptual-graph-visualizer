@@ -214,11 +214,45 @@ warns("style of a relationship that is a class", edge_style("Account"),
 warns("edge rule and style on a property with a value",
       lambda s: (edge_rule("riskScore")(s), edge_style("riskScore")(s)))
 
+# The core draws these itself, so no ontology needs to declare them.
+for drawn in ("http://www.w3.org/2000/01/rdf-schema#subClassOf", "urn:cdf:fn#shortestPath"):
+    warns(f"edge rule and style on {drawn}", lambda s: (edge_rule(drawn)(s), edge_style(drawn)(s)))
+
 warns("another seed for the palette than for the layout", lambda s: s["palette"].update(seed=7),
       (IGNORED, "/palette/seed"))
 warns("a seed for the palette alone", lambda s: s["layout"].pop("seed"))
 warns("a default node color", lambda s: s["styles"].update(defaults={"nodeColor": "#ff0000"}),
       (IGNORED, "/styles/defaults/nodeColor"))
+
+def edge_colours(*colours):
+    """Edge rules that set, and one that mixes, these colours."""
+    def fn(s):
+        s["styles"]["rules"] = [
+            {"id": f"r{i}", "label": "R", "scope": "edge", "when": {"property": "tier", "op": "notNull"}, "apply": {"color": c}}
+            for i, c in enumerate(colours)]
+        s["styles"]["rules"].append({**s["styles"]["rules"][0], "id": "mix",
+                                     "apply": {"mode": "modulate", "modulate": {"mix": colours[-1], "amount": 0.5}}})
+    return fn
+
+UNREADABLE = "UNREADABLE_COLOR"
+warns("colours that can be read", edge_colours("#f00", "#FF0000", "semantic.bad", "semantic.edge", "#abc"))
+warns("colours that cannot be read", edge_colours("red", "bad", "ff0000", "rgb(255, 0, 0)", "#ff000080", "semantic.worse"),
+      *((UNREADABLE, f"/styles/rules/{path}") for path in (
+          "0/apply/color", "1/apply/color", "2/apply/color", "3/apply/color", "4/apply/color", "5/apply/color",
+          "6/apply/modulate/mix")))
+cases[-1]["expect"] |= {"/ok/warnings/0/suggestion": None, "/ok/warnings/1/suggestion": "Did you mean \"semantic.bad\"?",
+                        "/ok/warnings/2/suggestion": "Did you mean \"#ff0000\"?"}
+
+def colours_elsewhere(s):
+    s["palette"]["semantic"] = {"own": "#123", "good": "green", "warn": "semantic.own"}
+    s["styles"]["defaults"] = {"edgeColor": "grey", "unknownClassColor": ""}
+    s["styles"]["classes"]["Account"].update(color="semantic.own", borderColor="navy")
+    s["styles"]["relationships"]["transfersTo"]["color"] = "orange"
+
+warns("colours that cannot be read, outside the rules", colours_elsewhere,
+      *((UNREADABLE, path) for path in (
+          "/palette/semantic/good", "/palette/semantic/warn", "/styles/classes/Account/borderColor",
+          "/styles/defaults/edgeColor", "/styles/relationships/transfersTo/color")))
 
 # --- canonical order -------------------------------------------------------------------
 def order_case(name, ids, edges, expect):
@@ -514,6 +548,30 @@ resolve("an edge rule mixes colours and marks what it could not judge",
         view={"nodes": [{"id": "n1", "label": "A", "class": "Account"}, {"id": "n2", "label": "B", "class": "Account"}],
               "edges": [{"id": id_, "source": "n1", "target": "n2", "property": "transfersTo", "attributes": attributes}
                         for id_, attributes in (("big", {"amount": 5000}), ("small", {"amount": 10}), ("unsaid", {}))]})
+
+# `#f00` is the same colour as `#ff0000` wherever it is written, and a default can be a semantic role.
+SHORT_COLOURS = {
+    "specVersion": "1.0", "id": "short", "ontologyRef": GOLDEN_SPEC["ontologyRef"],
+    "palette": {"semantic": {"own": "#00f", "bad": "#f00"}},
+    "styles": {"classes": {"Account": {"color": "#0f0", "borderColor": "semantic.own"}},
+               "relationships": {"transfersTo": {"color": "#0F0"}},
+               "defaults": {"nodeColor": "semantic.own", "edgeColor": "semantic.bad", "unknownClassColor": "#123"},
+               "rules": [{"id": id_, "label": "Mixed", "scope": scope, "when": {"property": "p", "op": "=", "value": 1},
+                          "apply": {"mode": "modulate", "modulate": {"mix": mix, "amount": 0.5}}}
+                         for id_, scope, mix in (("a", "node", "#f00"), ("b", "edge", "semantic.bad"))]},
+}
+SHORT_VIEW = {
+    "nodes": [{"id": "n1", "label": "Plain", "class": "Account"},
+              {"id": "n2", "label": "Mixed", "class": "Account", "attributes": {"p": 1}},
+              {"id": "n3", "label": "Unknown", "class": "Mystery"}],
+    "edges": [{"id": "e1", "source": "n1", "target": "n2", "property": "transfersTo", "attributes": {"p": 1}},
+              {"id": "e2", "source": "n1", "target": "n3"}]}
+resolve("short colours, and defaults that are semantic roles",
+        {"/ok/nodes/n1/color": "#00ff00", "/ok/nodes/n1/borderColor": "#0000ff", "/ok/nodes/n2/color": "#808000",
+         "/ok/nodes/n3/color": "#112233", "/ok/edges/e1/color": "#808000", "/ok/edges/e2/color": "#ff0000",
+         "/ok/legend/rules/0/color": "#ff0000", "/ok/legend/rules/1/color": "#ff0000",
+         "/ok/legend/unknownClass/color": "#112233", "/ok/legend/relationships/1/color": "#00FF00"},
+        spec=SHORT_COLOURS, view=SHORT_VIEW)
 
 # A value that is not loaded and one that is missing: whichever rule comes last, the status is partial.
 def unjudged(id_, property_, **missing):

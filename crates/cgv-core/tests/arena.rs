@@ -111,6 +111,19 @@ fn a_delta_that_did_not_load_an_attribute_leaves_the_known_one() {
 }
 
 #[test]
+fn a_short_colour_is_packed_like_a_long_one() {
+    let handle = open();
+    call("applyDelta", &json!({ "handle": handle, "upsertNodes": [{ "id": "a", "label": "A" }] }));
+    for color in ["#f00", "#ff0000"] {
+        let mut spec = spec("grid", "dark");
+        spec["styles"]["defaults"]["unknownClassColor"] = json!(color);
+        ok(&call("resolveArena", &json!({ "handle": handle, "spec": spec })));
+        assert_eq!(ok(&call("arenaColumns", &json!({ "handle": handle })))["color"][0], 0xff00_00ff_u32, "{color}");
+    }
+    close(handle);
+}
+
+#[test]
 fn pinned_coordinates_survive_deltas_and_theme_repaints() {
     let handle = open();
     call(
