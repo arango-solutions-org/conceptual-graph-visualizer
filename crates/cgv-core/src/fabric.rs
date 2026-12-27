@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Map, Value};
 
+use crate::detail::is_withheld;
 use crate::identity::key_text;
 use crate::ontology::{Ontology, OntologyIndex};
 use crate::project::{
@@ -847,11 +848,12 @@ impl<'a> Reader<'a> {
 /// The parts of a citation that a detail panel shows, or only that it is withheld.
 fn citation(given: &Value) -> Option<Value> {
     let given = given.as_object()?;
-    let source = given.get("source_id")?.as_str()?;
-    let kind = given.get("kind").and_then(Value::as_str);
-    if source == WITHHELD || kind == Some(WITHHELD) {
+    let source = given.get("source_id").and_then(Value::as_str);
+    if source == Some(WITHHELD) || is_withheld(given) {
         return Some(json!({ "withheld": true }));
     }
+    source?;
+    let kind = given.get("kind").and_then(Value::as_str);
     let names = [
         ("source_id", "sourceId"),
         ("kind", "kind"),
@@ -877,6 +879,18 @@ fn citation(given: &Value) -> Option<Value> {
     Some(Value::Object(out))
 }
 
+/// The names of the sources that are cited only as withheld. The rest of an answer can still give them.
+fn hidden(envelopes: &[Envelope]) -> BTreeSet<&str> {
+    let mut withheld = BTreeSet::new();
+    let mut open = BTreeSet::new();
+    for citation in envelopes.iter().flat_map(|e| &e.citations).filter_map(Value::as_object) {
+        if let Some(name) = citation.get("source_id").and_then(Value::as_str) {
+            if is_withheld(citation) { &mut withheld } else { &mut open }.insert(name);
+        }
+    }
+    &withheld - &open
+}
+
 fn refusal(envelope: &Envelope) -> Value {
     let all = [
         &envelope.authorization_refusal,
@@ -896,14 +910,18 @@ fn refusal(envelope: &Envelope) -> Value {
 }
 
 /// What the sources did, as the view's `meta` says it.
-fn describe_sources(envelopes: &[Envelope], meta: &mut Value) {
+fn describe_sources(envelopes: &[Envelope], hidden: &BTreeSet<&str>, meta: &mut Value) {
     let refused = |e: &Envelope| e.status == Status::Refused;
     let part = |e: &Envelope| e.status == Status::Partial || !e.failed_sources.is_empty();
     if envelopes.iter().any(part) || (envelopes.iter().any(refused) && !envelopes.iter().all(refused)) {
         meta["partial"] = json!(true);
     }
-    let failed: BTreeSet<&String> =
-        envelopes.iter().flat_map(|e| &e.failed_sources).filter(|name| *name != WITHHELD).collect();
+    let failed: BTreeSet<&str> = envelopes
+        .iter()
+        .flat_map(|e| &e.failed_sources)
+        .map(String::as_str)
+        .filter(|name| *name != WITHHELD && !hidden.contains(name))
+        .collect();
     if !failed.is_empty() {
         meta["failedSources"] = json!(failed);
     }
@@ -912,14 +930,15 @@ fn describe_sources(envelopes: &[Envelope], meta: &mut Value) {
     if withheld > 0 {
         meta["withheldSources"] = json!(withheld);
     }
-    let mut stale: BTreeMap<&String, Option<&String>> = BTreeMap::new();
+    let mut stale: BTreeMap<&str, Option<&String>> = BTreeMap::new();
     for step in envelopes.iter().flat_map(|e| &e.retrieval_path).filter(|step| step.stale == Some(true)) {
         // Of several reads of one source, the oldest. The times are in one format, so text order is time order.
-        let oldest = stale.entry(&step.source_id).or_insert(step.as_of.as_ref());
+        let source = Some(step.source_id.as_str()).filter(|name| !hidden.contains(name)).unwrap_or(WITHHELD);
+        let oldest = stale.entry(source).or_insert(step.as_of.as_ref());
         *oldest = (*oldest).into_iter().chain(&step.as_of).min();
     }
     if !stale.is_empty() {
-        let entry = |(source, as_of): (&&String, &Option<&String>)| match as_of {
+        let entry = |(source, as_of): (&&str, &Option<&String>)| match as_of {
             Some(as_of) => json!({ "source": source, "asOf": as_of }),
             None => json!({ "source": source }),
         };
@@ -1168,13 +1187,19 @@ pub fn project(input: EnvelopeIn) -> Answer {
     } else if meta.get("refusal").is_some() && !unbound.is_empty() {
         meta["refusal"]["message"] = json!("This answer's rows do not identify the entities behind them.");
     }
-    describe_sources(&envelopes, &mut meta);
+    let hidden = hidden(&envelopes);
+    describe_sources(&envelopes, &hidden, &mut meta);
     let unread = unreadable.filter(|_| !nodes.is_empty());
     if unread.is_some() {
         meta["partial"] = json!(true);
     }
 
-    let citations: Vec<Value> = envelopes.iter().flat_map(|e| &e.citations).filter_map(citation).collect();
+    let mut citations: Vec<Value> = envelopes.iter().flat_map(|e| &e.citations).filter_map(citation).collect();
+    for one in citations.iter_mut().filter_map(Value::as_object_mut) {
+        if one.get("copyOf").and_then(Value::as_str).is_some_and(|name| hidden.contains(name)) {
+            one.remove("copyOf");
+        }
+    }
     let cited: BTreeSet<&str> = citations.iter().filter_map(|c| c.get("sourceId")?.as_str()).collect();
     let withheld = envelopes.iter().any(|e| !e.withheld_sources.is_empty())
         || citations.iter().any(|c| c.get("withheld").is_some());
