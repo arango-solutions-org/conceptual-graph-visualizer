@@ -26,6 +26,7 @@
     "typecheck": "tsc -p tsconfig.test.json --noEmit",
     "pretest": "npm run build --prefix ../core",
     "test": "tsc -p tsconfig.test.json && node --test 'dist-test/test/*.test.js'",
+    "prepack": "npm run build",
     "preharness": "npm run build --prefix ../core",
     "harness": "vite --config harness/vite.config.ts",
     "preharness:build": "npm run build --prefix ../core",

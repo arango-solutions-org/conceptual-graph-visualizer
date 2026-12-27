@@ -31,10 +31,11 @@ npm run typecheck && npm run build && npm test   # the TypeScript packages
 cd services/backend && uv sync --extra dev && uv run ruff check src tests demo && uv run mypy src && uv run pytest
 ```
 
-These are the three CI jobs, except that CI also runs the backend tests that need an ArangoDB.
+These are the three CI jobs, except that CI also checks what `npm pack` puts in the packages
+(`node scripts/check-packs.mjs`) and runs the backend tests that need an ArangoDB.
 Without one they are skipped; [the backend's README](services/backend/README.md#checking) says how
-to run them. `crates/check.sh` also runs the `@cgv/core` and backend tests, so it alone is enough
-for a change inside `crates/`.
+to run them. `crates/check.sh` also runs the `@cgv/core`, `@cgv/react` and backend tests, so it alone
+is enough for a change inside `crates/`.
 
 To see the canvas draw: `npm run harness --workspace @cgv/react`.
 
