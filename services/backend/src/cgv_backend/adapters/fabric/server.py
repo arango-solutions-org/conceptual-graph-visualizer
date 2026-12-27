@@ -11,6 +11,8 @@ is asking.
                          around it, as at the end of a file, is dropped
     CGV_ONTOLOGY         a JSON file with an `OntologyModel`. Without it the ontology is read from
                          the fabric's catalog, where nothing says what an entity is called
+    CGV_FABRIC_QUESTIONS the most that one request may ask the fabric. Default 50. A graph with more
+                         classes and relationships than that needs more
     CGV_SOURCE_LABEL     what to call the source. Default "Data fabric"
     CGV_ALLOWED_HOSTS    host names to answer to, with commas. Default localhost,127.0.0.1
 """
@@ -24,7 +26,7 @@ import httpx
 from fastapi import FastAPI
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from cgv_backend.adapters.fabric.backend import CdfFederationAdapter, FabricSource
+from cgv_backend.adapters.fabric.backend import QUESTIONS, CdfFederationAdapter, FabricSource
 from cgv_backend.adapters.fabric.service import FabricService
 from cgv_backend.app import create_app
 from cgv_backend.protocol import OntologyModel, OntologyRef, SourceRef
@@ -35,6 +37,9 @@ def from_environment() -> FastAPI:
     url = given("CGV_FABRIC_URL")
     if not url:
         raise SystemExit("Set CGV_FABRIC_URL.")
+    questions = (given("CGV_FABRIC_QUESTIONS") or str(QUESTIONS)).strip()
+    if not questions.isdecimal() or int(questions) < 1:
+        raise SystemExit("CGV_FABRIC_QUESTIONS is a number of questions, from 1.")
     token = (given("CGV_FABRIC_TOKEN") or "").strip()
     client = httpx.Client(
         base_url=url, headers={"Authorization": f"Bearer {token}"} if token else None
@@ -51,7 +56,8 @@ def from_environment() -> FastAPI:
         if ontology
         else OntologyRef(system="cdf", ontology_id="catalog", version="working"),
     )
-    backend = CdfFederationAdapter([FabricSource(ref, FabricService(client), ontology)])
+    source = FabricSource(ref, FabricService(client), ontology, int(questions))
+    backend = CdfFederationAdapter([source])
     app = create_app(backend_for=lambda: backend)
     hosts = (given("CGV_ALLOWED_HOSTS") or "localhost,127.0.0.1").split(",")
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[h.strip() for h in hosts])
