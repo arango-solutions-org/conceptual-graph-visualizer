@@ -335,10 +335,11 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
   const given = useRef("");
   const toggleAsking = () => {
     if (boxOpen) asking.cancel();
-    else if (asking.sparql.trim() === "" || asking.sparql === given.current) {
+    // An empty box under a question had no answer to show. An example would look like one.
+    else if (asking.sparql.trim() === "" ? asking.words.trim() === "" : asking.sparql === given.current) {
       const node = selected === null ? undefined : source.nodes.get(selected);
       given.current = source.questions!.example(node && (source.classes.has(node.id) ? node.id : node.class ?? node.classes?.[0]));
-      asking.write({ sparql: given.current });
+      asking.write({ sparql: given.current, byHand: false });
     }
     setBoxOpen(!boxOpen);
   };

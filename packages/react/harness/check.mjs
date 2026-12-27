@@ -108,7 +108,7 @@ const ANSWERS = {
     const bare = { ...account(2), attributeState: { risk: "partial" } };
     return [200, { nodes: [bare, account(9), account(3)], edges: [transfer(2, 9)], meta: { abstractionLevel: "instance", ...cut }, report: { unidentified: [{ class: "Account", keys: ["number"], count: 1 }] } }];
   },
-  "/bank%2F1/translate": ({ question }) => (question === "Why?" ? [400, { code: "NOT_UNDERSTOOD", message: "This cannot be answered." }] : question.includes("Bonn") ? [200, { language: "sparql", query: "SELECT ?wrong", unmatched: ["bonn"] }] : question.includes("Berlin") ? [200, { language: "sparql", query: "SELECT ?a", unmatched: ["berlin", "open"] }] : [200, { language: "sparql", query: "SELECT ?asked" }]),
+  "/bank%2F1/translate": ({ question }) => (question === "Why?" ? [400, { code: "NOT_UNDERSTOOD", message: "This cannot be answered." }] : question.includes("slow") ? new Promise((resolve) => setTimeout(resolve, 1500, [200, { language: "sparql", query: "SELECT ?asked" }])) : question.includes("Bonn") ? [200, { language: "sparql", query: "SELECT ?wrong", unmatched: ["bonn"] }] : question.includes("Berlin") ? [200, { language: "sparql", query: "SELECT ?a", unmatched: ["berlin", "open"] }] : [200, { language: "sparql", query: "SELECT ?asked" }]),
   "/bank%2F1/expand": (body) => (asked.filter(({ path }) => path.endsWith("/expand")).length === 1
     ? [504, { code: "TIMEOUT", message: "The source gave no answer within 15 seconds." }]
     : expanded(body)),
@@ -955,6 +955,19 @@ for (const which of ["worker", "allowed"]) {
   await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
   const sparql = page.getByLabel("SPARQL");
   check((await sparql.inputValue()).includes("?item a <Account> ."), "ask: the box opens with a query to begin with");
+  const words = page.getByLabel("Question");
+  const reopen = async () => {
+    await button("Close").click();
+    await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  };
+  await words.fill("Why?");
+  await words.press("Enter");
+  check(await says("This cannot be answered.") && (await sparql.inputValue()) === "" && await button("Run query").isDisabled(), "ask: the example does not stay under a question that is not understood");
+  await reopen();
+  check((await words.inputValue()) === "Why?" && (await sparql.inputValue()) === "", "ask: nor does it come back under that question");
+  await words.fill("");
+  await reopen();
+  check((await sparql.inputValue()).includes("?item a <Account> ."), "ask: with no question, an empty box opens with an example again");
   for (const [query, why] of [["SELECT ?wrong", "The query cannot be read."], ["SELECT ?none", "Nothing matches this query."], ["SELECT ?why", "No account is that old."], ["SELECT ?count", "These rows are not a graph."]]) {
     await sparql.fill(query);
     await sparql.press("Control+Enter");
@@ -974,11 +987,11 @@ for (const which of ["worker", "allowed"]) {
   await shot(page, "9-ask");
   await button("Undo").click();
   check(await reach("a1,a2,a3"), "ask: one undo goes back to the graph before");
-  const words = page.getByLabel("Question");
   const before = queries().length;
   await words.fill("Why?");
   await words.press("Enter");
   check(await says("This cannot be answered.") && queries().length === before, "ask: a question that is not understood says so, and nothing is run");
+  check((await sparql.inputValue()) === "SELECT ?a", "ask: a question that is not understood leaves the query that someone wrote");
   await words.fill("Which accounts?");
   await words.press("Enter");
   check(await reach("a2,a3,a9") && (await sparql.inputValue()) === "SELECT ?asked" && queries().at(-1).body.query === "SELECT ?asked" && await says("Check that the SPARQL says what you asked. To expand these nodes, also select number of Account."), "ask: a question in words is answered, and its SPARQL is there to change");
@@ -998,6 +1011,14 @@ for (const which of ["worker", "allowed"]) {
   await button("Close").click();
   await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
   check((await sparql.inputValue()) === "SELECT ?asked", "ask: closing the box keeps what was written");
+  await words.fill("Why?");
+  await words.press("Enter");
+  check(await says("This cannot be answered.") && (await sparql.inputValue()) === "" && (await ids()) === "a2,a3,a9", "ask: the query of the question before does not stay under one that is not understood");
+  await words.fill("Which slow accounts?");
+  await words.press("Enter");
+  await reopen();
+  await page.waitForTimeout(2000);
+  check((await sparql.inputValue()) === "" && (await words.inputValue()) === "Which slow accounts?", "ask: a question that was dropped has no query under it");
 
   await sparql.fill("SELECT ?slow");
   await button("Run query").click();
