@@ -369,6 +369,8 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
     let class_names = Names::new(classes, &effort);
     let properties = ontology.map_or(&[][..], |o| o.properties.as_slice());
     let property_names = Names::new(properties.iter().map(|p| p.iri.as_str()).collect(), &effort);
+    let relationships = properties.iter().filter(|p| p.kind.as_deref() != Some("datatype"));
+    let relationship_names = Names::new(relationships.map(|p| p.iri.as_str()).collect(), &effort);
     let mut defined: BTreeMap<&str, &PropertyDef> = BTreeMap::new();
     for property in properties {
         defined.entry(&property.iri).or_insert(property);
@@ -434,9 +436,24 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
                 }
             }
 
+            // The class of an edge rule is the relationship that the edge stands for.
+            let of_edge = rule.get("scope").and_then(Value::as_str) == Some("edge");
             let rule_class = rule.get("class").and_then(Value::as_str);
             if let (Some(cls), Some(_)) = (rule_class, ontology) {
-                if !class_set.contains(cls) {
+                if of_edge {
+                    // A source can draw relationships that no ontology declares, so this is no error.
+                    if !cls.is_empty() && !defined.contains_key(cls) {
+                        warnings.add(|| {
+                            let (message, suggestion) = if class_set.contains(cls) {
+                                (format!("\"{cls}\" is a class. The class of an edge rule names a relationship."), None)
+                            } else {
+                                let message = format!("Relationship \"{cls}\" is not declared in the ontology.");
+                                (message, relationship_names.did_you_mean(cls))
+                            };
+                            diag(format!("{rpath}/class"), "UNKNOWN_RELATIONSHIP", message, suggestion)
+                        });
+                    }
+                } else if !class_set.contains(cls) {
                     errors.add(|| {
                         diag(
                             format!("{rpath}/class"),
@@ -477,7 +494,7 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
                 });
                 continue;
             };
-            if let Some(cls) = rule_class {
+            if let Some(cls) = rule_class.filter(|_| !of_edge) {
                 if class_set.contains(cls)
                     && !def.domain.is_empty()
                     && !index.as_ref().is_some_and(|i| is_under_any(i, cls, &def.domain))
@@ -532,6 +549,113 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
     }
 }
 
+/// What spec 1.0 keeps for later versions (`CGV-CC-6`).
+const SLOTS: [&str; 5] = ["bindings", "analytics", "composition", "layers", "describe"];
+
+/// Settings that nothing acts on: at any value, or at the one named here. What to say of them.
+const IGNORED: [(&str, Option<&str>, &str); 5] = [
+    (
+        "/palette/mode",
+        Some("categorical"),
+        "\"categorical\" is not available in this version. Classes get tree colors.",
+    ),
+    ("/styles/defaults/partialAttributeStyle", None, NO_EFFECT),
+    ("/layout/policy", Some("reflow"), "\"reflow\" is not available in this version. Nodes keep their places."),
+    ("/legend/generated", Some("false"), "The legend is always generated in this version."),
+    ("/legend/position", None, NO_EFFECT),
+];
+const NO_EFFECT: &str = "This setting has no effect in this version.";
+
+fn is_empty(value: &Value) -> bool {
+    match value {
+        Value::Null => true,
+        Value::Array(items) => items.is_empty(),
+        Value::Object(map) => map.is_empty(),
+        _ => false,
+    }
+}
+
+/// Warns of what a spec may say and `resolve` does not act on, so that no setting is dropped in silence.
+fn without_effect(spec: &Value, warnings: &mut Report) {
+    for slot in SLOTS {
+        if spec.get(slot).is_some_and(|value| !is_empty(value)) {
+            let message = format!("\"{slot}\" is kept for a later version. Nothing in this one acts on it.");
+            warnings.add(|| diag(format!("/{slot}"), "UNEXECUTED_SLOT", message, None));
+        }
+    }
+
+    let mut ignored = |path: String, message: String, suggestion: Option<&str>| {
+        warnings.add(|| diag(path, "SETTING_WITHOUT_EFFECT", message, suggestion.map(str::to_string)));
+    };
+    for (path, at, message) in IGNORED {
+        let Some(value) = spec.pointer(path) else { continue };
+        let value = value.as_str().map_or_else(|| value.to_string(), str::to_string);
+        if at.is_none_or(|at| at == value) {
+            ignored(path.into(), message.into(), None);
+        }
+    }
+    if let Some(Value::Object(styles)) = spec.pointer("/styles/relationships") {
+        for (iri, style) in styles {
+            if style.get("hoverInfoAttributes").is_some_and(|value| !is_empty(value)) {
+                let path = join("/styles/relationships", iri) + "/hoverInfoAttributes";
+                ignored(path, "Hover information is shown for nodes only.".into(), None);
+            }
+        }
+    }
+
+    for (i, rule) in spec.pointer("/styles/rules").and_then(Value::as_array).into_iter().flatten().enumerate() {
+        let text = |path: &str| rule.pointer(path).and_then(Value::as_str);
+        let elsewhere: &[&str] = match text("/scope") {
+            Some("node") => &["width", "lineStyle"],
+            Some("edge") => &["borderColor", "icon", "shape", "size"],
+            _ => &[],
+        };
+        for field in elsewhere.iter().filter(|field| rule.pointer(&format!("/apply/{field}")).is_some()) {
+            let message = format!("\"{field}\" has no effect on {}s.", text("/scope").unwrap_or_default());
+            ignored(format!("/styles/rules/{i}/apply/{field}"), message, None);
+        }
+        let mode = text("/apply/mode").unwrap_or("set");
+        match rule.pointer("/apply/modulate") {
+            Some(_) if mode == "set" => {
+                let message = "\"modulate\" has no effect unless \"mode\" is \"modulate\".";
+                ignored(
+                    format!("/styles/rules/{i}/apply/modulate"),
+                    message.into(),
+                    Some("Add \"mode\": \"modulate\"."),
+                );
+            }
+            None if mode == "modulate" => {
+                let message = "Mode \"modulate\" has no effect without \"modulate\".";
+                ignored(format!("/styles/rules/{i}/apply/mode"), message.into(), None);
+            }
+            Some(_) if mode == "modulate" && rule.pointer("/apply/color").is_some() => {
+                let message = "\"color\" has no effect in a rule that mixes colors.";
+                ignored(format!("/styles/rules/{i}/apply/color"), message.into(), None);
+            }
+            _ => {}
+        }
+        let missing = format!("/styles/rules/{i}/when/missing");
+        match text("/when/missing/policy") {
+            Some("hideAboveZero") => {
+                let message =
+                    "Policy \"hideAboveZero\" is not available in this version. The rule skips missing values.";
+                ignored(missing.clone() + "/policy", message.into(), None);
+            }
+            Some("treatAs") if rule.pointer("/when/missing/value").is_none() => {
+                let message = "Policy \"treatAs\" has no effect without a \"value\". The rule skips missing values.";
+                ignored(missing.clone() + "/policy", message.into(), None);
+            }
+            _ => {}
+        }
+        if rule.pointer("/when/missing/style").is_some() {
+            ignored(missing.clone() + "/style", NO_EFFECT.into(), None);
+        }
+        if rule.pointer("/when/missing/report") == Some(&Value::Bool(false)) {
+            ignored(missing + "/report", "Missing values are always counted in this version.".into(), None);
+        }
+    }
+}
+
 /// Validates a display spec against the schema and, when an ontology is given, against it.
 /// Diagnostics come back sorted by (path, code, message) so every caller sees the same order. A
 /// list that was cut short starts with `DIAGNOSTICS_TRUNCATED`.
@@ -545,6 +669,8 @@ pub fn validate_spec(spec: &Value, ontology: Option<&Ontology>) -> ValidationRes
     let mut warnings = Report::default();
     scan(spec, &Path::Root, &mut errors);
     schema_errors(spec, &mut errors);
+    // First, so that no other warnings leave these out.
+    without_effect(spec, &mut warnings);
     semantic(spec, ontology, &mut errors, &mut warnings);
 
     let errors = errors.into_sorted();

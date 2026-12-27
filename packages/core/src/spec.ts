@@ -69,6 +69,7 @@ export interface StaticRuleSpec {
   id: string;
   label: string;
   scope: "node" | "edge";
+  /** For a node, a class, with those below it. For an edge, the relationship it stands for. */
   class?: string;
   priority?: number;
   when: StaticRuleCondition;
