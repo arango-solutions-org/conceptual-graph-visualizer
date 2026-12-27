@@ -73,7 +73,6 @@ Phases 1, 2, and 4 of the roadmap below, and most of Phase 3, followed from
 **Open:**
 
 - Per-leg streaming and the four lenses (`CGV-FR-8`).
-- The diagnostic for a populated slot that nothing executes (`CGV-CC-6`).
 - `buildContextMenu` and `getLegalPropertiesForClass` are still TypeScript
   (`CGV-CC-1`).
 - All of Phase 5 (`CGV-FR-10`).
@@ -120,12 +119,12 @@ Nothing in v1.0 executes a binding, an analytic, a composition policy, a
 layer stack, or `describe`. When one of those properties is present and
 non-empty, `cgv-core` reports a diagnostic that the slot is populated and
 unexecuted. It does not drop the slot, and it does not return `valid: true`
-with an empty diagnostic list. The shared vectors that pin today's syntax
-checks stay green; a new vector covers the unexecuted diagnostic when that
-check lands.
+with an empty diagnostic list. The shared vectors pin the syntax checks and
+the unexecuted diagnostic, a warning with the code `UNEXECUTED_SLOT`.
 
-**Open.** That check has not landed. Today a spec with a well-formed populated
-slot validates with `valid: true` and no diagnostic.
+Any other setting that the resolver does not act on, such as
+`layout.policy: reflow`, is a warning too, with the code
+`SETTING_WITHOUT_EFFECT`.
 
 `legend` is not in this set. The resolver already returns a legend.
 
@@ -165,8 +164,10 @@ property, domain mismatch, nullable `missing` policy, duplicate rule ids,
 `==` on a rule operator, non-canonical `#/controls/…` `$ref`, `fa6-solid:`
 icon prefixes, collection-prefixed class keys, and `source.` / `target.` on
 a rule property. Diagnostics carry a JSON Pointer, a stable code, and a
-suggestion where one exists. `working` ontology versions, hue-only class
-styles, and multi-parent classes warn and still validate.
+suggestion where one exists. These warn and still validate: `working`
+ontology versions, hue-only class styles, multi-parent classes, relationship
+names that the ontology does not declare, populated slots that nothing
+executes, and settings without effect.
 
 ### CGV-FR-2 — Conceptual identity
 

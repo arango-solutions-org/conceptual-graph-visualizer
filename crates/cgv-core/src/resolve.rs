@@ -140,6 +140,7 @@ pub struct Rule {
     #[serde(default)]
     pub label: Option<String>,
     pub scope: String,
+    /// A class, with those below it, for a node. The relationship itself for an edge.
     #[serde(default)]
     pub class: Option<String>,
     #[serde(default)]
@@ -190,6 +191,13 @@ pub struct Apply {
     pub mode: Option<String>,
     #[serde(default)]
     pub modulate: Option<Modulate>,
+}
+
+impl Apply {
+    /// The colour to mix in, if the rule mixes colours and does not set one.
+    fn mixes(&self) -> Option<&Modulate> {
+        self.modulate.as_ref().filter(|_| self.mode.as_deref() == Some("modulate"))
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -748,6 +756,15 @@ impl Strings {
     }
 }
 
+/// The colour of a node or an edge after a rule: mixed with another, set, or as it was.
+fn recolor(apply: &Apply, color: u32, colors: &Colors, strings: &mut Strings) -> u32 {
+    if let Some(m) = apply.mixes() {
+        let mixed = palette::mix_hex(&strings.table[color as usize], &colors.resolve(&m.mix), m.amount);
+        return strings.id(&mixed);
+    }
+    filled(&apply.color).map_or(color, |c| strings.id(&colors.resolve(c)))
+}
+
 /// One node's resolved look. Text fields are numbers into `Rows::strings`.
 pub struct NodeRow {
     color: u32,
@@ -1009,17 +1026,7 @@ pub fn resolve_rows(
             node_rule_hits[rule_index] += 1;
 
             let apply = &rule.apply;
-            match (&apply.modulate, apply.mode.as_deref()) {
-                (Some(m), Some("modulate")) => {
-                    let mixed = palette::mix_hex(&strings.table[color as usize], &colors.resolve(&m.mix), m.amount);
-                    color = strings.id(&mixed);
-                }
-                _ => {
-                    if let Some(c) = filled(&apply.color) {
-                        color = strings.id(&colors.resolve(c));
-                    }
-                }
-            }
+            color = recolor(apply, color, &colors, &mut strings);
             if let Some(c) = filled(&apply.border_color) {
                 border_color = strings.id(&colors.resolve(c));
             }
@@ -1113,6 +1120,7 @@ pub fn resolve_rows(
         let mut line_style = if edge.synthetic == Some(true) { dashed } else { solid };
         let mut opacity = 1.0f64;
         let mut status = evaluated;
+        let mut saw_partial = false;
         let mut label_attribute: Option<&str> = None;
         let property = filled(&edge.property);
 
@@ -1152,14 +1160,25 @@ pub fn resolve_rows(
             let name = rule.when.property.as_str();
             let state = attribute_state(edge.attributes.as_ref(), edge.attribute_state.as_ref(), name);
             if state == State::Partial {
-                status = partial;
+                saw_partial = true;
                 opacity = opacity.min(0.65);
                 continue;
             }
-            if state == State::Null && rule.when.missing.as_ref().is_some_and(|m| m.policy == "hide") {
-                diagnostics.missing_policy_affected_count += 1;
-                hidden = true;
-                continue;
+            if state == State::Null {
+                if let Some(missing) = &rule.when.missing {
+                    diagnostics.missing_policy_affected_count += 1;
+                    match missing.policy.as_str() {
+                        "hide" => {
+                            hidden = true;
+                            continue;
+                        }
+                        "notEvaluated" => {
+                            status = not_evaluated;
+                            continue;
+                        }
+                        _ => {}
+                    }
+                }
             }
             let raw = edge.attributes.as_ref().and_then(|a| a.get(name));
             if eval_condition(raw, state, &rule.when) != Verdict::True {
@@ -1167,9 +1186,7 @@ pub fn resolve_rows(
             }
             edge_rule_hits[rule_index] += 1;
             let apply = &rule.apply;
-            if let Some(c) = filled(&apply.color) {
-                color = strings.id(&colors.resolve(c));
-            }
+            color = recolor(apply, color, &colors, &mut strings);
             if let Some(w) = apply.width {
                 width = w;
             }
@@ -1182,6 +1199,10 @@ pub fn resolve_rows(
             if let Some(l) = filled(&apply.label_attribute) {
                 label_attribute = Some(l);
             }
+        }
+
+        if saw_partial {
+            status = partial;
         }
 
         let fallback = edge.label.as_deref().or(edge.property.as_deref()).unwrap_or("");
@@ -1229,9 +1250,9 @@ pub fn resolve_rows(
     legend.relationships = relationships.into_values().collect();
     let applied = |rule: &Rule, hits: u32| {
         let apply = &rule.apply;
-        let color = match (&apply.modulate, apply.mode.as_deref()) {
-            (Some(m), Some("modulate")) if rule.scope == "node" => Some(colors.resolve(&m.mix)),
-            _ => filled(&apply.color).map(|c| colors.resolve(c)),
+        let color = match apply.mixes() {
+            Some(m) => Some(colors.resolve(&m.mix)),
+            None => filled(&apply.color).map(|c| colors.resolve(c)),
         };
         LegendRule { id: rule.id.clone(), label: rule.label.clone(), scope: rule.scope.clone(), count: hits, color }
     };
