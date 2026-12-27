@@ -401,6 +401,19 @@ def test_the_fabrics_clock_is_allowed_for(
     assert abs(until - before - timedelta(seconds=58 + counted)) < timedelta(seconds=2)
 
 
+def test_a_slow_answer_does_not_say_what_time_it_is(monkeypatch: pytest.MonkeyPatch) -> None:
+    fabric = Fabric()
+    service = FabricService(fabric.client())
+    fabric.headers = {"Date": format_datetime(datetime.now(UTC) - timedelta(seconds=20))}
+    # As if it had been asked for that long ago.
+    monkeypatch.setattr("cgv_backend.adapters.fabric.service.QUICK", timedelta(seconds=-1))
+    service.federate("SELECT ?a WHERE { ?a ?b ?c } LIMIT 1", 60_000)
+    before = datetime.now(UTC)
+    service.federate("SELECT ?a WHERE { ?a ?b ?c } LIMIT 1", 60_000)
+    until = datetime.fromisoformat(fabric.deadlines[-1] or "")
+    assert until >= before + timedelta(seconds=58)
+
+
 def test_a_fabric_that_takes_no_such_deadline_keeps_its_own(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
