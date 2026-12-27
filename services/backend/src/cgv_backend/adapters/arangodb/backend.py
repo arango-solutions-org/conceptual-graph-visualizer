@@ -13,10 +13,10 @@ from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from cgv_backend.adapters.arangodb.queries import Query, union
+from cgv_backend.adapters.arangodb.queries import Query, only_rows, union
 from cgv_backend.adapters.arangodb.service import SparqlService
 from cgv_backend.adapters.arangodb.turtle import Storage, read_turtle
-from cgv_backend.adapters.sparql import fits, iri
+from cgv_backend.adapters.sparql import fits, iri, selects
 from cgv_backend.errors import BackendError
 from cgv_backend.identity import mint_conceptual_id
 from cgv_backend.projector import SparqlProjection, project_sparql_result
@@ -560,6 +560,15 @@ class _Gathering:
                 self.ask(query, prop.iri, rows)
 
 
+def _lacks(result: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]) -> bool:
+    """Whether the service cut a graph run short, in no order, before all of these rows."""
+    if not result.get("truncated"):
+        return False
+    names = sorted({name for row in rows for name in row})
+    held = {repr([row.get(name) for name in names]) for row in result.get("bindings") or []}
+    return any(repr([row.get(name) for name in names]) not in held for row in rows)
+
+
 def _only(view: SparqlProjection, ids: Collection[str], gathering: _Gathering) -> SparqlProjection:
     """The part of a view between some of its nodes, whether there is more, and what the source
     could not be asked about."""
@@ -803,14 +812,35 @@ class ArangoSparqlBackend:
     ) -> GraphView:
         if language != "sparql":
             raise BackendError("UNSUPPORTED_LANGUAGE", "This source is asked in SPARQL only.")
+        if not selects(query):
+            raise BackendError("BAD_QUERY", "Only the answer to a SELECT query can be drawn.")
         asked = self._source(source)
         schema, gathering = self._gather(source, timeout_ms)
+
+        def run(text: str, *, graph: bool) -> dict[str, Any]:
+            try:
+                left = gathering.left_ms()
+                return asked.service.execute(text, left, graph=graph, params=params)
+            except BackendError as error:
+                raise asked.service.wrong(error) from error
+
         rows = None
         if re.search(r"\b(LIMIT|OFFSET)\b", query, re.IGNORECASE):
             # A `graph` run drops these. Only what is behind the rows of the answer is drawn.
-            plain = asked.service.execute(query, gathering.left_ms(), params=params)
-            rows = plain.get("bindings") or []
-        result = asked.service.execute(query, gathering.left_ms(), graph=True, params=params)
+            rows = run(query, graph=False).get("bindings") or []
+        result = run(query, graph=True)
+        lacking = rows is not None and _lacks(result, rows)
+        if rows and lacking:
+            patterns = (result.get("graph") or {}).get("patterns") or []
+            fewer = only_rows(query, rows, patterns, schema.storage.ranges)
+            if fewer is not None:
+                try:
+                    again = run(fewer, graph=True)
+                except BackendError as error:
+                    if error.code not in {"BAD_QUERY", "SOURCE_REFUSED"}:
+                        raise
+                else:
+                    result, lacking = again, _lacks(again, rows)
         view = project_sparql_result(
             schema.ontology,
             result,
@@ -818,18 +848,13 @@ class ArangoSparqlBackend:
             tenant_id=asked.ref.tenant_id,
             source_id=asked.ref.source_id,
         )
-        if rows and result.get("truncated"):
-            # The service cut the graph run short, in no order, so it may lack rows of the answer.
-            found = result.get("bindings") or []
-            names = sorted({name for row in rows for name in row})
-            held = {repr([row.get(name) for name in names]) for row in found}
-            if any(repr([row.get(name) for name in names]) not in held for row in rows):
-                refusal = RefusalInfo(
-                    code="TOO_MANY_ROWS",
-                    message="This query matches too much to draw the rows of its answer.",
-                )
-                meta = GraphViewMeta(refusal=refusal, seedless=True)
-                return view.model_copy(update={"nodes": [], "edges": [], "meta": meta})
+        if lacking:
+            refusal = RefusalInfo(
+                code="TOO_MANY_ROWS",
+                message="This query matches too much to draw the rows of its answer.",
+            )
+            meta = GraphViewMeta(refusal=refusal, seedless=True)
+            return view.model_copy(update={"nodes": [], "edges": [], "meta": meta})
         if len(view.nodes) <= limit:
             return view
         gathering.more = True

@@ -10,6 +10,8 @@ With a backend also, see `graph_api`:
 - `GET /api/v1/sources/{sourceId}/ontology`
 - `POST /api/v1/sources/{sourceId}/load`
 - `POST /api/v1/sources/{sourceId}/expand`
+- `POST /api/v1/sources/{sourceId}/query`
+- `POST /api/v1/sources/{sourceId}/translate`
 """
 
 from __future__ import annotations
