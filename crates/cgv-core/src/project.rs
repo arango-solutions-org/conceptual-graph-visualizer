@@ -12,12 +12,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Map, Number, Value};
 
 use crate::arena::{EDGE_LIMIT, NODE_LIMIT};
 use crate::identity::{find_root_class, key_text, mint_conceptual_edge_id, mint_conceptual_id};
 use crate::ontology::{Ontology, OntologyIndex, PropertyDef};
+use crate::sparql::Group;
 
 pub(crate) const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 /// What a store calls its own ids. As an identity key they would put one in a node's id.
@@ -81,11 +82,33 @@ pub(crate) struct Pattern {
     pub kind: Option<String>,
     /// For a pattern in an OPTIONAL or a UNION branch: it holds for a row that binds one variable
     /// of each group.
-    #[serde(default)]
-    pub when: Vec<Vec<String>>,
+    #[serde(default, deserialize_with = "groups")]
+    pub when: Vec<Group>,
     /// For a relationship that a computation found: what it says of it, by property and variable.
     #[serde(skip)]
     pub carries: Vec<(String, String)>,
+}
+
+fn groups<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<Group>, D::Error> {
+    Ok(Vec::<Vec<String>>::deserialize(from)?.into_iter().map(Group::from).collect())
+}
+
+/// The groups of which a row binds a variable. One that many patterns share is looked for once.
+#[derive(Default)]
+pub(crate) struct Held<'p>(BTreeMap<*const String, (&'p Group, bool)>);
+
+impl<'p> Held<'p> {
+    /// Whether the row, the same at each call, binds one variable of each group.
+    pub(crate) fn all(&mut self, when: &'p [Group], row: &Row) -> bool {
+        when.iter().all(|group| {
+            let look = || (group, group.iter().any(|name| bound(row, name).is_some()));
+            self.0.entry(group.as_ptr()).or_insert_with(look).1
+        })
+    }
+}
+
+pub(crate) fn holds(when: &[Group], row: &Row) -> bool {
+    Held::default().all(when, row)
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -301,10 +324,8 @@ impl<'a> Reader<'a> {
         self.entities.entry(id.to_string()).or_default()
     }
 
+    /// What a pattern says of a row for which it holds.
     fn read(&mut self, pattern: &Pattern, row: &Row) {
-        if !pattern.when.iter().all(|group| group.iter().any(|name| bound(row, name).is_some())) {
-            return;
-        }
         let predicate = match &pattern.predicate {
             Term::Iri(iri) => iri.clone(),
             Term::Var(name) => match bound(row, name) {
@@ -504,7 +525,8 @@ pub fn project(input: ProjectIn) -> Projection {
         unread_classes: BTreeSet::new(),
     };
     for row in &rows {
-        for pattern in &patterns {
+        let mut held = Held::default();
+        for pattern in patterns.iter().filter(|pattern| held.all(&pattern.when, row)) {
             reader.read(pattern, row);
         }
     }
