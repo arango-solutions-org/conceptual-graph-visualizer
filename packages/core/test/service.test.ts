@@ -24,14 +24,20 @@ describe("graphService", () => {
     await service.ontology("a b/c");
     await service.load("bank");
     await service.expand("bank", { seeds: [{ classIri: "A", keys: { k: 1 } }], hops: 2 });
+    await service.query("bank", { query: "SELECT ?a", limit: 5 });
+    await service.translate("bank", "Which accounts?");
     assert.deepEqual(calls.map(([url, init]) => [init.method, url]), [
       ["GET", "/api/v1/sources"],
       ["GET", "/api/v1/sources/a%20b%2Fc/ontology"],
       ["POST", "/api/v1/sources/bank/load"],
       ["POST", "/api/v1/sources/bank/expand"],
+      ["POST", "/api/v1/sources/bank/query"],
+      ["POST", "/api/v1/sources/bank/translate"],
     ]);
     assert.equal(calls[2]![1].body, "{}");
     assert.deepEqual(JSON.parse(calls[3]![1].body!), { seeds: [{ classIri: "A", keys: { k: 1 } }], hops: 2 });
+    assert.deepEqual(JSON.parse(calls[4]![1].body!), { query: "SELECT ?a", limit: 5 });
+    assert.deepEqual(JSON.parse(calls[5]![1].body!), { question: "Which accounts?" });
   });
 
   it("raises what the backend says went wrong", async () => {

@@ -128,9 +128,10 @@ the banner of `@cgv/react` are drawn from these.
 
 ## Asking the backend
 
-`graphService(base, fetch)` has `sources`, `ontology`, `load` and `expand`, for the endpoints of
+`graphService(base, fetch)` has `sources`, `ontology`, `load`, `expand`, `query` and `translate`, for the endpoints of
 [services/backend](../../services/backend/README.md#over-http). `expand` takes each node's
-`locator`. A call that fails throws a `GraphServiceError` with a `code` and a message to show.
+`locator`. `query` draws the answer to a query in SPARQL, and `translate` turns a question in words
+into one without running it. A call that fails throws a `GraphServiceError` with a `code` and a message to show.
 
 ```ts
 const service = graphService("/api/v1", (url, init) => fetch(url, init));

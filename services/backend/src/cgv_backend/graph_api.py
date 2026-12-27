@@ -1,6 +1,7 @@
-"""The graph endpoints: the sources of a `ConceptualBackend`, their ontology, loading and expanding.
+"""The graph endpoints: the sources of a `ConceptualBackend`, their ontology, loading, expanding and queries.
 
-They only read. What a caller may see is the host's to decide: it gives a dependency that returns
+They only read: a query that would write is for the source to refuse, and the adapters here ask
+services that do. What a caller may see is the host's to decide: it gives a dependency that returns
 the backend for a request, and a caller reaches only the sources that this backend lists.
 """
 
@@ -20,7 +21,11 @@ from cgv_backend.protocol import (
     ExpandRequest,
     GraphView,
     LoadRequest,
+    QueryRequest,
+    QuestionBackend,
     SourceRef,
+    TranslatedQuestion,
+    TranslateRequest,
 )
 
 _log = logging.getLogger(__name__)
@@ -117,7 +122,14 @@ def add_graph_api(app: FastAPI, backend_for: Callable[..., ConceptualBackend]) -
     # Plain functions, since a backend may wait: FastAPI runs them on threads of their own.
     @router.get("")
     def list_sources(backend: ConceptualBackend = given) -> list[dict[str, Any]]:
-        return [ref.model_dump(by_alias=True, exclude_none=True) for ref in backend.list_sources()]
+        asked = {
+            "queryLanguages": backend.supported_query_languages(),
+            "takesQuestions": isinstance(backend, QuestionBackend),
+        }
+        return [
+            ref.model_dump(by_alias=True, exclude_none=True) | asked
+            for ref in backend.list_sources()
+        ]
 
     @router.get("/{source_id:path}/ontology")
     def get_ontology(source_id: str, backend: ConceptualBackend = given) -> dict[str, Any]:
@@ -133,6 +145,27 @@ def add_graph_api(app: FastAPI, backend_for: Callable[..., ConceptualBackend]) -
         source_id: str, body: ExpandRequest, backend: ConceptualBackend = given
     ) -> JSONResponse:
         return _shown(backend.expand_nodes(_source(backend, source_id), body))
+
+    @router.post("/{source_id:path}/query", response_model=GraphView)
+    def query(
+        source_id: str, body: QueryRequest, backend: ConceptualBackend = given
+    ) -> JSONResponse:
+        source = _source(backend, source_id)
+        if body.language not in backend.supported_query_languages():
+            raise BackendError(
+                "UNSUPPORTED_LANGUAGE", f"This source is not asked in {body.language}."
+            )
+        limits = {"limit": body.limit, "timeout_ms": body.timeout_ms}
+        return _shown(backend.execute_query(source, body.language, body.query, {}, **limits))
+
+    @router.post("/{source_id:path}/translate")
+    def translate(
+        source_id: str, body: TranslateRequest, backend: ConceptualBackend = given
+    ) -> TranslatedQuestion:
+        source = _source(backend, source_id)
+        if not isinstance(backend, QuestionBackend):
+            raise BackendError("NO_QUESTIONS", "This source takes no questions in words.")
+        return backend.translate_question(source, body.question, timeout_ms=body.timeout_ms)
 
     app.include_router(router)
     app.add_exception_handler(BackendError, _refused)

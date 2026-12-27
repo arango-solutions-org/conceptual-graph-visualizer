@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Mapping
 from typing import Any
@@ -27,6 +28,14 @@ def send(
         raise BackendError(
             "TIMEOUT", f"The source gave no answer within {timeout_ms / 1000:g} seconds."
         ) from error
+    except httpx.LocalProtocolError:
+        # The request could not be written. The message quotes what was wrong with it, which can
+        # be the header that holds the token, and details are logged.
+        raise BackendError(
+            "SOURCE_UNREACHABLE",
+            "The source could not be reached.",
+            detail="The request could not be written. Check the token for stray characters.",
+        ) from None
     except httpx.HTTPError as error:
         raise BackendError(
             "SOURCE_UNREACHABLE", "The source could not be reached.", detail=str(error)
@@ -43,7 +52,12 @@ def send(
         _log.warning("%s was refused (%s): %s", path, answer.status_code, answer.text)
         if answer.status_code >= 500:
             raise BackendError("SOURCE_FAILED", "The source has failed.", detail=answer.text)
-        raise BackendError("SOURCE_REFUSED", "The source refused the query.", detail=answer.text)
+        raise BackendError(
+            "SOURCE_REFUSED",
+            "The source refused the query.",
+            detail=answer.text,
+            status=answer.status_code,
+        )
     try:
         out = answer.json()
     except ValueError as error:
@@ -51,3 +65,12 @@ def send(
     if not isinstance(out, dict):
         raise BackendError("SOURCE_UNREADABLE", "The source's answer could not be read.")
     return out
+
+
+def said(error: BackendError) -> Any:
+    """What the service said of a request that it refused: the `detail` of its answer."""
+    try:
+        answer = json.loads(error.detail or "")
+    except ValueError:
+        return None
+    return answer.get("detail") if isinstance(answer, dict) else None

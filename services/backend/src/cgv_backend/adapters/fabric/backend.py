@@ -35,6 +35,7 @@ from cgv_backend.protocol import (
     OntologyModel,
     QueryLanguage,
     SourceRef,
+    TranslatedQuestion,
     TruncationInfo,
 )
 from cgv_backend.summary import class_summary
@@ -591,12 +592,23 @@ class CdfFederationAdapter:
             query = gathering.source.service.translate(question, gathering.left_ms())
             return self._draw(gathering, query, limit)
 
+    def translate_question(
+        self, source: SourceRef, question: str, *, timeout_ms: int = 15_000
+    ) -> TranslatedQuestion:
+        """The SPARQL that the fabric makes of a question, to be looked at and then run."""
+        query = self._source(source).service.translate(question, timeout_ms)
+        return TranslatedQuestion(language="sparql", query=query)
+
     def _draw(self, gathering: _Gathering, query: str, limit: int) -> GraphView:
         schema = gathering.schema
         wide = widen_fabric_query(schema.ontology, query, catalog=schema.catalog)
         if wide.refusal is not None:
             return GraphView(meta=GraphViewMeta(refusal=wide.refusal, seedless=True))
-        asked = _Asked(Question(schema, ""), DRAWN, envelope=gathering.federate(wide.sparql))
+        try:
+            envelope = gathering.federate(wide.sparql)
+        except BackendError as error:
+            raise gathering.source.service.wrong(error) from error
+        asked = _Asked(Question(schema, ""), DRAWN, envelope=envelope)
         gathering.answered.append(asked)
         asked.keep(DRAWN)
         view = gathering.project()

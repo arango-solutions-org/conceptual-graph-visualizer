@@ -3,14 +3,14 @@
 // the backend's API behind the page, from a database, starting at its classes. The graph lives in
 // an arena in the core and the layout runs in steps, on a worker where the page allows one.
 // Expand, collapse, drag to pin, select one or several, details with their sources, a right-click
-// menu, what the result leaves out, undo and redo.
+// menu, a box to ask the source in, what the result leaves out, undo and redo.
 
 import "@fontsource-variable/inter";
 import "@fontsource-variable/geist-mono";
 
-import { graphService, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type RefusalInfo, type SourceRef, type ThemeMode } from "@cgv/core";
+import { getNodeClasses, graphService, identityKeys, resolveEffectiveClass, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type RefusalInfo, type ListedSource, type ThemeMode } from "@cgv/core";
 import wasmUrl from "@cgv/core/cgv_core.wasm?url";
-import { ChevronDown, CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, Shapes, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
+import { ChevronDown, CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, MessageCircleQuestion, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, Shapes, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -36,6 +36,7 @@ import logoReversed from "./assets/arango-logo-reversed.svg";
 import logo from "./assets/arango-logo.svg";
 import { RESULTS } from "./data.js";
 import { NodePanel, SelectionPanel } from "./NodePanel.js";
+import { QuestionBox, useAsking, type Remark } from "./QuestionBox.js";
 import { live, madeUp, merged, WHOLE_CLASS, type ClassNode, type Found, type GraphSource, type PageMeta } from "./source.js";
 
 /** Set by vite.config.ts when CGV_API_URL says where the backend is. */
@@ -241,6 +242,13 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
 
   const shown = useMemo(() => new Set(arena.graph?.view.nodes.map((node) => node.id) ?? []), [arena.graph]);
 
+  /** The class that each node is drawn as. */
+  const drawnClasses = useRef(new Map<string, string>());
+  useEffect(() => {
+    const { view, columns } = arena.graph ?? {};
+    drawnClasses.current = new Map(view?.nodes.map((node, i) => [node.id, columns!.strings[columns!.nodes.resolvedClass[i]!] ?? ""]) ?? []);
+  }, [arena.graph]);
+
   const shownEdges = useMemo(() => new Set(arena.graph?.view.edges.map((edge) => edge.id) ?? []), [arena.graph]);
   const meta = arena.graph?.view.meta as PageMeta | undefined;
   const delta = useCallback((id: string) => {
@@ -259,6 +267,15 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
         const gone = instead.filter((id) => present.delete(id));
         const place = gone[0] === undefined ? undefined : canvas.current?.positions().get(gone[0]);
         const fresh = ids.filter((id) => !present.has(id) && source.nodes.has(id));
+        // A node that a query found may have had no name until now.
+        const labels = new Map(nodes.map((node) => [node.id, node.label]));
+        // Or only a class further up than its own.
+        const drawn = drawnClasses.current;
+        const moved = (id: string) => {
+          const [was, now] = [drawn.get(id), resolveEffectiveClass(ontology, getNodeClasses(source.nodes.get(id)!)).primaryClass];
+          return was !== undefined && now !== null && was !== now && ontology.classes.some((each) => each.iri === now);
+        };
+        const renamed = ids.filter((id) => present.has(id) && source.nodes.has(id) && (delta(id).label !== labels.get(id) || moved(id)));
         for (const id of fresh) present.add(id);
         const links = new Map<string, GraphEdge>();
         // An answer can also link nodes that were here before it.
@@ -269,10 +286,10 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
         const held = nodes.some(({ id }) => !source.classes.has(id));
         const both = said ? merged(held ? meta : undefined, said) : meta;
         const news = asText(both) !== asText(meta);
-        if (fresh.length === 0 && links.size === 0 && gone.length === 0 && !news) return null;
+        if (fresh.length === 0 && links.size === 0 && gone.length === 0 && renamed.length === 0 && !news) return null;
         return {
           removeNodeIds: gone,
-          upsertNodes: fresh.map((id, i) => ({ ...delta(id), ...(place ? { ...spread(place, i), provisional: true } : {}) })),
+          upsertNodes: [...fresh.map((id, i) => ({ ...delta(id), ...(place ? { ...spread(place, i), provisional: true } : {}) })), ...renamed.map(delta)],
           upsertEdges: [...links.values()].map((edge) => edgeDelta(edge, ontology)),
           anchorSeedIds: anchors.filter((id) => present.has(id)),
           ...(news ? { meta: { ...both } } : {}),
@@ -296,6 +313,35 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
       meta: { ...source.summary() },
     };
   }), [source, ontology, arena.apply, delta]);
+
+  /** The answer to a query in the place of what is shown. Undo returns to that. */
+  const showAnswer = useCallback(async ({ ids, meta: said }: Found) => {
+    await arena.apply(({ nodes, edges }) => {
+      const [on, linked, wanted] = [new Set(nodes.map((node) => node.id)), new Set(edges.map((edge) => edge.id)), new Set(ids)];
+      return {
+        removeNodeIds: [...on].filter((id) => !wanted.has(id)),
+        upsertNodes: ids.map(delta),
+        upsertEdges: [...source.edges.values()].filter((edge) => !linked.has(edge.id) && wanted.has(edge.source) && wanted.has(edge.target)).map((edge) => edgeDelta(edge, ontology)),
+        meta: { ...said },
+      };
+    });
+    setProblem(null);
+    setSelected(null);
+    canvas.current?.fitAll();
+  }, [source, ontology, arena.apply, delta, setSelected]);
+  const [boxOpen, setBoxOpen] = useState(false);
+  const asking = useAsking<Found & Remark>(source.questions, (sparql) => source.questions!.run(sparql), showAnswer);
+  /** The example that the box was opened with, which another may replace. */
+  const given = useRef("");
+  const toggleAsking = () => {
+    if (boxOpen) asking.cancel();
+    else if (asking.sparql.trim() === "" || asking.sparql === given.current) {
+      const node = selected === null ? undefined : source.nodes.get(selected);
+      given.current = source.questions!.example(node && (source.classes.has(node.id) ? node.id : node.class ?? node.classes?.[0]));
+      asking.write({ sparql: given.current });
+    }
+    setBoxOpen(!boxOpen);
+  };
 
   /** Asks the source, and says on the page that it is being asked and why it had no answer. */
   const ask = useCallback(async <T extends Found>(question: () => Promise<T>): Promise<T | null> => {
@@ -378,6 +424,8 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
   // Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y redo (Cmd on a Mac).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // A text has its own undo.
+      if (event.target instanceof HTMLElement && event.target.matches("input, textarea")) return;
       if (event.key === "Escape") return setSelected(null);
       if (!(event.ctrlKey || event.metaKey)) return;
       const key = event.key.toLowerCase();
@@ -465,7 +513,7 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
     id: "open", label: "Show instances", icon: <Maximize2 size={16} />, disabled: !canOpen(ids), disabledReason: "It has no instances", run: () => void open(...ids.filter((id) => canOpen([id]))),
   });
   const whyNot = (ids: readonly string[]) =>
-    !ids.every((id) => source.canAsk(id)) ? "The ontology gives this node no key"
+    !ids.every((id) => source.canAsk(id)) ? (ids.some((id) => !source.canAsk(id) && getNodeClasses(source.nodes.get(id)!).some((iri) => identityKeys(ontology, iri).keys.length > 0)) ? "The query did not select its key" : "The ontology gives this node no key")
       : ids.some((id) => source.known(id) === "first") ? "It has more neighbors than can be added"
       : "All neighbors are shown";
   const toggle = (id: string) => setChosen((was) => {
@@ -569,10 +617,14 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
           {source.classes.size > 0 && (
             <button type="button" className="button" disabled={single === 0 && wholes === source.classes.size} onClick={() => { setSelected(null); void showClasses(); }}><Shapes />All classes</button>
           )}
+          {source.questions && (
+            <button type="button" className="button" aria-expanded={boxOpen} onClick={toggleAsking}><MessageCircleQuestion />Ask</button>
+          )}
           {remaining > 0 && (
             <button type="button" className="button" onClick={addAll}><Plus />{addAllLabel}</button>
           )}
         </div>
+        {boxOpen && source.questions && <QuestionBox asking={asking} inWords={source.questions.words} onClose={toggleAsking} theme={theme} />}
         <GraphStatusBanner className="banner" meta={banner} refused={problem ?? arena.refused} theme={theme} />
         <div className="canvas">
           <GraphCanvas
@@ -595,6 +647,12 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
               setMenu({ ...request, before: chosen });
             }}
           />
+          {empty && !arena.error && (
+            <div className="message">
+              <p>No nodes shown.</p>
+              <button type="button" className="button secondary" onClick={() => void begin()}><Plus />{source.startLabel}</button>
+            </div>
+          )}
         </div>
         {menu && !menuGone && (
           <GraphContextMenu
@@ -612,12 +670,7 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
               : menuEdge ? { title: `${nameOf(menuEdge.source)} ${edgeDelta(menuEdge, ontology).label?.toLowerCase() || "linked to"} ${nameOf(menuEdge.target)}` } : {})}
           />
         )}
-        {arena.error ? <Failure text={`The graph stopped: ${arena.error.message}`} /> : empty && (
-          <div className="message">
-            <p>No nodes shown.</p>
-            <button type="button" className="button secondary" onClick={() => void begin()}><Plus />{source.startLabel}</button>
-          </div>
-        )}
+        {arena.error && <Failure text={`The graph stopped: ${arena.error.message}`} />}
         {!arena.error && (
           <p className="status" id="status" role="status">
             {status}
@@ -680,17 +733,17 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
 }
 
 /** A source behind the backend's API, once its ontology is there. */
-function LiveDemo({ sourceId, wasm, theme }: { sourceId: string; wasm: ArrayBuffer; theme: ThemeMode }) {
+function LiveDemo({ listed, wasm, theme }: { listed: ListedSource; wasm: ArrayBuffer; theme: ThemeMode }) {
   const [source, setSource] = useState<GraphSource | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
     let gone = false;
-    service!.ontology(sourceId).then(
-      (ontology) => { if (!gone) setSource(live(service!, sourceId, ontology)); },
+    service!.ontology(listed.sourceId).then(
+      (ontology) => { if (!gone) setSource(live(service!, listed, ontology)); },
       (thrown: unknown) => { if (!gone) setFailed(refusalOf(thrown).message); },
     );
     return () => { gone = true; };
-  }, [sourceId]);
+  }, [listed]);
   if (failed) return <main className="stage"><Failure text={failed} /></main>;
   return source ? <Demo source={source} wasm={wasm} theme={theme} /> : <Skeleton />;
 }
@@ -711,7 +764,7 @@ function App() {
   /** Why the sources are not here. */
   const [unlisted, setUnlisted] = useState<RefusalInfo | null>(null);
   /** Null until they are here. */
-  const [sources, setSources] = useState<SourceRef[] | null>(service ? null : []);
+  const [sources, setSources] = useState<ListedSource[] | null>(service ? null : []);
   const [mode, setMode] = useState(initialMode);
   useEffect(() => {
     void Promise.all([bytes, loading, fonts])
@@ -769,8 +822,8 @@ function App() {
       {unlisted && <GraphStatusBanner className="banner unlisted" refused={unlisted} theme={theme} />}
       {failed ? <main className="stage"><Failure text={failed} /></main>
         : !ready || !wasm || sources === null ? <Skeleton />
-        : "source" in choice ? <LiveDemo key={choice.source} sourceId={choice.source} wasm={wasm} theme={theme} />
-        : <MadeUpDemo key={choice.size} size={Number(choice.size)} wasm={wasm} theme={theme} />}
+        : chosen ? <LiveDemo key={chosen.sourceId} listed={chosen} wasm={wasm} theme={theme} />
+        : <MadeUpDemo key={"size" in choice ? choice.size : ""} size={"size" in choice ? Number(choice.size) : 300} wasm={wasm} theme={theme} />}
     </div>
   );
 }

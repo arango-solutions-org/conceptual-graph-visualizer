@@ -18,6 +18,7 @@ from bank import NS, TURTLE, store
 
 from cgv_backend._core import call
 from cgv_backend.adapters.arangodb import ArangoSource, ArangoSparqlBackend, SparqlService
+from cgv_backend.errors import BackendError
 from cgv_backend.protocol import (
     ConceptualBackend,
     ExpandRequest,
@@ -326,3 +327,27 @@ def test_a_query_finds_the_nodes_that_loading_finds(backends: Backends) -> None:
     view = same(backends, lambda backend: backend.execute_query(REF, "sparql", query, {}))
     assert {n.id for n in view.nodes} <= {n.id for n in same(backends, load()).nodes}
     assert links(view) == [("A-0", "hasCustomer", "DE, 7"), ("A-2", "hasCustomer", "FR, 7")]
+
+
+def test_a_query_that_would_write_is_refused(backends: Backends) -> None:
+    iri = f"{NS}Customer"
+    for text in (
+        f'INSERT DATA {{ <u:a> a <{iri}> ; <{NS}accountId> "written" }}',
+        f"DELETE WHERE {{ ?a a <{iri}> }}",
+        f"SELECT ?a WHERE {{ ?a a <{iri}> }} ; INSERT DATA {{ <u:a> a <{iri}> }}",
+    ):
+        for backend in backends.values():
+            before = backend.load_subgraph(REF, LoadRequest())
+            with pytest.raises(BackendError) as raised:
+                backend.execute_query(REF, "sparql", text, {})
+            assert raised.value.code == "BAD_QUERY"
+            assert backend.load_subgraph(REF, LoadRequest()) == before
+
+
+def test_a_query_that_is_wrong_says_so(backends: Backends) -> None:
+    wrong = {"SELECT ?a WHERE { ?a a <u:Nope> }": "ontology", "SELECT ?a WHERE {": "cannot be read"}
+    for text, words in wrong.items():
+        for backend in backends.values():
+            with pytest.raises(BackendError) as raised:
+                backend.execute_query(REF, "sparql", text, {})
+            assert raised.value.code == "BAD_QUERY" and words in raised.value.message
