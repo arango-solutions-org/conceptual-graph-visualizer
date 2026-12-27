@@ -53,7 +53,8 @@ test("a label finds what is in its way however large, far off or long the boxes 
   assert.equal(free({ x: -1e6, y: 0, width: 2e6, height: 15 }, label), false, "a label over everything");
 });
 
-test("a label that many edges share is outlined once, and one that is there once is drawn as text", () => {
+/** Draws a frame with an edge for each of `labels`, all with room; gives what was drawn. */
+function edgeLabelFrames() {
   const drawn: string[] = [];
   const context = (name: string): CanvasRenderingContext2D => {
     const canvas = { ownerDocument: { createElement: () => ({ getContext: () => context("stamp") }) } };
@@ -66,24 +67,47 @@ test("a label that many edges share is outlined once, and one that is there once
       drawImage: () => drawn.push(`${name} copies`),
     } as unknown as CanvasRenderingContext2D;
   };
-  const graph = new MultiDirectedGraph();
-  ["Held at", "Held at", "Held at", "Owned by"].forEach((label, i) => {
-    graph.addNode(`s${i}`, { x: 100, y: 100 * (i + 1), size: 5 });
-    graph.addNode(`t${i}`, { x: 500, y: 100 * (i + 1), size: 5 });
-    graph.addEdge(`s${i}`, `t${i}`, { label });
-  });
+  const edges = context("canvas");
+  let graph = new MultiDirectedGraph();
   const sigma = {
-    getGraph: () => graph, getDimensions: () => ({ width: 600, height: 600 }), getCamera: () => ({ ratio: 0.3 }),
+    getGraph: () => graph, getDimensions: () => ({ width: 600, height: 100_000 }), getCamera: () => ({ ratio: 0.3 }),
     graphToViewport: ({ x, y }: { x: number; y: number }) => ({ x, y }), scaleSize: (size: number) => size,
     getCanvases: () => ({ edgeLabels: { getContext: () => edges } }),
   };
-  const edges = context("canvas");
   const layer = createLabelLayer(() => sigma as never, () => ({ chrome: CHROME.light, focus: null, hovered: false, priority: () => 0 }));
-  layer.draw();
-  assert.deepEqual([...drawn].sort(), ["canvas copies", "canvas copies", "canvas copies", "canvas outlines Owned by", "stamp outlines Held at"]);
-  drawn.length = 0;
-  layer.draw();
-  assert.equal(drawn.filter((each) => each.startsWith("stamp")).length, 0, "the next frame uses the same picture");
+  return (labels: readonly string[]): string[] => {
+    graph = new MultiDirectedGraph();
+    labels.forEach((label, i) => {
+      graph.addNode(`s${i}`, { x: 100, y: 100 * (i + 1), size: 5 });
+      graph.addNode(`t${i}`, { x: 500, y: 100 * (i + 1), size: 5 });
+      graph.addEdge(`s${i}`, `t${i}`, { label });
+    });
+    drawn.length = 0;
+    layer.draw();
+    return [...drawn].sort();
+  };
+}
+
+test("a label that many edges share is outlined once, and one that is there once is drawn as text", () => {
+  const frame = edgeLabelFrames();
+  const labels = ["Held at", "Held at", "Held at", "Owned by"];
+  const copies = ["canvas copies", "canvas copies", "canvas copies", "canvas outlines Owned by"];
+  assert.deepEqual(frame(labels), [...copies, "stamp outlines Held at"]);
+  assert.deepEqual(frame(labels), copies, "the next frame uses the same picture");
+});
+
+test("pictures of labels are not made again on every frame, however many labels there are", () => {
+  const frame = edgeLabelFrames();
+  const made = (drawn: string[]) => drawn.filter((each) => each.startsWith("stamp")).length;
+  const pairs = (name: string) => Array.from({ length: 300 }, (_, i) => [`${name} ${i}`, `${name} ${i}`]).flat();
+  const first = frame(pairs("one"));
+  assert.equal(made(first), 100);
+  assert.equal(first.length - made(first), 600, "every label is drawn, as a picture or as text");
+  assert.equal(made(frame(pairs("one"))), 0);
+  // Other labels get their turn once those are gone.
+  frame(pairs("two"));
+  assert.equal(made(frame(pairs("two"))), 100);
+  assert.equal(made(frame(pairs("two"))), 0);
 });
 
 test("a long label is cut short", () => {

@@ -118,35 +118,60 @@ function drawText(context: CanvasRenderingContext2D, text: string, x: number, y:
 /** Room around the text of a stamp for its outline, in pixels. */
 const STAMP_PAD = 4;
 const STAMP_HEIGHT = 2 * EDGE_SIZE;
-/** Past this many stamps they are all made again, so that they do not pile up. */
-const MOST_STAMPS = 200;
+/** Stamps have this many times the resolution of the screen, or turning them would blur the text. */
+const STAMP_DETAIL = 2;
+/** At most this many stamps are kept. Labels past that are drawn as text. */
+const MOST_STAMPS = 100;
+
+interface Stamps {
+  /** Call before the labels of a frame: makes room, if there is none, by dropping what the last frame did not use. */
+  startFrame: () => void;
+  /** Draws a label around the origin. */
+  draw: (context: CanvasRenderingContext2D, text: string, textWidth: number, scale: number, chrome: Chrome) => void;
+}
 
 /**
- * Draws an edge label as a picture of itself. Outlining text is slow, and zoomed in on a large
- * graph hundreds of edges carry the same few labels.
+ * Draws edge labels as pictures of themselves. Outlining text is slow, and zoomed in on a large
+ * graph many edges carry the same few labels.
  */
-function createStamps() {
+function createStamps(): Stamps {
   const stamps = new Map<string, HTMLCanvasElement>();
-  return (context: CanvasRenderingContext2D, text: string, textWidth: number, scale: number, chrome: Chrome): void => {
-    // The width tells a label drawn before the font had loaded from one drawn after.
-    const key = [text, textWidth, scale, chrome.edgeLabel, chrome.background].join("\n");
-    const width = Math.ceil(textWidth) + 2 * STAMP_PAD;
-    let stamp = stamps.get(key);
-    if (!stamp) {
-      stamp = context.canvas.ownerDocument.createElement("canvas");
-      stamp.width = Math.ceil(width * scale);
-      stamp.height = Math.ceil(STAMP_HEIGHT * scale);
-      const own = stamp.getContext("2d");
-      if (!own) return drawText(context, text, 0, 0, chrome.edgeLabel, chrome);
-      own.scale(stamp.width / width, stamp.height / STAMP_HEIGHT);
-      own.font = context.font;
-      own.textBaseline = "middle";
-      own.textAlign = "center";
-      drawText(own, text, width / 2, STAMP_HEIGHT / 2, chrome.edgeLabel, chrome);
-      if (stamps.size >= MOST_STAMPS) stamps.clear();
-      stamps.set(key, stamp);
-    }
-    context.drawImage(stamp, -width / 2, -STAMP_HEIGHT / 2, width, STAMP_HEIGHT);
+  const used = new Set<string>();
+
+  const make = (context: CanvasRenderingContext2D, text: string, width: number, scale: number, chrome: Chrome): HTMLCanvasElement | null => {
+    const stamp = context.canvas.ownerDocument.createElement("canvas");
+    stamp.width = Math.ceil(width * scale * STAMP_DETAIL);
+    stamp.height = Math.ceil(STAMP_HEIGHT * scale * STAMP_DETAIL);
+    const own = stamp.getContext("2d");
+    if (!own) return null;
+    own.scale(stamp.width / width, stamp.height / STAMP_HEIGHT);
+    own.font = context.font;
+    own.textBaseline = "middle";
+    own.textAlign = "center";
+    drawText(own, text, width / 2, STAMP_HEIGHT / 2, chrome.edgeLabel, chrome);
+    return stamp;
+  };
+
+  return {
+    startFrame() {
+      if (stamps.size >= MOST_STAMPS) {
+        for (const key of stamps.keys()) if (!used.has(key)) stamps.delete(key);
+      }
+      used.clear();
+    },
+    draw(context, text, textWidth, scale, chrome) {
+      // The width tells a label drawn before the font had loaded from one drawn after.
+      const key = [text, textWidth, scale, chrome.edgeLabel, chrome.background].join("\n");
+      const width = Math.ceil(textWidth) + 2 * STAMP_PAD;
+      let stamp = stamps.get(key) ?? null;
+      if (!stamp && stamps.size < MOST_STAMPS) {
+        stamp = make(context, text, width, scale, chrome);
+        if (stamp) stamps.set(key, stamp);
+      }
+      if (!stamp) return drawText(context, text, 0, 0, chrome.edgeLabel, chrome);
+      used.add(key);
+      context.drawImage(stamp, -width / 2, -STAMP_HEIGHT / 2, width, STAMP_HEIGHT);
+    },
   };
 }
 
@@ -192,7 +217,7 @@ export function createLabelLayer(
 ): LabelLayer {
   let waiting: NodeLabel[] = [];
   let nodeContext: CanvasRenderingContext2D | null = null;
-  const drawStamp = createStamps();
+  const stamps = createStamps();
 
   const edgeLabels = (sigma: Sigma<NodeAttributes, EdgeAttributes>, context: CanvasRenderingContext2D): EdgeLabel[] => {
     const { focus, hovered } = state();
@@ -284,6 +309,7 @@ export function createLabelLayer(
       const placed = placeLabels(edgeLabels(sigma, context), taken);
       const uses = new Map<string, number>();
       for (const { text } of placed) uses.set(text, (uses.get(text) ?? 0) + 1);
+      stamps.startFrame();
       // Sigma scales its canvases to the pixels of the screen.
       const scale = context.getTransform().a || 1;
       for (const { text, textWidth, x, y, angle } of placed) {
@@ -291,7 +317,7 @@ export function createLabelLayer(
         context.translate(x, y);
         context.rotate(angle);
         // A picture of a label that is there once would cost more than it saves.
-        if (uses.get(text)! > 1) drawStamp(context, text, textWidth, scale, chrome);
+        if (uses.get(text)! > 1) stamps.draw(context, text, textWidth, scale, chrome);
         else drawText(context, text, 0, 0, chrome.edgeLabel, chrome);
         context.restore();
       }
