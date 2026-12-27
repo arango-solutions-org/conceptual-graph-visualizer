@@ -128,6 +128,98 @@ for name, spec, valid in SPECS:
 cases.append({"name": "validate: unknown class passes when no ontology is given", "op": "validateSpec",
               "input": {"spec": SPECS[7][1]}, "expect": {"/ok/valid": True}})
 
+def warns(name, change, *found):
+    """A valid spec with these warnings, by code and path, in this order."""
+    expect = {"/ok/valid": True, f"/ok/warnings/{len(found)}": None}
+    for i, (code, path) in enumerate(found):
+        expect |= {f"/ok/warnings/{i}/code": code, f"/ok/warnings/{i}/path": path}
+    cases.append({"name": f"validate: {name}", "op": "validateSpec",
+                  "input": {"spec": mutate(change), "ontology": ONTOLOGY}, "expect": expect})
+
+# The slots that spec 1.0 keeps and nothing executes (CGV-CC-6).
+SLOTS = {
+    "analytics": [{"id": "a", "algorithm": "pageRank", "writeTo": "_rank"}],
+    "bindings": [{"id": "b", "label": "B", "select": {"scope": "node", "where": "tier = 'gold'"}, "effect": {"tier": "paint"}}],
+    "composition": {"visibility": "and"},
+    "describe": {"generated": True},
+    "layers": [{"id": "l", "kind": "graph"}],
+}
+for slot, value in SLOTS.items():
+    warns(f"populated {slot} is not executed", lambda s: s.update({slot: value}), ("UNEXECUTED_SLOT", f"/{slot}"))
+warns("empty slots say nothing", lambda s: s.update({slot: type(value)() for slot, value in SLOTS.items()}))
+
+IGNORED = "SETTING_WITHOUT_EFFECT"
+
+def ignored_settings(s):
+    s["palette"]["mode"] = "categorical"
+    s["layout"]["policy"] = "reflow"
+    s["legend"] = {"generated": False, "position": "top-left"}
+    s["styles"]["defaults"] = {"partialAttributeStyle": "muted"}
+    s["styles"]["relationships"]["transfersTo"]["hoverInfoAttributes"] = ["amount"]
+
+warns("settings without effect", ignored_settings,
+      (IGNORED, "/layout/policy"), (IGNORED, "/legend/generated"), (IGNORED, "/legend/position"),
+      (IGNORED, "/palette/mode"), (IGNORED, "/styles/defaults/partialAttributeStyle"),
+      (IGNORED, "/styles/relationships/transfersTo/hoverInfoAttributes"))
+
+def said_anyway(s):
+    s["palette"]["mode"] = "treeColors"
+    s["layout"]["policy"] = "frozen"
+    s["legend"] = {"generated": True}
+
+warns("settings that say what is done anyway", said_anyway)
+
+def ignored_in_rules(s):
+    risk = {"property": "riskScore", "op": ">", "value": 1}
+    everything = {"borderColor": "#000", "icon": "user", "shape": "circle", "size": 3, "width": 2, "lineStyle": "dotted"}
+    s["styles"]["rules"] = [
+        {"id": "node", "label": "N", "scope": "node", "when": {**risk, "missing": {"policy": "hideAboveZero"}}, "apply": everything},
+        {"id": "edge", "label": "E", "scope": "edge", "when": {**risk, "missing": {"policy": "treatAs"}}, "apply": everything},
+        {"id": "both", "label": "B", "scope": "edge",
+         "when": {**risk, "missing": {"policy": "treatAs", "value": 0, "style": "muted", "report": False}},
+         "apply": {"mode": "modulate", "modulate": {"mix": "#f00000", "amount": 0.5}, "color": "#00f000"}},
+        {"id": "no-mode", "label": "M", "scope": "node", "when": {**risk, "missing": {"policy": "show", "report": True}},
+         "apply": {"modulate": {"mix": "#f00000", "amount": 0.5}, "color": "#00f000"}},
+        {"id": "no-mix", "label": "X", "scope": "node", "when": {**risk, "missing": {"policy": "hide"}},
+         "apply": {"mode": "modulate"}},
+    ]
+
+warns("parts of a rule without effect", ignored_in_rules, *((IGNORED, f"/styles/rules/{path}") for path in (
+    "0/apply/lineStyle", "0/apply/width", "0/when/missing/policy",
+    "1/apply/borderColor", "1/apply/icon", "1/apply/shape", "1/apply/size", "1/when/missing/policy",
+    "2/apply/color", "2/when/missing/report", "2/when/missing/style",
+    "3/apply/modulate", "4/apply/mode")))
+
+# The class of an edge rule is matched with the relationship of an edge, so that is what it must name.
+# Sources draw relationships that no ontology declares: another name is a warning.
+def edge_rule(cls):
+    return second_rule(**{"scope": "edge", "class": cls, "when": {"property": "tier", "op": "=", "value": "gold"},
+                          "apply": {"color": "#ff0000"}})
+
+warns("edge rule on a relationship", edge_rule("transfersTo"))
+warns("edge rule on an unknown relationship", edge_rule("transferTo"), ("UNKNOWN_RELATIONSHIP", "/styles/rules/1/class"))
+cases[-1]["expect"]["/ok/warnings/0/suggestion"] = "Did you mean \"transfersTo\"?"
+warns("edge rule on a class", edge_rule("Account"), ("UNKNOWN_RELATIONSHIP", "/styles/rules/1/class"))
+
+# The key of a relationship style is matched the same way.
+def edge_style(name):
+    return lambda s: s["styles"]["relationships"].update({name: {"color": "#ff0000"}})
+
+warns("style of an unknown relationship", edge_style("transferTo"),
+      ("UNKNOWN_RELATIONSHIP", "/styles/relationships/transferTo"))
+cases[-1]["expect"]["/ok/warnings/0/suggestion"] = "Did you mean \"transfersTo\"?"
+warns("style of a relationship that is a class", edge_style("Account"),
+      ("UNKNOWN_RELATIONSHIP", "/styles/relationships/Account"))
+# A source can draw an edge for a property with a value, such as a join key.
+warns("edge rule and style on a property with a value",
+      lambda s: (edge_rule("riskScore")(s), edge_style("riskScore")(s)))
+
+warns("another seed for the palette than for the layout", lambda s: s["palette"].update(seed=7),
+      (IGNORED, "/palette/seed"))
+warns("a seed for the palette alone", lambda s: s["layout"].pop("seed"))
+warns("a default node color", lambda s: s["styles"].update(defaults={"nodeColor": "#ff0000"}),
+      (IGNORED, "/styles/defaults/nodeColor"))
+
 # --- canonical order -------------------------------------------------------------------
 def order_case(name, ids, edges, expect):
     cases.append({"name": f"order: {name}", "op": "canonicalOrder",
@@ -406,6 +498,36 @@ resolve("legend counts hidden nodes and edges, unclassed nodes, edges without a 
               "edges": [{"id": "e1", "source": "n1", "target": "n3", "property": "transfersTo", "attributes": {"amount": 5000}},
                         {"id": "e2", "source": "n1", "target": "n2", "property": "transfersTo", "attributes": {"amount": 10}},
                         {"id": "e3", "source": "n3", "target": "n4"}]})
+
+# What a rule may do to a colour, and to a missing value, it does to an edge as to a node.
+resolve("an edge rule mixes colours and marks what it could not judge",
+        {"/ok/edges/big/color": "#808000", "/ok/edges/big/status": "evaluated",
+         "/ok/edges/small/color": "#00ff00", "/ok/edges/small/status": "evaluated",
+         "/ok/edges/unsaid/color": "#00ff00", "/ok/edges/unsaid/status": "not-evaluated",
+         "/ok/diagnostics/missingPolicyAffectedCount": 1,
+         "/ok/legend/rules/0/count": 1, "/ok/legend/rules/0/color": "#ff0000", "/ok/legend/rules/0/scope": "edge"},
+        spec={"specVersion": "1.0", "id": "edges", "ontologyRef": GOLDEN_SPEC["ontologyRef"], "styles": {
+            "relationships": {"transfersTo": {"color": "#00ff00"}},
+            "rules": [{"id": "large", "label": "Large", "scope": "edge", "class": "transfersTo",
+                       "when": {"property": "amount", "op": ">", "value": 1000, "missing": {"policy": "notEvaluated"}},
+                       "apply": {"mode": "modulate", "modulate": {"mix": "#ff0000", "amount": 0.5}}}]}},
+        view={"nodes": [{"id": "n1", "label": "A", "class": "Account"}, {"id": "n2", "label": "B", "class": "Account"}],
+              "edges": [{"id": id_, "source": "n1", "target": "n2", "property": "transfersTo", "attributes": attributes}
+                        for id_, attributes in (("big", {"amount": 5000}), ("small", {"amount": 10}), ("unsaid", {}))]})
+
+# A value that is not loaded and one that is missing: whichever rule comes last, the status is partial.
+def unjudged(id_, property_, **missing):
+    return [{"id": f"{scope}-{id_}", "label": id_, "scope": scope, "apply": {"color": "#ff0000"},
+             "when": {"property": property_, "op": ">", "value": 1, **missing}} for scope in ("node", "edge")]
+
+UNJUDGED = {"attributes": {"tier": None}, "attributeState": {"riskScore": "partial", "tier": "null"}}
+resolve("a value that is not loaded outranks a missing one, on an edge as on a node",
+        {"/ok/nodes/n1/status": "partial", "/ok/edges/e1/status": "partial", "/ok/edges/e1/opacity": 0.65,
+         "/ok/diagnostics/missingPolicyAffectedCount": 3, "/ok/diagnostics/partialAttributeNodeCount": 1},   # n1, n2 and e1 have no tier
+        spec={"specVersion": "1.0", "id": "unjudged", "ontologyRef": GOLDEN_SPEC["ontologyRef"], "styles": {
+            "rules": unjudged("1-risk", "riskScore") + unjudged("2-tier", "tier", missing={"policy": "notEvaluated"})}},
+        view={"nodes": [{"id": "n1", "label": "A", "class": "Account", **UNJUDGED}, {"id": "n2", "label": "B"}],
+              "edges": [{"id": "e1", "source": "n1", "target": "n2", "property": "transfersTo", **UNJUDGED}]})
 
 # Size by degree: n1 has two edges, n2 and n3 one each, and n4 none. n2's own class size is
 # scaled like the default is, and n1 stops at `max`.
