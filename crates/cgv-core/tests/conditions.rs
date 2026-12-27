@@ -83,7 +83,7 @@ fn chain(n: usize) -> String {
 fn memory_grows_with_the_question() {
     for shape in [values as fn(usize) -> String, chain] {
         for op in ["widenFabricQuery", "projectCdfEnvelope"] {
-            let [short, long] = [20, 80].map(|n| peak(op, &shape(n)));
+            let [short, long] = [250, 1000].map(|n| peak(op, &shape(n)));
             // The question is four times as long.
             assert!(long < short * 4, "{op}: {short} bytes, then {long} for {}", shape(1));
         }

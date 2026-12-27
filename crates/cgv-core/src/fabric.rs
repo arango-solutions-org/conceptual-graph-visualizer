@@ -278,6 +278,28 @@ fn firsts<'s>(equals: &Equals<'s>) -> BTreeMap<&'s str, &'s str> {
     firsts
 }
 
+/// The variables that conditions make the same as one, and what must hold for each. Of a chain of
+/// variables each needs all that the one before it needs, so a step says only what it adds.
+struct Same<'s> {
+    /// The step before, and what this one adds. The first step adds nothing and has none before it.
+    steps: Vec<(usize, &'s [Group])>,
+    /// The step that ends at each variable.
+    last: BTreeMap<&'s str, usize>,
+}
+
+impl<'s> Same<'s> {
+    /// All that must hold up to a step, from the first on.
+    fn when(&self, mut step: usize) -> Vec<&'s Group> {
+        let mut added = Vec::new();
+        while step != 0 {
+            let (before, also) = self.steps[step];
+            added.push(also);
+            step = before;
+        }
+        added.into_iter().rev().flatten().collect()
+    }
+}
+
 /// The groups without those that are there already: along a chain of conditions it is often one.
 fn distinct(when: impl Iterator<Item = Group>) -> Vec<Group> {
     let mut seen: BTreeMap<*const String, Group> = BTreeMap::new();
@@ -717,20 +739,29 @@ impl<'a> Reader<'a> {
 
     /// The variables that conditions make the same as this one, each with the least that must hold for
     /// it.
-    fn same_as<'s>(equals: &Equals<'s>, name: &'s str) -> BTreeMap<&'s str, Vec<Group>> {
-        let mut same = BTreeMap::new();
-        let mut open = BTreeSet::from([(0, name, Vec::new())]);
-        while let Some((_, name, when)) = open.pop_first() {
-            if same.contains_key(name) {
-                continue;
-            }
-            for (other, also) in equals.get(name).into_iter().flatten() {
-                if !same.contains_key(other) {
-                    let when: Vec<Group> = when.iter().chain(*also).cloned().collect();
-                    open.insert((when.len(), *other, when));
+    fn same_as<'s>(equals: &Equals<'s>, name: &'s str) -> Same<'s> {
+        let mut same = Same { steps: vec![(0, &[])], last: BTreeMap::from([(name, 0)]) };
+        let mut open = BTreeSet::from([(0, name)]);
+        let mut done = BTreeSet::new();
+        while let Some((length, name)) = open.pop_first() {
+            done.insert(name);
+            let before = same.last[name];
+            for (other, also) in equals.get(name).into_iter().flatten().filter(|(other, _)| !done.contains(other)) {
+                let step = same.steps.len();
+                same.steps.push((before, also));
+                let length = length + also.len();
+                if let Some(&known) = same.last.get(other) {
+                    let least = same.when(known);
+                    // Of two that are as long, the first by what they say.
+                    if (least.len(), &least) <= (length, &same.when(step)) {
+                        same.steps.pop();
+                        continue;
+                    }
+                    open.remove(&(least.len(), *other));
                 }
+                same.last.insert(other, step);
+                open.insert((length, *other));
             }
-            same.insert(name, when);
         }
         same
     }
@@ -771,7 +802,7 @@ impl<'a> Reader<'a> {
                     let mut relate = |property: &str| {
                         let both = [from.entity, to.entity].map(|entity| Group::from([entity.to_string()]));
                         let same = same.get_or_init(|| Self::same_as(&equals, from.value));
-                        let same = same.get(to.value).into_iter().flatten();
+                        let same = same.last.get(to.value).map(|last| same.when(*last)).unwrap_or_default();
                         let when = from.when.iter().chain(to.when).chain(same).cloned().chain(both);
                         found.push(Pattern {
                             subject: Term::Var(from.entity.to_string()),
