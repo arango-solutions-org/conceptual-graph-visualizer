@@ -52,7 +52,8 @@ npm run typecheck && npm run build && npm test
 ```
 
 `crates/check.sh` is the Rust-core CI job: format, clippy, native tests,
-the three builds, shared cases, `@cgv/core`, and the backend. The npm
-command is the TypeScript job. A change inside `crates/` is covered by
+the three builds, shared cases, `@cgv/core`, `@cgv/react`, and the backend.
+The npm command is the TypeScript job, which then checks the tarballs with
+`node scripts/check-packs.mjs`. A change inside `crates/` is covered by
 `crates/check.sh` alone. For a backend change outside that script, also
 run `uv run ruff check src tests demo && uv run mypy src` from `services/backend`.
