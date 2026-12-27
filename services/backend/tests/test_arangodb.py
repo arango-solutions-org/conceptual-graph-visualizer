@@ -477,7 +477,8 @@ def test_an_expansion_says_which_relationships_it_left_out(monkeypatch: pytest.M
     some = asked.expand_nodes(REF, request.model_copy(update={"hops": 2}))
     assert len(source.requests) == 2 and len(some.nodes) == 2
     reason, unasked = left_out(some)
-    assert reason == "request limit" and "r1" in unasked
+    # Its second, and what the second hop would have asked about the node that was found.
+    assert reason == "request limit" and {"r1", "r3"} <= set(unasked)
 
 
 def test_a_node_that_was_not_asked_for_is_not_gone(monkeypatch: pytest.MonkeyPatch) -> None:

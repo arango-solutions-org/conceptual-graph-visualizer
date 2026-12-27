@@ -810,7 +810,7 @@ class ArangoSparqlBackend:
             gathering.details(found)
             known = {node.id: node for node in gathering.project().nodes}
             frontier = [(locator, known.get(node.id)) for locator, node in found]
-            if gathering.more or gathering.unasked:
+            if gathering.more:
                 break
         return _only(gathering.project(), seeds | chosen, gathering)
 
