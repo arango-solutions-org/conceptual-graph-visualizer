@@ -4,13 +4,15 @@
 //
 // Deletes and rebuilds their dist directories, and keeps no tarball.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const packages = readdirSync(join(root, "packages")).map((name) => join(root, "packages", name));
+const packages = readdirSync(join(root, "packages"))
+  .map((name) => join(root, "packages", name))
+  .filter((directory) => existsSync(join(directory, "package.json")));
 
 /** Every path in a package's `exports`, whatever the conditions around it. */
 const pathsIn = (entry) => (typeof entry === "string" ? [entry] : Object.values(entry).flatMap(pathsIn));

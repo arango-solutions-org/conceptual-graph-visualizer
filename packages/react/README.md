@@ -257,6 +257,6 @@ once) and does not run in CI.
 npm test --workspace @cgv/react
 ```
 
-The examples above are type-checked. The unit tests run in Node without WebGL: the graph is built and repainted from the core's
-answer on the shared cases, and checked against `resolveVisualState` node by node. Sigma
-itself is exercised only by the browser check above.
+The examples above are type-checked. The unit tests run in Node without WebGL: the graph is
+built and repainted from the core's answer on the shared cases, and checked against
+`resolveVisualState` node by node. Sigma itself is exercised only by the browser check above.

@@ -47,7 +47,8 @@ draws them:
 
 [`packages/react/README.md`](packages/react/README.md) shows the few lines this takes in a
 React app. The packages are not published to a registry yet. A host installs both of them from
-tarballs, which `npm pack --workspaces` builds and writes. It needs what the harness below needs.
+tarballs, which `npm pack --workspaces` builds and writes. Like the harness below, it needs
+`rustup`, Node 22 or later, and `npm ci` first.
 
 To see it draw, with `rustup`, Node 22 or later and `npm` installed:
 
