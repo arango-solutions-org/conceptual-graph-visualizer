@@ -185,62 +185,54 @@ pub fn tree_colors_palette(index: &OntologyIndex, theme: Theme) -> BTreeMap<Stri
         }
     }
 
-    struct Walk<'a> {
-        children: BTreeMap<&'a str, Vec<&'a str>>,
-        theme: Theme,
-        out: BTreeMap<String, ClassAppearance>,
-    }
-    impl Walk<'_> {
-        fn assign(&mut self, nodes: &[&str], h_start: f64, h_end: f64, depth: i64, offset: usize) {
-            const GAP: f64 = 0.16;
-            if nodes.is_empty() {
-                return;
-            }
-            let step = (h_end - h_start) / nodes.len() as f64;
-            let d = depth as f64;
-            for (idx, iri) in nodes.iter().enumerate() {
-                let sub_start = h_start + idx as f64 * step + step * (GAP / 2.0);
-                let sub_end = h_start + (idx as f64 + 1.0) * step - step * (GAP / 2.0);
-                let mid = (sub_start + sub_end) / 2.0;
+    const GAP: f64 = 0.16;
+    let mut out: BTreeMap<String, ClassAppearance> = BTreeMap::new();
+    let (first, last) = theme.hues();
+    // Siblings, the slice of the hue circle they share, their depth, and the shape to start at.
+    // A list of what is left to do, not recursion, so that a deep tree cannot overflow the stack.
+    // Each class has one parent here, so the order in which they are done does not matter.
+    let mut left: Vec<(Vec<&str>, f64, f64, i64, usize)> = vec![(roots, first, last, 0, 0)];
+    while let Some((nodes, h_start, h_end, depth, offset)) = left.pop() {
+        let step = (h_end - h_start) / nodes.len() as f64;
+        let d = depth as f64;
+        for (idx, iri) in nodes.iter().enumerate() {
+            let sub_start = h_start + idx as f64 * step + step * (GAP / 2.0);
+            let sub_end = h_start + (idx as f64 + 1.0) * step - step * (GAP / 2.0);
+            let mid = (sub_start + sub_end) / 2.0;
 
-                let chroma = (58.0 - d * 8.0).max(24.0);
-                let (luminance, border_luminance) = match self.theme {
-                    Theme::Dark => {
-                        let l = (58.0 + d * 6.0).min(82.0);
-                        (l, (l + 14.0).min(92.0))
-                    }
-                    Theme::Light => {
-                        let l = (56.0 - d * 6.0).max(32.0);
-                        (l, (l - 14.0).max(20.0))
-                    }
-                    Theme::ArangoDark => {
-                        let l = (70.0 + d * 5.0).min(86.0);
-                        (l, l - 22.0)
-                    }
-                    Theme::Arango => {
-                        let l = (58.0 - d * 5.0).max(38.0);
-                        (l, (l - 16.0).max(20.0))
-                    }
-                };
-                self.out.insert(
-                    (*iri).to_string(),
-                    ClassAppearance {
-                        color: hcl_to_hex(mid, chroma, luminance),
-                        border_color: hcl_to_hex(mid, (chroma + 8.0).min(70.0), border_luminance),
-                        shape: SHAPES[(offset + idx + depth as usize) % SHAPES.len()],
-                        hue: round_half_up(mid * 100.0) / 100.0,
-                        depth,
-                    },
-                );
-                if let Some(kids) = self.children.get(iri).cloned() {
-                    self.assign(&kids, sub_start, sub_end, depth + 1, offset + idx);
+            let chroma = (58.0 - d * 8.0).max(24.0);
+            let (luminance, border_luminance) = match theme {
+                Theme::Dark => {
+                    let l = (58.0 + d * 6.0).min(82.0);
+                    (l, (l + 14.0).min(92.0))
                 }
+                Theme::Light => {
+                    let l = (56.0 - d * 6.0).max(32.0);
+                    (l, (l - 14.0).max(20.0))
+                }
+                Theme::ArangoDark => {
+                    let l = (70.0 + d * 5.0).min(86.0);
+                    (l, l - 22.0)
+                }
+                Theme::Arango => {
+                    let l = (58.0 - d * 5.0).max(38.0);
+                    (l, (l - 16.0).max(20.0))
+                }
+            };
+            out.insert(
+                (*iri).to_string(),
+                ClassAppearance {
+                    color: hcl_to_hex(mid, chroma, luminance),
+                    border_color: hcl_to_hex(mid, (chroma + 8.0).min(70.0), border_luminance),
+                    shape: SHAPES[(offset + idx + depth as usize) % SHAPES.len()],
+                    hue: round_half_up(mid * 100.0) / 100.0,
+                    depth,
+                },
+            );
+            if let Some(kids) = children.remove(iri) {
+                left.push((kids, sub_start, sub_end, depth + 1, offset + idx));
             }
         }
     }
-
-    let mut walk = Walk { children, theme, out: BTreeMap::new() };
-    let (first, last) = theme.hues();
-    walk.assign(&roots, first, last, 0, 0);
-    walk.out
+    out
 }
