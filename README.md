@@ -46,8 +46,8 @@ draws them:
   is derived from the class tree.
 
 [`packages/react/README.md`](packages/react/README.md) shows the few lines this takes in a
-React app. The packages are not published to a registry yet; a host installs them from
-`npm pack` tarballs.
+React app. The packages are not published to a registry yet. A host installs both of them from
+tarballs, which `npm pack --workspaces` builds and writes. It needs what the harness below needs.
 
 To see it draw, with `rustup`, Node 22 or later and `npm` installed:
 
