@@ -94,6 +94,8 @@ h1, h2, h3 { font-weight: 500; }
 .question .run { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .question label { font-weight: 500; }
 .question .note { color: var(--muted-foreground); }
+.question .missing { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--radius); background: var(--warning-subtle); color: var(--warning-text); }
+.question .missing svg { width: 16px; height: 16px; flex: none; }
 .field {
   width: 100%; min-width: 0; padding: 8px 10px;
   border: 1px solid var(--input); border-radius: var(--radius);

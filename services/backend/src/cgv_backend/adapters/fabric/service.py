@@ -2,12 +2,21 @@
 
 from __future__ import annotations
 
+import time
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 
 from cgv_backend.adapters.http import said, send
 from cgv_backend.errors import BackendError
+from cgv_backend.protocol import TranslatedQuestion
+
+# Until when the fabric may work on a request. Without it, it stops at a time of its own.
+DEADLINE = "X-CDF-Deadline"
+# The fabric is to stop this much earlier than the wait for it ends, so that what it did find
+# still arrives: a tenth of the time, and no more than this.
+SPARE_MS = 500
 
 
 class FabricService:
@@ -20,9 +29,24 @@ class FabricService:
     def __init__(self, client: httpx.Client) -> None:
         self._client = client
 
+    def _ask(
+        self, method: str, path: str, timeout_ms: int, body: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        started = time.monotonic()
+        works_ms = timeout_ms - min(timeout_ms // 10, SPARE_MS)
+        until = datetime.now(UTC) + timedelta(milliseconds=works_ms)
+        try:
+            return send(self._client, method, path, timeout_ms, body, {DEADLINE: until.isoformat()})
+        except BackendError as error:
+            if error.status != 400:
+                raise
+        # It takes no time as late as this, or its clock is not ours. Its own limit holds then.
+        left = timeout_ms - int((time.monotonic() - started) * 1000)
+        return send(self._client, method, path, max(left, 1), body)
+
     def catalog(self, timeout_ms: int) -> dict[str, Any]:
         try:
-            return send(self._client, "GET", "/catalog/manifest", timeout_ms)
+            return self._ask("GET", "/catalog/manifest", timeout_ms)
         except BackendError as error:
             if error.code != "SOURCE_REFUSED":
                 raise
@@ -33,7 +57,7 @@ class FabricService:
     def federate(self, sparql: str, timeout_ms: int) -> dict[str, Any]:
         """The answer's envelope. If a source fails and the rest still answers, that is told in it."""
         body = {"sparql": sparql, "allow_partial": True}
-        return send(self._client, "POST", "/federate", timeout_ms, body)
+        return self._ask("POST", "/federate", timeout_ms, body)
 
     @staticmethod
     def wrong(error: BackendError) -> BackendError:
@@ -45,12 +69,14 @@ class FabricService:
         message = f"The source cannot answer this query: {reason.strip()}"
         return BackendError("BAD_QUERY", message, detail=error.detail)
 
-    def translate(self, question: str, timeout_ms: int) -> str:
+    def translate(self, question: str, timeout_ms: int) -> TranslatedQuestion:
         """The SPARQL that the fabric makes of a question, which is not run yet."""
-        out = send(self._client, "POST", "/nl-preview", timeout_ms, {"question": question})
+        out = self._ask("POST", "/nl-preview", timeout_ms, {"question": question})
         sparql = out.get("sparql")
         if isinstance(sparql, str) and sparql.strip():
-            return sparql
+            words = out.get("unmatched_terms")
+            unmatched = [w for w in words if isinstance(w, str)] if isinstance(words, list) else []
+            return TranslatedQuestion(language="sparql", query=sparql, unmatched=unmatched)
         why = out.get("error")
         # The fabric writes this for whoever asks, without what they may not see.
         message = why if isinstance(why, str) and why else "The source does not understand this."

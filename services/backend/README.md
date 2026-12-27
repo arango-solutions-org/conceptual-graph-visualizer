@@ -78,7 +78,11 @@ view = backend.ask_question(crm, "Which accounts have documents?")
 - A class without a key can be drawn, but not expanded.
 - Classes under one parent in the catalog keep ids of their own. If two sources number the same
   things alike, say so with subclass edges in `ontology`: then they are one node.
-- The fabric has a time limit of its own. A longer one here has no effect.
+- The fabric is told how long it may work: the time limit of the request, less a little for the
+  answer to arrive. If it refuses that, because it allows less or its clock differs from this one,
+  it is asked again without, and its own limit holds. Keep both clocks right.
+- Of a question in words, `report.unmatched` lists the words that the query does not use. If it is
+  empty, the query can still say something else: `translate_question` gives it to look at.
 - A question that selects only names is asked with the keys that it lacks. One that cannot be drawn
   is not asked, and `meta.refusal` says why. It takes no parameters.
 - One request asks the fabric at most 50 questions, four at a time. What is left out then counts as
@@ -103,7 +107,7 @@ the backend for a request, so it is where a host checks who is asking.
 | `POST /api/v1/sources/{sourceId}/load` | `GraphView`, from a `LoadRequest` |
 | `POST /api/v1/sources/{sourceId}/expand` | `GraphView`, from an `ExpandRequest` |
 | `POST /api/v1/sources/{sourceId}/query` | `GraphView`, from a `QueryRequest`: `language`, `query`, `limit` |
-| `POST /api/v1/sources/{sourceId}/translate` | The query that a `question` in words comes to. It is not run |
+| `POST /api/v1/sources/{sourceId}/translate` | The query that a `question` in words comes to. It is not run, and `unmatched` has the words that it does not use |
 
 The first three are there without a `backend_for` too. Set `ROOT_PATH` when the service is behind a
 proxy that serves it under a path.

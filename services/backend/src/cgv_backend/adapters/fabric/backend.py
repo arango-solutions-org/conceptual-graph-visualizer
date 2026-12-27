@@ -589,15 +589,18 @@ class CdfFederationAdapter:
     ) -> GraphView:
         """Draws the answer to a question in words, which the fabric first turns into SPARQL."""
         with self._gather(source, timeout_ms) as gathering:
-            query = gathering.source.service.translate(question, gathering.left_ms())
-            return self._draw(gathering, query, limit)
+            made = gathering.source.service.translate(question, gathering.left_ms())
+            view = self._draw(gathering, made.query, limit)
+            if not isinstance(view, FabricProjection):
+                return view
+            report = view.report.model_copy(update={"unmatched": made.unmatched})
+            return view.model_copy(update={"report": report})
 
     def translate_question(
         self, source: SourceRef, question: str, *, timeout_ms: int = 15_000
     ) -> TranslatedQuestion:
         """The SPARQL that the fabric makes of a question, to be looked at and then run."""
-        query = self._source(source).service.translate(question, timeout_ms)
-        return TranslatedQuestion(language="sparql", query=query)
+        return self._source(source).service.translate(question, timeout_ms)
 
     def _draw(self, gathering: _Gathering, query: str, limit: int) -> GraphView:
         schema = gathering.schema

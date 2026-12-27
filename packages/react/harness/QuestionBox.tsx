@@ -2,7 +2,7 @@
 // becomes SPARQL that can be read and changed. The answer takes the place of the graph.
 
 import type { RefusalInfo, ThemeMode } from "@cgv/core";
-import { Play, Sparkles, X } from "lucide-react";
+import { Play, Sparkles, TriangleAlert, X } from "lucide-react";
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { GraphStatusBanner } from "../src/index.js";
@@ -12,7 +12,11 @@ import type { Questions } from "./source.js";
 export interface Remark {
   problem?: RefusalInfo;
   note?: string;
+  /** What of a question in words is not in its query. */
+  missing?: string;
 }
+
+const list = new Intl.ListFormat("en-US", { type: "conjunction" });
 
 export interface Asking {
   words: string;
@@ -33,22 +37,24 @@ export function useAsking<T extends Remark>(questions: Questions | undefined, fi
   const [said, setSaid] = useState<Remark>({});
   const latest = useRef(0);
 
-  const attempt = async (how: "words" | "sparql", sparqlOf: () => Promise<string>) => {
+  const attempt = async (how: "words" | "sparql", translated: () => Promise<{ query: string; unmatched?: string[] }>) => {
     if (busy) return;
     const mine = ++latest.current;
     const current = () => latest.current === mine;
     setBusy(how);
     setSaid({});
     try {
-      const sparql = await sparqlOf();
+      const { query: sparql, unmatched = [] } = await translated();
       if (!current()) return;
       setText((was) => ({ ...was, sparql }));
+      const missing = unmatched.length > 0 ? `The query does not use ${list.format(unmatched.map((word) => `"${word}"`))}.` : undefined;
+      if (missing) setSaid({ missing });
       const found = await find(sparql);
       if (!current()) return;
       if (!found.problem) await show(found);
-      // What the question says and the query leaves out is only for the reader to see.
-      if (how === "words" && !found.problem) found.note = ["Check that the SPARQL says what you asked.", ...(found.note ? [found.note] : [])].join(" ");
-      if (current()) setSaid({ ...(found.problem ? { problem: found.problem } : {}), ...(found.note ? { note: found.note } : {}) });
+      // The source may not know what it left out.
+      if (how === "words" && !found.problem && !missing) found.note = ["Check that the SPARQL says what you asked.", ...(found.note ? [found.note] : [])].join(" ");
+      if (current()) setSaid({ ...(missing ? { missing } : {}), ...(found.problem ? { problem: found.problem } : {}), ...(found.note ? { note: found.note } : {}) });
     } catch (thrown) {
       if (current()) setSaid({ problem: { code: "FAILED", message: thrown instanceof Error ? thrown.message : String(thrown) } });
     } finally {
@@ -60,7 +66,7 @@ export function useAsking<T extends Remark>(questions: Questions | undefined, fi
     write: (part) => setText((was) => ({ ...was, ...part })),
     busy,
     said,
-    run: () => void (text.sparql.trim() && attempt("sparql", async () => text.sparql)),
+    run: () => void (text.sparql.trim() && attempt("sparql", async () => ({ query: text.sparql }))),
     ask: () => void (text.words.trim() && attempt("words", () => questions!.translate(text.words.trim()))),
     cancel: () => {
       latest.current += 1;
@@ -98,6 +104,7 @@ export function QuestionBox({ asking, inWords, onClose, theme }: { asking: Askin
         <div className="run">
           <button type="submit" className="button secondary" disabled={busy !== null || !sparql.trim()}><Play />{busy === "sparql" ? "Running" : "Run query"}</button>
           <button type="button" className="button" onClick={onClose}><X />Close</button>
+          {said.missing && <p className="note missing" role="status"><TriangleAlert aria-hidden />{said.missing}</p>}
           {said.note && <p className="note" role="status">{said.note}</p>}
         </div>
       </form>

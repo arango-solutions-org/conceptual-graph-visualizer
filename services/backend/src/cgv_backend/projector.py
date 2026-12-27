@@ -98,6 +98,8 @@ class FabricReport(ProjectionReport):
     # Of several answers, why one is not drawn.
     unreadable: str | None = None
     empty_reason: str | None = Field(default=None, alias="emptyReason")
+    # Of a question in words, those that its query does not use.
+    unmatched: list[str] = Field(default_factory=list)
 
 
 class FabricProjection(GraphView):

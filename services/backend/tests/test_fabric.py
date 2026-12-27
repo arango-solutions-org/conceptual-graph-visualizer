@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from itertools import pairwise
 from pathlib import Path
@@ -34,7 +34,7 @@ from cgv_backend.adapters.fabric.catalog import Schema, read_catalog
 from cgv_backend.adapters.fabric.questions import Question
 from cgv_backend.app import create_app
 from cgv_backend.errors import BackendError
-from cgv_backend.projector import project_cdf_envelope
+from cgv_backend.projector import FabricProjection, project_cdf_envelope
 from cgv_backend.protocol import (
     EntityLocator,
     ExpandRequest,
@@ -342,6 +342,44 @@ def test_a_question_in_words() -> None:
     before = len(fabric.asked)
     assert asked.translate_question(REF, "Which accounts?").query == fabric.sparql
     assert len(fabric.asked) == before
+
+
+def test_the_words_that_a_query_leaves_out_are_told() -> None:
+    fabric = Fabric()
+    fabric.sparql = f"SELECT ?n WHERE {{ ?a a <{NS}Account> ; <{NS}name> ?n . }}"
+    for said, unmatched in ((["berlin", 7], ["berlin"]), ([], []), (None, []), ("berlin", [])):
+        fabric.unmatched = said
+        asked = adapter(fabric)
+        assert asked.translate_question(REF, "Which in Berlin?").unmatched == unmatched
+        view = asked.ask_question(REF, "Which in Berlin?")
+        assert isinstance(view, FabricProjection) and view.report.unmatched == unmatched
+
+
+def test_the_fabric_is_told_how_long_it_may_work() -> None:
+    fabric = Fabric()
+    service = FabricService(fabric.client())
+    for timeout_ms, works in ((60_000, 59.5), (1000, 0.9)):
+        before = datetime.now(UTC)
+        service.federate("SELECT ?a WHERE { ?a ?b ?c } LIMIT 1", timeout_ms)
+        until = datetime.fromisoformat(fabric.deadlines[-1] or "")
+        assert (
+            before + timedelta(seconds=works)
+            <= until
+            <= datetime.now(UTC) + timedelta(seconds=works)
+        )
+
+
+def test_a_fabric_that_takes_no_such_deadline_keeps_its_own() -> None:
+    fabric = Fabric()
+    fabric.takes_deadlines = False
+    assert len(adapter(fabric).load_subgraph(REF, LoadRequest(limit=5)).nodes) == 5
+    # Each is asked a second time without. Several are asked at once, so in no order.
+    assert fabric.deadlines.count(None) * 2 == len(fabric.deadlines) > 0
+    refused = httpx.Client(
+        transport=httpx.MockTransport(lambda _: httpx.Response(400)), base_url="http://fabric"
+    )
+    error = refusal(lambda: FabricService(refused).federate("SELECT", 1000))
+    assert error.code == "SOURCE_REFUSED"
 
 
 def test_a_query_that_the_fabric_refuses_says_why() -> None:
