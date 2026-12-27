@@ -31,6 +31,49 @@ export interface LabelCandidate {
 const overlaps = (a: Box, b: Box): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
+/** The side of a cell of `BoxIndex`, in pixels: about as wide as a short label. */
+const CELL = 64;
+/** A box over more cells than this is compared with every other instead. */
+const MOST_CELLS = 64;
+
+/** Finds which boxes overlap a box without looking at those far from it. */
+class BoxIndex {
+  private readonly all: Box[] = [];
+  private readonly large: Box[] = [];
+  private readonly cells = new Map<string, Box[]>();
+
+  add(box: Box): void {
+    this.all.push(box);
+    const keys = cellsOf(box);
+    if (!keys) this.large.push(box);
+    else {
+      for (const key of keys) {
+        const cell = this.cells.get(key);
+        if (cell) cell.push(box);
+        else this.cells.set(key, [box]);
+      }
+    }
+  }
+
+  /** Whether a box that overlaps this one passes `test`. */
+  some(box: Box, test: (other: Box) => boolean): boolean {
+    const hit = (other: Box) => overlaps(box, other) && test(other);
+    const keys = cellsOf(box);
+    if (!keys) return this.all.some(hit);
+    return this.large.some(hit) || keys.some((key) => this.cells.get(key)?.some(hit));
+  }
+}
+
+/** The cells a box touches, or null if they are too many. */
+function cellsOf({ x, y, width, height }: Box): string[] | null {
+  const [left, right] = [Math.floor(x / CELL), Math.floor((x + width) / CELL)];
+  const [top, bottom] = [Math.floor(y / CELL), Math.floor((y + height) / CELL)];
+  if (!((right - left + 1) * (bottom - top + 1) <= MOST_CELLS)) return null;
+  const keys: string[] = [];
+  for (let i = left; i <= right; i++) for (let j = top; j <= bottom; j++) keys.push(`${i},${j}`);
+  return keys;
+}
+
 /**
  * The candidates to draw: the most important first, each only if it is clear of those before it
  * and of `taken`. Adds the boxes it uses to `taken`.
@@ -39,10 +82,13 @@ export function placeLabels<T extends LabelCandidate>(candidates: readonly T[], 
   const ranked = [...candidates].sort(
     (a, b) => b.priority - a.priority || b.size - a.size || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
   );
+  const index = new BoxIndex();
+  for (const box of taken) index.add(box);
   return ranked.filter(({ key, box, size, priority }) => {
     const blocks = ({ node }: Box) => !node || (node.id !== key && node.size > size * 0.6);
-    if (priority < 2 && taken.some((other) => overlaps(box, other) && blocks(other))) return false;
+    if (priority < 2 && index.some(box, blocks)) return false;
     taken.push(box);
+    index.add(box);
     return true;
   });
 }
@@ -69,12 +115,48 @@ function drawText(context: CanvasRenderingContext2D, text: string, x: number, y:
   context.fillText(text, x, y);
 }
 
+/** Room around the text of a stamp for its outline, in pixels. */
+const STAMP_PAD = 4;
+const STAMP_HEIGHT = 2 * EDGE_SIZE;
+/** Past this many stamps they are all made again, so that they do not pile up. */
+const MOST_STAMPS = 200;
+
+/**
+ * Draws an edge label as a picture of itself. Outlining text is slow, and zoomed in on a large
+ * graph hundreds of edges carry the same few labels.
+ */
+function createStamps() {
+  const stamps = new Map<string, HTMLCanvasElement>();
+  return (context: CanvasRenderingContext2D, text: string, textWidth: number, scale: number, chrome: Chrome): void => {
+    // The width tells a label drawn before the font had loaded from one drawn after.
+    const key = [text, textWidth, scale, chrome.edgeLabel, chrome.background].join("\n");
+    const width = Math.ceil(textWidth) + 2 * STAMP_PAD;
+    let stamp = stamps.get(key);
+    if (!stamp) {
+      stamp = context.canvas.ownerDocument.createElement("canvas");
+      stamp.width = Math.ceil(width * scale);
+      stamp.height = Math.ceil(STAMP_HEIGHT * scale);
+      const own = stamp.getContext("2d");
+      if (!own) return drawText(context, text, 0, 0, chrome.edgeLabel, chrome);
+      own.scale(stamp.width / width, stamp.height / STAMP_HEIGHT);
+      own.font = context.font;
+      own.textBaseline = "middle";
+      own.textAlign = "center";
+      drawText(own, text, width / 2, STAMP_HEIGHT / 2, chrome.edgeLabel, chrome);
+      if (stamps.size >= MOST_STAMPS) stamps.clear();
+      stamps.set(key, stamp);
+    }
+    context.drawImage(stamp, -width / 2, -STAMP_HEIGHT / 2, width, STAMP_HEIGHT);
+  };
+}
+
 interface NodeLabel extends LabelCandidate {
   text: string;
 }
 
 interface EdgeLabel extends LabelCandidate {
   text: string;
+  textWidth: number;
   x: number;
   y: number;
   angle: number;
@@ -110,12 +192,22 @@ export function createLabelLayer(
 ): LabelLayer {
   let waiting: NodeLabel[] = [];
   let nodeContext: CanvasRenderingContext2D | null = null;
+  const drawStamp = createStamps();
 
   const edgeLabels = (sigma: Sigma<NodeAttributes, EdgeAttributes>, context: CanvasRenderingContext2D): EdgeLabel[] => {
     const { focus, hovered } = state();
     const graph = sigma.getGraph();
     const { width, height } = sigma.getDimensions();
     const found: EdgeLabel[] = [];
+    // Many edges share a few labels.
+    const widths = new Map<string, number>();
+    const widthOf = (text: string): number => {
+      const known = widths.get(text);
+      if (known !== undefined) return known;
+      const { width: measured } = context.measureText(text);
+      widths.set(text, measured);
+      return measured;
+    };
     const consider = (key: string, label: string | null, source: string, target: string, hidden: boolean) => {
       if (!label || hidden || source === target) return;
       const [s, t] = [graph.getNodeAttributes(source), graph.getNodeAttributes(target)];
@@ -123,14 +215,16 @@ export function createLabelLayer(
       const [from, to] = [sigma.graphToViewport(s), sigma.graphToViewport(t)];
       const length = Math.hypot(to.x - from.x, to.y - from.y);
       const [near, far] = [sigma.scaleSize(s.size) * REACH, sigma.scaleSize(t.size) * REACH];
-      const text = shorten(label);
-      const textWidth = context.measureText(text).width;
-      if (length - near - far < textWidth + 16) return;
+      // Before the text is measured: this turns most edges away.
+      if (length - near - far < 16) return;
       // The middle of the part of the line that shows between the two nodes.
       const at = (near + (length - far)) / 2 / length;
       const x = from.x + (to.x - from.x) * at;
       const y = from.y + (to.y - from.y) * at;
       if (x < 0 || y < 0 || x > width || y > height) return;
+      const text = shorten(label);
+      const textWidth = widthOf(text);
+      if (length - near - far < textWidth + 16) return;
       let angle = Math.atan2(to.y - from.y, to.x - from.x);
       if (angle > Math.PI / 2) angle -= Math.PI;
       else if (angle < -Math.PI / 2) angle += Math.PI;
@@ -138,7 +232,7 @@ export function createLabelLayer(
       const boxWidth = textWidth * cos + EDGE_SIZE * sin;
       const boxHeight = textWidth * sin + EDGE_SIZE * cos;
       found.push({
-        key, text, x, y, angle, size: length,
+        key, text, textWidth, x, y, angle, size: length,
         priority: source === focus || target === focus ? 1 : 0,
         box: { x: x - boxWidth / 2, y: y - boxHeight / 2, width: boxWidth, height: boxHeight },
       });
@@ -187,11 +281,18 @@ export function createLabelLayer(
       context.font = `400 ${EDGE_SIZE}px ${FONT}`;
       context.textBaseline = "middle";
       context.textAlign = "center";
-      for (const { text, x, y, angle } of placeLabels(edgeLabels(sigma, context), taken)) {
+      const placed = placeLabels(edgeLabels(sigma, context), taken);
+      const uses = new Map<string, number>();
+      for (const { text } of placed) uses.set(text, (uses.get(text) ?? 0) + 1);
+      // Sigma scales its canvases to the pixels of the screen.
+      const scale = context.getTransform().a || 1;
+      for (const { text, textWidth, x, y, angle } of placed) {
         context.save();
         context.translate(x, y);
         context.rotate(angle);
-        drawText(context, text, 0, 0, chrome.edgeLabel, chrome);
+        // A picture of a label that is there once would cost more than it saves.
+        if (uses.get(text)! > 1) drawStamp(context, text, textWidth, scale, chrome);
+        else drawText(context, text, 0, 0, chrome.edgeLabel, chrome);
         context.restore();
       }
     },

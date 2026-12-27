@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { MultiDirectedGraph } from "graphology";
+
+import { CHROME } from "../src/chrome.js";
 import { fadeColor, paintColor } from "../src/color.js";
 import { focusOn } from "../src/focus.js";
 import { buildGraph } from "../src/graph.js";
-import { placeLabels, shorten, type Box } from "../src/labels.js";
+import { createLabelLayer, placeLabels, shorten, type Box } from "../src/labels.js";
 import { glide } from "../src/positions.js";
 import { approach, atLeast, extentOf } from "../src/viewBox.js";
 import { conformance, ID, resolve, withHidden } from "./fixtures.js";
@@ -39,6 +42,48 @@ test("equal labels are placed in the order of their keys, whatever order they co
   const at = (key: string) => ({ key, priority: 0, size: 5, box: { x: 0, y: 0, width: 10, height: 10 } });
   assert.deepEqual(placeLabels([at("b"), at("a")], []).map((l) => l.key), ["a"]);
   assert.deepEqual(placeLabels([at("a"), at("b")], []).map((l) => l.key), ["a"]);
+});
+
+test("a label finds what is in its way however large, far off or long the boxes are", () => {
+  const free = (box: Box, other: Box) => placeLabels([{ key: "a", priority: 0, size: 5, box }], [other]).length === 1;
+  const label = { x: -70, y: -10, width: 50, height: 15 };
+  assert.equal(free(label, { x: -30, y: 0, width: 200, height: 10 }), false, "across the corner of the canvas");
+  assert.equal(free(label, { x: -20, y: 0, width: 200, height: 10 }), true, "side by side");
+  assert.equal(free(label, { x: -1e6, y: -1e6, width: 2e6, height: 2e6 }), false, "a box over everything");
+  assert.equal(free({ x: -1e6, y: 0, width: 2e6, height: 15 }, label), false, "a label over everything");
+});
+
+test("a label that many edges share is outlined once, and one that is there once is drawn as text", () => {
+  const drawn: string[] = [];
+  const context = (name: string): CanvasRenderingContext2D => {
+    const canvas = { ownerDocument: { createElement: () => ({ getContext: () => context("stamp") }) } };
+    return {
+      canvas, save() {}, restore() {}, translate() {}, rotate() {}, scale() {},
+      getTransform: () => ({ a: 2 }),
+      measureText: (text: string) => ({ width: text.length * 7 }),
+      strokeText: (text: string) => drawn.push(`${name} outlines ${text}`),
+      fillText: () => {},
+      drawImage: () => drawn.push(`${name} copies`),
+    } as unknown as CanvasRenderingContext2D;
+  };
+  const graph = new MultiDirectedGraph();
+  ["Held at", "Held at", "Held at", "Owned by"].forEach((label, i) => {
+    graph.addNode(`s${i}`, { x: 100, y: 100 * (i + 1), size: 5 });
+    graph.addNode(`t${i}`, { x: 500, y: 100 * (i + 1), size: 5 });
+    graph.addEdge(`s${i}`, `t${i}`, { label });
+  });
+  const sigma = {
+    getGraph: () => graph, getDimensions: () => ({ width: 600, height: 600 }), getCamera: () => ({ ratio: 0.3 }),
+    graphToViewport: ({ x, y }: { x: number; y: number }) => ({ x, y }), scaleSize: (size: number) => size,
+    getCanvases: () => ({ edgeLabels: { getContext: () => edges } }),
+  };
+  const edges = context("canvas");
+  const layer = createLabelLayer(() => sigma as never, () => ({ chrome: CHROME.light, focus: null, hovered: false, priority: () => 0 }));
+  layer.draw();
+  assert.deepEqual([...drawn].sort(), ["canvas copies", "canvas copies", "canvas copies", "canvas outlines Owned by", "stamp outlines Held at"]);
+  drawn.length = 0;
+  layer.draw();
+  assert.equal(drawn.filter((each) => each.startsWith("stamp")).length, 0, "the next frame uses the same picture");
 });
 
 test("a long label is cut short", () => {
