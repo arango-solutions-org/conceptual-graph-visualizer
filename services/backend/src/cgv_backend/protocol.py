@@ -11,7 +11,8 @@ from typing import Any, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, Field, model_validator
 
-# Resource and latency budgets.
+# Resource and latency budgets. `/health` gives them, so each limit here is one that is kept. The
+# two targets are what the canvas is built for, not limits.
 PERFORMANCE_BUDGETS: dict[str, int] = {
     "target_interactive_nodes": 5_000,
     "target_interactive_edges": 15_000,
@@ -21,7 +22,6 @@ PERFORMANCE_BUDGETS: dict[str, int] = {
     "max_expand_limit": 2_000,
     "default_query_timeout_ms": 15_000,
     "max_query_timeout_ms": 60_000,
-    "max_concurrent_queries_per_session": 4,
     "max_payload_bytes": 15 * 1024 * 1024,
 }
 
@@ -193,6 +193,10 @@ class GraphView(BaseModel):
     meta: GraphViewMeta | None = None
 
 
+# What a caller asks with. A field that is not known is refused: a misspelled filter that was passed
+# over would answer with everything.
+
+
 class LoadRequest(BaseModel):
     class_iris: list[str] | None = Field(default=None, alias="classIris")
     limit: int = Field(default=200, ge=1, le=PERFORMANCE_BUDGETS["admission_refusal_nodes"])
@@ -206,7 +210,7 @@ class LoadRequest(BaseModel):
         le=PERFORMANCE_BUDGETS["max_query_timeout_ms"],
     )
 
-    model_config = {"populate_by_name": True}
+    model_config = {"populate_by_name": True, "extra": "forbid"}
 
 
 class ExpandRequest(BaseModel):
@@ -229,7 +233,7 @@ class ExpandRequest(BaseModel):
         le=PERFORMANCE_BUDGETS["max_query_timeout_ms"],
     )
 
-    model_config = {"populate_by_name": True}
+    model_config = {"populate_by_name": True, "extra": "forbid"}
 
     @model_validator(mode="after")
     def _has_a_seed(self) -> ExpandRequest:
@@ -258,7 +262,7 @@ class QueryRequest(BaseModel):
         le=PERFORMANCE_BUDGETS["max_query_timeout_ms"],
     )
 
-    model_config = {"populate_by_name": True}
+    model_config = {"populate_by_name": True, "extra": "forbid"}
 
 
 class TranslateRequest(BaseModel):
@@ -272,7 +276,7 @@ class TranslateRequest(BaseModel):
         le=PERFORMANCE_BUDGETS["max_query_timeout_ms"],
     )
 
-    model_config = {"populate_by_name": True}
+    model_config = {"populate_by_name": True, "extra": "forbid"}
 
 
 class TranslatedQuestion(BaseModel):
