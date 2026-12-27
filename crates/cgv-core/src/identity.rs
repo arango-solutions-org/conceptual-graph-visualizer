@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Number, Value};
 use sha2::{Digest, Sha256};
 
 /// RFC 3986: everything except unreserved characters is percent-encoded.
@@ -38,8 +38,24 @@ fn normalise(value: &Value) -> Value {
     }
 }
 
+/// Whether a number may have lost digits when it was read. A whole number that 64 bits do not hold is
+/// kept as the nearest float, and so are its neighbours: as a key it would make all of them one.
+fn is_rounded(number: &Number) -> bool {
+    let whole = number.is_i64() || number.is_u64();
+    // 2^64, and -2^63: the first ones past what an integer holds.
+    !whole && number.as_f64().is_none_or(|f| f >= 18_446_744_073_709_551_616.0 || f <= -9_223_372_036_854_775_808.0)
+}
+
 /// Text form of a key value, or `None` when the value cannot identify anything.
 pub(crate) fn key_text(value: &Value) -> Option<String> {
+    match value {
+        Value::Number(number) if is_rounded(number) => None,
+        value => plain_text(value),
+    }
+}
+
+/// Text form of a single value that is not empty.
+pub(crate) fn plain_text(value: &Value) -> Option<String> {
     match normalise(value) {
         Value::String(s) if !s.is_empty() => Some(s),
         Value::Number(n) => Some(n.to_string()),
@@ -120,5 +136,24 @@ pub fn mint_conceptual_edge_id(
     match discriminator.filter(|d| !d.is_empty()) {
         Some(d) => format!("{base}#{}", encode_component(d)),
         None => base,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The shared cases cannot hold these: a browser reads them as floats before the core does.
+    #[test]
+    fn a_key_is_exact_up_to_what_64_bits_hold() {
+        let text = |json: &str| key_text(&serde_json::from_str(json).unwrap());
+        for exact in ["18446744073709551615", "-9223372036854775808", "9007199254740993"] {
+            assert_eq!(text(exact).as_deref(), Some(exact));
+        }
+        for rounded in ["18446744073709551616", "-9223372036854775809", "1e300"] {
+            assert_eq!(text(rounded), None, "{rounded}");
+        }
+        assert_eq!(text("0.5").as_deref(), Some("0.5"));
+        assert_eq!(text("\"18446744073709551616\"").as_deref(), Some("18446744073709551616"));
     }
 }

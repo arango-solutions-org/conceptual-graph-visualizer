@@ -16,7 +16,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Map, Number, Value};
 
 use crate::arena::{EDGE_LIMIT, NODE_LIMIT};
-use crate::identity::{find_root_class, key_text, mint_conceptual_edge_id, mint_conceptual_id};
+use crate::identity::{find_root_class, key_text, mint_conceptual_edge_id, mint_conceptual_id, plain_text};
 use crate::ontology::{Ontology, OntologyIndex, PropertyDef};
 use crate::sparql::Group;
 
@@ -692,7 +692,7 @@ pub fn project(input: ProjectIn) -> Projection {
                 .chain
                 .iter()
                 .filter_map(|class| index.class(class)?.label_property.as_deref())
-                .find_map(|property| attributes.get(property).filter(|value| key_text(value).is_some()))
+                .find_map(|property| attributes.get(property).filter(|value| plain_text(value).is_some()))
                 .map(text);
             let class_label = classes.first().map(|first| {
                 let class = resolution.primary_class.as_deref().unwrap_or(first);

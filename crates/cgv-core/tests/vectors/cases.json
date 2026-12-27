@@ -9104,6 +9104,91 @@
   }
  },
  {
+  "name": "identity: a number too large to be read exactly is ephemeral, 1",
+  "op": "mintConceptualId",
+  "input": {
+   "rootClass": "Account",
+   "identityKeys": [
+    "accountNo"
+   ],
+   "attributes": {
+    "accountNo": 18446744073709551616
+   },
+   "ephemeralSeed": "row-0"
+  },
+  "expect": {
+   "/ok/identityKind": "ephemeral"
+  }
+ },
+ {
+  "name": "identity: a number too large to be read exactly is ephemeral, 2",
+  "op": "mintConceptualId",
+  "input": {
+   "rootClass": "Account",
+   "identityKeys": [
+    "accountNo"
+   ],
+   "attributes": {
+    "accountNo": 18446744073709551617
+   },
+   "ephemeralSeed": "row-1"
+  },
+  "expect": {
+   "/ok/identityKind": "ephemeral"
+  }
+ },
+ {
+  "name": "identity: a number too large to be read exactly is ephemeral, 3",
+  "op": "mintConceptualId",
+  "input": {
+   "rootClass": "Account",
+   "identityKeys": [
+    "accountNo"
+   ],
+   "attributes": {
+    "accountNo": -9223372036854775809
+   },
+   "ephemeralSeed": "row-2"
+  },
+  "expect": {
+   "/ok/identityKind": "ephemeral"
+  }
+ },
+ {
+  "name": "identity: a number too large to be read exactly is ephemeral, 4",
+  "op": "mintConceptualId",
+  "input": {
+   "rootClass": "Account",
+   "identityKeys": [
+    "accountNo"
+   ],
+   "attributes": {
+    "accountNo": 1e+300
+   },
+   "ephemeralSeed": "row-3"
+  },
+  "expect": {
+   "/ok/identityKind": "ephemeral"
+  }
+ },
+ {
+  "name": "identity: the same number as text is exact",
+  "op": "mintConceptualId",
+  "input": {
+   "rootClass": "Account",
+   "identityKeys": [
+    "accountNo"
+   ],
+   "attributes": {
+    "accountNo": "18446744073709551617"
+   }
+  },
+  "expect": {
+   "/ok/id": "urn:cgv:Account:accountNo=18446744073709551617",
+   "/ok/identityKind": "canonical"
+  }
+ },
+ {
   "name": "identity: boolean key",
   "op": "mintConceptualId",
   "input": {
@@ -26367,6 +26452,246 @@
   }
  },
  {
+  "name": "project: keys too large to be read exactly do not make different entities one",
+  "op": "projectSparqlResult",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [
+       "https://example.org/bank#accountId"
+      ],
+      "labelProperty": "https://example.org/bank#name"
+     },
+     {
+      "iri": "https://example.org/bank#CheckingAccount",
+      "label": "CheckingAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#SavingsAccount",
+      "label": "SavingsAccount",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [
+       "https://example.org/bank#customerId"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Desk",
+      "label": "Desk",
+      "keyFields": [
+       "https://example.org/bank#_key"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#Party",
+      "label": "Party",
+      "keyFields": []
+     },
+     {
+      "iri": "https://example.org/bank#Company",
+      "label": "Company",
+      "keyFields": [
+       "https://example.org/bank#vat",
+       "https://example.org/bank#country"
+      ],
+      "labelProperty": "https://example.org/bank#trade"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/bank#CheckingAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#SavingsAccount",
+      "superClass": "https://example.org/bank#Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "https://example.org/bank#Company",
+      "superClass": "https://example.org/bank#Party",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#name",
+      "label": "name",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#limit",
+      "label": "limit",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#decimal"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#customerId",
+      "label": "customerId",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#country",
+      "label": "country",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Company"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#vat",
+      "label": "vat",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Company"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#integer"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     }
+    ]
+   },
+   "result": {
+    "bindings": [
+     {
+      "c": "companies/1",
+      "v": 18446744073709551616,
+      "l": "NL"
+     },
+     {
+      "c": "companies/2",
+      "v": 18446744073709551617,
+      "l": "NL"
+     }
+    ],
+    "graph": {
+     "patterns": [
+      {
+       "subject": {
+        "var": "c"
+       },
+       "predicate": {
+        "iri": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+       },
+       "object": {
+        "iri": "https://example.org/bank#Company"
+       }
+      },
+      {
+       "subject": {
+        "var": "c"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#vat"
+       },
+       "object": {
+        "var": "v"
+       }
+      },
+      {
+       "subject": {
+        "var": "c"
+       },
+       "predicate": {
+        "iri": "https://example.org/bank#country"
+       },
+       "object": {
+        "var": "l"
+       }
+      }
+     ],
+     "widened": true
+    }
+   }
+  },
+  "expect": {
+   "/ok/nodes/0/identityKind": "ephemeral",
+   "/ok/nodes/1/identityKind": "ephemeral",
+   "/ok/nodes/2": null,
+   "/ok/nodes/0/locator": null,
+   "/ok/report/unidentified": [
+    {
+     "class": "https://example.org/bank#Company",
+     "keys": [
+      "https://example.org/bank#vat"
+     ],
+     "count": 2
+    }
+   ]
+  }
+ },
+ {
   "name": "project: two records with one key are one node",
   "op": "projectSparqlResult",
   "input": {
@@ -37681,6 +38006,237 @@
      },
      {
       "k": "hmac-sha256:0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+      "n": "Cedar Labs"
+     }
+    ],
+    "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT * WHERE { ?a a c:Account ; c:accountId ?k ; c:accountName ?n }"
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "fabric: a key too large to be read exactly does not make different entities one",
+  "op": "projectCdfEnvelope",
+  "expect": {
+   "/ok/nodes": [],
+   "/ok/meta/refusal/code": "NO_GRAPH",
+   "/ok/report/unbound": [
+    {
+     "variable": "a",
+     "class": "urn:arango-sparql:concept#Account",
+     "keys": [],
+     "rows": 2
+    }
+   ]
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "envelope": {
+    "status": "grounded",
+    "bindings": [
+     {
+      "k": 18446744073709551616,
+      "n": "Aster Foods"
+     },
+     {
+      "k": 18446744073709551617,
       "n": "Cedar Labs"
      }
     ],
