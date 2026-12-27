@@ -41,7 +41,8 @@ class ProjectionReport(BaseModel):
     physical_keys: list[str] = Field(alias="physicalKeys")
     # From a backend: the classes and relationships that the source could not be asked about.
     unavailable: list[str] = Field(default_factory=list)
-    # From a backend: the classes, relationships and properties that it had no request left for.
+    # From a backend: the classes, relationships and properties that it did not ask for, or not in
+    # full, since it may ask only so often.
     unasked: list[str] = Field(default_factory=list)
 
     model_config = {"populate_by_name": True}
@@ -102,8 +103,6 @@ class FabricReport(ProjectionReport):
     empty_reason: str | None = Field(default=None, alias="emptyReason")
     # Of a question in words, those that its query does not use.
     unmatched: list[str] = Field(default_factory=list)
-    # From a backend: the classes and relationships that it had no question left for.
-    unasked: list[str] = Field(default_factory=list)
 
 
 class FabricProjection(GraphView):
