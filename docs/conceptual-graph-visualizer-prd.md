@@ -166,8 +166,9 @@ icon prefixes, collection-prefixed class keys, and `source.` / `target.` on
 a rule property. Diagnostics carry a JSON Pointer, a stable code, and a
 suggestion where one exists. These warn and still validate: `working`
 ontology versions, hue-only class styles, multi-parent classes, relationship
-names that the ontology does not declare, populated slots that nothing
-executes, and settings without effect.
+names that the ontology does not declare, colors that are not `#rrggbb`,
+`#rgb` or a known semantic role, populated slots that nothing executes, and
+settings without effect.
 
 ### CGV-FR-2 — Conceptual identity
 

@@ -89,6 +89,7 @@ export interface DisplaySpec {
     seed?: number;
     semantic?: Record<string, string>;
   };
+  /** Colours are `#rrggbb` or `#rgb`, or `semantic.<role>` for one of `palette.semantic` or of the theme. */
   styles: {
     classes?: Record<string, ClassStyleSpec>;
     relationships?: Record<string, RelationshipStyleSpec>;
