@@ -51,13 +51,18 @@ test("a label finds what is in its way however large, far off or long the boxes 
   assert.equal(free(label, { x: -20, y: 0, width: 200, height: 10 }), true, "side by side");
   assert.equal(free(label, { x: -1e6, y: -1e6, width: 2e6, height: 2e6 }), false, "a box over everything");
   assert.equal(free({ x: -1e6, y: 0, width: 2e6, height: 15 }, label), false, "a label over everything");
+  const beyond = { x: 1e18, y: 0, width: 50, height: 15 };
+  assert.equal(free(beyond, label), true, "further off than cells can be counted");
+  const wide = { ...beyond, width: 1e6 };
+  assert.equal(free(wide, wide), false, "both that far off");
 });
 
 /** Draws a frame with an edge for each of `labels`, all with room; gives what was drawn. */
 function edgeLabelFrames() {
   const drawn: string[] = [];
+  const lose: Array<() => void> = [];
   const context = (name: string): CanvasRenderingContext2D => {
-    const canvas = { ownerDocument: { createElement: () => ({ getContext: () => context("stamp") }) } };
+    const canvas = { ownerDocument: { createElement: () => ({ getContext: () => context("stamp"), addEventListener: (_: "contextlost", lost: () => void) => lose.push(lost) }) } };
     return {
       canvas, save() {}, restore() {}, translate() {}, rotate() {}, scale() {},
       getTransform: () => ({ a: 2 }),
@@ -75,7 +80,7 @@ function edgeLabelFrames() {
     getCanvases: () => ({ edgeLabels: { getContext: () => edges } }),
   };
   const layer = createLabelLayer(() => sigma as never, () => ({ chrome: CHROME.light, focus: null, hovered: false, priority: () => 0 }));
-  return (labels: readonly string[]): string[] => {
+  const frame = (labels: readonly string[]): string[] => {
     graph = new MultiDirectedGraph();
     labels.forEach((label, i) => {
       graph.addNode(`s${i}`, { x: 100, y: 100 * (i + 1), size: 5 });
@@ -86,6 +91,7 @@ function edgeLabelFrames() {
     layer.draw();
     return [...drawn].sort();
   };
+  return Object.assign(frame, { loseCanvases: () => lose.splice(0).forEach((lost) => lost()) });
 }
 
 test("a label that many edges share is outlined once, and one that is there once is drawn as text", () => {
@@ -94,6 +100,8 @@ test("a label that many edges share is outlined once, and one that is there once
   const copies = ["canvas copies", "canvas copies", "canvas copies", "canvas outlines Owned by"];
   assert.deepEqual(frame(labels), [...copies, "stamp outlines Held at"]);
   assert.deepEqual(frame(labels), copies, "the next frame uses the same picture");
+  frame.loseCanvases();
+  assert.deepEqual(frame(labels), [...copies, "stamp outlines Held at"], "a picture the browser emptied is made again");
 });
 
 test("pictures of labels are not made again on every frame, however many labels there are", () => {

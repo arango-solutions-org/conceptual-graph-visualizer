@@ -64,11 +64,12 @@ class BoxIndex {
   }
 }
 
-/** The cells a box touches, or null if they are too many. */
+/** The cells a box touches, or null if they are too many, or too far off to be counted. */
 function cellsOf({ x, y, width, height }: Box): string[] | null {
   const [left, right] = [Math.floor(x / CELL), Math.floor((x + width) / CELL)];
   const [top, bottom] = [Math.floor(y / CELL), Math.floor((y + height) / CELL)];
-  if (!((right - left + 1) * (bottom - top + 1) <= MOST_CELLS)) return null;
+  if (![left, right, top, bottom].every(Number.isSafeInteger)) return null;
+  if ((right - left + 1) * (bottom - top + 1) > MOST_CELLS) return null;
   const keys: string[] = [];
   for (let i = left; i <= right; i++) for (let j = top; j <= bottom; j++) keys.push(`${i},${j}`);
   return keys;
@@ -166,7 +167,11 @@ function createStamps(): Stamps {
       let stamp = stamps.get(key) ?? null;
       if (!stamp && stamps.size < MOST_STAMPS) {
         stamp = make(context, text, width, scale, chrome);
-        if (stamp) stamps.set(key, stamp);
+        if (stamp) {
+          stamps.set(key, stamp);
+          // The browser can empty a canvas, as when the graphics process stops. It says so here.
+          stamp.addEventListener("contextlost", () => stamps.delete(key));
+        }
       }
       if (!stamp) return drawText(context, text, 0, 0, chrome.edgeLabel, chrome);
       used.add(key);
