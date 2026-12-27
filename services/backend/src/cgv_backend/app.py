@@ -23,19 +23,24 @@ from typing import Any
 from fastapi import FastAPI
 from pydantic import BaseModel
 
+from cgv_backend.errors import BackendError
 from cgv_backend.graph_api import add_graph_api
 from cgv_backend.protocol import (
     PERFORMANCE_BUDGETS,
     ConceptualBackend,
     OntologyModel,
+    RefusalInfo,
     ValidationResult,
 )
+from cgv_backend.refusals import INVALID, add_refusals
 from cgv_backend.validator import load_spec_schema, validate_spec
 
 
 class ValidateSpecRequest(BaseModel):
     spec: Any
     ontology: OntologyModel | None = None
+
+    model_config = {"extra": "forbid"}
 
 
 def create_app(backend_for: Callable[..., ConceptualBackend] | None = None) -> FastAPI:
@@ -45,7 +50,9 @@ def create_app(backend_for: Callable[..., ConceptualBackend] | None = None) -> F
         title="Conceptual Graph Visualizer API",
         version="0.1.0",
         root_path=root_path,
+        responses={"default": {"model": RefusalInfo, "description": "What went wrong"}},
     )
+    add_refusals(app)
 
     @app.get("/health")
     def health() -> dict[str, Any]:
@@ -62,7 +69,15 @@ def create_app(backend_for: Callable[..., ConceptualBackend] | None = None) -> F
 
     @app.post("/api/v1/spec/validate", response_model=ValidationResult)
     def post_validate_spec(body: ValidateSpecRequest) -> ValidationResult:
-        return validate_spec(body.spec, body.ontology)
+        try:
+            return validate_spec(body.spec, body.ontology)
+        except ValueError as error:
+            raise BackendError(
+                INVALID,
+                "The spec or the ontology cannot be read. It is nested too deep, or a text in it "
+                "is not Unicode.",
+                detail=str(error),
+            ) from error
 
     if backend_for is not None:
         add_graph_api(app, backend_for)
