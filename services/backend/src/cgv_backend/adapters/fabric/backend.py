@@ -568,7 +568,7 @@ class CdfFederationAdapter:
             gathering.more = gathering.more or len(new) > room
             chosen |= {node.id for node in new[:room]}
             frontier = [node.locator for node in new[:room] if node.locator is not None]
-            if gathering.more or gathering.unasked or not frontier:
+            if gathering.more or not frontier:
                 break
         return _only(gathering.project(), seeds.keys() | chosen, gathering)
 

@@ -756,6 +756,30 @@ def test_an_expansion_says_which_relationships_it_left_out() -> None:
     assert reason == "question limit" and unasked and len(some.nodes) < len(whole.nodes)
 
 
+def test_what_later_hops_would_have_asked_is_named_too() -> None:
+    order: dict[str, str | None] = dict.fromkeys(["id", "one", "two", "at"], "string")
+    held = {"Firm": {"id": "string"}, "Depot": {"id": "string"}, "Order": order}
+    fabric, records = made_up(
+        [("a:one", held, dict.fromkeys(held, "id"))],
+        [
+            link("by one", "Order", "one", "Firm", "id"),
+            link("by two", "Order", "two", "Firm", "id"),
+            link("from", "Order", "at", "Depot", "id"),
+        ],
+    )
+    add(records, "Firm", "1", id="F-1")
+    add(records, "Depot", "1", id="D-1")
+    add(records, "Order", "1", id="O-1", one="F-1", two="F-1", at="D-1")
+    seed = EntityLocator(classIri=NS + "Firm", keys={NS + "id": "F-1"})
+    request = ExpandRequest(seeds=[seed], hops=2)
+    assert len(asking(fabric, 50).expand_nodes(REF, request).nodes) == 3
+    # One for the firm and one for its orders. How an order leads to a depot is for the second hop.
+    view = asking(fabric, 2).expand_nodes(REF, request)
+    assert len(view.nodes) == 2
+    reason, unasked = left_out(view)
+    assert reason == "question limit" and {"by two", "from"} <= set(unasked)
+
+
 def test_a_node_that_was_not_asked_for_is_not_gone() -> None:
     fabric = Fabric()
     fabric.catalog = {**CATALOG, "links": []}
