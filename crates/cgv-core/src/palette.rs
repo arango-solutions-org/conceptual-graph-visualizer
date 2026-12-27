@@ -129,6 +129,17 @@ pub fn hcl_to_hex(h_deg: f64, c: f64, l: f64) -> String {
     format!("#{}{}{}", hex2(gamma(rl)), hex2(gamma(gl)), hex2(gamma(bl)))
 }
 
+/// A colour that everything which draws can read, as `#rrggbb`: `#f00` is `#ff0000`. None for any other
+/// way to write one, such as a name.
+pub fn readable(color: &str) -> Option<String> {
+    let hex = color.strip_prefix('#').filter(|hex| hex.chars().all(|c| c.is_ascii_hexdigit()))?;
+    match hex.len() {
+        6 => Some(color.to_string()),
+        3 => Some(hex.chars().fold("#".to_string(), |all, c| all + &format!("{c}{c}"))),
+        _ => None,
+    }
+}
+
 fn parse_hex(hex: &str) -> [f64; 3] {
     let clean = hex.strip_prefix('#').unwrap_or(hex);
     let channel = |i: usize| clean.get(i..i + 2).and_then(|s| u8::from_str_radix(s, 16).ok());
