@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from email.utils import format_datetime
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
@@ -34,7 +35,7 @@ from cgv_backend.adapters.fabric.catalog import Schema, read_catalog
 from cgv_backend.adapters.fabric.questions import Question
 from cgv_backend.app import create_app
 from cgv_backend.errors import BackendError
-from cgv_backend.projector import project_cdf_envelope
+from cgv_backend.projector import FabricProjection, project_cdf_envelope
 from cgv_backend.protocol import (
     EntityLocator,
     ExpandRequest,
@@ -342,6 +343,86 @@ def test_a_question_in_words() -> None:
     before = len(fabric.asked)
     assert asked.translate_question(REF, "Which accounts?").query == fabric.sparql
     assert len(fabric.asked) == before
+
+
+def test_the_words_that_a_query_leaves_out_are_told() -> None:
+    fabric = Fabric()
+    fabric.sparql = f"SELECT ?n WHERE {{ ?a a <{NS}Account> ; <{NS}name> ?n . }}"
+    for said, unmatched in ((["berlin", 7], ["berlin"]), ([], []), (None, []), ("berlin", [])):
+        fabric.unmatched = said
+        asked = adapter(fabric)
+        assert asked.translate_question(REF, "Which in Berlin?").unmatched == unmatched
+        view = asked.ask_question(REF, "Which in Berlin?")
+        assert isinstance(view, FabricProjection) and view.report.unmatched == unmatched
+    fabric.sparql = f"SELECT ?k {{ {{ ?a <{NS}name> ?k }} UNION {{ ?b <{NS}title> ?k }} }}"
+    fabric.unmatched = ["berlin"]
+    view = adapter(fabric).ask_question(REF, "Which in Berlin?")
+    assert isinstance(view, FabricProjection) and view.report.unmatched == ["berlin"]
+    assert view.nodes == [] and view.meta and view.meta.refusal
+
+
+def test_a_translation_without_enough_time_is_no_misunderstanding() -> None:
+    fabric = Fabric()
+    fabric.error = "Ask again with a later deadline (X-CDF-Deadline)."
+    error = refusal(lambda: adapter(fabric).translate_question(REF, "Which accounts?"))
+    assert error.code == "TIMEOUT" and "X-CDF" not in error.message
+
+
+def test_the_fabric_is_told_how_long_it_may_work() -> None:
+    fabric = Fabric()
+    service = FabricService(fabric.client())
+    works = timedelta(seconds=58)
+    before = datetime.now(UTC)
+    service.federate("SELECT ?a WHERE { ?a ?b ?c } LIMIT 1", 60_000)
+    until = datetime.fromisoformat(fabric.deadlines[-1] or "")
+    assert before + works <= until <= datetime.now(UTC) + works
+    # Its own limit is long enough.
+    service.federate("SELECT ?a WHERE { ?a ?b ?c } LIMIT 1", 15_000)
+    assert fabric.deadlines[-1] is None
+
+
+@pytest.mark.parametrize(
+    ("ahead", "more", "counted"),
+    [(45, {}, 45), (-300, {}, -300), (2, {}, 0), (-300, {"Age": "300"}, 0), (None, {}, 0)],
+)
+def test_the_fabrics_clock_is_allowed_for(
+    ahead: int | None, more: dict[str, str], counted: int
+) -> None:
+    fabric = Fabric()
+    service = FabricService(fabric.client())
+    made = (
+        "then" if ahead is None else format_datetime(datetime.now(UTC) + timedelta(seconds=ahead))
+    )
+    fabric.headers = {"Date": made, **more}
+    service.catalog(15_000)
+    before = datetime.now(UTC)
+    service.catalog(60_000)
+    until = datetime.fromisoformat(fabric.deadlines[-1] or "")
+    assert abs(until - before - timedelta(seconds=58 + counted)) < timedelta(seconds=2)
+
+
+def test_a_fabric_that_takes_no_such_deadline_keeps_its_own(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fabric = Fabric()
+    fabric.takes_deadlines = False
+    request_ = LoadRequest(limit=5, timeoutMs=60_000)
+    assert len(adapter(fabric).load_subgraph(REF, request_).nodes) == 5
+    # The first request, for the catalog, is asked again without. The others are not asked twice.
+    assert fabric.deadlines[0] is not None and set(fabric.deadlines[1:]) == {None}
+    # Not for good.
+    monkeypatch.setattr("cgv_backend.adapters.fabric.service.UNTOLD_S", 0)
+    fabric.deadlines.clear()
+    service = FabricService(fabric.client())
+    service.catalog(60_000)
+    fabric.takes_deadlines = True
+    service.catalog(60_000)
+    assert [told is not None for told in fabric.deadlines] == [True, False, True]
+    refused = httpx.Client(
+        transport=httpx.MockTransport(lambda _: httpx.Response(400)), base_url="http://fabric"
+    )
+    error = refusal(lambda: FabricService(refused).federate("SELECT", 60_000))
+    assert error.code == "SOURCE_REFUSED"
 
 
 def test_a_query_that_the_fabric_refuses_says_why() -> None:

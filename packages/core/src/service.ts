@@ -53,6 +53,9 @@ export interface QueryRequest {
 export interface TranslatedQuestion {
   language: QueryLanguage;
   query: string;
+  /** Words of the question that the query does not use, as far as the source can tell. None is no
+   *  promise that the query says all of the question. */
+  unmatched?: string[];
 }
 
 /** An answer that is an error. `message` is for the reader; `code` is stable, `status` is HTTP's. */
@@ -77,7 +80,7 @@ export interface GraphService {
   /** Draws the answer to a query that someone wrote. An answer that is not a graph says so in `meta.refusal`. */
   query: (sourceId: string, request: QueryRequest) => Promise<GraphView>;
   /** The query that a question in words comes to. It is not run. */
-  translate: (sourceId: string, question: string) => Promise<TranslatedQuestion>;
+  translate: (sourceId: string, question: string, options?: { timeoutMs?: number }) => Promise<TranslatedQuestion>;
 }
 
 /** `base` is where the API is, such as `/api/v1`. */
@@ -106,6 +109,6 @@ export function graphService(base: string, fetch: Fetch): GraphService {
     load: (sourceId, request = {}) => ask(`${at(sourceId)}/load`, request),
     expand: (sourceId, request) => ask(`${at(sourceId)}/expand`, request),
     query: (sourceId, request) => ask(`${at(sourceId)}/query`, request),
-    translate: (sourceId, question) => ask(`${at(sourceId)}/translate`, { question }),
+    translate: (sourceId, question, options = {}) => ask(`${at(sourceId)}/translate`, { question, ...options }),
   };
 }
