@@ -14,6 +14,9 @@ from cgv_backend.protocol import TranslatedQuestion
 
 # Until when the fabric may work on a request. Without it, it stops at a time of its own.
 DEADLINE = "X-CDF-Deadline"
+# Only a longer wait than this is told. For a shorter one the fabric's own limit is long enough, and
+# a time of day would cost some of it wherever the two clocks differ.
+LONG_MS = 30_000
 # The fabric is to stop this much earlier than the wait for it ends, so that what it did find
 # still arrives: a tenth of the time, and no more than this.
 SPARE_MS = 500
@@ -28,10 +31,13 @@ class FabricService:
 
     def __init__(self, client: httpx.Client) -> None:
         self._client = client
+        self._takes_deadlines = True
 
     def _ask(
         self, method: str, path: str, timeout_ms: int, body: dict[str, Any] | None = None
     ) -> dict[str, Any]:
+        if timeout_ms <= LONG_MS or not self._takes_deadlines:
+            return send(self._client, method, path, timeout_ms, body)
         started = time.monotonic()
         works_ms = timeout_ms - min(timeout_ms // 10, SPARE_MS)
         until = datetime.now(UTC) + timedelta(milliseconds=works_ms)
@@ -40,9 +46,11 @@ class FabricService:
         except BackendError as error:
             if error.status != 400:
                 raise
-        # It takes no time as late as this, or its clock is not ours. Its own limit holds then.
         left = timeout_ms - int((time.monotonic() - started) * 1000)
-        return send(self._client, method, path, max(left, 1), body)
+        out = send(self._client, method, path, max(left, 1), body)
+        # It takes no time as late as this, or its clock is not ours. From now on its own limit holds.
+        self._takes_deadlines = False
+        return out
 
     def catalog(self, timeout_ms: int) -> dict[str, Any]:
         try:
@@ -78,6 +86,10 @@ class FabricService:
             unmatched = [w for w in words if isinstance(w, str)] if isinstance(words, list) else []
             return TranslatedQuestion(language="sparql", query=sparql, unmatched=unmatched)
         why = out.get("error")
+        if isinstance(why, str) and DEADLINE in why:
+            # It asks for a later one, which is not for whoever asked the question to give.
+            message = "The source had too little time to turn this into a query."
+            raise BackendError("TIMEOUT", message)
         # The fabric writes this for whoever asks, without what they may not see.
         message = why if isinstance(why, str) and why else "The source does not understand this."
         raise BackendError("NOT_UNDERSTOOD", message)

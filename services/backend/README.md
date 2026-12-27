@@ -78,9 +78,10 @@ view = backend.ask_question(crm, "Which accounts have documents?")
 - A class without a key can be drawn, but not expanded.
 - Classes under one parent in the catalog keep ids of their own. If two sources number the same
   things alike, say so with subclass edges in `ontology`: then they are one node.
-- The fabric is told how long it may work: the time limit of the request, less a little for the
-  answer to arrive. If it refuses that, because it allows less or its clock differs from this one,
-  it is asked again without, and its own limit holds. Keep both clocks right.
+- The fabric has a time limit of its own. For a request that may take longer than 30 seconds it is
+  told until when it may work: the time limit of the request, less a little for the answer to
+  arrive. If it refuses that, because it allows less or its clock differs from this one, it is
+  asked again without, and from then on its own limit holds. Keep both clocks right.
 - Of a question in words, `report.unmatched` lists the words that the query does not use. If it is
   empty, the query can still say something else: `translate_question` gives it to look at.
 - A question that selects only names is asked with the keys that it lacks. One that cannot be drawn

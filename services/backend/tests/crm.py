@@ -123,6 +123,7 @@ class Fabric:
         self.answers: dict[str, httpx.Response | dict[str, Any]] = {}
         self.sparql: str | None = None
         self.unmatched: Any = []
+        self.error = "This cannot be answered."
         # When each request said to stop, and whether such a request is refused.
         self.deadlines: list[str | None] = []
         self.takes_deadlines = True
@@ -141,7 +142,7 @@ class Fabric:
             return httpx.Response(200, json=self.catalog)
         body = json.loads(request.content)
         if request.url.path == "/nl-preview":
-            error = None if self.sparql else "This cannot be answered."
+            error = None if self.sparql else self.error
             return httpx.Response(
                 200, json={"sparql": self.sparql, "error": error, "unmatched_terms": self.unmatched}
             )

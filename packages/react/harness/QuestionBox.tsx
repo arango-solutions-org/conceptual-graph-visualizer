@@ -43,11 +43,12 @@ export function useAsking<T extends Remark>(questions: Questions | undefined, fi
     const current = () => latest.current === mine;
     setBusy(how);
     setSaid({});
+    let missing: string | undefined;
     try {
       const { query: sparql, unmatched = [] } = await translated();
       if (!current()) return;
       setText((was) => ({ ...was, sparql }));
-      const missing = unmatched.length > 0 ? `The query does not use ${list.format(unmatched.map((word) => `"${word}"`))}.` : undefined;
+      missing = unmatched.length > 0 ? `The query does not use ${list.format(unmatched.map((word) => `"${word}"`))}.` : undefined;
       if (missing) setSaid({ missing });
       const found = await find(sparql);
       if (!current()) return;
@@ -56,7 +57,7 @@ export function useAsking<T extends Remark>(questions: Questions | undefined, fi
       if (how === "words" && !found.problem && !missing) found.note = ["Check that the SPARQL says what you asked.", ...(found.note ? [found.note] : [])].join(" ");
       if (current()) setSaid({ ...(missing ? { missing } : {}), ...(found.problem ? { problem: found.problem } : {}), ...(found.note ? { note: found.note } : {}) });
     } catch (thrown) {
-      if (current()) setSaid({ problem: { code: "FAILED", message: thrown instanceof Error ? thrown.message : String(thrown) } });
+      if (current()) setSaid({ ...(missing ? { missing } : {}), problem: { code: "FAILED", message: thrown instanceof Error ? thrown.message : String(thrown) } });
     } finally {
       if (current()) setBusy(null);
     }

@@ -591,8 +591,6 @@ class CdfFederationAdapter:
         with self._gather(source, timeout_ms) as gathering:
             made = gathering.source.service.translate(question, gathering.left_ms())
             view = self._draw(gathering, made.query, limit)
-            if not isinstance(view, FabricProjection):
-                return view
             report = view.report.model_copy(update={"unmatched": made.unmatched})
             return view.model_copy(update={"report": report})
 
@@ -602,11 +600,12 @@ class CdfFederationAdapter:
         """The SPARQL that the fabric makes of a question, to be looked at and then run."""
         return self._source(source).service.translate(question, timeout_ms)
 
-    def _draw(self, gathering: _Gathering, query: str, limit: int) -> GraphView:
+    def _draw(self, gathering: _Gathering, query: str, limit: int) -> FabricProjection:
         schema = gathering.schema
         wide = widen_fabric_query(schema.ontology, query, catalog=schema.catalog)
         if wide.refusal is not None:
-            return GraphView(meta=GraphViewMeta(refusal=wide.refusal, seedless=True))
+            meta = GraphViewMeta(refusal=wide.refusal, seedless=True)
+            return gathering.project().model_copy(update={"meta": meta})
         try:
             envelope = gathering.federate(wide.sparql)
         except BackendError as error:

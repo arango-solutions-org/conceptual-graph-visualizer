@@ -353,32 +353,44 @@ def test_the_words_that_a_query_leaves_out_are_told() -> None:
         assert asked.translate_question(REF, "Which in Berlin?").unmatched == unmatched
         view = asked.ask_question(REF, "Which in Berlin?")
         assert isinstance(view, FabricProjection) and view.report.unmatched == unmatched
+    fabric.sparql = f"SELECT ?k {{ {{ ?a <{NS}name> ?k }} UNION {{ ?b <{NS}title> ?k }} }}"
+    fabric.unmatched = ["berlin"]
+    view = adapter(fabric).ask_question(REF, "Which in Berlin?")
+    assert isinstance(view, FabricProjection) and view.report.unmatched == ["berlin"]
+    assert view.nodes == [] and view.meta and view.meta.refusal
+
+
+def test_a_translation_without_enough_time_is_no_misunderstanding() -> None:
+    fabric = Fabric()
+    fabric.error = "Ask again with a later deadline (X-CDF-Deadline)."
+    error = refusal(lambda: adapter(fabric).translate_question(REF, "Which accounts?"))
+    assert error.code == "TIMEOUT" and "X-CDF" not in error.message
 
 
 def test_the_fabric_is_told_how_long_it_may_work() -> None:
     fabric = Fabric()
     service = FabricService(fabric.client())
-    for timeout_ms, works in ((60_000, 59.5), (1000, 0.9)):
-        before = datetime.now(UTC)
-        service.federate("SELECT ?a WHERE { ?a ?b ?c } LIMIT 1", timeout_ms)
-        until = datetime.fromisoformat(fabric.deadlines[-1] or "")
-        assert (
-            before + timedelta(seconds=works)
-            <= until
-            <= datetime.now(UTC) + timedelta(seconds=works)
-        )
+    works = timedelta(seconds=59.5)
+    before = datetime.now(UTC)
+    service.federate("SELECT ?a WHERE { ?a ?b ?c } LIMIT 1", 60_000)
+    until = datetime.fromisoformat(fabric.deadlines[-1] or "")
+    assert before + works <= until <= datetime.now(UTC) + works
+    # Its own limit is long enough, whatever its clock says.
+    service.federate("SELECT ?a WHERE { ?a ?b ?c } LIMIT 1", 15_000)
+    assert fabric.deadlines[-1] is None
 
 
 def test_a_fabric_that_takes_no_such_deadline_keeps_its_own() -> None:
     fabric = Fabric()
     fabric.takes_deadlines = False
-    assert len(adapter(fabric).load_subgraph(REF, LoadRequest(limit=5)).nodes) == 5
-    # Each is asked a second time without. Several are asked at once, so in no order.
-    assert fabric.deadlines.count(None) * 2 == len(fabric.deadlines) > 0
+    request_ = LoadRequest(limit=5, timeoutMs=60_000)
+    assert len(adapter(fabric).load_subgraph(REF, request_).nodes) == 5
+    # The first request, for the catalog, is asked again without. The others are not asked twice.
+    assert fabric.deadlines[0] is not None and set(fabric.deadlines[1:]) == {None}
     refused = httpx.Client(
         transport=httpx.MockTransport(lambda _: httpx.Response(400)), base_url="http://fabric"
     )
-    error = refusal(lambda: FabricService(refused).federate("SELECT", 1000))
+    error = refusal(lambda: FabricService(refused).federate("SELECT", 60_000))
     assert error.code == "SOURCE_REFUSED"
 
 
