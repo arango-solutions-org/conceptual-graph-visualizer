@@ -8,11 +8,10 @@ the backend for a request, and a caller reaches only the sources that this backe
 from __future__ import annotations
 
 import json
-import logging
 from collections.abc import Callable
 from typing import Any
 
-from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi.responses import JSONResponse
 
 from cgv_backend.errors import BackendError
@@ -28,37 +27,7 @@ from cgv_backend.protocol import (
     TranslateRequest,
 )
 
-_log = logging.getLogger(__name__)
-
 MAX_SAFE_INTEGER = 2**53 - 1
-
-# The rest are requests that cannot be answered as they are: 400.
-STATUS = {
-    "UNKNOWN_SOURCE": 404,
-    "NODE_NOT_FOUND": 404,
-    "RATE_LIMITED": 429,
-    "SCHEMA_PENDING": 503,
-    "TIMEOUT": 504,
-    # The caller did nothing wrong: what is behind this service did not do its part.
-    "ANALYZER_NOT_INSTALLED": 502,
-    "BAD_ONTOLOGY": 502,
-    "NO_ONTOLOGY": 502,
-    "SESSION_EXPIRED": 502,
-    "SIGN_IN_REFUSED": 502,
-    "SOURCE_FAILED": 502,
-    "SOURCE_REFUSED": 502,
-    "SOURCE_UNREACHABLE": 502,
-    "SOURCE_UNREADABLE": 502,
-}
-
-
-async def _refused(request: Request, error: Exception) -> JSONResponse:
-    assert isinstance(error, BackendError)
-    if error.detail is not None:
-        _log.warning("%s: %s: %s", request.url.path, error.code, error.detail)
-    return JSONResponse(
-        {"code": error.code, "message": error.message}, status_code=STATUS.get(error.code, 400)
-    )
 
 
 def _source(backend: ConceptualBackend, source_id: str) -> SourceRef:
@@ -168,4 +137,3 @@ def add_graph_api(app: FastAPI, backend_for: Callable[..., ConceptualBackend]) -
         return backend.translate_question(source, body.question, timeout_ms=body.timeout_ms)
 
     app.include_router(router)
-    app.add_exception_handler(BackendError, _refused)

@@ -101,7 +101,7 @@ the backend for a request, so it is where a host checks who is asking.
 
 | Endpoint | Answer |
 |---|---|
-| `GET /health` | The version, and the limits on size and time |
+| `GET /health` | The version, and in `budgets` the limits on size and time that the service keeps, with the two sizes that the canvas is built for |
 | `GET /api/v1/spec/schema` | The JSON Schema of a `DisplaySpec` |
 | `POST /api/v1/spec/validate` | `ValidationResult`, from `{"spec", "ontology"}`; the ontology is optional |
 | `GET /api/v1/sources` | The sources that the backend lists |
@@ -124,7 +124,21 @@ ArangoDB's service reads at most 10,000 rows for a graph. For a query with a LIM
 this leaves out are asked for again by one of their values.
 
 Numbers beyond 2^53 come as text: all integers, and any key. A key can be sent back as it came.
-An error is `{"code", "message"}`. `graphService` in `@cgv/core` calls these.
+`graphService` in `@cgv/core` calls these.
+
+An error is `{"code", "message"}`. The message is for the reader.
+
+- `INVALID_REQUEST` is a request that does not fit the endpoint, and its message names the field. A
+  field that the endpoint does not know is refused too, so a misspelled filter does not answer with
+  everything. What is inside a `locator` or an `ontology` may say more than is read here.
+- `TOO_LARGE` is a body over 15 MB, `max_payload_bytes` in `/health`. This limit holds for routes
+  that a host adds to the app as well.
+- An `HTTPException` that `backend_for` raises keeps its status and headers. Its `detail` is the
+  message, or `{"code", "message"}` to give a code of your own.
+- `FAILED` is a fault of the service itself. The log says more.
+
+There is one exception: a ready server, as below, that is called by a host name it does not answer
+to says so in plain text.
 
 For one database on your own machine there is a ready server. It has no sign-in, so it answers
 only requests that name this machine; its variables are listed in

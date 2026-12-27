@@ -45,7 +45,7 @@ ROWS = 10_000
 # A fabric takes one question at a time, and each may ask several sources. The most that one call
 # may ask, and how many at once. What is left out then counts as truncated.
 QUESTIONS = 50
-AT_ONCE = PERFORMANCE_BUDGETS["max_concurrent_queries_per_session"]
+AT_ONCE = 4
 # Rows to draw of all answers together, well below what the core takes. A row of an expansion has
 # one new entity.
 DRAWN = 40_000
