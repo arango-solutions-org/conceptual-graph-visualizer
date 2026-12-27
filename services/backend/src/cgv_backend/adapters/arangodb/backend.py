@@ -51,8 +51,8 @@ ROWS = 10_000
 # the length takes the service more than twice the time to translate.
 BATCH = 30
 BATCH_TEXT = 10_000
-# The most requests that one call may make of the 100 a minute that the service allows. What is
-# then left out counts as cut off.
+# The most requests that one call may make, unless its source says otherwise. The service allows 100
+# a minute by default. What is then left out counts as cut off.
 REQUESTS = 50
 
 
@@ -62,13 +62,19 @@ class ArangoSource:
 
     Without `ontology`, it is read from the Turtle that the service is asked in. Give one to add
     what Turtle does not hold, such as label properties and instance counts.
+
+    `requests` is the most that one call may make of the service. Each holds several queries. The
+    service refuses those over its own number a minute, and a call that it refuses shows nothing.
     """
 
     ref: SourceRef
     service: SparqlService
     ontology: OntologyModel | None = None
+    requests: int = REQUESTS
 
     def __post_init__(self) -> None:
+        if self.requests < 1:
+            raise ValueError("a call needs at least one request")
         # The tenant that the ids name is the one whose records are read.
         self.service = self.service.for_tenant(self.ref.tenant_id)
 
@@ -233,6 +239,8 @@ class _Gathering:
         self._some_answer = False
         # What the source could not be asked about.
         self.unavailable: set[str] = set()
+        # What there was no request left for.
+        self.unasked: set[str] = set()
 
     def left_ms(self) -> int:
         left = int((self._ends - time.monotonic()) * 1000)
@@ -280,9 +288,10 @@ class _Gathering:
             [name for asked in batch for name in asked.query.names],
         )
         left = self.left_ms()
-        if self._requests == REQUESTS:
+        if self._requests == self._source.requests:
             for asked in batch:
                 asked.cut = True
+                self.unasked.add(asked.about)
             return
         self._requests += 1
         capped = False
@@ -577,10 +586,12 @@ def _only(view: SparqlProjection, ids: Collection[str], gathering: _Gathering) -
     edges = [edge for edge in view.edges if edge.source in kept and edge.target in kept]
     meta = view.meta or GraphViewMeta()
     if gathering.cut:
-        # How many there are is not known: the queries stopped there.
-        cut = TruncationInfo(shown=len(nodes), reason="node limit")
+        # How many there are is not known: the queries stopped there. A higher node limit does not
+        # bring what was not asked for, so that is the reason to give if there are both.
+        reason = "request limit" if gathering.unasked else "node limit"
+        cut = TruncationInfo(shown=len(nodes), reason=reason)
         meta = meta.model_copy(update={"truncated": cut})
-    report = view.report
+    report = view.report.model_copy(update={"unasked": sorted(gathering.unasked)})
     if gathering.unavailable or gathering.missing:
         meta = meta.model_copy(update={"partial": True})
         report = report.model_copy(update={"unavailable": sorted(gathering.unavailable)})
@@ -661,7 +672,7 @@ class ArangoSparqlBackend:
         counts: dict[str, int] = {}
         refusal: BackendError | None = None
         batches = [uncounted[i : i + BATCH] for i in range(0, len(uncounted), BATCH)]
-        for _ in range(REQUESTS):
+        for _ in range(source.requests):
             if not batches:
                 break
             batch = batches.pop(0)
@@ -764,6 +775,9 @@ class ArangoSparqlBackend:
         root = {id(s): self._mint(schema, s, source.tenant_id)[0] for s in request.seeds}
         frontier = [(s, known.get(root[id(s)])) for s in request.seeds]
         if not seeds & known.keys():
+            if gathering.unasked:
+                # Not known to be gone: there was no request left to ask for it.
+                return _only(gathering.project(), [], gathering)
             raise BackendError("NODE_NOT_FOUND", "The source does not have this node any more.")
         gathering.missing = not seeds <= known.keys()
         for _ in range(request.hops):
@@ -796,7 +810,7 @@ class ArangoSparqlBackend:
             gathering.details(found)
             known = {node.id: node for node in gathering.project().nodes}
             frontier = [(locator, known.get(node.id)) for locator, node in found]
-            if gathering.more:
+            if gathering.more or gathering.unasked:
                 break
         return _only(gathering.project(), seeds | chosen, gathering)
 

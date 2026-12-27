@@ -10,6 +10,8 @@ is asking.
     CGV_SPARQL_URL       the arango-sparql-py service. Default http://127.0.0.1:8000
     CGV_ONTOLOGY         a Turtle file with the ontology and its mapping. Without it the service
                          finds one itself, without keys, so its nodes cannot be expanded
+    CGV_SPARQL_REQUESTS  the most requests that one call may make of that service. Default 50. The
+                         service has its own limit, 100 a minute by default, so raise that too
     CGV_SOURCE_LABEL     what to call the source. Default the database's name
     CGV_ALLOWED_HOSTS    host names to answer to, with commas. Default localhost,127.0.0.1
 """
@@ -22,7 +24,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from cgv_backend.adapters.arangodb.backend import ArangoSource, ArangoSparqlBackend
+from cgv_backend.adapters.arangodb.backend import REQUESTS, ArangoSource, ArangoSparqlBackend
 from cgv_backend.adapters.arangodb.service import SparqlService
 from cgv_backend.adapters.arangodb.session import connect
 from cgv_backend.app import create_app
@@ -34,6 +36,9 @@ def from_environment() -> FastAPI:
     missing = [name for name in ("ARANGO_URL", "ARANGO_DB") if not given(name)]
     if missing:
         raise SystemExit(f"Set {' and '.join(missing)}.")
+    requests = (given("CGV_SPARQL_REQUESTS") or str(REQUESTS)).strip()
+    if not requests.isdecimal() or int(requests) < 1:
+        raise SystemExit("CGV_SPARQL_REQUESTS is a number of requests, from 1.")
     database = os.environ["ARANGO_DB"]
     file = given("CGV_ONTOLOGY")
     client = connect(
@@ -52,7 +57,8 @@ def from_environment() -> FastAPI:
         ),
     )
     turtle = Path(file).read_text(encoding="utf-8") if file else None
-    backend = ArangoSparqlBackend([ArangoSource(ref, SparqlService(client, turtle=turtle))])
+    service = SparqlService(client, turtle=turtle)
+    backend = ArangoSparqlBackend([ArangoSource(ref, service, requests=int(requests))])
     app = create_app(backend_for=lambda: backend)
     hosts = (given("CGV_ALLOWED_HOSTS") or "localhost,127.0.0.1").split(",")
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[h.strip() for h in hosts])

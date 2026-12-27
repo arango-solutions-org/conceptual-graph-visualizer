@@ -40,8 +40,14 @@ view = backend.load_subgraph(bank, LoadRequest(limit=200))
 - `expand_nodes` finds a node by its `locator`, so pass each seed's locator in `seeds`.
 - A view that stops at its limit says so in `meta.truncated`, without a total.
 - Failures are `BackendError`s. Show `message` to a reader; `detail` can name collections.
-- The time limit covers the whole request. One request makes at most 50 of the 100 calls a minute
-  that the service allows by default; what is left out then counts as truncated.
+- The time limit covers the whole request.
+- One request makes at most 50 calls to the service, each with up to 30 queries. A graph with
+  hundreds of classes, or a high limit, can need more. `meta.truncated` then gives "request limit"
+  as its reason, and `report.unasked` lists the classes, relationships and properties that were left
+  out, wholly or in part. Name some classes in `classIris`, or raise
+  `ArangoSource(..., requests=...)`. The service allows 100 calls a minute by default
+  (`COMPUTE_RATE_LIMIT_PER_MINUTE`), for all requests of one session together. Raise that with it: a
+  request that the service refuses shows nothing.
 - What the source cannot be asked about, such as a class without a collection or a relationship
   that is not stored as edges, is listed in `report.unavailable`, and `meta.partial` is true.
 - The tenant is `SourceRef.tenantId`. It goes into the ids and to the service.
