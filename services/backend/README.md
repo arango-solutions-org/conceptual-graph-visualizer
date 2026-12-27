@@ -93,8 +93,12 @@ view = backend.ask_question(crm, "Which accounts have documents?")
   empty, the query can still say something else: `translate_question` gives it to look at.
 - A question that selects only names is asked with the keys that it lacks. One that cannot be drawn
   is not asked, and `meta.refusal` says why. It takes no parameters.
-- One request asks the fabric at most 50 questions, four at a time. What is left out then counts as
-  truncated.
+- One request asks the fabric at most 50 questions, four at a time: one for each class, and one for
+  each relationship between two. Up to half are kept for the relationships, so of a fabric with many
+  linked classes about 25 are shown. `meta.truncated` then gives "question limit" as its reason, and
+  `report.unasked` lists the classes and relationships that were left out, wholly or in part. Name
+  some classes in `classIris`, or raise `FabricSource(..., questions=...)`, and `timeoutMs` with it
+  if the fabric is slow: a request that runs out of time shows nothing.
 - A source that fails is named in `meta.failedSources`, and the others are drawn. What the fabric
   refuses is listed in `report.unavailable`.
 - Where the catalog gives no datatype, the fabric cannot sort. Which instances a limit then keeps

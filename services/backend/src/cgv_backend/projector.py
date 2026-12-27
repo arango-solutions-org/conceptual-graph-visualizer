@@ -102,6 +102,8 @@ class FabricReport(ProjectionReport):
     empty_reason: str | None = Field(default=None, alias="emptyReason")
     # Of a question in words, those that its query does not use.
     unmatched: list[str] = Field(default_factory=list)
+    # From a backend: the classes and relationships that it had no question left for.
+    unasked: list[str] = Field(default_factory=list)
 
 
 class FabricProjection(GraphView):
