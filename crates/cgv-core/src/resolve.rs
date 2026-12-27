@@ -248,9 +248,27 @@ pub struct Edge {
     pub synthetic: Option<bool>,
 }
 
+/// The farthest from the origin that a caller may put a node, on either axis. No layout comes near
+/// it, and the sums and squares that layouts take of such numbers are still finite.
+pub const FARTHEST: f64 = 1.0e12;
+
+/// A coordinate from a caller. One beyond `FARTHEST` is refused.
+pub(crate) fn coordinate<'de, D: serde::Deserializer<'de>>(from: D) -> Result<f64, D::Error> {
+    let at = f64::deserialize(from)?;
+    if at.abs() <= FARTHEST {
+        Ok(at)
+    } else {
+        Err(serde::de::Error::custom(format!(
+            "a coordinate must be between -{FARTHEST:e} and {FARTHEST:e}, not {at:e}"
+        )))
+    }
+}
+
 #[derive(Debug, Clone, Copy, Deserialize)]
 pub struct Point {
+    #[serde(deserialize_with = "coordinate")]
     pub x: f64,
+    #[serde(deserialize_with = "coordinate")]
     pub y: f64,
 }
 
