@@ -1019,6 +1019,12 @@ for (const which of ["worker", "allowed"]) {
   await reopen();
   await page.waitForTimeout(2000);
   check((await sparql.inputValue()) === "" && (await words.inputValue()) === "Which slow accounts?", "ask: a question that was dropped has no query under it");
+  await words.press("Enter");
+  await page.waitForFunction(() => document.getElementById("sparql").value === "SELECT ?asked" && !document.querySelector(".question[aria-busy=true]"), null, { timeout: 5000 }).catch(() => {});
+  await words.press("Enter");
+  await button("Asking").waitFor({ timeout: 5000 }).catch(() => {});
+  await reopen();
+  check((await sparql.inputValue()) === "SELECT ?asked" && await button("Ask").count() > 0, "ask: asking the same question again keeps its query, also if that is dropped");
 
   await sparql.fill("SELECT ?slow");
   await button("Run query").click();

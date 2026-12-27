@@ -339,7 +339,7 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
     else if (asking.sparql.trim() === "" ? asking.words.trim() === "" : asking.sparql === given.current) {
       const node = selected === null ? undefined : source.nodes.get(selected);
       given.current = source.questions!.example(node && (source.classes.has(node.id) ? node.id : node.class ?? node.classes?.[0]));
-      asking.write({ sparql: given.current, byHand: false });
+      asking.write({ sparql: given.current, answers: "" });
     }
     setBoxOpen(!boxOpen);
   };

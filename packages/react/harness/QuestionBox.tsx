@@ -21,8 +21,8 @@ const list = new Intl.ListFormat("en-US", { type: "conjunction" });
 interface Text {
   words: string;
   sparql: string;
-  /** Whether the reader wrote or changed the SPARQL, so that a question does not clear it. */
-  byHand: boolean;
+  /** The question that the SPARQL answers: none for an example, and null if the reader wrote or changed it. */
+  answers: string | null;
 }
 
 export interface Asking extends Text {
@@ -37,7 +37,7 @@ export interface Asking extends Text {
 
 /** What is being asked. It outlives the box, which can be closed. */
 export function useAsking<T extends Remark>(questions: Questions | undefined, find: (sparql: string) => Promise<T>, show: (found: T) => Promise<void>): Asking {
-  const [text, setText] = useState<Text>({ words: "", sparql: "", byHand: false });
+  const [text, setText] = useState<Text>({ words: "", sparql: "", answers: "" });
   const [busy, setBusy] = useState<Asking["busy"]>(null);
   const [said, setSaid] = useState<Remark>({});
   const latest = useRef(0);
@@ -49,12 +49,12 @@ export function useAsking<T extends Remark>(questions: Questions | undefined, fi
     setBusy(how);
     setSaid({});
     // An example, or the query of another question, would look like the answer to this one.
-    if (how === "words") setText((was) => (was.byHand ? was : { ...was, sparql: "" }));
+    if (how === "words") setText((was) => (was.answers === null || was.answers === was.words.trim() ? was : { ...was, sparql: "" }));
     let missing: string | undefined;
     try {
       const { query: sparql, unmatched = [] } = await translated();
       if (!current()) return;
-      if (how === "words") setText((was) => ({ ...was, sparql, byHand: false }));
+      if (how === "words") setText((was) => ({ ...was, sparql, answers: was.words.trim() }));
       missing = unmatched.length > 0 ? `The query does not use ${list.format(unmatched.map((word) => `"${word}"`))}.` : undefined;
       if (missing) setSaid({ missing });
       const found = await find(sparql);
@@ -108,7 +108,7 @@ export function QuestionBox({ asking, inWords, onClose, theme }: { asking: Askin
       )}
       <form onSubmit={submit(run)}>
         <label htmlFor="sparql">SPARQL</label>
-        <textarea id="sparql" className="field" rows={8} spellCheck={false} autoCapitalize="off" autoCorrect="off" maxLength={20000} value={sparql} readOnly={busy !== null} onKeyDown={onKeyDown} onChange={(event) => write({ sparql: event.target.value, byHand: true })} />
+        <textarea id="sparql" className="field" rows={8} spellCheck={false} autoCapitalize="off" autoCorrect="off" maxLength={20000} value={sparql} readOnly={busy !== null} onKeyDown={onKeyDown} onChange={(event) => write({ sparql: event.target.value, answers: null })} />
         <div className="run">
           <button type="submit" className="button secondary" disabled={busy !== null || !sparql.trim()}><Play />{busy === "sparql" ? "Running" : "Run query"}</button>
           <button type="button" className="button" onClick={onClose}><X />Close</button>
