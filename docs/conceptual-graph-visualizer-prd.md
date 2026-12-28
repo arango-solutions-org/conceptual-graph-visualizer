@@ -3,9 +3,10 @@ title: Conceptual Graph Visualizer — Product Requirements Document
 project: conceptual-graph-visualizer
 org: arango-solutions-org
 status: draft
-version: 1.0.0
+version: 1.1.0
 date: 2026-12-17
 reconciled: 2026-12-26
+amended: 2026-12-28
 consumers:
   - arango-solutions-org/arango-sparql-py
   - arango-solutions-org/contextual-data-fabric
@@ -29,6 +30,11 @@ consumers:
 >
 > Reconciled 2026-12-26 with the code on `main`: §2, §3, and the "Open" notes
 > below say what is built and what is not.
+>
+> Amended 2026-12-28: Phase 6 adds icons, an editable legend, saved SPARQL
+> queries, contextual actions and rules attached to the ontology, and themes
+> that hold all of them (`CGV-FR-11` to `CGV-FR-16`). Importing stock Arango
+> Platform themes is no longer planned (§7).
 
 ---
 
@@ -75,7 +81,8 @@ Phases 1, 2, and 4 of the roadmap below, and most of Phase 3, followed from
 - Per-leg streaming and the four lenses (`CGV-FR-8`).
 - `buildContextMenu` and `getLegalPropertiesForClass` are still TypeScript
   (`CGV-CC-1`).
-- All of Phase 5 (`CGV-FR-10`).
+- Choosing a layout from the canvas menu (`CGV-FR-9`).
+- All of Phase 5 (`CGV-FR-10`) and Phase 6 (`CGV-FR-11` to `CGV-FR-16`).
 
 ## 3. Roadmap
 
@@ -89,8 +96,15 @@ not the build order.
 | 2 | Rust conceptual projector: `EntityLocator`, `project_sparql_result` over `arango-sparql-py` `GraphShape`, `ArangoSparqlBackend` with `classSummary`, `expand_nodes`, and the `#4` vs `#5` invariance test. **Done.** | Old Phases 1 and 7, pulled forward. |
 | 3 | `project_cdf_envelope` and `CdfFederationAdapter`: dashed `synthetic: true` edges for CDF value-based `joinKeys` / `manifest.links`, mapping of `cdf:pageRank`, `cdf:component`, and `cdf:shortestPath`, progressive per-leg delta streaming, and the four standard lenses. **Projector and adapter done; streaming and lenses open.** | Old Phase 6, pulled forward. |
 | 4 | `@cgv/react` object-centric workspace: `<GraphContextMenu/>`, `<GraphDetailPanel/>` with SQL/AQL citations, `<GraphStatusBanner/>`, edge picking, drag-to-pin sync, `"arango"` theme. **Done.** | Old Phase 2, plus the federation chrome. |
-| 5 | Standalone BYOC container and the one-way stock `_graphThemeStore` lifter. **Not started.** | Old Phases 3 and 5. |
+| 5 | Standalone BYOC container. **Not started.** | Old Phase 3. The stock theme lifter of old Phase 5 is dropped (§7). |
+| 6 | Themes and what they hold: icons, the editable legend, saved SPARQL queries, and contextual actions and rules attached to the ontology. **Not started. Built before Phase 5.** | New. |
 | — | `(binding → effect)` execution, expression grammar, client analytics, `describe` verbalization. Schema slots stay in spec 1.0. Execution stays unscheduled. | Old Phase 8. |
+
+Phase 6 is built in this order: icons; then themes that hold styles only, with
+their layers and their store in the browser; the legend, which edits them;
+saved queries; contextual actions; and rules on the ontology. Each of the last
+three adds its part to the theme. The canvas menu's layout choice comes first,
+as the last open part of Phase 4.
 
 ## 4. Cross-cutting requirements
 
@@ -151,6 +165,9 @@ strictly. It does not infer entity types by sniffing field names such as
 `label`, `labels`, `type`, `_type`, `kind`, or `entityType`. A missing
 analyzer bundle fails loudly (`ANALYZER_NOT_INSTALLED` or an equivalent
 diagnostic). It does not invent classes and return a successful picture.
+Choosing an icon from the name of a class that the ontology declares
+(`CGV-FR-11`) is not sniffing: it changes how a class looks, never what a
+node is.
 Profiling a property's distribution for a future binding candidate is
 allowed. Deciding what the entities are is the analyzer's job.
 
@@ -302,19 +319,270 @@ the layout unless the user asks.
 - Edge picking as a first-class target, distinct from node picking.
 - Drag-to-pin: a dragged node writes its position back to the arena and
   the next paint keeps it.
-- An `"arango"` theme alongside `light` and `dark`, with `"arangoDark"`
-  for dark pages.
+- An `"arango"` color set alongside `light` and `dark`, with `"arangoDark"`
+  for dark pages. The spec calls this setting `palette.theme`. It is one part
+  of a theme in the sense of `CGV-FR-16`.
 
 Actions stay `readOnly: true`. The canvas does not write the store.
 
-### CGV-FR-10 — Phase 5 standalone container and stock themes
+**Open.** The menu on the empty canvas does not offer the layouts. It should
+list the ones that the toolbar has, mark the current one, and take its turn in
+undo as the toolbar does.
+
+### CGV-FR-10 — Phase 5 standalone container
 
 A single container serves the static UI and the HTTP API. It can run
-without an ArGOS host. Stock `_graphThemeStore` documents lift one way
-into a display spec. The lift reports every property it could not carry.
-It does not write the stock document back.
+without an ArGOS host.
 
 **Open.** Not started.
+
+### CGV-FR-11 — Phase 6 icons
+
+The canvas and the legend draw the `icon` that a class style or a rule names.
+Spec 1.0 already accepts it and the resolver already returns it. `@cgv/react`
+ships one icon set under a license that allows it. A name that the set lacks is
+reported, and the class keeps its shape.
+
+An icon that is set for a class, or that the class inherits from a superclass
+(`CGV-FR-3`), always wins. Only a class with neither is given one
+automatically:
+
+- The choice is a rule in `cgv-core` (`CGV-CC-1`). It matches the words of the
+  class's label and local name against the icon set's own keywords. The same
+  ontology always gives the same icons.
+- A class with no match takes the automatic icon of its nearest superclass that
+  has one, by the same tie-break as styles.
+- A class with no match at all keeps its shape. A poor guess is worse than none.
+- Property names, attribute values and collection names play no part
+  (`CGV-CC-8`).
+
+An icon can be set to "none", which gives the class its plain shape and stops
+an automatic or inherited one. Spec 1.0 has no value for it, so this is an
+additive schema change.
+
+Shape and color stay readable without the icon, so that zooming out or a
+missing icon loses nothing.
+
+**Open.** Not started.
+
+### CGV-FR-12 — Phase 6 editable legend
+
+The legend is where a reader changes how the graph looks, as in the Arango
+Platform's visualizer, but by ontology class and relationship instead of
+collection.
+
+- **Class:** color, icon, shape, size, the property used as the label, and the
+  properties shown on hover.
+- **Relationship:** color, width, line style, arrows, and label.
+- **Rules:** add, change, reorder, turn off and delete the rules of
+  `CGV-FR-15`. The legend says how many elements each one changed.
+- **Select** all elements of a class or relationship that are on screen.
+- **Revert** one class, one relationship or everything to the saved theme.
+
+An edit is a change to the display spec, checked by the validator
+(`CGV-FR-1`), so the picture can always be reproduced from the spec. It takes
+its turn in the arena's undo history and does not move nodes. A style set on a
+class applies to its subclasses, and the legend says when a class inherits the
+style it shows. Unsaved edits are marked, and survive a reload of the page.
+
+**Open.** Not started. Hover information is resolved but not drawn. Spec 1.0
+has no setting for arrows, and none that turns a rule off without deleting it.
+Both are additive schema changes.
+
+### CGV-FR-13 — Phase 6 saved SPARQL queries
+
+A reader can name a SPARQL query, save it, find it again, run it, change it and
+delete it. A question in words can be saved with the SPARQL it became. The
+answer is drawn as any other query's is (`CGV-FR-7`, `CGV-FR-8`).
+
+A saved query is an ontology query template, in the format of
+[`ontology-query-templates`](https://github.com/arango-solutions-org/ontology-query-templates):
+one read-only `SELECT` over the ontology's terms (`sh:select`), with a
+description, optional typed inputs (`sh:parameter`), and optional example
+questions. The library loads and checks it. `services/backend` calls the
+library and does not restate its checks. A query with inputs asks the reader
+for them before it runs.
+
+The library refuses some SPARQL that a source may answer, such as `VALUES` and
+`MINUS`. A query without inputs can be saved all the same. It is marked as a
+plain query, with the reason, and cannot be used as an action or a rule.
+
+Queries name classes and properties, never collections, so a saved query is
+not tied to one source. It works on each source that maps the terms it uses,
+with the same datatypes, and that supports its SPARQL. AQL is not accepted.
+
+**Open.** Not started. The HTTP API runs a query's text only (`QueryRequest`).
+It needs a request that carries a template with the values of its inputs, since
+a template may be kept in the browser and the library runs in the backend.
+
+### CGV-FR-14 — Phase 6 contextual actions attached to the ontology
+
+A contextual action is a saved query that takes what is selected as its input.
+It is the counterpart of the Arango Platform's canvas actions, in SPARQL.
+
+An action is attached to the class it is for, as a procedure is attached to a
+frame. The ontology says what can be asked of an account, and every host that
+loads the ontology offers it. The link is the library's `tq:template`:
+
+```turtle
+c:Account tq:template ex:accountContracts .
+
+ex:accountContracts
+    a tq:QueryTemplate ;
+    rdfs:label "Show contracts" ;
+    sh:description "Given an account, list its contracts." ;
+    sh:prefixes <https://example.org/onto> ;
+    sh:parameter [ sh:path ex:account ; sh:class c:Account ] ;
+    tq:returns [ tq:var "contract" ; sh:class c:Contract ] ;
+    sh:select """
+      SELECT ?contract WHERE {
+        $account a c:Account ; c:holds ?contract .
+        ?contract a c:Contract .
+      }
+    """ .
+```
+
+- **Where it is offered.** An action on a class is offered on its instances and
+  on those of its subclasses. An action on a relationship is offered on its
+  edges. An action attached to the ontology itself is offered on the empty
+  canvas. A template attached to nothing is only a saved query (`CGV-FR-13`).
+  With several nodes selected, an action is offered if every one allows it.
+- **Inputs from a node.** An input whose `sh:path` is a property of the class
+  takes the node's value for it, from its `locator` first, written as the
+  datatype that the input declares. An input with a `sh:class` takes the node if
+  the node is of that class or a subclass. If several inputs could, the first
+  required one in the template's own order does, and the reader is asked for the
+  others. Where the source has no IRI for the node, the backend fills the input
+  with a plan: a template that finds the instance by its declared key goes in
+  first. The CDF adapter refuses sub-queries, so the two are joined flat (the
+  library's `inline_flat`). An action that cannot be is disabled there.
+- **Inputs from an edge.** Two paths of their own, not names, mark the inputs
+  that take the nodes at its source and its target. A property called `source`
+  stays a property. Any other input takes the edge's value for its `sh:path`.
+- **Inputs that cannot be filled.** An input that stands for the selection is
+  never asked for. If the node has no key, or the value is masked, was not read
+  or does not fit the datatype, the action is disabled, with the reason. An
+  input that has nothing to do with the selection, such as a date, is asked for.
+- **Several nodes.** A template's input takes one value, so the action runs
+  once for each node, up to a limit. The answers are added as one step of undo.
+- **What it does.** The answer is added to the graph around the selection,
+  within the same limits as an expansion. Edges come from the relationships that
+  the query names. A query that names none adds nodes without a link to the
+  selection. It changes no data
+  (`readOnly: true`), and runs as the reader, with the reader's permissions.
+- **Refusals.** An action that the library refuses is not offered, and the
+  reason is in the diagnostics. One bad template does not take the others with
+  it. What a source refuses is known only when the action runs, and is shown
+  then (`<GraphStatusBanner/>`).
+
+`ConceptualActionDef` in `@cgv/core` is what the menu receives. An action from
+the ontology becomes one, and `applicableTypes` is the classes it is attached
+to. Automatic templates, which the library makes for each class, may be offered
+too, without repeating the menu's own expand entries.
+
+**Open.** Not started. It needs, in this repository:
+
+- a place in `OntologyModel` for attached templates, and each backend to fill
+  it. `read_turtle` drops them today, and the CDF catalog does not carry them;
+- `ConceptualActionDef.parameters` to give an input's property, and its class or
+  datatype. Today it has a name and a type;
+- the request of `CGV-FR-13`, with the `locator` of each selected node.
+  `execute_action` takes ids, which cannot be turned back into a query;
+- a `masked` state in `attributeState`. Masked values are reported for a whole
+  answer, not for a node. The resolver, the arena and the detail panel have to
+  know the state too, or a withheld value would read as one that is not set. No
+  rule judges a masked value: the node is not evaluated.
+
+And in the library, or around it: a display name (`rdfs:label` until then,
+falling back to the description), the order of a template's inputs, the two
+paths for the ends of an edge, a template attached to more than one class, and
+loading that reports a bad template instead of stopping at it.
+
+### CGV-FR-15 — Phase 6 rules attached to the ontology
+
+A rule changes how the elements that meet a condition look: "accounts with
+high risk are red". Spec 1.0 has such rules (`styles.rules`), each with a
+class, a condition and a style. Phase 6 lets a rule be attached to its class in
+the ontology, in the same way as an action.
+
+A rule's condition takes one of two forms:
+
+- **A property condition**, as in spec 1.0 (`when`). `cgv-core` evaluates it on
+  the values already in the graph, with the same handling of missing values.
+- **A query**, a template that returns the instances the rule applies to, for a
+  condition that one element's values cannot answer, such as "accounts with an
+  open ticket". The backend runs it for the nodes on screen, in batches and up
+  to a limit. Only a node that was asked about, in an answer that is complete,
+  can be drawn as not matching. Every other node is not evaluated: one beyond
+  the limit or without a key, one whose source failed or refused, and every
+  node while the reader has not allowed the rule.
+
+An attached rule applies to subclasses, and has the same style properties and
+priorities as a rule in a spec. A rule is about appearance only. It does not
+infer facts, and does not add types or values to the graph.
+
+**Open.** Not started. The query templates vocabulary has no terms for a rule's
+condition, style or priority. They have to be defined once, for rules and for
+class styles, using the names spec 1.0 uses. A query rule also needs the
+library to fill one input with a list of nodes, and is not built before that:
+one query for each node does not fit the target of `CGV-NFR-1`. Rules reach the
+visualizer the way templates do (`CGV-FR-14`).
+
+### CGV-FR-16 — Phase 6 themes
+
+A theme is a named, saved set of everything that makes a graph look and behave
+a certain way:
+
+| Part | Requirement |
+|---|---|
+| Color set, and the colors, shapes, sizes and labels of classes and relationships | `CGV-FR-3`, `CGV-FR-12` |
+| Icon assignments | `CGV-FR-11` |
+| Rules | `CGV-FR-15` |
+| Saved queries | `CGV-FR-13` |
+| Contextual actions | `CGV-FR-14` |
+
+- **Bound to an ontology, not to a database.** A theme names the ontology it was
+  written for (`ontologyRef`) and holds no collection name, `_id` or AQL. It
+  works on every source that maps that ontology. Opened with another version, it
+  sets aside each part whose class or property is gone, before the validator
+  sees it, reports it, and applies the rest. The saved theme keeps those parts.
+- **Not the layout.** A theme does not carry `layout`, and switching themes does
+  not move nodes.
+- **Attached without editing the ontology.** A theme attaches its actions and
+  rules to classes from outside, so a reader needs no right to change the
+  ontology.
+- **A theme overrides the ontology.** There are four layers: automatic choices,
+  what the ontology itself carries, the theme, and unsaved edits. For each
+  setting of a class, the last layer that sets it wins, on the class or on a
+  superclass. How specific the class is decides only within a layer: if the
+  ontology makes `CustomerAccount` blue and the theme makes `Account` red,
+  customer accounts are red. Rules apply after class styles, layer by layer, and
+  by priority within a layer. An action or rule with the same id as one in an
+  earlier layer replaces it, and a theme can hide one.
+- **Saving keeps the picture.** Saving folds the edits into the theme. An edit to
+  a class also clears the theme's own settings that it overrode on subclasses,
+  so that the saved theme looks as the screen did.
+- **Switching with unsaved edits.** Edits belong to the theme they were made on.
+  The reader is asked to save or discard them. Undoing the switch brings back
+  the theme and its edits.
+- **Managing them.** Create from what is on screen, rename, describe, copy,
+  switch, delete, set as default, export to a file and import from one. Switching
+  is one step of undo.
+- **Where they are kept.** In the browser first, then in a store that the host
+  provides, so that a team can share them. Saving a theme writes that store
+  only, never the ontology or the data.
+- **Themes from someone else.** Every part is checked when a theme is opened.
+  Its actions run only when chosen. Its query rules do not run until the reader
+  allows them.
+
+**Open.** Not started. The resolver has one layer today, and `cgv-core` has to
+resolve all four (`CGV-CC-1`). `ontologyRef` has to name the ontology: the
+servers in `services/backend` fill it with the database's name or a constant,
+and with the version "working", so two sources of one ontology do not match. It
+should carry the ontology's own IRI and version. To be decided before it is
+built: the file format. The proposal is one JSON document that holds a display
+spec without its `layout`, and the templates and attachments as RDF, so that
+they can later move into the ontology as they are.
 
 ## 6. Performance budgets
 
@@ -334,7 +602,13 @@ graph as JSON. Positions the user pinned survive that repaint.
 
 ## 7. Non-goals
 
-- Writing ontology or instance data back. CGV is read-only.
+- Writing ontology or instance data back. CGV is read-only. It saves themes in
+  their own store (`CGV-FR-16`).
+- Importing the themes, saved queries or canvas actions of the Arango Platform's
+  visualizer. Its themes are keyed on collections, the physical schema, and its
+  queries are AQL. Neither has a dependable translation to ontology classes and
+  SPARQL. Phase 6 gives the same abilities on the ontology instead.
+- Inferring facts with rules. A rule changes appearance (`CGV-FR-15`).
 - Executing cross-source joins in the browser. CDF and `arango-sparql-py`
   own join execution, masking, and admission.
 - Executing Phase 8 bindings, analytics, composition, layers, or `describe`.
@@ -365,6 +639,7 @@ graph as JSON. Positions the user pinned survive that repaint.
 ┌────────────────────────────────────────────────────────────────────────────┐
 │ @cgv/react                                                                 │
 │  Canvas, legend, context menu, detail panel, status banner                 │
+│  Phase 6: themes, saved SPARQL queries, actions and rules by class         │
 │  A control-plane-graph 0.1.0 GraphView still mounts                        │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
