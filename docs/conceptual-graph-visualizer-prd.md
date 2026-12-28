@@ -100,9 +100,11 @@ not the build order.
 | 6 | Themes and what they hold: icons, the editable legend, saved SPARQL queries, and contextual actions and rules attached to the ontology. **Not started. Built before Phase 5.** | New. |
 | — | `(binding → effect)` execution, expression grammar, client analytics, `describe` verbalization. Schema slots stay in spec 1.0. Execution stays unscheduled. | Old Phase 8. |
 
-Phase 6 is built in this order: icons, the legend, saved queries, contextual
-actions, rules on the ontology, then themes. The canvas menu's layout choice
-comes first, as the last open part of Phase 4.
+Phase 6 is built in this order: icons; then themes that hold styles only, with
+their layers and their store in the browser; the legend, which edits them;
+saved queries; contextual actions; and rules on the ontology. Each of the last
+three adds its part to the theme. The canvas menu's layout choice comes first,
+as the last open part of Phase 4.
 
 ## 4. Cross-cutting requirements
 
@@ -354,6 +356,10 @@ automatically:
 - Property names, attribute values and collection names play no part
   (`CGV-CC-8`).
 
+An icon can be set to "none", which gives the class its plain shape and stops
+an automatic or inherited one. Spec 1.0 has no value for it, so this is an
+additive schema change.
+
 Shape and color stay readable without the icon, so that zooming out or a
 missing icon loses nothing.
 
@@ -419,18 +425,19 @@ frame. The ontology says what can be asked of an account, and every host that
 loads the ontology offers it. The link is the library's `tq:template`:
 
 ```turtle
-c:Account tq:template ex:accountDocuments .
+c:Account tq:template ex:accountContracts .
 
-ex:accountDocuments
+ex:accountContracts
     a tq:QueryTemplate ;
-    rdfs:label "Show documents" ;
-    sh:description "Given an account, list its documents." ;
+    rdfs:label "Show contracts" ;
+    sh:description "Given an account, list its contracts." ;
     sh:prefixes <https://example.org/onto> ;
-    sh:parameter [ sh:path c:accountId ; sh:datatype xsd:string ] ;
-    tq:returns [ tq:var "document" ; sh:class c:Document ] ;
+    sh:parameter [ sh:path ex:account ; sh:class c:Account ] ;
+    tq:returns [ tq:var "contract" ; sh:class c:Contract ] ;
     sh:select """
-      SELECT ?document WHERE {
-        ?document a c:Document ; c:accountId $accountId .
+      SELECT ?contract WHERE {
+        $account a c:Account ; c:holds ?contract .
+        ?contract a c:Contract .
       }
     """ .
 ```
@@ -442,11 +449,16 @@ ex:accountDocuments
   With several nodes selected, an action is offered if every one allows it.
 - **Inputs from a node.** An input whose `sh:path` is a property of the class
   takes the node's value for it, from its `locator` first, written as the
-  datatype that the input declares. An input with a `sh:class` takes the node.
-  Where the source has no IRI for it, the backend fills the input with a plan:
-  a template that finds the instance by its declared key goes in first.
-- **Inputs from an edge.** Inputs named `source` and `target` take the nodes at
-  its ends, as above. Any other takes the edge's value for its `sh:path`.
+  datatype that the input declares. An input with a `sh:class` takes the node if
+  the node is of that class or a subclass. If several inputs could, the first
+  required one in the template's own order does, and the reader is asked for the
+  others. Where the source has no IRI for the node, the backend fills the input
+  with a plan: a template that finds the instance by its declared key goes in
+  first. The CDF adapter refuses sub-queries, so the two are joined flat (the
+  library's `inline_flat`). An action that cannot be is disabled there.
+- **Inputs from an edge.** Two paths of their own, not names, mark the inputs
+  that take the nodes at its source and its target. A property called `source`
+  stays a property. Any other input takes the edge's value for its `sh:path`.
 - **Inputs that cannot be filled.** An input that stands for the selection is
   never asked for. If the node has no key, or the value is masked, was not read
   or does not fit the datatype, the action is disabled, with the reason. An
@@ -454,7 +466,9 @@ ex:accountDocuments
 - **Several nodes.** A template's input takes one value, so the action runs
   once for each node, up to a limit. The answers are added as one step of undo.
 - **What it does.** The answer is added to the graph around the selection,
-  within the same limits as an expansion. It changes no data
+  within the same limits as an expansion. Edges come from the relationships that
+  the query names. A query that names none adds nodes without a link to the
+  selection. It changes no data
   (`readOnly: true`), and runs as the reader, with the reader's permissions.
 - **Refusals.** An action that the library refuses is not offered, and the
   reason is in the diagnostics. One bad template does not take the others with
@@ -475,11 +489,14 @@ too, without repeating the menu's own expand entries.
 - the request of `CGV-FR-13`, with the `locator` of each selected node.
   `execute_action` takes ids, which cannot be turned back into a query;
 - a `masked` state in `attributeState`. Masked values are reported for a whole
-  answer, not for a node.
+  answer, not for a node. The resolver, the arena and the detail panel have to
+  know the state too, or a withheld value would read as one that is not set. No
+  rule judges a masked value: the node is not evaluated.
 
 And in the library, or around it: a display name (`rdfs:label` until then,
-falling back to the description), a template attached to more than one class,
-and loading that reports a bad template instead of stopping at it.
+falling back to the description), the order of a template's inputs, the two
+paths for the ends of an edge, a template attached to more than one class, and
+loading that reports a bad template instead of stopping at it.
 
 ### CGV-FR-15 — Phase 6 rules attached to the ontology
 
@@ -495,8 +512,10 @@ A rule's condition takes one of two forms:
 - **A query**, a template that returns the instances the rule applies to, for a
   condition that one element's values cannot answer, such as "accounts with an
   open ticket". The backend runs it for the nodes on screen, in batches and up
-  to a limit. A node beyond the limit, or missing from an answer that was cut
-  short, is drawn as not evaluated, never as not matching.
+  to a limit. Only a node that was asked about, in an answer that is complete,
+  can be drawn as not matching. Every other node is not evaluated: one beyond
+  the limit or without a key, one whose source failed or refused, and every
+  node while the reader has not allowed the rule.
 
 An attached rule applies to subclasses, and has the same style properties and
 priorities as a rule in a spec. A rule is about appearance only. It does not
@@ -527,6 +546,8 @@ a certain way:
   works on every source that maps that ontology. Opened with another version, it
   sets aside each part whose class or property is gone, before the validator
   sees it, reports it, and applies the rest. The saved theme keeps those parts.
+- **Not the layout.** A theme does not carry `layout`, and switching themes does
+  not move nodes.
 - **Attached without editing the ontology.** A theme attaches its actions and
   rules to classes from outside, so a reader needs no right to change the
   ontology.
@@ -538,9 +559,15 @@ a certain way:
   customer accounts are red. Rules apply after class styles, layer by layer, and
   by priority within a layer. An action or rule with the same id as one in an
   earlier layer replaces it, and a theme can hide one.
+- **Saving keeps the picture.** Saving folds the edits into the theme. An edit to
+  a class also clears the theme's own settings that it overrode on subclasses,
+  so that the saved theme looks as the screen did.
+- **Switching with unsaved edits.** Edits belong to the theme they were made on.
+  The reader is asked to save or discard them. Undoing the switch brings back
+  the theme and its edits.
 - **Managing them.** Create from what is on screen, rename, describe, copy,
   switch, delete, set as default, export to a file and import from one. Switching
-  is one step of undo and does not move nodes.
+  is one step of undo.
 - **Where they are kept.** In the browser first, then in a store that the host
   provides, so that a team can share them. Saving a theme writes that store
   only, never the ontology or the data.
@@ -549,10 +576,13 @@ a certain way:
   allows them.
 
 **Open.** Not started. The resolver has one layer today, and `cgv-core` has to
-resolve all four (`CGV-CC-1`). To be decided before it is built: the file
-format. The proposal is one JSON document that holds a display spec, and the
-templates and attachments as RDF, so that they can later move into the ontology
-as they are.
+resolve all four (`CGV-CC-1`). `ontologyRef` has to name the ontology: the
+servers in `services/backend` fill it with the database's name or a constant,
+and with the version "working", so two sources of one ontology do not match. It
+should carry the ontology's own IRI and version. To be decided before it is
+built: the file format. The proposal is one JSON document that holds a display
+spec without its `layout`, and the templates and attachments as RDF, so that
+they can later move into the ontology as they are.
 
 ## 6. Performance budgets
 
