@@ -37,7 +37,24 @@ const ICONS: &[(&str, &[&str])] = &[
         ],
     ),
     ("award", &["award", "certificate", "certification", "qualification", "achievement", "medal"]),
-    ("bank", &["bank", "government", "ministry", "museum", "treasury", "institution", "authority", "regulator"]),
+    (
+        "bank",
+        &[
+            "bank",
+            "government",
+            "ministry",
+            "museum",
+            "treasury",
+            "institution",
+            "authority",
+            "regulator",
+            "central bank",
+            "commercial bank",
+            "investment bank",
+            "retail bank",
+            "savings bank",
+        ],
+    ),
     ("book", &["book", "manual", "guide", "handbook", "library"]),
     ("bot", &["bot", "robot", "chatbot", "ai agent", "virtual assistant", "ai assistant"]),
     ("briefcase", &["job", "occupation", "profession", "project", "portfolio", "case", "engagement"]),
@@ -138,7 +155,10 @@ const ICONS: &[(&str, &[&str])] = &[
     ("food", &["food", "restaurant", "meal", "recipe", "dish"]),
     ("gauge", &["gauge", "score", "speed"]),
     ("globe", &["country", "world", "nation", "website", "web site", "web page", "webpage"]),
-    ("goal", &["goal", "objective", "target", "opportunity", "prospect", "sales opportunity", "sales lead"]),
+    (
+        "goal",
+        &["goal", "objective", "target", "opportunity", "prospect", "sales opportunity", "sales lead", "sales target"],
+    ),
     (
         "group",
         &[
@@ -183,6 +203,8 @@ const ICONS: &[(&str, &[&str])] = &[
             "shipping address",
             "delivery address",
             "home address",
+            "construction site",
+            "production site",
         ],
     ),
     ("lock", &["lock", "permission", "privilege", "access right"]),
@@ -241,7 +263,23 @@ const ICONS: &[(&str, &[&str])] = &[
     ("shopping-cart", &["order", "purchase", "cart", "purchase order", "sales order", "basket", "customer order"]),
     ("smartphone", &["smartphone", "mobile", "mobile phone", "mobile device", "cell phone"]),
     ("star", &["rating", "review", "star", "customer review", "product review"]),
-    ("store", &["store", "shop", "merchant", "retailer", "vendor", "seller", "market", "marketplace"]),
+    (
+        "store",
+        &[
+            "store",
+            "shop",
+            "merchant",
+            "retailer",
+            "vendor",
+            "seller",
+            "market",
+            "marketplace",
+            "retail store",
+            "online store",
+            "grocery store",
+            "department store",
+        ],
+    ),
     ("survey", &["survey", "questionnaire", "checklist", "assessment", "inspection", "audit"]),
     ("tag", &["tag", "label", "category", "keyword", "brand"]),
     ("task", &["task", "todo", "action item", "work item", "work order"]),
@@ -326,12 +364,15 @@ const ALONE: &[&str] = &[
     "area",
     "assembly",
     "badge",
+    "bank",
     "bill",
+    "book",
     "branch",
     "call",
     "case",
     "checking",
     "client",
+    "climate",
     "cloud",
     "code",
     "collection",
@@ -346,6 +387,7 @@ const ALONE: &[&str] = &[
     "episode",
     "exchange",
     "extension",
+    "factory",
     "family",
     "film",
     "form",
@@ -369,6 +411,7 @@ const ALONE: &[&str] = &[
     "market",
     "measure",
     "order",
+    "parcel",
     "part",
     "party",
     "passage",
@@ -387,8 +430,11 @@ const ALONE: &[&str] = &[
     "sentence",
     "shift",
     "signal",
+    "site",
     "star",
+    "store",
     "table",
+    "target",
     "track",
     "treatment",
     "tree",
@@ -415,32 +461,41 @@ fn by_word() -> &'static BTreeMap<&'static str, &'static str> {
     TABLE.get_or_init(|| ICONS.iter().flat_map(|(icon, words)| words.iter().map(|word| (*word, *icon))).collect())
 }
 
-/// The icon for a class of this name, if the name says what it is.
+/// The icon for a class of this name, if the name says what it is. A label that gives no icon
+/// leaves it to the local name, but not to a word that the label has too: a "Court Order" is no
+/// order, even if its local name is "Order".
 pub fn for_class(label: &str, iri: &str) -> Option<&'static str> {
-    for_name(label).or_else(|| for_name(local_name(iri)))
+    if let Some((_, icon)) = for_name(label) {
+        return Some(icon);
+    }
+    let (phrase, icon) = for_name(local_name(iri))?;
+    let refused = words(label);
+    let is_refused = |word: &str| refused.iter().any(|w| w == word || singular_phrase(std::slice::from_ref(w)) == word);
+    (!phrase.split(' ').all(is_refused)).then_some(icon)
 }
 
 /// The icon that someone may have meant by a name that the set lacks: "mdi:person" is a user.
 pub fn meant_by(name: &str) -> Option<&'static str> {
-    for_name(name.rsplit(':').next().unwrap_or(name))
+    for_name(name.rsplit(':').next().unwrap_or(name)).map(|(_, icon)| icon)
 }
 
-/// An English name ends in what the thing is: a "support ticket" is a ticket, and a "ticket
-/// status" is not. So the last words decide, as many of them as are known together. With a
-/// joining word the whole must be known: a "bill of materials" is no bill.
-fn for_name(name: &str) -> Option<&'static str> {
-    // What stands in brackets is a remark: "Account (legacy)".
-    let words = words(name.split('(').next().unwrap_or(name));
+/// The words of a name that decide, and their icon. An English name ends in what the thing is: a
+/// "support ticket" is a ticket, and a "ticket status" is not. So the last words decide, as many of
+/// them as are known together. With a joining word the whole must be known: a "bill of materials"
+/// is no bill.
+fn for_name(name: &str) -> Option<(String, &'static str)> {
+    let words = words(name);
     let whole = singular_phrase(&words);
     if let Some(icon) = by_word().get(whole.as_str()) {
-        return Some(icon);
+        return Some((whole, icon));
     }
     if words.iter().any(|word| JOINING.contains(&word.as_str())) {
         return None;
     }
     (1..=LONGEST.min(words.len())).rev().find_map(|n| {
         let ending = singular_phrase(&words[words.len() - n..]);
-        by_word().get(ending.as_str()).filter(|_| ALONE.binary_search(&ending.as_str()).is_err()).copied()
+        let icon = by_word().get(ending.as_str()).filter(|_| ALONE.binary_search(&ending.as_str()).is_err())?;
+        Some((ending, *icon))
     })
 }
 
@@ -451,11 +506,11 @@ const JOINING: [&str; 21] = [
 ];
 
 /// The words of "CustomerAccount", "customer_account" and "NPSSurvey2", in lower case and
-/// without numbers.
+/// without numbers. What stands in brackets is a remark and left out: "Account (legacy)".
 fn words(name: &str) -> Vec<String> {
     let mut words: Vec<String> = Vec::new();
     let mut word = String::new();
-    let letters: Vec<char> = name.chars().collect();
+    let letters: Vec<char> = name.chars().take_while(|c| *c != '(').collect();
     for (i, &c) in letters.iter().enumerate() {
         let before = i.checked_sub(1).map(|j| letters[j]);
         let starts = c.is_uppercase()
@@ -527,6 +582,11 @@ mod tests {
             ("Customer profile", Some("account")),
             ("Data Warehouse", None),
             ("Docker Image", None),
+            ("KeyValueStore", None),
+            ("BindingSite", None),
+            ("DrugTarget", None),
+            ("BloodBank", None),
+            ("Central Bank", Some("bank")),
             ("Boxes", None),
             ("Head of Department", None),
             ("Point of interest", Some("location")),
@@ -553,7 +613,7 @@ mod tests {
             ("Q42", None),
             ("Straße", None),
         ] {
-            assert_eq!(for_name(name), icon, "{name}");
+            assert_eq!(for_name(name).map(|(_, icon)| icon), icon, "{name}");
         }
     }
 
@@ -562,6 +622,13 @@ mod tests {
         assert_eq!(for_class("Bank", "https://example.org/onto#Person"), Some("bank"));
         assert_eq!(for_class("Kunde", "https://example.org/onto#Customer"), Some("user"));
         assert_eq!(for_class("Kunde", "urn:example:C1042"), None);
+        assert_eq!(for_class("Court Order", "urn:example:Order"), None);
+        assert_eq!(for_class("Court Orders", "urn:example:Order"), None);
+        assert_eq!(for_class("Bill of Materials", "urn:example:Bill"), None);
+        assert_eq!(for_class("Ticket status", "urn:example:Ticket"), None);
+        assert_eq!(for_class("Kunde in Deutschland", "https://example.org/onto#Customer"), Some("user"));
+        assert_eq!(for_class("Kunde (Customer)", "https://example.org/onto#Customer"), Some("user"));
+        assert_eq!(for_class("Compte client", "https://example.org/onto#CustomerAccount"), Some("account"));
         assert_eq!(for_class("", "https://example.org/onto/Customer/"), Some("user"));
     }
 }

@@ -369,8 +369,9 @@ license, bundled in `@cgv/react`. The core holds their names and keywords
 "Customer Account" is an account. A word with several meanings counts only when
 it is the whole name: "Order" is a purchase, "Court Order" gets no icon. Neither
 does a name with a joining word, such as "Bill of Materials" or "Revenue per
-Customer", unless the set knows the whole phrase. A node that is too small to read an icon on is drawn
-without it.
+Customer", unless the set knows the whole phrase. When the label gives no icon,
+the local name is asked, but not for a word that the label has too. A node that
+is too small to read an icon on is drawn without it.
 
 ### CGV-FR-12 — Phase 6 editable legend
 

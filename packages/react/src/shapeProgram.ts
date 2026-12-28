@@ -32,6 +32,7 @@ attribute vec4 a_pinColor;
 attribute vec2 a_position;
 attribute float a_size;
 attribute float a_shape;
+// Its place in ICON_NAMES, counted from 1, and below zero if it is white. 0 is none.
 attribute float a_icon;
 attribute float a_angle;
 
@@ -111,10 +112,6 @@ float edgeDistance(vec2 p, float r) {
   return max(a.x * 0.8660254 + y * 0.5, -y) - 0.62 * r;
 }
 
-float luminance(vec3 color) {
-  return dot(pow(color, vec3(2.2)), vec3(0.2126, 0.7152, 0.0722));
-}
-
 // The node's colour with the icon on it. Both are premultiplied.
 vec4 withIcon(vec4 color) {
   // A triangle's middle is lower, and has less room.
@@ -122,11 +119,11 @@ vec4 withIcon(vec4 color) {
   float side = v_radius * (triangle ? 0.8 : 1.2);
   vec2 at = (v_diffVector + vec2(0.0, triangle ? 0.24 * v_radius : 0.0)) / side + 0.5;
   vec2 inside = step(vec2(0.0), at) * step(at, vec2(1.0));
-  float icon = floor(max(v_icon, 0.0) + 0.5);
+  float icon = floor(abs(v_icon) - 0.5);
   vec2 cell = vec2(mod(icon, ${ICONS_PER_ROW}.0), floor(icon / ${ICONS_PER_ROW}.0));
   vec2 spot = clamp(vec2(at.x, 1.0 - at.y), 0.0, 1.0);
   float cover = texture2D(u_icons, (cell + spot) / ${ICONS_PER_ROW}.0).a * inside.x * inside.y;
-  vec3 ink = luminance(v_color.rgb / max(v_color.a, 0.001)) > 0.179 ? vec3(0.0) : vec3(1.0);
+  vec3 ink = v_icon < 0.0 ? vec3(1.0) : vec3(0.0);
   return mix(color, vec4(ink * v_color.a, v_color.a), cover);
 }
 
@@ -146,7 +143,7 @@ void main(void) {
   float ring = max(v_radius * 0.2, feather * 1.5);
   vec4 color = mix(v_color, v_borderColor, smoothstep(-ring - feather, -ring, dist));
   // How much of the icon shows: nothing without one, or on a node too small to read it on.
-  float shows = step(-0.5, v_icon) * smoothstep(6.0, 8.0, v_radius / feather);
+  float shows = step(0.5, abs(v_icon)) * smoothstep(6.0, 8.0, v_radius / feather);
   color = mix(color, withIcon(color), shows);
   float hole = length(v_diffVector) - v_radius * 0.36;
   color = mix(color, v_pinColor, v_pinColor.a * (1.0 - shows) * (1.0 - smoothstep(0.0, feather, hole)));
@@ -168,7 +165,7 @@ const { UNSIGNED_BYTE, FLOAT } = WebGLRenderingContext;
 const UNIFORMS = ["u_sizeRatio", "u_correctionRatio", "u_matrix", "u_cameraAngle", "u_icons"] as const;
 type Uniform = (typeof UNIFORMS)[number];
 
-type ShapeNodeData = NodeDisplayData & { borderColor?: string; ringColor?: string; pinColor?: string; shape?: number; icon?: number };
+type ShapeNodeData = NodeDisplayData & { borderColor?: string; ringColor?: string; pinColor?: string; shape?: number; icon?: number; lightIcon?: boolean };
 
 const NONE = "rgba(0,0,0,0)";
 
@@ -210,7 +207,7 @@ export class NodeShapeProgram extends NodeProgram<Uniform, NodeAttributes, EdgeA
     array[startIndex++] = floatColor(data.pinColor ?? NONE);
     array[startIndex++] = nodeIndex;
     array[startIndex++] = data.shape ?? 0;
-    array[startIndex++] = data.icon ?? -1;
+    array[startIndex++] = ((data.icon ?? -1) + 1) * (data.lightIcon ? -1 : 1);
   }
 
   setUniforms(params: RenderParams, { gl, uniformLocations }: ProgramInfo): void {
