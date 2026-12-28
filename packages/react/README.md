@@ -254,7 +254,8 @@ The canvas adds these to what the core resolved. None of them moves a node.
   nodes fades.
 - Selected nodes have a ring. A pinned node has a dot in its middle.
 - Labels never overlap. The node in focus is labelled first, then its neighbours, then larger
-  nodes. Small nodes get theirs when zoomed in.
+  nodes. A label goes on the right of its node, or else on its left, below it or above it. If
+  none of these has room, it is not drawn. Small nodes get theirs when zoomed in.
 - Edge labels are drawn for the node in focus, if it has 12 edges with room for a label or
   fewer, and for every edge when zoomed in.
 - The view follows a running layout smoothly, and holds still once someone pans or zooms.
