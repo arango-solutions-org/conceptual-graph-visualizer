@@ -341,13 +341,15 @@ Spec 1.0 already accepts it and the resolver already returns it. `@cgv/react`
 ships one icon set under a license that allows it. A name that the set lacks is
 reported, and the class keeps its shape.
 
-A class without an icon in the spec is given one automatically:
+An icon that is set for a class, or that the class inherits from a superclass
+(`CGV-FR-3`), always wins. Only a class with neither is given one
+automatically:
 
 - The choice is a rule in `cgv-core` (`CGV-CC-1`). It matches the words of the
   class's label and local name against the icon set's own keywords. The same
   ontology always gives the same icons.
-- A class with no match takes the icon of its nearest superclass that has one,
-  by the same tie-break as styles (`CGV-FR-3`).
+- A class with no match takes the automatic icon of its nearest superclass that
+  has one, by the same tie-break as styles.
 - A class with no match at all keeps its shape. A poor guess is worse than none.
 - Property names, attribute values and collection names play no part
   (`CGV-CC-8`).
@@ -378,7 +380,8 @@ class applies to its subclasses, and the legend says when a class inherits the
 style it shows. Unsaved edits are marked, and survive a reload of the page.
 
 **Open.** Not started. Hover information is resolved but not drawn. Spec 1.0
-has no setting for arrows. Adding one is an additive schema change.
+has no setting for arrows, and none that turns a rule off without deleting it.
+Both are additive schema changes.
 
 ### CGV-FR-13 — Phase 6 saved SPARQL queries
 
@@ -394,10 +397,17 @@ questions. The library loads and checks it. `services/backend` calls the
 library and does not restate its checks. A query with inputs asks the reader
 for them before it runs.
 
-Queries name classes and properties, never collections, so one saved query
-works on every source that maps the ontology. AQL is not accepted.
+The library refuses some SPARQL that a source may answer, such as `VALUES` and
+`MINUS`. A query without inputs can be saved all the same. It is marked as a
+plain query, with the reason, and cannot be used as an action or a rule.
 
-**Open.** Not started.
+Queries name classes and properties, never collections, so a saved query is
+not tied to one source. It works on each source that maps the terms it uses,
+with the same datatypes, and that supports its SPARQL. AQL is not accepted.
+
+**Open.** Not started. The HTTP API runs a query's text only (`QueryRequest`).
+It needs a request that carries a template with the values of its inputs, since
+a template may be kept in the browser and the library runs in the backend.
 
 ### CGV-FR-14 — Phase 6 contextual actions attached to the ontology
 
@@ -427,30 +437,49 @@ ex:accountDocuments
 
 - **Where it is offered.** An action on a class is offered on its instances and
   on those of its subclasses. An action on a relationship is offered on its
-  edges. A template without an attachment is a saved query (`CGV-FR-13`), and
-  is offered on the empty canvas if it is marked for it. With several nodes
-  selected, an action is offered if every one of them allows it.
-- **How its inputs are filled.** An input whose `sh:path` is a property of the
-  class takes the node's value for it, from its `locator` first. An input with
-  a `sh:class` takes the node's IRI, where the source has one. An input that
-  the selection cannot fill is asked for. A required one that is masked or was
-  not read disables the action, with the reason.
+  edges. An action attached to the ontology itself is offered on the empty
+  canvas. A template attached to nothing is only a saved query (`CGV-FR-13`).
+  With several nodes selected, an action is offered if every one allows it.
+- **Inputs from a node.** An input whose `sh:path` is a property of the class
+  takes the node's value for it, from its `locator` first, written as the
+  datatype that the input declares. An input with a `sh:class` takes the node.
+  Where the source has no IRI for it, the backend fills the input with a plan:
+  a template that finds the instance by its declared key goes in first.
+- **Inputs from an edge.** Inputs named `source` and `target` take the nodes at
+  its ends, as above. Any other takes the edge's value for its `sh:path`.
+- **Inputs that cannot be filled.** An input that stands for the selection is
+  never asked for. If the node has no key, or the value is masked, was not read
+  or does not fit the datatype, the action is disabled, with the reason. An
+  input that has nothing to do with the selection, such as a date, is asked for.
 - **Several nodes.** A template's input takes one value, so the action runs
   once for each node, up to a limit. The answers are added as one step of undo.
 - **What it does.** The answer is added to the graph around the selection,
   within the same limits as an expansion. It changes no data
   (`readOnly: true`), and runs as the reader, with the reader's permissions.
-- **Checked first.** An action that the library or the source refuses is not
-  offered, and the reason is in the diagnostics.
+- **Refusals.** An action that the library refuses is not offered, and the
+  reason is in the diagnostics. One bad template does not take the others with
+  it. What a source refuses is known only when the action runs, and is shown
+  then (`<GraphStatusBanner/>`).
 
 `ConceptualActionDef` in `@cgv/core` is what the menu receives. An action from
-the ontology becomes one: `applicableTypes` is the class it is attached to,
-and the reserved `parameters` slot carries its inputs. Automatic templates,
-which the library makes for each class, may be offered too, without repeating
-the menu's own expand entries.
+the ontology becomes one, and `applicableTypes` is the classes it is attached
+to. Automatic templates, which the library makes for each class, may be offered
+too, without repeating the menu's own expand entries.
 
-**Open.** Not started. The library has no display name for a template: the
-visualizer reads `rdfs:label`, and falls back to the description.
+**Open.** Not started. It needs, in this repository:
+
+- a place in `OntologyModel` for attached templates, and each backend to fill
+  it. `read_turtle` drops them today, and the CDF catalog does not carry them;
+- `ConceptualActionDef.parameters` to give an input's property, and its class or
+  datatype. Today it has a name and a type;
+- the request of `CGV-FR-13`, with the `locator` of each selected node.
+  `execute_action` takes ids, which cannot be turned back into a query;
+- a `masked` state in `attributeState`. Masked values are reported for a whole
+  answer, not for a node.
+
+And in the library, or around it: a display name (`rdfs:label` until then,
+falling back to the description), a template attached to more than one class,
+and loading that reports a bad template instead of stopping at it.
 
 ### CGV-FR-15 — Phase 6 rules attached to the ontology
 
@@ -465,8 +494,9 @@ A rule's condition takes one of two forms:
   the values already in the graph, with the same handling of missing values.
 - **A query**, a template that returns the instances the rule applies to, for a
   condition that one element's values cannot answer, such as "accounts with an
-  open ticket". The backend runs it for the nodes on screen. A node that the
-  query was not asked about is drawn as not evaluated, never as not matching.
+  open ticket". The backend runs it for the nodes on screen, in batches and up
+  to a limit. A node beyond the limit, or missing from an answer that was cut
+  short, is drawn as not evaluated, never as not matching.
 
 An attached rule applies to subclasses, and has the same style properties and
 priorities as a rule in a spec. A rule is about appearance only. It does not
@@ -474,7 +504,10 @@ infer facts, and does not add types or values to the graph.
 
 **Open.** Not started. The query templates vocabulary has no terms for a rule's
 condition, style or priority. They have to be defined once, for rules and for
-class styles, using the names spec 1.0 uses.
+class styles, using the names spec 1.0 uses. A query rule also needs the
+library to fill one input with a list of nodes, and is not built before that:
+one query for each node does not fit the target of `CGV-NFR-1`. Rules reach the
+visualizer the way templates do (`CGV-FR-14`).
 
 ### CGV-FR-16 — Phase 6 themes
 
@@ -492,13 +525,19 @@ a certain way:
 - **Bound to an ontology, not to a database.** A theme names the ontology it was
   written for (`ontologyRef`) and holds no collection name, `_id` or AQL. It
   works on every source that maps that ontology. Opened with another version, it
-  reports each part whose class or property is gone, and applies the rest.
+  sets aside each part whose class or property is gone, before the validator
+  sees it, reports it, and applies the rest. The saved theme keeps those parts.
 - **Attached without editing the ontology.** A theme attaches its actions and
   rules to classes from outside, so a reader needs no right to change the
   ontology.
-- **Order.** Automatic choices come first, then what the ontology itself
-  carries, then the theme, then unsaved edits. A later one replaces an earlier
-  one with the same id, and a theme can hide an action or rule of the ontology.
+- **A theme overrides the ontology.** There are four layers: automatic choices,
+  what the ontology itself carries, the theme, and unsaved edits. For each
+  setting of a class, the last layer that sets it wins, on the class or on a
+  superclass. How specific the class is decides only within a layer: if the
+  ontology makes `CustomerAccount` blue and the theme makes `Account` red,
+  customer accounts are red. Rules apply after class styles, layer by layer, and
+  by priority within a layer. An action or rule with the same id as one in an
+  earlier layer replaces it, and a theme can hide one.
 - **Managing them.** Create from what is on screen, rename, describe, copy,
   switch, delete, set as default, export to a file and import from one. Switching
   is one step of undo and does not move nodes.
@@ -509,8 +548,9 @@ a certain way:
   Its actions run only when chosen. Its query rules do not run until the reader
   allows them.
 
-**Open.** Not started. To be decided before it is built: the file format. The
-proposal is one JSON document that holds a display spec, unchanged, and the
+**Open.** Not started. The resolver has one layer today, and `cgv-core` has to
+resolve all four (`CGV-CC-1`). To be decided before it is built: the file
+format. The proposal is one JSON document that holds a display spec, and the
 templates and attachments as RDF, so that they can later move into the ontology
 as they are.
 
