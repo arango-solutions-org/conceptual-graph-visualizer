@@ -422,6 +422,12 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
     void begin();
   }, [arena.loading, arena.error, arena.graph, begin]);
 
+  /** Every node that is drawn. What a style hides stays out, as it does from a box. */
+  const selectAll = useCallback(() => {
+    const { view, order, columns } = arena.graph!;
+    setChosen(new Set(order.nodeOrder.filter((_, i) => !columns.nodes.hidden[i]).map((at) => view.nodes[at]!.id)));
+  }, [arena.graph]);
+
   // Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y redo, Ctrl+A selects every node (Cmd on a Mac).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -434,13 +440,13 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
       else if ((key === "z" && event.shiftKey) || key === "y") void arena.redo();
       else if (key === "a" && !event.shiftKey && !event.altKey) {
         setMenu(null);
-        setChosen(shown);
+        if (arena.graph) selectAll();
       } else return;
       event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [arena.undo, arena.redo, setSelected, shown]);
+  }, [arena.undo, arena.redo, arena.graph, setSelected, selectAll]);
 
   useEffect(() => {
     if (arena.graph && [...chosen].some((id) => !shown.has(id))) setChosen(new Set([...chosen].filter((id) => shown.has(id))));
@@ -571,7 +577,7 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
     }
     return [
       { id: "fit", label: "Fit to screen", icon: <Scan size={16} />, run: () => canvas.current?.fitAll() },
-      ...(shown.size > 0 ? [{ id: "select", label: "Select all", icon: <SquareDashedMousePointer size={16} />, run: () => setChosen(shown) }] : []),
+      ...(shown.size > 0 ? [{ id: "select", label: "Select all", icon: <SquareDashedMousePointer size={16} />, run: selectAll }] : []),
       ...(arena.pinned.size > 0 ? [{ id: "unpin", label: "Unpin all", icon: <PinOff size={16} />, run: () => void arena.unpin([...arena.pinned]) }] : []),
       ...(remaining > 0 ? [{ id: "all", label: addAllLabel, icon: <Plus size={16} />, run: addAll }] : []),
       ...(shown.size > 0 ? LAYOUTS.map(([value, label]) => ({ id: `layout:${value}`, label, group: "Layout", checked: value === layout, run: () => arrange(value) })) : []),

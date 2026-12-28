@@ -644,6 +644,18 @@ for (const which of ["worker", "allowed"]) {
   await page.waitForFunction(() => window.__cgvArena.selected.length === window.__cgvArena.nodes, null, { timeout: 5000 }).catch(() => {});
   const marked = await page.evaluate(() => String(window.getSelection()));
   check((await chosenNow()).length === (await arena()).nodes && marked === "", `${where}: Ctrl+A selects every node, and no text of the page`);
+  await page.getByLabel("Style").selectOption("Hide accounts with no score");
+  const drawn = () => page.evaluate(() => window.__cgvArena.ids().filter((id) => window.__cgvArena.screen(id)).sort());
+  await page.waitForFunction(() => window.__cgvArena.ids().some((id) => !window.__cgvArena.screen(id)), null, { timeout: 5000 }).catch(() => {});
+  await page.locator("h1").click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.waitForTimeout(200);
+  const [seen, all] = [await drawn(), (await arena()).nodes];
+  check(seen.length < all && same((await chosenNow()).sort(), seen), `${where}: Ctrl+A leaves out the ${all - seen.length} nodes that the style hides`);
+  await button("Undo").click();
+  await page.waitForFunction(() => window.__cgvArena.ids().every((id) => window.__cgvArena.screen(id)), null, { timeout: 5000 });
+  await rest();
   await page.keyboard.press("Escape");
   // The box is drawn where it is even if nothing around the canvas is positioned, as in most pages.
   await page.addStyleTag({ content: ".canvas, .stage { position: static !important }" });

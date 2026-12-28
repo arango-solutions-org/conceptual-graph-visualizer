@@ -325,7 +325,7 @@ Actions stay `readOnly: true`. The canvas does not write the store.
 
 The menu on the empty canvas lists the layouts that the toolbar has and marks
 the current one. A layout chosen there is one step to undo, as in the toolbar.
-Ctrl+A, or Cmd+A on a Mac, selects every node on the canvas, except in a text
+Ctrl+A, or Cmd+A on a Mac, selects every node that is drawn, except in a text
 box, where it selects the text.
 
 ### CGV-FR-10 — Phase 5 standalone container
