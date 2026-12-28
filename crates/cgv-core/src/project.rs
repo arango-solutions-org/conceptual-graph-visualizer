@@ -16,7 +16,9 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Map, Number, Value};
 
 use crate::arena::{EDGE_LIMIT, NODE_LIMIT};
-use crate::identity::{find_root_class, key_text, mint_conceptual_edge_id, mint_conceptual_id};
+use crate::identity::{
+    find_root_class, is_too_large, mint_conceptual_edge_id, mint_conceptual_id, plain_text, Rounded,
+};
 use crate::ontology::{Ontology, OntologyIndex, PropertyDef};
 use crate::sparql::Group;
 
@@ -405,6 +407,8 @@ impl<'a> Reader<'a> {
             "string" => Some(Value::String(text.to_string())),
             "boolean" => text.parse().ok().map(Value::Bool),
             "integer" | "int" | "long" => text.parse::<i64>().ok().map(Value::from),
+            // How the store holds it is not known: maybe rounded.
+            "number" | "decimal" | "double" | "float" if is_too_large(text) => None,
             "number" | "decimal" | "double" | "float" => serde_json::from_str::<Number>(text).ok().map(Value::Number),
             _ => None,
         }
@@ -455,14 +459,14 @@ pub fn identity_keys(ontology: &Ontology, class: &str) -> KeyRule {
 
 /// The one value an entity has for a key. Several do not identify it, nor does an empty one. `1` and
 /// `"1"` give the same id, so they are one.
-fn single(entity: &Entity, key: &str) -> Option<Value> {
+fn single(entity: &Entity, key: &str, rounded: &Rounded) -> Option<Value> {
     let mut values = entity.values.get(key)?.values().map(|value| match value {
         Value::Array(items) if items.len() == 1 => &items[0],
         value => value,
     });
     let first = values.next()?;
-    let text = key_text(first)?;
-    values.all(|other| key_text(other).as_ref() == Some(&text)).then(|| first.clone())
+    let text = rounded.key_text(first)?;
+    values.all(|other| rounded.key_text(other).as_ref() == Some(&text)).then(|| first.clone())
 }
 
 /// A node in the making: one or more of the store's entities that are the same thing.
@@ -488,7 +492,7 @@ fn behind(bindings: Vec<Row>, table: Option<&Vec<Row>>) -> Vec<Row> {
     bindings.into_iter().filter(|row| shown.contains(&key(row))).collect()
 }
 
-pub fn project(input: ProjectIn) -> Projection {
+pub fn project(input: ProjectIn, rounded: &Rounded) -> Projection {
     let ProjectIn { ontology, result, rows: table, tenant_id, source_id } = input;
     let RunResult { bindings, truncated, terms, graph } = result;
     let index = OntologyIndex::new(&ontology);
@@ -553,20 +557,23 @@ pub fn project(input: ProjectIn) -> Projection {
         }
         // Of several classes, one whose keys it has, and rather one that the rows state: asking for
         // one more property must not change an id.
-        let lacks = |rule: &KeyRule| rule.keys.is_empty() || rule.keys.iter().any(|key| single(&entity, key).is_none());
+        let lacks = |rule: &KeyRule| {
+            rule.keys.is_empty() || rule.keys.iter().any(|key| single(&entity, key, rounded).is_none())
+        };
         let chosen = known.iter().map(|class| (*class, &rules[*class])).min_by_key(|(class, rule)| {
             (lacks(rule), rule.keys.is_empty(), !entity.asserted.contains(*class), &rule.root, &rule.keys, *class)
         });
         let (root, keys) = chosen.map_or(("Unclassed", &[][..]), |(_, rule)| (rule.root.as_str(), &rule.keys[..]));
         let mut held = Map::new();
         for key in keys {
-            if let Some(value) = single(&entity, key) {
+            if let Some(value) = single(&entity, key, rounded) {
                 held.insert(key.clone(), value);
             }
         }
         // The store's id only as a hash: the same entity is the same node on the next query.
         let seed = json!([source_id, store_id]).to_string();
-        let (mut id, mut identity_kind) = mint_conceptual_id(root, keys, &held, tenant_id.as_deref(), Some(&seed));
+        let (mut id, mut identity_kind) =
+            mint_conceptual_id(root, keys, &held, tenant_id.as_deref(), Some(&seed), rounded);
         let mut iri = None;
         if identity_kind != "canonical" {
             held.clear();
@@ -580,7 +587,7 @@ pub fn project(input: ProjectIn) -> Projection {
             }
         }
         if identity_kind != "canonical" {
-            let missing = keys.iter().filter(|key| single(&entity, key).is_none()).cloned().collect();
+            let missing = keys.iter().filter(|key| single(&entity, key, rounded).is_none()).cloned().collect();
             *unidentified.entry((chosen.map(|(class, _)| class.clone()), missing)).or_default() += 1;
         }
         ids.insert(store_id, id.clone());
@@ -692,7 +699,7 @@ pub fn project(input: ProjectIn) -> Projection {
                 .chain
                 .iter()
                 .filter_map(|class| index.class(class)?.label_property.as_deref())
-                .find_map(|property| attributes.get(property).filter(|value| key_text(value).is_some()))
+                .find_map(|property| attributes.get(property).filter(|value| plain_text(value).is_some()))
                 .map(text);
             let class_label = classes.first().map(|first| {
                 let class = resolution.primary_class.as_deref().unwrap_or(first);

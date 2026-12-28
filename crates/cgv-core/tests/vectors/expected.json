@@ -256,6 +256,26 @@
     "name": "identity: whole-number float key equals the integer"
   },
   {
+    "answer": "{\"ok\":{\"id\":\"urn:cgv:Account:ephemeral=1cf3cf8cfa8a2ca4\",\"identityKind\":\"ephemeral\"}}",
+    "name": "identity: a number too large to be read exactly is ephemeral, 1"
+  },
+  {
+    "answer": "{\"ok\":{\"id\":\"urn:cgv:Account:ephemeral=ea9fb8393de0b395\",\"identityKind\":\"ephemeral\"}}",
+    "name": "identity: a number too large to be read exactly is ephemeral, 2"
+  },
+  {
+    "answer": "{\"ok\":{\"id\":\"urn:cgv:Account:ephemeral=9485050f1e1f765b\",\"identityKind\":\"ephemeral\"}}",
+    "name": "identity: a number too large to be read exactly is ephemeral, 3"
+  },
+  {
+    "answer": "{\"ok\":{\"id\":\"urn:cgv:Account:accountNo=1e%2B25\",\"identityKind\":\"canonical\"}}",
+    "name": "identity: a large float has lost nothing"
+  },
+  {
+    "answer": "{\"ok\":{\"id\":\"urn:cgv:Account:accountNo=18446744073709551617\",\"identityKind\":\"canonical\"}}",
+    "name": "identity: the same number as text is exact"
+  },
+  {
     "answer": "{\"ok\":{\"id\":\"urn:cgv:Flag:on=true\",\"identityKind\":\"canonical\"}}",
     "name": "identity: boolean key"
   },
@@ -688,6 +708,10 @@
     "name": "project: two values of a key identify nothing"
   },
   {
+    "answer": "{\"ok\":{\"nodes\":[{\"attributeState\":{\"https://example.org/bank#trade\":\"partial\"},\"attributes\":{\"https://example.org/bank#country\":\"NL\",\"https://example.org/bank#vat\":1.8446744073709552e+19},\"class\":\"https://example.org/bank#Company\",\"id\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Party:ephemeral=aeff2c0044c5280a\",\"identityKind\":\"ephemeral\",\"label\":\"Company\"},{\"attributeState\":{\"https://example.org/bank#trade\":\"partial\"},\"attributes\":{\"https://example.org/bank#country\":\"NL\",\"https://example.org/bank#vat\":1.8446744073709552e+19},\"class\":\"https://example.org/bank#Company\",\"id\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Party:ephemeral=bb705f55e89d0f9d\",\"identityKind\":\"ephemeral\",\"label\":\"Company\"}],\"edges\":[],\"meta\":{\"abstractionLevel\":\"instance\",\"seedless\":true},\"report\":{\"rows\":2,\"unidentified\":[{\"class\":\"https://example.org/bank#Company\",\"keys\":[\"https://example.org/bank#vat\"],\"count\":2}],\"ambiguous\":[],\"unreadEntities\":0,\"unreadClasses\":0,\"physicalKeys\":[]}}}",
+    "name": "project: keys too large to be read exactly do not make different entities one"
+  },
+  {
     "answer": "{\"ok\":{\"nodes\":[{\"attributeState\":{\"https://example.org/bank#limit\":\"partial\"},\"attributes\":{\"https://example.org/bank#accountId\":\"A-1\",\"https://example.org/bank#name\":[\"Holiday\",\"Household\"]},\"classes\":[\"https://example.org/bank#CheckingAccount\",\"https://example.org/bank#SavingsAccount\"],\"id\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-1\",\"identityKind\":\"canonical\",\"label\":\"A-1\",\"locator\":{\"classIri\":\"https://example.org/bank#CheckingAccount\",\"keys\":{\"https://example.org/bank#accountId\":\"A-1\"}}}],\"edges\":[{\"id\":\"urn:cgv:edge:https%3A%2F%2Fexample.org%2Fbank%23replaces:urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-1->urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-1\",\"property\":\"https://example.org/bank#replaces\",\"source\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-1\",\"target\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-1\"}],\"meta\":{\"abstractionLevel\":\"instance\",\"seedless\":true},\"report\":{\"rows\":1,\"unidentified\":[],\"ambiguous\":[],\"unreadEntities\":0,\"unreadClasses\":0,\"physicalKeys\":[]}}}",
     "name": "project: two records with one key are one node"
   },
@@ -906,6 +930,14 @@
   {
     "answer": "{\"ok\":{\"nodes\":[],\"edges\":[],\"meta\":{\"abstractionLevel\":\"instance\",\"refusal\":{\"code\":\"NO_GRAPH\",\"message\":\"This answer's rows do not identify the entities behind them.\"},\"seedless\":true},\"citations\":[],\"report\":{\"ambiguous\":[],\"masked\":[\"urn:arango-sparql:concept#accountId\"],\"physicalKeys\":[],\"rows\":2,\"skipped\":[],\"unbound\":[{\"class\":\"urn:arango-sparql:concept#Account\",\"keys\":[],\"rows\":2,\"variable\":\"a\"}],\"undeclaredJoins\":[],\"unidentified\":[],\"unreadClasses\":0,\"unreadEntities\":0}}}",
     "name": "fabric: a masked key does not make different entities one"
+  },
+  {
+    "answer": "{\"ok\":{\"nodes\":[],\"edges\":[],\"meta\":{\"abstractionLevel\":\"instance\",\"refusal\":{\"code\":\"NO_GRAPH\",\"message\":\"This answer's rows do not identify the entities behind them.\"},\"seedless\":true},\"citations\":[],\"report\":{\"ambiguous\":[],\"masked\":[],\"physicalKeys\":[],\"rows\":2,\"skipped\":[],\"unbound\":[{\"class\":\"urn:arango-sparql:concept#Account\",\"keys\":[],\"rows\":2,\"variable\":\"a\"}],\"undeclaredJoins\":[],\"unidentified\":[],\"unreadClasses\":0,\"unreadEntities\":0}}}",
+    "name": "fabric: a key too large to be read exactly does not make different entities one"
+  },
+  {
+    "answer": "{\"ok\":{\"nodes\":[{\"attributeState\":{\"urn:arango-sparql:concept#parentAccountId\":\"partial\",\"urn:arango-sparql:concept#region\":\"partial\"},\"attributes\":{\"urn:arango-sparql:concept#accountId\":\"18446744073709551617\",\"urn:arango-sparql:concept#accountName\":\"Aster Foods\"},\"class\":\"urn:arango-sparql:concept#Account\",\"id\":\"urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=18446744073709551617\",\"identityKind\":\"canonical\",\"label\":\"Aster Foods\",\"locator\":{\"classIri\":\"urn:arango-sparql:concept#Account\",\"keys\":{\"urn:arango-sparql:concept#accountId\":\"18446744073709551617\"}}}],\"edges\":[],\"meta\":{\"abstractionLevel\":\"instance\",\"seedless\":true},\"citations\":[],\"report\":{\"ambiguous\":[],\"masked\":[],\"physicalKeys\":[],\"rows\":1,\"skipped\":[],\"unbound\":[],\"undeclaredJoins\":[],\"unidentified\":[],\"unreadClasses\":0,\"unreadEntities\":0}}}",
+    "name": "fabric: a large key that the question states is exact"
   },
   {
     "answer": "{\"ok\":{\"nodes\":[{\"attributeState\":{\"urn:arango-sparql:concept#fullName\":\"partial\"},\"attributes\":{\"urn:arango-sparql:concept#accountId\":\"A-1\",\"urn:arango-sparql:concept#contactId\":\"P-1\"},\"class\":\"urn:arango-sparql:concept#Contact\",\"id\":\"urn:cgv:urn%3Aarango-sparql%3Aconcept%23Contact:urn%3Aarango-sparql%3Aconcept%23contactId=P-1\",\"identityKind\":\"canonical\",\"label\":\"P-1\",\"locator\":{\"classIri\":\"urn:arango-sparql:concept#Contact\",\"keys\":{\"urn:arango-sparql:concept#contactId\":\"P-1\"}}},{\"attributeState\":{\"urn:arango-sparql:concept#title\":\"partial\"},\"attributes\":{\"urn:arango-sparql:concept#accountId\":\"A-1\",\"urn:arango-sparql:concept#documentId\":\"D-1\"},\"class\":\"urn:arango-sparql:concept#Document\",\"id\":\"urn:cgv:urn%3Aarango-sparql%3Aconcept%23Document:urn%3Aarango-sparql%3Aconcept%23documentId=D-1\",\"identityKind\":\"canonical\",\"label\":\"D-1\",\"locator\":{\"classIri\":\"urn:arango-sparql:concept#Document\",\"keys\":{\"urn:arango-sparql:concept#documentId\":\"D-1\"}}}],\"edges\":[],\"meta\":{\"abstractionLevel\":\"instance\",\"seedless\":true},\"citations\":[],\"report\":{\"ambiguous\":[],\"masked\":[],\"physicalKeys\":[],\"rows\":1,\"skipped\":[],\"unbound\":[],\"undeclaredJoins\":[[\"urn:arango-sparql:concept#accountId\"]],\"unidentified\":[],\"unreadClasses\":0,\"unreadEntities\":0}}}",

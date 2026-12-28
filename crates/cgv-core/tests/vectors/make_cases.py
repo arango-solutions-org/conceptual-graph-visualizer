@@ -285,6 +285,13 @@ mint("integer key", canonical("urn:cgv:Account:accountNo=42"),
      rootClass="Account", identityKeys=["accountNo"], attributes={"accountNo": 42})
 mint("whole-number float key equals the integer", canonical("urn:cgv:Account:accountNo=42"),
      rootClass="Account", identityKeys=["accountNo"], attributes={"accountNo": 42.0})
+for n, number in enumerate((2**64, 2**64 + 1, -(2**63) - 1)):
+    mint(f"a number too large to be read exactly is ephemeral, {n + 1}", {"/ok/identityKind": "ephemeral"},
+         rootClass="Account", identityKeys=["accountNo"], attributes={"accountNo": number}, ephemeralSeed=f"row-{n}")
+mint("a large float has lost nothing", canonical("urn:cgv:Account:accountNo=1e%2B25"),
+     rootClass="Account", identityKeys=["accountNo"], attributes={"accountNo": 1e25})
+mint("the same number as text is exact", canonical("urn:cgv:Account:accountNo=18446744073709551617"),
+     rootClass="Account", identityKeys=["accountNo"], attributes={"accountNo": str(2**64 + 1)})
 mint("boolean key", canonical("urn:cgv:Flag:on=true"),
      rootClass="Flag", identityKeys=["on"], attributes={"on": True})
 mint("non-ASCII key value and class IRI", canonical("urn:cgv:http%3A%2F%2Fex.org%2FKonto:name=Caf%C3%A9%20%F0%9F%98%80"),
@@ -891,6 +898,11 @@ projected("two values of a key identify nothing",
           {"/ok/nodes/0/identityKind": "ephemeral", "/ok/nodes/0/attributes": {BANK + "accountId": ["A-1", "A-2"]}, "/ok/nodes/1": None},
           [{"a": "accounts/1", "id": "A-2"}, {"a": "accounts/1", "id": "A-1"}],
           [pattern("?a a Account"), pattern("?a accountId ?id")])
+projected("keys too large to be read exactly do not make different entities one",
+          {"/ok/nodes/0/identityKind": "ephemeral", "/ok/nodes/1/identityKind": "ephemeral", "/ok/nodes/2": None, "/ok/nodes/0/locator": None,
+           "/ok/report/unidentified": [{"class": BANK + "Company", "keys": [BANK + "vat"], "count": 2}]},
+          [{"c": "companies/1", "v": 2**64, "l": "NL"}, {"c": "companies/2", "v": 2**64 + 1, "l": "NL"}],
+          [pattern("?c a Company"), pattern("?c vat ?v"), pattern("?c country ?l")])
 projected("two records with one key are one node",
           {"/ok/nodes/0/attributes": {BANK + "accountId": "A-1", BANK + "name": ["Holiday", "Household"]},
            "/ok/nodes/0/classes": [BANK + "CheckingAccount", BANK + "SavingsAccount"], "/ok/nodes/0/label": "A-1",
@@ -1164,6 +1176,13 @@ fabric("a masked key does not make different entities one",
        {"/ok/nodes": [], "/ok/meta/refusal/code": "NO_GRAPH", "/ok/report/masked": [CONCEPT + "accountId"], "/ok/report/unbound/0/variable": "a"},
        answered("?a a c:Account ; c:accountId ?k ; c:accountName ?n",
                 [{"k": "[REDACTED]", "n": "Aster Foods"}, {"k": "hmac-sha256:" + "0a" * 32, "n": "Cedar Labs"}]))
+fabric("a key too large to be read exactly does not make different entities one",
+       {"/ok/nodes": [], "/ok/meta/refusal/code": "NO_GRAPH",
+        "/ok/report/unbound": [{"variable": "a", "class": CONCEPT + "Account", "keys": [], "rows": 2}]},
+       answered("?a a c:Account ; c:accountId ?k ; c:accountName ?n", [{"k": 2**64, "n": "Aster Foods"}, {"k": 2**64 + 1, "n": "Cedar Labs"}]))
+fabric("a large key that the question states is exact",
+       {"/ok/nodes/0/id": account_id("18446744073709551617"), "/ok/nodes/0/identityKind": "canonical", "/ok/nodes/1": None},
+       answered("?a a c:Account ; c:accountId 18446744073709551617 ; c:accountName ?n", [{"n": "Aster Foods"}]))
 fabric("two that only share the key of a third are not linked",
        {"/ok/edges": [], "/ok/nodes/1/id": document_id("D-1"), "/ok/report/undeclaredJoins": [[CONCEPT + "accountId"]]},
        answered("?p a c:Contact ; c:contactId ?c ; c:accountId ?k . ?d a c:Document ; c:documentId ?doc ; c:accountId ?k",

@@ -82,11 +82,13 @@ const { nodes, edges, meta, report } = projectSparqlResult(ontology, result, { r
 ```
 
 Classes come from the query's patterns, or else from the ontology's domains and ranges. Ids are
-minted from the declared keys (`keyFields`), so another query, or the same data in another
-physical layout, gives the same nodes. Select the keys to get canonical ids: an entity without
-them gets an ephemeral id, and `report.unidentified` names the keys that are missing. Values that
-may be document ids are left out and counted in `report.ambiguous`. Rows that are not a graph
-come back as `meta.refusal`.
+minted from the declared keys (`keyFields`), so another query, or the same data in another physical
+layout, gives the same nodes. Select the keys to get canonical ids: an entity without them gets an
+ephemeral id, and `report.unidentified` names the keys that are missing. A whole number that 64 bits
+do not hold counts as missing, since it is read with digits lost: a source has to give such a key as
+text. A float such as `1e25` is a key like any other, but a page writes one below `1e21` in digits,
+and it then counts as such a whole number. Values that may be document ids are left out and counted
+in `report.ambiguous`. Rows that are not a graph come back as `meta.refusal`.
 
 ## Drawing a data fabric's answer
 

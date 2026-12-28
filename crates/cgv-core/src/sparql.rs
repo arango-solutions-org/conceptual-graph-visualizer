@@ -10,6 +10,8 @@ use std::rc::Rc;
 
 use serde_json::{Number, Value};
 
+use crate::identity::is_too_large;
+
 const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const XSD: &str = "http://www.w3.org/2001/XMLSchema#";
 const AGGREGATES: [&str; 7] = ["COUNT", "SUM", "MIN", "MAX", "AVG", "SAMPLE", "GROUP_CONCAT"];
@@ -702,8 +704,12 @@ impl Parser {
     }
 }
 
-/// JSON has no `+3`, `.5` or `007`, so a number in such a form is read as one first.
+/// JSON has no `+3`, `.5` or `007`, so a number in such a form is read as one first. A whole number too
+/// large to be read without a loss stays the text it is.
 fn number(text: &str) -> Value {
+    if is_too_large(text) {
+        return Value::String(text.trim_start_matches('+').to_string());
+    }
     if let Ok(whole) = text.parse::<i64>() {
         return Value::from(whole);
     }

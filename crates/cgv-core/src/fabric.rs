@@ -18,7 +18,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::detail::is_withheld;
-use crate::identity::key_text;
+use crate::identity::Rounded;
 use crate::ontology::{Ontology, OntologyIndex};
 use crate::project::{
     self, bound, holds, key_rule, Held, KeyRule, Pattern, ProjectIn, Projection, Row, Term, RDF_TYPE,
@@ -310,6 +310,7 @@ fn distinct(when: impl Iterator<Item = Group>) -> Vec<Group> {
 struct Reader<'a> {
     index: &'a OntologyIndex<'a>,
     catalog: &'a Catalog,
+    rounded: &'a Rounded,
     sub_classes: Vec<(String, String)>,
     patterns: Vec<Pattern>,
     rows: Vec<Row>,
@@ -336,6 +337,7 @@ impl<'a> Reader<'a> {
         Reader {
             index,
             catalog,
+            rounded: Rounded::NONE,
             sub_classes: edges.iter().map(|e| (e.sub_class.clone(), e.super_class.clone())).collect(),
             patterns: Vec::new(),
             rows: Vec::new(),
@@ -537,7 +539,7 @@ impl<'a> Reader<'a> {
                 let name = known.iter().find_map(|(rule, columns)| {
                     let values = columns.iter().map(|columns| {
                         let mut held = columns.iter().filter(|(_, when)| held.all(when, row));
-                        held.find_map(|(name, _)| key_text(bound(row, name)?))
+                        held.find_map(|(name, _)| self.rounded.key_text(bound(row, name)?))
                     });
                     let values = values.collect::<Option<Vec<String>>>()?;
                     // Not an id, and nothing that looks like one: it only tells entities apart.
@@ -1031,7 +1033,7 @@ struct Part {
     unreadable: Option<String>,
 }
 
-fn read(index: &OntologyIndex, catalog: &Catalog, envelope: &mut Envelope) -> Part {
+fn read(index: &OntologyIndex, catalog: &Catalog, envelope: &mut Envelope, rounded: &Rounded) -> Part {
     let mut rows = if envelope.status == Status::Refused { Vec::new() } else { std::mem::take(&mut envelope.bindings) };
     if rows.is_empty() {
         return Part::default();
@@ -1089,6 +1091,7 @@ fn read(index: &OntologyIndex, catalog: &Catalog, envelope: &mut Envelope) -> Pa
         skipped: query.skipped,
         selected: query.selected,
         equal: query.equal,
+        rounded,
         ..Reader::new(index, catalog)
     };
     reader.sort();
@@ -1152,13 +1155,13 @@ impl Part {
     }
 }
 
-pub fn project(input: EnvelopeIn) -> Answer {
+pub fn project(input: EnvelopeIn, rounded: &Rounded) -> Answer {
     let EnvelopeIn { ontology, mut envelopes, catalog, tenant_id } = input;
     let index = OntologyIndex::new(&ontology);
     let several = envelopes.len() > 1;
     let mut all = Part::default();
     for (number, envelope) in envelopes.iter_mut().enumerate() {
-        let mut part = read(&index, &catalog, envelope);
+        let mut part = read(&index, &catalog, envelope, rounded);
         if several {
             part.rename(number);
         }
@@ -1167,18 +1170,21 @@ pub fn project(input: EnvelopeIn) -> Answer {
     let Part { patterns, rows, terms, stated, compared, skipped, undeclared, masked, mut unbound, unreadable } = all;
     unbound.sort();
 
-    let Projection { mut nodes, mut edges, mut meta, report } = project::project(ProjectIn {
-        ontology: ontology.clone(),
-        result: project::RunResult {
-            bindings: rows,
-            truncated: false,
-            terms,
-            graph: Some(project::Shape { patterns, widened: None }),
+    let Projection { mut nodes, mut edges, mut meta, report } = project::project(
+        ProjectIn {
+            ontology: ontology.clone(),
+            result: project::RunResult {
+                bindings: rows,
+                truncated: false,
+                terms,
+                graph: Some(project::Shape { patterns, widened: None }),
+            },
+            rows: None,
+            tenant_id,
+            source_id: None,
         },
-        rows: None,
-        tenant_id,
-        source_id: None,
-    });
+        rounded,
+    );
 
     let refused = envelopes.iter().filter(|envelope| envelope.status == Status::Refused);
     if let (Some(first), true) = (refused.clone().next(), refused.count() == envelopes.len()) {

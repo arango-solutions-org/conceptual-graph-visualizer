@@ -272,7 +272,7 @@ def test_a_key_of_another_kind_than_declared_is_still_found(
             place.delete(one)
 
 
-@pytest.mark.parametrize("number", [2**53 + 1, 1e16, 1.5e17, 1e25])
+@pytest.mark.parametrize("number", [2**53 + 1, 1e16, 1.5e17, 2.0**65, 1e25])
 def test_a_number_that_a_browser_would_change_is_found_by_its_text(
     backends: Backends, stores: Stores, number: float
 ) -> None:

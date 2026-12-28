@@ -54,6 +54,15 @@ def nothing(_: httpx.Request) -> httpx.Response:
     return httpx.Response(200, json={"bindings": []})
 
 
+def test_a_number_that_64_bits_do_not_hold_is_the_float_that_the_database_has() -> None:
+    # As it writes them: 2^65 in digits, and the largest integers, which are exact.
+    row = '{"n": [36893488147419103000, 18446744073709551615, -9223372036854775808, true, "1"]}'
+    asked = service(lambda _: httpx.Response(200, text=f'{{"bindings": [{row}]}}'))
+    held = asked.execute("", 1000)["bindings"][0]["n"]
+    assert held == [2.0**65, 2**64 - 1, -(2**63), True, "1"]
+    assert [type(n) for n in held] == [float, int, int, bool, str]
+
+
 def refusal(ask: Callable[[], Any]) -> BackendError:
     with pytest.raises(BackendError) as raised:
         ask()

@@ -237,9 +237,9 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
         }
         "classSummary" => text(&summary::class_summary(&parse(input)?)),
         "fabricRelations" => text(&fabric::relations(&parse(input)?)),
-        "projectCdfEnvelope" => text(&fabric::project(parse(input)?)),
+        "projectCdfEnvelope" => text(&fabric::project(parse(input)?, &identity::Rounded::of(input))),
         "widenFabricQuery" => text(&fabric::widen(parse(input)?)),
-        "projectSparqlResult" => text(&project::project(parse(input)?)),
+        "projectSparqlResult" => text(&project::project(parse(input)?, &identity::Rounded::of(input))),
         "canonicalOrder" => {
             let g: GraphIn = parse(input)?;
             let nodes: Vec<&str> = g.nodes.iter().map(AsRef::as_ref).collect();
@@ -294,6 +294,7 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
                 &m.attributes,
                 m.tenant_id.as_deref(),
                 m.ephemeral_seed.as_deref(),
+                &identity::Rounded::of(input),
             );
             text(&json!({ "id": id, "identityKind": kind }))
         }
