@@ -368,8 +368,8 @@ license, bundled in `@cgv/react`. The core holds their names and keywords
 (`icons.rs`, `iconNames`). The last words of a class's name decide, so
 "Customer Account" is an account. A word with several meanings counts only when
 it is the whole name: "Order" is a purchase, "Court Order" gets no icon. Neither
-does a name with a preposition, such as "Bill of Materials", unless the set
-knows the whole phrase. A node that is too small to read an icon on is drawn
+does a name with a joining word, such as "Bill of Materials" or "Revenue per
+Customer", unless the set knows the whole phrase. A node that is too small to read an icon on is drawn
 without it.
 
 ### CGV-FR-12 — Phase 6 editable legend

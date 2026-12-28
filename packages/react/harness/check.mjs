@@ -260,6 +260,15 @@ for (const which of ["worker", "allowed"]) {
   const moves = (before, after) =>
     Object.entries(after).filter(([id]) => before[id]).map(([id, [x, y]]) => Math.hypot(x - before[id][0], y - before[id][1]));
   const button = (name) => page.getByRole("button", { name, exact: true });
+  /** After `ms`, waits until no node moves on screen any more, however slow the machine is. */
+  const stands = async (ms) => {
+    await page.waitForTimeout(ms);
+    const places = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(JSON.stringify(window.__cgvArena.ids().map((id) => window.__cgvArena.screen(id))))))));
+    for (let before = "", now = await places(), left = 50; now !== before && left > 0; left--) {
+      await page.waitForTimeout(200);
+      [before, now] = [now, await places()];
+    }
+  };
 
   await page.waitForFunction(() => window.__cgvArena?.nodes > 1, null, { timeout: 15000 });
   const early = atRest((await arena()).positions);
@@ -573,8 +582,8 @@ for (const which of ["worker", "allowed"]) {
   check(same(offered, inToolbar) && ticked === (await page.locator(`.toolbar select option[value="${wasLayout}"]`).innerText()) && nowLayout === "grid", `${where}: the canvas menu offers the toolbar's layouts, ticks the one in use (${ticked}), and applies another`);
   await button("Undo").click();
   await page.waitForFunction((name) => document.querySelector(".toolbar select").value === name, wasLayout, { timeout: 5000 }).catch(() => {});
-  await page.waitForTimeout(700);
   await rest();
+  await stands(700);
   check((await layoutNow()) === wasLayout, `${where}: a layout chosen from the menu is undone`);
   await page.mouse.click(corner.x, corner.y, { button: "right" });
   await page.mouse.click(stage.x + 5, stage.y + 5);
@@ -830,7 +839,7 @@ for (const which of ["worker", "allowed"]) {
   const far = await lineWidth();
   await page.mouse.move(onLine.at.x, onLine.at.y);
   await page.mouse.wheel(0, -400);
-  await page.waitForTimeout(500);
+  await stands(500);
   const near = await lineWidth();
   await button("Fit to screen").click();
   await page.waitForTimeout(300);

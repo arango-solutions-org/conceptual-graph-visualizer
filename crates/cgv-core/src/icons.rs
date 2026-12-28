@@ -413,7 +413,7 @@ pub fn meant_by(name: &str) -> Option<&'static str> {
 
 /// An English name ends in what the thing is: a "support ticket" is a ticket, and a "ticket
 /// status" is not. So the last words decide, as many of them as are known together. With a
-/// preposition the whole must be known: a "bill of materials" is no bill.
+/// joining word the whole must be known: a "bill of materials" is no bill.
 fn for_name(name: &str) -> Option<&'static str> {
     // What stands in brackets is a remark: "Account (legacy)".
     let words = words(name.split('(').next().unwrap_or(name));
@@ -421,7 +421,7 @@ fn for_name(name: &str) -> Option<&'static str> {
     if let Some(icon) = by_word().get(whole.as_str()) {
         return Some(icon);
     }
-    if words.iter().any(|word| PREPOSITIONS.contains(&word.as_str())) {
+    if words.iter().any(|word| JOINING.contains(&word.as_str())) {
         return None;
     }
     (1..=LONGEST.min(words.len())).rev().find_map(|n| {
@@ -430,7 +430,11 @@ fn for_name(name: &str) -> Option<&'static str> {
     })
 }
 
-const PREPOSITIONS: [&str; 8] = ["of", "for", "in", "with", "by", "at", "from", "to"];
+/// Words that join two things, after which the last one is not what the name stands for.
+const JOINING: [&str; 21] = [
+    "about", "against", "and", "as", "at", "between", "by", "for", "from", "in", "of", "on", "or", "over", "per", "to",
+    "under", "versus", "via", "with", "without",
+];
 
 /// The words of "CustomerAccount", "customer_account" and "NPSSurvey2", in lower case and
 /// without numbers.
@@ -501,6 +505,9 @@ mod tests {
             ("Member of parliament", None),
             ("BillOfMaterials", None),
             ("PowerOfAttorney", None),
+            ("RevenuePerCustomer", None),
+            ("Report on Risk", None),
+            ("Customer and Account", None),
             ("Bills", Some("receipt")),
             ("Order", Some("shopping-cart")),
             ("SalesOrders", Some("shopping-cart")),
