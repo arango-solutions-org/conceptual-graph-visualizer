@@ -26,14 +26,18 @@ const DRAWINGS = {
   video: "film", wallet: "wallet", warehouse: "warehouse", warning: "triangle-exclamation-point", weather: "cloud-sun",
 };
 
+/** One number: "14.768.866" is two. */
+const NUMBER = String.raw`-?(?:\d*\.\d+|\d+)`;
+const FIRST_MOVE = new RegExp(`^m\\s*(${NUMBER})[\\s,]*(${NUMBER})[\\s,]*(?=(${NUMBER})?)`);
+
 /** Each SVG element as the path that draws the same. */
 const PATHS = {
   // A first "m" counts from the origin, but would count from the path before it once they are joined.
-  path: ({ d }) => d.replace(/^m\s*(-?[\d.]+)[\s,]*(-?[\d.]+)\s*(?=(-?[\d.])?)/, (_, x, y, more) => `M${x} ${y}${more ? "l" : ""}`),
+  path: ({ d }) => d.replace(FIRST_MOVE, (_, x, y, more) => `M${x} ${y}${more ? "l" : ""}`),
   circle: ({ cx, cy, r }) => PATHS.ellipse({ cx, cy, rx: r, ry: r }),
   ellipse: ({ cx, cy, rx, ry }) => `M${cx - rx} ${cy}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0Z`,
   line: ({ x1, y1, x2, y2 }) => `M${x1} ${y1}L${x2} ${y2}`,
-  polyline: ({ points }) => `M${points.trim().split(/\s+/).join("L")}`,
+  polyline: ({ points }) => `M${points.match(/\S+[\s,]+\S+/g).join("L")}`,
   polygon: ({ points }) => `${PATHS.polyline({ points })}Z`,
   rect: ({ x = 0, y = 0, width: w, height: h, rx, ry }) => {
     const r = Number(rx ?? ry ?? 0);

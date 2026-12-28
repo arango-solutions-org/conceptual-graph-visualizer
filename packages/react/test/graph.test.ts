@@ -55,9 +55,17 @@ test("every node and edge is drawn exactly as the core resolved it", () => {
 
 test("there is a drawing for every icon name of the core, and no other", () => {
   assert.deepEqual([...ICON_NAMES].sort(), iconNames().sort());
-  // Each starts from a place of its own: they are several paths in one.
-  for (const [name, drawing] of Object.entries(ICONS)) assert.match(drawing, /^M[^a-z]*\d/, name);
+  // A browser draws a path up to its first mistake, without a word.
+  for (const [name, drawing] of Object.entries(ICONS)) assert.equal(readable(drawing), drawing.length, `${name}: ${drawing}`);
 });
+
+/** How far a browser can read a path that starts from a place of its own. */
+function readable(path: string): number {
+  const number = String.raw`[\s,]*-?(?:\d*\.\d+|\d+)`;
+  const sets: Record<string, string> = { m: number.repeat(2), l: number.repeat(2), t: number.repeat(2), h: number, v: number, c: number.repeat(6), s: number.repeat(4), q: number.repeat(4), a: `${number.repeat(3)}${String.raw`[\s,]*[01]`.repeat(2)}${number.repeat(2)}` };
+  const step = Object.entries(sets).map(([letter, set]) => `[${letter}${letter.toUpperCase()}](?:${set})+`).join("|");
+  return new RegExp(`^(?=M)(?:\\s*(?:${step}|[zZ]))+`).exec(path)?.[0].length ?? 0;
+}
 
 test("a node a rule hid is hidden, and so is an edge that touches it", () => {
   const { resolved, session } = resolve(withHidden);

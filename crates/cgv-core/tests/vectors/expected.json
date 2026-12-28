@@ -156,7 +156,7 @@
     "name": "validate: empty slots say nothing"
   },
   {
-    "answer": "{\"ok\":{\"valid\":true,\"errors\":[],\"warnings\":[{\"path\":\"/styles/classes/Account/icon\",\"code\":\"UNKNOWN_ICON\",\"message\":\"There is no icon \\\"usr\\\", so none is drawn.\",\"suggestion\":\"Did you mean \\\"user\\\"?\"},{\"path\":\"/styles/rules/0/apply/icon\",\"code\":\"UNKNOWN_ICON\",\"message\":\"There is no icon \\\"spaceship\\\", so none is drawn.\"}]}}",
+    "answer": "{\"ok\":{\"valid\":true,\"errors\":[],\"warnings\":[{\"path\":\"/styles/classes/Account/icon\",\"code\":\"UNKNOWN_ICON\",\"message\":\"There is no icon \\\"usr\\\", so none is drawn.\",\"suggestion\":\"Did you mean \\\"user\\\"?\"},{\"path\":\"/styles/classes/TierOneCustomer/icon\",\"code\":\"UNKNOWN_ICON\",\"message\":\"There is no icon \\\"mdi:user\\\", so none is drawn.\",\"suggestion\":\"Did you mean \\\"user\\\"?\"},{\"path\":\"/styles/rules/0/apply/icon\",\"code\":\"UNKNOWN_ICON\",\"message\":\"There is no icon \\\"spaceship\\\", so none is drawn.\"}]}}",
     "name": "validate: icons that are not in the set"
   },
   {

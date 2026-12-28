@@ -373,12 +373,14 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
     let class_names = Names::new(classes, &effort);
     let icon_names = Names::new(icons::names().collect(), &effort);
     let check_icon = |icon: Option<&Value>, path: String, warnings: &mut Report| {
-        // A name with a prefix is an error already.
-        let Some(name) = icon.and_then(Value::as_str).filter(|n| !n.is_empty() && !n.contains(':')) else { return };
+        // The prefix "fa6-solid:" is an error already.
+        let Some(name) = icon.and_then(Value::as_str).filter(|n| !n.is_empty() && !n.starts_with("fa6-solid:")) else {
+            return;
+        };
         if !icons::is_known(name) {
             warnings.add(|| {
                 let message = format!("There is no icon \"{name}\", so none is drawn.");
-                diag(path, "UNKNOWN_ICON", message, icon_names.did_you_mean(name))
+                diag(path, "UNKNOWN_ICON", message, icon_names.did_you_mean(name.rsplit(':').next().unwrap_or(name)))
             });
         }
     };

@@ -151,9 +151,11 @@ warns("empty slots say nothing", lambda s: s.update({slot: type(value)() for slo
 def icons_named(s):
     s["styles"]["classes"]["Account"]["icon"] = "usr"
     s["styles"]["classes"]["CustomerAccount"]["icon"] = "none"
+    s["styles"]["classes"]["TierOneCustomer"] = {"icon": "mdi:user"}
     s["styles"]["rules"][0]["apply"]["icon"] = "spaceship"
 warns("icons that are not in the set", icons_named,
-      ("UNKNOWN_ICON", "/styles/classes/Account/icon"), ("UNKNOWN_ICON", "/styles/rules/0/apply/icon"))
+      ("UNKNOWN_ICON", "/styles/classes/Account/icon"), ("UNKNOWN_ICON", "/styles/classes/TierOneCustomer/icon"),
+      ("UNKNOWN_ICON", "/styles/rules/0/apply/icon"))
 warns("a colour with the icon none is a hue only",
       lambda s: s["styles"]["classes"].update(VendorAccount={"color": "#112233", "icon": "none"}),
       ("HUE_ONLY_ENCODING", "/styles/classes/VendorAccount"))

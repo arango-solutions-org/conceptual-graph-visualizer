@@ -5943,6 +5943,9 @@
        "shape": "square",
        "labelAttribute": "name",
        "icon": "none"
+      },
+      "TierOneCustomer": {
+       "icon": "mdi:user"
       }
      },
      "relationships": {
@@ -6066,11 +6069,13 @@
   },
   "expect": {
    "/ok/valid": true,
-   "/ok/warnings/2": null,
+   "/ok/warnings/3": null,
    "/ok/warnings/0/code": "UNKNOWN_ICON",
    "/ok/warnings/0/path": "/styles/classes/Account/icon",
    "/ok/warnings/1/code": "UNKNOWN_ICON",
-   "/ok/warnings/1/path": "/styles/rules/0/apply/icon"
+   "/ok/warnings/1/path": "/styles/classes/TierOneCustomer/icon",
+   "/ok/warnings/2/code": "UNKNOWN_ICON",
+   "/ok/warnings/2/path": "/styles/rules/0/apply/icon"
   }
  },
  {
