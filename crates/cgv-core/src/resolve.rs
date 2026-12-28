@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
+use crate::icons;
 use crate::ontology::{ClassResolution, Ontology, OntologyIndex};
 use crate::order::{self, Algorithm};
 use crate::palette::{self, round_half_up, Theme};
@@ -415,6 +416,9 @@ pub struct LegendRule {
     /// The colour the rule sets or mixes in, when it changes colour.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// The icon the rule gives, when it gives one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -632,7 +636,11 @@ fn inherited_style(chain: &[String], classes: Option<&BTreeMap<String, ClassStyl
         macro_rules! take {
             ($($field:ident),*) => { $( if style.$field.is_some() { merged.$field = style.$field.clone(); } )* };
         }
-        take!(color, border_color, icon, shape, size, label_attribute, label_missing, hover_info_attributes, opacity);
+        // An empty icon sets none, and leaves the one from above.
+        if filled(&style.icon).is_some() {
+            merged.icon = style.icon.clone();
+        }
+        take!(color, border_color, shape, size, label_attribute, label_missing, hover_info_attributes, opacity);
     }
     merged
 }
@@ -869,6 +877,8 @@ pub fn resolve_rows(
     let node_rules: Vec<&Rule> = rules.iter().copied().filter(|r| r.scope == "node").collect();
     let edge_rules: Vec<&Rule> = rules.iter().copied().filter(|r| r.scope == "edge").collect();
 
+    // Classes share their superclasses; look at each name once.
+    let mut icon_of: BTreeMap<&str, Option<&'static str>> = BTreeMap::new();
     // Many nodes assert the same classes; work out each distinct set's look once.
     let bases: Vec<Base> = prepared
         .resolutions
@@ -912,9 +922,16 @@ pub fn resolve_rows(
                     if let Some(s) = filled(&inherited.shape) {
                         base.shape = strings.id(s);
                     }
-                    if let Some(i) = filled(&inherited.icon) {
-                        base.icon = Some(strings.id(i));
-                    }
+                    let icon = match filled(&inherited.icon) {
+                        Some(icon) => Some(icon).filter(|i| *i != icons::NONE),
+                        None => resolution.chain.iter().find_map(|iri| {
+                            *icon_of.entry(iri).or_insert_with(|| {
+                                let class = index.class(iri)?;
+                                icons::for_class(class.label.as_deref().unwrap_or(""), &class.iri)
+                            })
+                        }),
+                    };
+                    base.icon = icon.map(|i| strings.id(i));
                     if let Some(s) = inherited.size {
                         base.size = s;
                     }
@@ -1033,7 +1050,7 @@ pub fn resolve_rows(
                 shape = strings.id(s);
             }
             if let Some(i) = filled(&apply.icon) {
-                icon = Some(strings.id(i));
+                icon = Some(i).filter(|i| *i != icons::NONE).map(|i| strings.id(i));
             }
             if let Some(s) = apply.size {
                 size = s;
@@ -1253,7 +1270,15 @@ pub fn resolve_rows(
             Some(m) => Some(colors.resolve(&m.mix)),
             None => filled(&apply.color).map(|c| colors.resolve(c)),
         };
-        LegendRule { id: rule.id.clone(), label: rule.label.clone(), scope: rule.scope.clone(), count: hits, color }
+        let icon = filled(&apply.icon).filter(|i| *i != icons::NONE && rule.scope == "node").map(str::to_string);
+        LegendRule {
+            id: rule.id.clone(),
+            label: rule.label.clone(),
+            scope: rule.scope.clone(),
+            count: hits,
+            color,
+            icon,
+        }
     };
     legend.rules = node_rules
         .iter()

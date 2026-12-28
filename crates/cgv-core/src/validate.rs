@@ -13,6 +13,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::fabric::FUNCTIONS;
+use crate::icons;
 use crate::ontology::{Ontology, OntologyIndex, PropertyDef};
 use crate::palette::{self, default_semantic, Theme};
 use crate::schema::{Path, Schema};
@@ -148,7 +149,10 @@ impl<'a> Names<'a> {
     /// Closest name by case-insensitive edit distance; first wins on a tie. None if nothing is
     /// close, or if it would take more effort than is left to say what is closest.
     fn nearest(&self, target: &str) -> Option<&'a str> {
-        let limit = 4.max(target.chars().count() / 2);
+        self.nearest_within(target, 4.max(target.chars().count() / 2))
+    }
+
+    fn nearest_within(&self, target: &str, limit: usize) -> Option<&'a str> {
         let target: Vec<char> = target.to_lowercase().chars().collect();
         let lowered =
             self.lowered.get_or_init(|| self.names.iter().map(|n| n.to_lowercase().chars().collect()).collect());
@@ -180,8 +184,12 @@ impl<'a> Names<'a> {
     }
 
     fn did_you_mean(&self, target: &str) -> Option<String> {
-        self.nearest(target).map(|name| format!("Did you mean \"{name}\"?"))
+        self.nearest(target).map(did_you_mean)
     }
+}
+
+fn did_you_mean(name: &str) -> String {
+    format!("Did you mean \"{name}\"?")
 }
 
 /// Whether `class`, or a class it inherits from, is one of `wanted`.
@@ -370,6 +378,22 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
     let classes: Vec<&str> = ontology.map(|o| o.classes.iter().map(|c| c.iri.as_str()).collect()).unwrap_or_default();
     let class_set: BTreeSet<&str> = classes.iter().copied().collect();
     let class_names = Names::new(classes, &effort);
+    let icon_names = Names::new(icons::names().chain([icons::NONE]).collect(), &effort);
+    let check_icon = |icon: Option<&Value>, path: String, warnings: &mut Report| {
+        // The prefix "fa6-solid:" is an error already.
+        let Some(name) = icon.and_then(Value::as_str).filter(|n| !n.is_empty() && !n.starts_with("fa6-solid:")) else {
+            return;
+        };
+        if !icons::is_known(name) {
+            warnings.add(|| {
+                let message = format!("There is no icon \"{name}\", so none is drawn.");
+                // The names are short, so only a slip of the pen is close to one.
+                let limit = if name.chars().count() > 4 { 2 } else { 1 };
+                let meant = icons::meant_by(name).or_else(|| icon_names.nearest_within(name, limit));
+                diag(path, "UNKNOWN_ICON", message, meant.map(did_you_mean))
+            });
+        }
+    };
     let properties = ontology.map_or(&[][..], |o| o.properties.as_slice());
     let property_names = Names::new(properties.iter().map(|p| p.iri.as_str()).collect(), &effort);
     let relationships = properties.iter().filter(|p| p.kind.as_deref() != Some("datatype"));
@@ -433,7 +457,9 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
                 }
             }
             if let Value::Object(s) = style {
-                if s.contains_key("color") && !s.contains_key("icon") && !s.contains_key("shape") {
+                check_icon(s.get("icon"), join(&path, "icon"), warnings);
+                let has_icon = s.get("icon").is_some_and(|icon| icon != icons::NONE);
+                if s.contains_key("color") && !has_icon && !s.contains_key("shape") {
                     warnings.add(|| {
                         diag(
                             path,
@@ -452,6 +478,11 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
         for (idx, rule) in rules.iter().enumerate() {
             let rpath = format!("/styles/rules/{idx}");
             let Value::Object(rule) = rule else { continue };
+            // An edge has no icon, which `settings_without_effect` says.
+            if rule.get("scope").and_then(Value::as_str) != Some("edge") {
+                let icon = rule.get("apply").and_then(|apply| apply.get("icon"));
+                check_icon(icon, format!("{rpath}/apply/icon"), warnings);
+            }
 
             if let Some(id) = rule.get("id").and_then(Value::as_str) {
                 if !seen_ids.insert(id) {

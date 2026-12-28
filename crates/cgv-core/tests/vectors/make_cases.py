@@ -148,6 +148,21 @@ for slot, value in SLOTS.items():
     warns(f"populated {slot} is not executed", lambda s: s.update({slot: value}), ("UNEXECUTED_SLOT", f"/{slot}"))
 warns("empty slots say nothing", lambda s: s.update({slot: type(value)() for slot, value in SLOTS.items()}))
 
+def icons_named(s):
+    s["styles"]["classes"]["Account"]["icon"] = "usr"
+    s["styles"]["classes"]["CustomerAccount"]["icon"] = "none"
+    s["styles"]["classes"]["TierOneCustomer"] = {"icon": "mdi:user"}
+    s["styles"]["classes"]["VendorAccount"] = {"icon": "person"}
+    s["styles"]["rules"][0]["apply"]["icon"] = "spaceship"
+warns("icons that are not in the set", icons_named,
+      ("UNKNOWN_ICON", "/styles/classes/Account/icon"), ("UNKNOWN_ICON", "/styles/classes/TierOneCustomer/icon"),
+      ("UNKNOWN_ICON", "/styles/classes/VendorAccount/icon"),
+      ("UNKNOWN_ICON", "/styles/rules/0/apply/icon"))
+warns("a colour with the icon none is a hue only",
+      lambda s: s["styles"]["classes"].update(VendorAccount={"color": "#112233", "icon": "none"}),
+      ("HUE_ONLY_ENCODING", "/styles/classes/VendorAccount"))
+cases.append({"name": "icon names", "op": "iconNames", "input": {}, "expect": {"/ok/0": "account"}})
+
 IGNORED = "SETTING_WITHOUT_EFFECT"
 
 def ignored_settings(s):
@@ -495,6 +510,44 @@ resolve("class summary level, grid layout, numeric caption",
                         {"id": "c1", "label": "A", "class": "Account", "attributes": {"count": 1e21}},
                         {"id": "c3", "label": "C", "class": "Account", "attributes": {"count": 42.0}}],
               "edges": [], "meta": {"abstractionLevel": "classSummary"}})
+# Icons (CGV-FR-11). The spec's come first, also from a superclass; then the class's own name; then a superclass's.
+def icon_class(iri, label=None):
+    return {"iri": iri, **({"label": label} if label else {})}
+ICON_ONTOLOGY = {
+    "ref": TAXONOMY["ref"],
+    "classes": [icon_class("urn:x#Party"), icon_class("urn:x#Company"), icon_class("urn:x#C7", "Kunde"),
+                icon_class("urn:x#SupportTicket"), icon_class("urn:x#TicketStatus", "Ticket status"),
+                icon_class("urn:x#Vessel"), icon_class("urn:x#Tanker"), icon_class("urn:x#Barge")],
+    "subClassEdges": [{"subClass": "urn:x#Company", "superClass": "urn:x#Party"},
+                      {"subClass": "urn:x#C7", "superClass": "urn:x#Party"},
+                      {"subClass": "urn:x#Tanker", "superClass": "urn:x#Vessel"},
+                      {"subClass": "urn:x#Barge", "superClass": "urn:x#Tanker"}],
+    # What a class has does not say what it is (CGV-CC-8).
+    "properties": [{"iri": "urn:x#email", "label": "Email", "kind": "datatype", "domain": ["urn:x#TicketStatus"], "range": []}],
+}
+ICON_VIEW = {"nodes": [{"id": c["iri"][6:], "label": c["iri"][6:], "class": c["iri"], "attributes": {"urn:x#email": "bank"}}
+                       for c in ICON_ONTOLOGY["classes"]] + [{"id": "Stray", "label": "Bank", "class": "urn:x#Bank"}],
+             "edges": []}
+def icon_spec(classes, rules=()):
+    return {"specVersion": "1.0", "id": "icons", "ontologyRef": TAXONOMY["ref"],
+            "styles": {"classes": classes, "rules": list(rules)}, "layout": {"algorithm": "grid"}}
+def icons_are(**icons):
+    return {f"/ok/nodes/{node}/icon": icon for node, icon in icons.items()}
+resolve("icons by the names of the classes",
+        icons_are(Party="user", Company="building", C7="user", SupportTicket="ticket", TicketStatus=None, Vessel="ship",
+                  Tanker="ship", Barge="ship", Stray=None),
+        spec=icon_spec({}), view=ICON_VIEW, ontology=ICON_ONTOLOGY)
+resolve("icons from a spec win over the automatic ones, also from a superclass",
+        icons_are(Party="globe", Company="globe", C7="bank", Vessel=None, Tanker=None, Barge="truck", SupportTicket=None,
+                  TicketStatus="warning")
+        | {"/ok/legend/classes/0/icon": "truck", "/ok/legend/rules/0/icon": "warning", "/ok/legend/rules/1/icon": None},
+        spec=icon_spec({"urn:x#Party": {"icon": "globe"}, "urn:x#C7": {"icon": "bank"}, "urn:x#Vessel": {"icon": "none"},
+                        "urn:x#Barge": {"icon": "truck"}, "urn:x#Company": {"icon": ""}},
+                       [{"id": "plain", "label": "Plain", "scope": "node", "class": "urn:x#SupportTicket",
+                         "when": {"property": "urn:x#email", "op": "=", "value": "bank"}, "apply": {"icon": "none"}},
+                        {"id": "marked", "label": "Marked", "scope": "node", "class": "urn:x#TicketStatus",
+                         "when": {"property": "urn:x#email", "op": "=", "value": "bank"}, "apply": {"icon": "warning"}}]),
+        view=ICON_VIEW, ontology=ICON_ONTOLOGY)
 resolve("unknown theme is an error", {"/error": "unknown theme \"sepia\""}, theme="sepia")
 
 # The legend: what is on screen, with each class's and relationship's look before any rule.

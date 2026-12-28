@@ -7,6 +7,8 @@ import type { CSSProperties, ReactNode } from "react";
 
 import type { ResolvedGraph } from "./graph.js";
 import { CHROME } from "./chrome.js";
+import { inkOn } from "./color.js";
+import { ICONS } from "./icons.js";
 import { countText, legendRows } from "./legend.js";
 
 export interface GraphLegendProps {
@@ -26,11 +28,17 @@ const SHAPE_PATHS: Record<NodeShape, string> = {
   triangle: "M8 1.5l6.9 12h-13.8Z",
 };
 
-/** A class's shape and colours, as the canvas draws them. */
-export function ShapeSwatch({ shape, color, borderColor, opacity }: { shape: NodeShape; color: string; borderColor: string; opacity: number }) {
+/** A class's shape, colours and icon, as the canvas draws them. With an icon it is larger, to be read. */
+export function ShapeSwatch({ shape, color, borderColor, opacity, icon }: { shape: NodeShape; color: string; borderColor: string; opacity: number; icon?: string | null }) {
+  const drawing = icon && Object.hasOwn(ICONS, icon) ? ICONS[icon] : undefined;
+  const size = drawing ? 24 : 16;
+  const place = shape === "triangle" ? "translate(5 6.5) scale(0.25)" : "translate(3.5 3.5) scale(0.375)";
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden style={{ flex: "none" }}>
-      <path d={SHAPE_PATHS[shape] ?? SHAPE_PATHS.circle} fill={color} stroke={borderColor} strokeWidth="1.5" opacity={opacity} />
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden style={{ flex: "none" }}>
+      <g opacity={opacity}>
+        <path d={SHAPE_PATHS[shape] ?? SHAPE_PATHS.circle} fill={color} stroke={borderColor} strokeWidth={drawing ? 1 : 1.5} />
+        {drawing && <path d={drawing} transform={place} fill="none" stroke={inkOn(color)} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />}
+      </g>
     </svg>
   );
 }
@@ -78,7 +86,7 @@ export function GraphLegend({ graph, ontology = null, className, style }: GraphL
         <Section heading="Classes">
           {rows.classes.map((c) => (
             <Row key={c.iri} title={c.iri} count={countText(c)}
-              swatch={<ShapeSwatch shape={c.shape} color={c.color} borderColor={c.borderColor} opacity={c.opacity} />}>
+              swatch={<ShapeSwatch shape={c.shape} color={c.color} borderColor={c.borderColor} opacity={c.opacity} icon={c.icon} />}>
               {c.label}
               {c.proposed && ` (proposed, ${Math.round(c.confidence * 100)}%)`}
             </Row>
@@ -108,7 +116,7 @@ export function GraphLegend({ graph, ontology = null, className, style }: GraphL
               swatch={
                 r.scope === "edge"
                   ? <LineSwatch color={r.color ?? "currentColor"} width={2} lineStyle="solid" opacity={r.color ? 1 : 0.4} />
-                  : <ShapeSwatch shape="circle" color={r.color ?? "transparent"} borderColor={r.color ?? "currentColor"} opacity={1} />
+                  : <ShapeSwatch shape="circle" color={r.color ?? "transparent"} borderColor={r.color ?? "currentColor"} opacity={1} icon={r.icon} />
               }>
               {r.label}
             </Row>

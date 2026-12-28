@@ -18,6 +18,14 @@ export function paintColor(color: string, opacity: number): string {
   return `rgba(${channel(0)},${channel(2)},${channel(4)},${a})`;
 }
 
+/** Black or white, whichever stands out more from a resolved colour. The node program does the same. */
+export function inkOn(color: string): string {
+  if (!HEX.test(color)) return "currentColor";
+  const hex = color.length === 4 ? [...color.slice(1)].map((c) => c + c).join("") : color.slice(1);
+  const [r, g, b] = [0, 2, 4].map((at) => (parseInt(hex.slice(at, at + 2), 16) / 255) ** 2.2) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff";
+}
+
 /** A colour from `paintColor`, at a fraction of the opacity it already has. */
 export function fadeColor(painted: string, amount: number): string {
   const parts = PREMULTIPLIED.exec(painted);

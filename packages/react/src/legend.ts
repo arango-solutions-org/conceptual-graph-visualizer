@@ -9,6 +9,8 @@ export interface LegendClassRow {
   color: string;
   borderColor: string;
   shape: NodeShape;
+  /** Null for a class without one. */
+  icon: string | null;
   opacity: number;
   /** The class, or a subclass link above it, is a proposal and not yet settled. */
   proposed: boolean;
@@ -35,6 +37,8 @@ export interface LegendRuleRow {
   scope: "node" | "edge";
   count: number;
   color: string | null;
+  /** Null for a rule that gives none. */
+  icon: string | null;
 }
 
 export interface LegendRows {
@@ -62,6 +66,7 @@ export function legendRows(legend: ResolvedLegend, ontology?: OntologyModel | nu
       color: c.color,
       borderColor: c.borderColor,
       shape: c.shape,
+      icon: c.icon ?? null,
       opacity: c.opacity,
       proposed: c.isProposed,
       confidence: c.confidence,
@@ -86,6 +91,7 @@ export function legendRows(legend: ResolvedLegend, ontology?: OntologyModel | nu
       scope: r.scope,
       count: r.count,
       color: r.color ?? null,
+      icon: r.icon ?? null,
     })),
   };
 }

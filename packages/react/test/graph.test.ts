@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { resolveVisualState, type DisplaySpec } from "@cgv/core";
+import { iconNames, resolveVisualState, type DisplaySpec } from "@cgv/core";
 
 import { paintColor } from "../src/color.js";
 import { buildGraph, paintGraph, SHAPES, syncGraph, type CanvasGraph } from "../src/graph.js";
+import { ICONS, ICON_NAMES } from "../src/icons.js";
 import { conformance, ID, resolve, withHidden } from "./fixtures.js";
 
 const positions = (graph: CanvasGraph) => graph.mapNodes((id, a) => [id, a.x, a.y]);
@@ -35,6 +36,7 @@ test("every node and edge is drawn exactly as the core resolved it", () => {
       );
       assert.equal(got.color, paintColor(want.color, want.opacity), id);
       assert.equal(got.borderColor, paintColor(want.borderColor, want.opacity), id);
+      assert.equal(ICON_NAMES[got.icon], want.icon, id);
       assert.equal(got.type, "shape");
     }
     assert.equal(graph.size, Object.keys(state.edges).length);
@@ -50,6 +52,20 @@ test("every node and edge is drawn exactly as the core resolved it", () => {
     session.close();
   }
 });
+
+test("there is a drawing for every icon name of the core, and no other", () => {
+  assert.deepEqual([...ICON_NAMES].sort(), iconNames().sort());
+  // A browser draws a path up to its first mistake, without a word.
+  for (const [name, drawing] of Object.entries(ICONS)) assert.equal(readable(drawing), drawing.length, `${name}: ${drawing}`);
+});
+
+/** How far a browser can read a path that starts from a place of its own. */
+function readable(path: string): number {
+  const number = String.raw`[\s,]*-?(?:\d*\.\d+|\d+)`;
+  const sets: Record<string, string> = { m: number.repeat(2), l: number.repeat(2), t: number.repeat(2), h: number, v: number, c: number.repeat(6), s: number.repeat(4), q: number.repeat(4), a: `${number.repeat(3)}${String.raw`[\s,]*[01]`.repeat(2)}${number.repeat(2)}` };
+  const step = Object.entries(sets).map(([letter, set]) => `[${letter}${letter.toUpperCase()}](?:${set})+`).join("|");
+  return new RegExp(`^(?=M)(?:\\s*(?:${step}|[zZ]))+`).exec(path)?.[0].length ?? 0;
+}
 
 test("a node a rule hid is hidden, and so is an edge that touches it", () => {
   const { resolved, session } = resolve(withHidden);

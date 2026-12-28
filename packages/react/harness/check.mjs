@@ -260,6 +260,15 @@ for (const which of ["worker", "allowed"]) {
   const moves = (before, after) =>
     Object.entries(after).filter(([id]) => before[id]).map(([id, [x, y]]) => Math.hypot(x - before[id][0], y - before[id][1]));
   const button = (name) => page.getByRole("button", { name, exact: true });
+  /** After `ms`, waits until no node moves on screen any more, however slow the machine is. */
+  const stands = async (ms) => {
+    await page.waitForTimeout(ms);
+    const places = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(JSON.stringify(window.__cgvArena.ids().map((id) => window.__cgvArena.screen(id))))))));
+    for (let before = "", now = await places(), left = 50; now !== before && left > 0; left--) {
+      await page.waitForTimeout(200);
+      [before, now] = [now, await places()];
+    }
+  };
 
   await page.waitForFunction(() => window.__cgvArena?.nodes > 1, null, { timeout: 15000 });
   const early = atRest((await arena()).positions);
@@ -309,6 +318,24 @@ for (const which of ["worker", "allowed"]) {
   console.log(`info  ${where}: after the expand, nodes already shown moved at most ${Math.max(...shift).toFixed(1)} (median ${shift.sort((a, b) => a - b)[Math.floor(shift.length / 2)].toFixed(1)}); the layout spans ${span.toFixed(0)}`);
   check(expanded.canUndo && !expanded.canRedo, `${where}: the expand can be undone`);
   await shot(page, `7-arena-${which}-expanded`);
+
+  // The middle of a node is one plain colour, unless an icon is on it.
+  const inkOf = (id) => page.evaluate((id) => {
+    const canvas = document.querySelector("canvas.sigma-nodes");
+    const box = canvas.getBoundingClientRect();
+    const at = window.__cgvArena.screen(id);
+    const copy = document.createElement("canvas");
+    copy.width = copy.height = 13;
+    const scale = canvas.width / box.width;
+    const context = copy.getContext("2d");
+    context.drawImage(canvas, (at.x - box.left) * scale - 6, (at.y - box.top) * scale - 6, 13, 13, 0, 0, 13, 13);
+    const seen = new Map();
+    const data = context.getImageData(0, 0, 13, 13).data;
+    for (let i = 0; i < data.length; i += 4) seen.set(data.slice(i, i + 4).join(), (seen.get(data.slice(i, i + 4).join()) ?? 0) + 1);
+    return 1 - Math.max(...seen.values()) / 169;
+  }, id);
+  const inks = [await inkOf(target), await inkOf(ids.find((id) => /bank/i.test(id)) ?? ids[0])];
+  check(inks.every((ink) => ink > 0.5), `${where}: a person and a bank have an icon (${inks.map((ink) => Math.round(ink * 100)).join("% and ")}% of the middle is not the plain colour)`);
 
   // A tap on a node fades the rest only while the finger is down.
   const canvasShot = async () => (await page.locator("main").screenshot()).toString("base64");
@@ -555,8 +582,8 @@ for (const which of ["worker", "allowed"]) {
   check(same(offered, inToolbar) && ticked === (await page.locator(`.toolbar select option[value="${wasLayout}"]`).innerText()) && nowLayout === "grid", `${where}: the canvas menu offers the toolbar's layouts, ticks the one in use (${ticked}), and applies another`);
   await button("Undo").click();
   await page.waitForFunction((name) => document.querySelector(".toolbar select").value === name, wasLayout, { timeout: 5000 }).catch(() => {});
-  await page.waitForTimeout(700);
   await rest();
+  await stands(700);
   check((await layoutNow()) === wasLayout, `${where}: a layout chosen from the menu is undone`);
   await page.mouse.click(corner.x, corner.y, { button: "right" });
   await page.mouse.click(stage.x + 5, stage.y + 5);
@@ -793,26 +820,27 @@ for (const which of ["worker", "allowed"]) {
   const panel = page.getByLabel("Edge", { exact: true });
   check((await arena()).selectedEdge === onLine.id && (await arena()).selected.length === 0, `${where}: a click beside an edge selects it (${onLine.id}, ${onLine.room.toFixed(0)} px of room)`);
   // However small the graph is drawn, the selected edge stands out, and it does not swell with the zoom.
+  // Measured over 30 px: the line's middle is at least 26 px from a node's.
   const lineWidth = () => page.evaluate(({ at, id, source, target }) => {
     const layer = document.querySelector("canvas.sigma-edges");
     const box = layer.getBoundingClientRect();
     const middle = window.__cgvArena.edgeMiddle(id) ?? at;
     const scale = layer.width / box.width;
-    const copy = Object.assign(document.createElement("canvas"), { width: 60 * scale, height: 60 * scale });
+    const copy = Object.assign(document.createElement("canvas"), { width: 30 * scale, height: 30 * scale });
     const context = copy.getContext("2d");
-    context.drawImage(layer, (middle.x - box.left - 30) * scale, (middle.y - box.top - 30) * scale, 60 * scale, 60 * scale, 0, 0, 60 * scale, 60 * scale);
+    context.drawImage(layer, (middle.x - box.left - 15) * scale, (middle.y - box.top - 15) * scale, 30 * scale, 30 * scale, 0, 0, 30 * scale, 30 * scale);
     const { data } = context.getImageData(0, 0, copy.width, copy.height);
     let own = 0;
     // The selection's colour in dark or light: lime or teal. No other line in the demo has either.
     for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 60 && ((data[i] > 170 && data[i + 1] > 230 && data[i + 2] < 180) || (data[i] < 20 && data[i + 1] > 75 && data[i + 1] < 100 && data[i + 2] > 95 && data[i + 2] < 125))) own++;
     const [from, to] = [window.__cgvArena.screen(source), window.__cgvArena.screen(target)];
     const [dx, dy] = [Math.abs(to.x - from.x), Math.abs(to.y - from.y)];
-    return ((own / scale ** 2) * Math.max(dx, dy)) / Math.hypot(dx, dy) / 60;
+    return ((own / scale ** 2) * Math.max(dx, dy)) / Math.hypot(dx, dy) / 30;
   }, onLine);
   const far = await lineWidth();
   await page.mouse.move(onLine.at.x, onLine.at.y);
   await page.mouse.wheel(0, -400);
-  await page.waitForTimeout(500);
+  await stands(500);
   const near = await lineWidth();
   await button("Fit to screen").click();
   await page.waitForTimeout(300);

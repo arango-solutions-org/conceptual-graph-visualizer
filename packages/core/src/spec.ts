@@ -197,6 +197,8 @@ export interface ResolvedLegend {
     count: number;
     /** The colour the rule sets or mixes in, when it changes colour. */
     color?: string;
+    /** The icon the rule gives, when it gives one. */
+    icon?: string;
   }>;
 }
 

@@ -189,7 +189,7 @@
       "properties": {
         "color": { "type": "string" },
         "borderColor": { "type": "string" },
-        "icon": { "type": "string" },
+        "icon": { "type": "string", "description": "A name from the icon set, or \"none\". Without one, a class gets the icon that its name calls for." },
         "shape": { "type": "string", "enum": ["circle", "square", "diamond", "hexagon", "triangle"] },
         "size": { "type": "number", "exclusiveMinimum": 0 },
         "labelAttribute": { "type": "string" },
@@ -237,7 +237,7 @@
           "properties": {
             "color": { "type": "string" },
             "borderColor": { "type": "string" },
-            "icon": { "type": "string" },
+            "icon": { "type": "string", "description": "A name from the icon set, or \"none\". Without one, a class gets the icon that its name calls for." },
             "shape": { "type": "string", "enum": ["circle", "square", "diamond", "hexagon", "triangle"] },
             "size": { "type": "number", "exclusiveMinimum": 0 },
             "width": { "type": "number", "exclusiveMinimum": 0 },

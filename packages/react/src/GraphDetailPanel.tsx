@@ -106,7 +106,7 @@ function swatchOf(graph: ResolvedGraph | null | undefined, id: string): ReactNod
   const row = graph?.order.nodeOrder.findIndex((input) => graph.view.nodes[input]!.id === id) ?? -1;
   if (!graph || row < 0) return null;
   const { strings, nodes } = graph.columns;
-  return <ShapeSwatch shape={strings[nodes.shape[row]!] as NodeShape} color={strings[nodes.color[row]!]!} borderColor={strings[nodes.borderColor[row]!]!} opacity={1} />;
+  return <ShapeSwatch shape={strings[nodes.shape[row]!] as NodeShape} color={strings[nodes.color[row]!]!} borderColor={strings[nodes.borderColor[row]!]!} icon={strings[nodes.icon[row]!] ?? null} opacity={1} />;
 }
 
 const HEADING: CSSProperties = { ...SMALL, margin: "16px 0 4px", fontWeight: 500 };

@@ -7,6 +7,7 @@ import {
   classSummary,
   computeDeterministicLayout,
   computeTreeColorsPalette,
+  iconNames,
   fabricRelations,
   findRootClass,
   identityKeys,
@@ -71,6 +72,7 @@ const typed: Record<string, (input: Case["input"]) => unknown> = {
   widenFabricQuery: (i) => widenFabricQuery(i.ontology, i.sparql, i.catalog),
   fabricRelations: (i) => fabricRelations(i.ontology, i.catalog),
   projectSparqlResult: ({ ontology, result, ...options }) => projectSparqlResult(ontology, result, options),
+  iconNames: () => iconNames(),
   treeColorsPalette: (i) => Object.fromEntries(computeTreeColorsPalette(i.ontology, i.theme)),
 };
 

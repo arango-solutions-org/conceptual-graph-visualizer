@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { GraphLegend } from "../src/GraphLegend.js";
+import { GraphLegend, ShapeSwatch } from "../src/GraphLegend.js";
+import { ICONS } from "../src/icons.js";
 import { countText, legendRows } from "../src/legend.js";
 import { conformance, resolve, withHidden } from "./fixtures.js";
 
@@ -24,6 +25,23 @@ test("the legend lists the classes on screen with the core's look and the ontolo
   assert.equal(rows.noClass, null);
   assert.deepEqual(rows.relationships.map((r) => [r.property, r.label, r.width]), [["transfersTo", "Transfers To", 2.5]]);
   assert.deepEqual(rows.rules.map((r) => [r.id, r.label, r.count]), [["high-risk-modulate", "High Risk Modulation", 1]]);
+});
+
+test("a class's icon is in its swatch, and a name that the set lacks is not", () => {
+  const swatch = (icon: string | null) => renderToStaticMarkup(<ShapeSwatch shape="circle" color="#ffffff" borderColor="#000000" opacity={1} icon={icon} />);
+  assert.ok(swatch("bank").includes(ICONS.bank!));
+  assert.ok(swatch("bank").includes('stroke="#000000" stroke-width="2"'));
+  for (const name of ["spaceship", "constructor", "__proto__"]) assert.equal(swatch(name), swatch(null), name);
+});
+
+test("a rule's icon is in its swatch", () => {
+  const { resolved, session } = resolve(conformance);
+  session.close();
+  const { legend } = resolved.columns;
+  const marked = { ...legend, rules: [{ id: "late", label: "Late", scope: "node" as const, count: 1, icon: "warning" }] };
+  assert.deepEqual(legendRows(marked).rules.map((r) => r.icon), ["warning"]);
+  const html = renderToStaticMarkup(<GraphLegend graph={{ ...resolved, columns: { ...resolved.columns, legend: marked } }} />);
+  assert.ok(html.includes(ICONS.warning!));
 });
 
 test("without an ontology the legend shows IRIs", () => {
