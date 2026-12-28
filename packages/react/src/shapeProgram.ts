@@ -38,6 +38,7 @@ attribute float a_angle;
 uniform mat3 u_matrix;
 uniform float u_sizeRatio;
 uniform float u_correctionRatio;
+uniform float u_cameraAngle;
 
 varying vec4 v_color;
 varying vec4 v_borderColor;
@@ -54,7 +55,10 @@ void main() {
   float size = a_size * u_correctionRatio / u_sizeRatio * 4.0;
   // The ring is at least a few pixels wide, so a small node needs room in pixels too.
   vec2 diffVector = (size * ${REACH.toFixed(2)} + 16.0 * u_correctionRatio) * vec2(cos(a_angle), sin(a_angle));
-  vec2 position = a_position + diffVector;
+  // Two fingers can turn the view. A node turns about its place, and stays upright.
+  float c = cos(u_cameraAngle);
+  float s = sin(u_cameraAngle);
+  vec2 position = a_position + mat2(c, s, -s, c) * diffVector;
   gl_Position = vec4((u_matrix * vec3(position, 1)).xy, 0, 1);
 
   v_diffVector = diffVector;
@@ -161,7 +165,7 @@ void main(void) {
 `;
 
 const { UNSIGNED_BYTE, FLOAT } = WebGLRenderingContext;
-const UNIFORMS = ["u_sizeRatio", "u_correctionRatio", "u_matrix", "u_icons"] as const;
+const UNIFORMS = ["u_sizeRatio", "u_correctionRatio", "u_matrix", "u_cameraAngle", "u_icons"] as const;
 type Uniform = (typeof UNIFORMS)[number];
 
 type ShapeNodeData = NodeDisplayData & { borderColor?: string; ringColor?: string; pinColor?: string; shape?: number; icon?: number };
@@ -210,7 +214,7 @@ export class NodeShapeProgram extends NodeProgram<Uniform, NodeAttributes, EdgeA
   }
 
   setUniforms(params: RenderParams, { gl, uniformLocations }: ProgramInfo): void {
-    const { u_sizeRatio, u_correctionRatio, u_matrix, u_icons } = uniformLocations;
+    const { u_sizeRatio, u_correctionRatio, u_matrix, u_cameraAngle, u_icons } = uniformLocations;
     // Not there when picking, which draws no icon.
     if (u_icons) {
       gl.activeTexture(gl.TEXTURE0);
@@ -220,6 +224,7 @@ export class NodeShapeProgram extends NodeProgram<Uniform, NodeAttributes, EdgeA
     }
     gl.uniform1f(u_correctionRatio!, params.correctionRatio);
     gl.uniform1f(u_sizeRatio!, params.sizeRatio);
+    gl.uniform1f(u_cameraAngle!, params.cameraAngle);
     gl.uniformMatrix3fv(u_matrix!, false, params.matrix);
   }
 

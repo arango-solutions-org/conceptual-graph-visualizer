@@ -820,21 +820,22 @@ for (const which of ["worker", "allowed"]) {
   const panel = page.getByLabel("Edge", { exact: true });
   check((await arena()).selectedEdge === onLine.id && (await arena()).selected.length === 0, `${where}: a click beside an edge selects it (${onLine.id}, ${onLine.room.toFixed(0)} px of room)`);
   // However small the graph is drawn, the selected edge stands out, and it does not swell with the zoom.
+  // Measured over 30 px: the line's middle is at least 26 px from a node's.
   const lineWidth = () => page.evaluate(({ at, id, source, target }) => {
     const layer = document.querySelector("canvas.sigma-edges");
     const box = layer.getBoundingClientRect();
     const middle = window.__cgvArena.edgeMiddle(id) ?? at;
     const scale = layer.width / box.width;
-    const copy = Object.assign(document.createElement("canvas"), { width: 60 * scale, height: 60 * scale });
+    const copy = Object.assign(document.createElement("canvas"), { width: 30 * scale, height: 30 * scale });
     const context = copy.getContext("2d");
-    context.drawImage(layer, (middle.x - box.left - 30) * scale, (middle.y - box.top - 30) * scale, 60 * scale, 60 * scale, 0, 0, 60 * scale, 60 * scale);
+    context.drawImage(layer, (middle.x - box.left - 15) * scale, (middle.y - box.top - 15) * scale, 30 * scale, 30 * scale, 0, 0, 30 * scale, 30 * scale);
     const { data } = context.getImageData(0, 0, copy.width, copy.height);
     let own = 0;
     // The selection's colour in dark or light: lime or teal. No other line in the demo has either.
     for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 60 && ((data[i] > 170 && data[i + 1] > 230 && data[i + 2] < 180) || (data[i] < 20 && data[i + 1] > 75 && data[i + 1] < 100 && data[i + 2] > 95 && data[i + 2] < 125))) own++;
     const [from, to] = [window.__cgvArena.screen(source), window.__cgvArena.screen(target)];
     const [dx, dy] = [Math.abs(to.x - from.x), Math.abs(to.y - from.y)];
-    return ((own / scale ** 2) * Math.max(dx, dy)) / Math.hypot(dx, dy) / 60;
+    return ((own / scale ** 2) * Math.max(dx, dy)) / Math.hypot(dx, dy) / 30;
   }, onLine);
   const far = await lineWidth();
   await page.mouse.move(onLine.at.x, onLine.at.y);

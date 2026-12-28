@@ -30,7 +30,7 @@ const SHAPE_PATHS: Record<NodeShape, string> = {
 
 /** A class's shape, colours and icon, as the canvas draws them. With an icon it is larger, to be read. */
 export function ShapeSwatch({ shape, color, borderColor, opacity, icon }: { shape: NodeShape; color: string; borderColor: string; opacity: number; icon?: string | null }) {
-  const drawing = icon ? ICONS[icon] : undefined;
+  const drawing = icon && Object.hasOwn(ICONS, icon) ? ICONS[icon] : undefined;
   const size = drawing ? 24 : 16;
   const place = shape === "triangle" ? "translate(5 6.5) scale(0.25)" : "translate(3.5 3.5) scale(0.375)";
   return (

@@ -19177,6 +19177,9 @@
       },
       "urn:x#Barge": {
        "icon": "truck"
+      },
+      "urn:x#Company": {
+       "icon": ""
       }
      },
      "rules": [

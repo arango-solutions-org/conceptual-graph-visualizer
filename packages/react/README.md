@@ -254,7 +254,7 @@ without a build step.
 
 ### Icons
 
-A class gets the icon that its name asks for: "Bank Account" gets `account`. Set another in the
+A class gets the icon that its name asks for: "Customer Account" gets `account`. Set another in the
 display spec, for a class and its subclasses or in a rule, or `"none"` for the plain shape:
 
 ```json

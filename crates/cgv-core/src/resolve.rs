@@ -636,7 +636,11 @@ fn inherited_style(chain: &[String], classes: Option<&BTreeMap<String, ClassStyl
         macro_rules! take {
             ($($field:ident),*) => { $( if style.$field.is_some() { merged.$field = style.$field.clone(); } )* };
         }
-        take!(color, border_color, icon, shape, size, label_attribute, label_missing, hover_info_attributes, opacity);
+        // An empty icon sets none, and leaves the one from above.
+        if filled(&style.icon).is_some() {
+            merged.icon = style.icon.clone();
+        }
+        take!(color, border_color, shape, size, label_attribute, label_missing, hover_info_attributes, opacity);
     }
     merged
 }
@@ -873,6 +877,8 @@ pub fn resolve_rows(
     let node_rules: Vec<&Rule> = rules.iter().copied().filter(|r| r.scope == "node").collect();
     let edge_rules: Vec<&Rule> = rules.iter().copied().filter(|r| r.scope == "edge").collect();
 
+    // Classes share their superclasses; look at each name once.
+    let mut icon_of: BTreeMap<&str, Option<&'static str>> = BTreeMap::new();
     // Many nodes assert the same classes; work out each distinct set's look once.
     let bases: Vec<Base> = prepared
         .resolutions
@@ -918,8 +924,12 @@ pub fn resolve_rows(
                     }
                     let icon = match filled(&inherited.icon) {
                         Some(icon) => Some(icon).filter(|i| *i != icons::NONE),
-                        None => (resolution.chain.iter().filter_map(|iri| index.class(iri)))
-                            .find_map(|class| icons::for_class(class.label.as_deref().unwrap_or(""), &class.iri)),
+                        None => resolution.chain.iter().find_map(|iri| {
+                            *icon_of.entry(iri).or_insert_with(|| {
+                                let class = index.class(iri)?;
+                                icons::for_class(class.label.as_deref().unwrap_or(""), &class.iri)
+                            })
+                        }),
                     };
                     base.icon = icon.map(|i| strings.id(i));
                     if let Some(s) = inherited.size {

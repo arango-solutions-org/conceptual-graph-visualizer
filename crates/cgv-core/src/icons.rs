@@ -18,7 +18,10 @@ pub const NONE: &str = "none";
 /// Each icon, and the names of things it stands for: singular, in lower case, several words at
 /// most. A word that says too little even on its own is not here: a "plant" is a factory or a leaf.
 const ICONS: &[(&str, &[&str])] = &[
-    ("account", &["account", "user account", "customer account", "login", "profile"]),
+    (
+        "account",
+        &["account", "user account", "customer account", "login", "profile", "user profile", "customer profile"],
+    ),
     ("alert", &["alert", "notification", "alarm", "reminder"]),
     ("animal", &["animal", "pet", "dog", "cat"]),
     (
@@ -120,7 +123,10 @@ const ICONS: &[(&str, &[&str])] = &[
             "academic degree",
         ],
     ),
-    ("employee", &["employee", "worker", "staff member", "badge", "identity card", "passport", "identity"]),
+    (
+        "employee",
+        &["employee", "worker", "staff member", "badge", "identity card", "passport", "identity", "factory worker"],
+    ),
     ("energy", &["energy", "electricity", "power", "power station", "electric power"]),
     ("factory", &["factory", "manufacturer", "producer", "supplier", "power plant", "manufacturing plant"]),
     ("flag", &["flag", "milestone"]),
@@ -271,6 +277,9 @@ const ICONS: &[(&str, &[&str])] = &[
             "citizen",
             "passenger",
             "party",
+            "account holder",
+            "policy holder",
+            "card holder",
         ],
     ),
     ("video", &["video", "film", "movie", "episode"]),
@@ -343,9 +352,11 @@ const ALONE: &[&str] = &[
     "function",
     "group",
     "guide",
+    "holder",
     "host",
     "house",
     "identity",
+    "image",
     "issue",
     "item",
     "job",
@@ -367,6 +378,7 @@ const ALONE: &[&str] = &[
     "power",
     "processor",
     "producer",
+    "profile",
     "promotion",
     "review",
     "sample",
@@ -381,6 +393,8 @@ const ALONE: &[&str] = &[
     "treatment",
     "tree",
     "vessel",
+    "warehouse",
+    "worker",
     "zone",
 ];
 
@@ -446,7 +460,9 @@ fn words(name: &str) -> Vec<String> {
         let before = i.checked_sub(1).map(|j| letters[j]);
         let starts = c.is_uppercase()
             && (before.is_some_and(char::is_lowercase)
-                || (before.is_some_and(char::is_uppercase) && letters.get(i + 1).is_some_and(|n| n.is_lowercase())));
+                || (before.is_some_and(char::is_uppercase)
+                    && letters.get(i + 1).is_some_and(|n| n.is_lowercase())
+                    && !is_plural_of_capitals(&letters[i + 1..])));
         if (starts || !c.is_alphabetic()) && !word.is_empty() {
             words.push(std::mem::take(&mut word));
         }
@@ -458,6 +474,11 @@ fn words(name: &str) -> Vec<String> {
         words.push(word);
     }
     words
+}
+
+/// Whether what follows a capital is the "s" of "KPIs", and not the start of a word.
+fn is_plural_of_capitals(after: &[char]) -> bool {
+    after.first() == Some(&'s') && !after.get(1).is_some_and(|c| c.is_lowercase())
 }
 
 /// The words as one phrase, the last one in the singular, if that is a word of the table.
@@ -499,6 +520,13 @@ mod tests {
             ("support_tickets", Some("ticket")),
             ("NPSSurvey2", Some("survey")),
             ("Companies", Some("building")),
+            ("KPIs", Some("chart")),
+            ("SKUs", Some("package")),
+            ("APIsInUse", None),
+            ("RiskProfile", None),
+            ("Customer profile", Some("account")),
+            ("Data Warehouse", None),
+            ("Docker Image", None),
             ("Boxes", None),
             ("Head of Department", None),
             ("Point of interest", Some("location")),

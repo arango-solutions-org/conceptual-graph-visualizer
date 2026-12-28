@@ -31,7 +31,7 @@ test("a class's icon is in its swatch, and a name that the set lacks is not", ()
   const swatch = (icon: string | null) => renderToStaticMarkup(<ShapeSwatch shape="circle" color="#ffffff" borderColor="#000000" opacity={1} icon={icon} />);
   assert.ok(swatch("bank").includes(ICONS.bank!));
   assert.ok(swatch("bank").includes('stroke="#000000" stroke-width="2"'));
-  assert.equal(swatch("spaceship"), swatch(null));
+  for (const name of ["spaceship", "constructor", "__proto__"]) assert.equal(swatch(name), swatch(null), name);
 });
 
 test("a rule's icon is in its swatch", () => {

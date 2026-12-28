@@ -542,7 +542,7 @@ resolve("icons from a spec win over the automatic ones, also from a superclass",
                   TicketStatus="warning")
         | {"/ok/legend/classes/0/icon": "truck", "/ok/legend/rules/0/icon": "warning", "/ok/legend/rules/1/icon": None},
         spec=icon_spec({"urn:x#Party": {"icon": "globe"}, "urn:x#C7": {"icon": "bank"}, "urn:x#Vessel": {"icon": "none"},
-                        "urn:x#Barge": {"icon": "truck"}},
+                        "urn:x#Barge": {"icon": "truck"}, "urn:x#Company": {"icon": ""}},
                        [{"id": "plain", "label": "Plain", "scope": "node", "class": "urn:x#SupportTicket",
                          "when": {"property": "urn:x#email", "op": "=", "value": "bank"}, "apply": {"icon": "none"}},
                         {"id": "marked", "label": "Marked", "scope": "node", "class": "urn:x#TicketStatus",
