@@ -48,6 +48,9 @@ view = backend.load_subgraph(bank, LoadRequest(limit=200))
   `ArangoSource(..., requests=...)`. The service allows 100 calls a minute by default
   (`COMPUTE_RATE_LIMIT_PER_MINUTE`), for all requests of one session together. Raise that with it: a
   request that the service refuses shows nothing.
+- One query gives at most 10,000 rows. If the relationships of what is shown, or a property with
+  several values, have more, the rest is left out and the reason is "row limit". A higher `limit`
+  does not bring it. Load fewer nodes, or expand one.
 - What the source cannot be asked about, such as a class without a collection or a relationship
   that is not stored as edges, is listed in `report.unavailable`, and `meta.partial` is true.
 - The tenant is `SourceRef.tenantId`. It goes into the ids and to the service.

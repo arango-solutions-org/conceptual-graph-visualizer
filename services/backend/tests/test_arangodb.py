@@ -466,6 +466,115 @@ def test_which_limit_was_reached(monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(both.nodes) == 2 and left_out(both)[0] == "request limit"
 
 
+def fan(text: str, names: list[str]) -> Rows:
+    """One C0 that is linked to 40 C1s, and nothing else."""
+    ends: list[dict[str, str]] = []
+    if link := re.search(rf"\?(\w+) <{NS}r(\d)> \?(\w+)", text):
+        if link[2] == "0":
+            ends = [{link[1]: "K-0", link[3]: f"Y-{i:02}"} for i in range(40)]
+    elif a("C0") in text:
+        ends = [{names[0]: "K-0"}]
+    elif a("C1") in text:
+        ends = [{names[0]: f"Y-{i:02}"} for i in range(40)]
+    keys = re.findall(rf"\?(\w+) <{NS}k\d> \?(\w+)", text)
+    rows = [row | {key: row[end] for end, key in keys} for row in ends]
+    for name, wanted in re.findall(r"\?(\w+) IN \((.*?)\)", text):
+        rows = [row for row in rows if row[name] in json.loads(f"[{wanted}]")]
+    return rows
+
+
+@pytest.mark.parametrize(
+    ("limit", "rows", "edges", "reason"),
+    [
+        (100, 40, 40, None),
+        # All nodes are there, and some of their relationships are not.
+        (100, 10, 10, "row limit"),
+        # A higher node limit does not bring the relationships that are missing.
+        (30, 10, 10, "row limit"),
+        (5, 40, 4, "node limit"),
+    ],
+)
+def test_a_load_whose_relationships_are_too_many_says_so(
+    monkeypatch: pytest.MonkeyPatch, limit: int, rows: int, edges: int, reason: str | None
+) -> None:
+    monkeypatch.setattr("cgv_backend.adapters.arangodb.backend.ROWS", rows)
+    view = asking(monkeypatch, 50, fan)[1].load_subgraph(REF, LoadRequest(limit=limit))
+    assert (len(view.nodes), len(view.edges)) == (min(limit, 41), edges)
+    assert left_out(view) == (reason, [])
+
+
+@pytest.mark.parametrize(
+    ("limit", "rows", "neighbours", "reason"),
+    [
+        (40, 40, 40, None),
+        (100, 10, 10, "row limit"),
+        (5, 10, 5, "node limit"),
+        # As many rows as nodes: what stopped here is still the node limit.
+        (10, 10, 10, "node limit"),
+    ],
+)
+def test_an_expansion_says_which_limit_it_reached(
+    monkeypatch: pytest.MonkeyPatch, limit: int, rows: int, neighbours: int, reason: str | None
+) -> None:
+    monkeypatch.setattr("cgv_backend.adapters.arangodb.backend.ROWS", rows)
+    seed = EntityLocator(classIri=NS + "C0", keys={NS + "k0": "K-0"})
+    request = ExpandRequest(seeds=[seed], limit=limit)
+    view = asking(monkeypatch, 50, fan)[1].expand_nodes(REF, request)
+    assert (len(view.nodes), left_out(view)) == (1 + neighbours, (reason, []))
+
+
+def test_more_nodes_than_fit_are_the_node_limit_also_where_the_rows_ran_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("cgv_backend.adapters.arangodb.backend.ROWS", 10)
+
+    # Two hubs at 6 nodes each make 12 rows, more than are taken, and there is room for 6 nodes.
+    def hubs(text: str, names: list[str]) -> Rows:
+        rows = fan(text.replace("K-1", "K-0"), names)
+        other = [{k: v.replace("K-0", "K-1") for k, v in row.items()} for row in rows]
+        return rows + [row for row in other if row not in rows]
+
+    seeds = [EntityLocator(classIri=NS + "C0", keys={NS + "k0": key}) for key in ("K-0", "K-1")]
+    request = ExpandRequest(seeds=seeds, limit=6)
+    view = asking(monkeypatch, 50, hubs)[1].expand_nodes(REF, request)
+    assert (len(view.nodes), left_out(view)) == (8, ("node limit", []))
+
+
+def test_rows_given_up_for_a_graph_that_can_be_drawn_are_a_row_limit() -> None:
+    turtle = PREFIXES + ":Hub a owl:Class ; phys:collectionName 'Hub' ; owl:hasKey ( :k ) .\n"
+    turtle += ":k a owl:DatatypeProperty ; rdfs:domain :Hub ; rdfs:range xsd:string .\n"
+    turtle += "".join(
+        f":r{i} a owl:ObjectProperty ; rdfs:domain :Hub ; rdfs:range :Hub ;\n"
+        f"    phys:edgeCollectionName 'r{i}' .\n"
+        for i in range(16)
+    )
+
+    def one(text: str, names: list[str]) -> Rows:
+        link = re.search(rf"\?(\w+) <{NS}r\d+> \?(\w+)", text)
+        keys = {name: key for name, key in re.findall(rf"\?(\w+) <{NS}k> \?(\w+)", text)}
+        if link is None:
+            wanted = re.findall(r'"(\w+)"', text)
+            return [{names[0]: key.lower(), names[1]: key} for key in wanted]
+        near, far = link[1], link[2]
+        return [
+            {near: f"s{i}", keys[near]: f"S{i}", far: f"t{j}", keys[far]: f"T{j}"}
+            for j in range(100)
+            for i in range(100)
+        ]
+
+    # Every query is read in full. Together they have 160,000 edges, and 150,000 are the most.
+    seeds = [EntityLocator(classIri=NS + "Hub", keys={NS + "k": f"S{i}"}) for i in range(100)]
+    request = ExpandRequest(seeds=seeds, limit=2_000, direction="out")
+    view = backend(Source(one), turtle).expand_nodes(REF, request)
+    assert len(view.edges) == 80_000 and left_out(view) == ("row limit", [])
+
+
+def test_the_services_own_cap_is_a_row_limit() -> None:
+    asked = backend(Source(fan, cap=25), LINE)
+    view = asked.load_subgraph(REF, LoadRequest(limit=100))
+    assert len(view.nodes) == 26 and left_out(view)[0] == "row limit"
+
+
 def test_nothing_found_before_the_requests_ran_out_is_not_an_empty_graph(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

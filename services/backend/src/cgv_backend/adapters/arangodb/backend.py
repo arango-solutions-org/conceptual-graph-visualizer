@@ -55,6 +55,10 @@ BATCH_TEXT = 10_000
 # a minute by default. What is then left out counts as cut off.
 REQUESTS = 50
 
+# What cut an answer short, as `meta.truncated` gives it. If there are several, the first is given: a
+# higher node limit does not bring what one of the others kept back.
+REQUEST_LIMIT, ROW_LIMIT, NODE_LIMIT = REASONS = ("request limit", "row limit", "node limit")
+
 
 @dataclass
 class ArangoSource:
@@ -196,13 +200,15 @@ class _Schema:
 @dataclass
 class _Asked:
     """A query, the class or relationship it is about, the most rows to take from it, and those
-    rows once it has been sent."""
+    rows once it has been sent. `reached` is the reason to give if there are more, and `cut` the
+    one there is."""
 
     query: Query
     about: str
     limit: int
+    reached: str
     rows: list[dict[str, Any]] = field(default_factory=list)
-    cut: bool = False
+    cut: str | None = None
 
 
 @dataclass
@@ -255,13 +261,14 @@ class _Gathering:
         return Query(f"q{self._queries}")
 
     @property
-    def cut(self) -> bool:
-        """Whether there is more than was taken."""
-        return self.more or any(asked.cut for asked in self._answered)
+    def cut(self) -> str | None:
+        """Why there is more than was taken, if there is."""
+        found = {asked.cut for asked in self._answered} | ({NODE_LIMIT} if self.more else set())
+        return next((reason for reason in REASONS if reason in found), None)
 
-    def ask(self, query: Query, about: str, limit: int) -> _Asked:
+    def ask(self, query: Query, about: str, limit: int, reached: str = ROW_LIMIT) -> _Asked:
         """Notes a query, to be sent with others."""
-        asked = _Asked(query, about, limit)
+        asked = _Asked(query, about, limit, reached)
         self._waiting.append(asked)
         return asked
 
@@ -290,7 +297,7 @@ class _Gathering:
         left = self.left_ms()
         if self._requests == self._source.requests:
             for asked in batch:
-                asked.cut = True
+                asked.cut = REQUEST_LIMIT
                 self.unasked.add(asked.about)
             return
         self._requests += 1
@@ -316,7 +323,8 @@ class _Gathering:
         answered = out.get("bindings") or []
         for asked in batch:
             rows = [row for row in answered if asked.query.binds(row)]
-            asked.cut = capped or len(rows) > asked.limit
+            # The service's own cap is one on rows.
+            asked.cut = asked.reached if len(rows) > asked.limit else ROW_LIMIT if capped else None
             asked.rows = rows[: asked.limit]
 
     def project(self) -> SparqlProjection:
@@ -349,9 +357,17 @@ class _Gathering:
             for asked in self._answered[newest:]:
                 if len(asked.rows) > longest // 2:
                     asked.rows = asked.rows[: longest // 2]
-                    asked.cut = True
+                    asked.cut = ROW_LIMIT
             view = self.project()
         return view
+
+    def fill(self, newest: int) -> None:
+        """Notes that the queries after the first `newest` found more nodes than there is room for.
+        A higher node limit brings some of those, also where the rows ran out."""
+        self.more = True
+        for asked in self._answered[newest:]:
+            if asked.cut == ROW_LIMIT:
+                asked.cut = NODE_LIMIT
 
     def sent(self) -> int:
         """How many queries have been answered."""
@@ -397,7 +413,8 @@ class _Gathering:
                     counts, chosen = more, found
         for one, rows, there in zip(listings, taken(counts), held, strict=True):
             one.asked.rows = rows
-            one.asked.cut = one.asked.cut or len(rows) < there
+            if len(rows) < there:
+                one.asked.cut = NODE_LIMIT
         return chosen
 
     # What to ask.
@@ -417,7 +434,7 @@ class _Gathering:
             if attribute not in keys:
                 query.value(entity, attribute, optional=True)
         query.ordered([*names, entity])
-        asked = self.ask(query, class_iri, limit)
+        asked = self.ask(query, class_iri, limit, NODE_LIMIT)
         return _Listing(class_iri, list(zip(keys, names, strict=True)), asked)
 
     def _single(self, class_iri: str) -> list[str]:
@@ -502,7 +519,7 @@ class _Gathering:
         for given, ends in asked:
             if given.cut and given.rows:
                 # In the order of the listing, so past its last instance nothing is missing.
-                given.cut = given.rows[-1].get(ends[0]) in shown
+                given.cut = given.cut if given.rows[-1].get(ends[0]) in shown else None
             given.rows = [row for row in given.rows if all(row.get(end) in shown for end in ends)]
 
     def _again(self, listing: _Listing) -> tuple[Query, list[str]]:
@@ -541,7 +558,8 @@ class _Gathering:
         near, far = schema.connects(prop) if outward else schema.connects(prop)[::-1]
         ends = schema.ends(far)
         # Rows are pairs, in the order of their far ends. So many hold at least `limit` of those.
-        rows = min(limit * min(len(seeds), CHUNK), ROWS)
+        pairs = limit * min(len(seeds), CHUNK)
+        rows, reached = (pairs, NODE_LIMIT) if pairs <= ROWS else (ROWS, ROW_LIMIT)
         near_said, far_said = (prop.domain, prop.range)[:: 1 if outward else -1]
         implied = far_said == far and len(far) == 1 and bool(schema.keys(far[0]))
         if not outward and len(seeds) >= MANY:
@@ -556,7 +574,7 @@ class _Gathering:
                     names = self._keyed(query, seed, class_iri)
                     query.one_of(names, [found.keys for found in chunk], schema.storage.ranges)
                     self._far(query, source, [end])
-                    self.ask(query, prop.iri, rows)
+                    self.ask(query, prop.iri, rows, reached)
             return
         for chunk in _chunks(seeds):
             for asked_for in [None] if implied else ends:
@@ -566,7 +584,7 @@ class _Gathering:
                 if asked_for is not None:
                     query.typed(other, asked_for)
                 self._far(query, other, ends if asked_for is None else [asked_for])
-                self.ask(query, prop.iri, rows)
+                self.ask(query, prop.iri, rows, reached)
 
 
 def _lacks(result: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]) -> bool:
@@ -586,10 +604,8 @@ def _only(view: SparqlProjection, ids: Collection[str], gathering: _Gathering) -
     edges = [edge for edge in view.edges if edge.source in kept and edge.target in kept]
     meta = view.meta or GraphViewMeta()
     if gathering.cut:
-        # How many there are is not known: the queries stopped there. A higher node limit does not
-        # bring what was not asked for, so that is the reason to give if there are both.
-        reason = "request limit" if gathering.unasked else "node limit"
-        cut = TruncationInfo(shown=len(nodes), reason=reason)
+        # How many there are is not known: the queries stopped there.
+        cut = TruncationInfo(shown=len(nodes), reason=gathering.cut)
         meta = meta.model_copy(update={"truncated": cut})
     report = view.report.model_copy(update={"unasked": sorted(gathering.unasked)})
     if gathering.unavailable or gathering.missing:
@@ -801,7 +817,8 @@ class ArangoSparqlBackend:
             nodes = gathering.project_what_fits(before).nodes
             new = [node for node in nodes if node.id not in seeds and node.id not in chosen]
             room = request.limit - len(chosen)
-            gathering.more = gathering.more or len(new) > room
+            if len(new) > room:
+                gathering.fill(before)
             taken = {node.id for node in new[:room]}
             chosen |= taken
             found = [(n.locator, n) for n in new[:room] if n.locator is not None]
