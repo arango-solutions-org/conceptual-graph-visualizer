@@ -40,8 +40,14 @@ view = backend.load_subgraph(bank, LoadRequest(limit=200))
 - `expand_nodes` finds a node by its `locator`, so pass each seed's locator in `seeds`.
 - A view that stops at its limit says so in `meta.truncated`, without a total.
 - Failures are `BackendError`s. Show `message` to a reader; `detail` can name collections.
-- The time limit covers the whole request. One request makes at most 50 of the 100 calls a minute
-  that the service allows by default; what is left out then counts as truncated.
+- The time limit covers the whole request.
+- One request makes at most 50 calls to the service, each with up to 30 queries. A graph with
+  hundreds of classes, or a high limit, can need more. `meta.truncated` then gives "request limit"
+  as its reason, and `report.unasked` lists the classes, relationships and properties that were left
+  out, wholly or in part. Name some classes in `classIris`, or raise
+  `ArangoSource(..., requests=...)`. The service allows 100 calls a minute by default
+  (`COMPUTE_RATE_LIMIT_PER_MINUTE`), for all requests of one session together. Raise that with it: a
+  request that the service refuses shows nothing.
 - What the source cannot be asked about, such as a class without a collection or a relationship
   that is not stored as edges, is listed in `report.unavailable`, and `meta.partial` is true.
 - The tenant is `SourceRef.tenantId`. It goes into the ids and to the service.
@@ -87,8 +93,12 @@ view = backend.ask_question(crm, "Which accounts have documents?")
   empty, the query can still say something else: `translate_question` gives it to look at.
 - A question that selects only names is asked with the keys that it lacks. One that cannot be drawn
   is not asked, and `meta.refusal` says why. It takes no parameters.
-- One request asks the fabric at most 50 questions, four at a time. What is left out then counts as
-  truncated.
+- One request asks the fabric at most 50 questions, four at a time: one for each class, and one for
+  each relationship between two. Up to half are kept for the relationships, so of a fabric with many
+  linked classes about 25 are shown. `meta.truncated` then gives "question limit" as its reason, and
+  `report.unasked` lists the classes and relationships that were left out, wholly or in part. Name
+  some classes in `classIris`, or raise `FabricSource(..., questions=...)`, and `timeoutMs` with it
+  if the fabric is slow: a request that runs out of time shows nothing.
 - A source that fails is named in `meta.failedSources`, and the others are drawn. What the fabric
   refuses is listed in `report.unavailable`.
 - Where the catalog gives no datatype, the fabric cannot sort. Which instances a limit then keeps
@@ -101,7 +111,7 @@ the backend for a request, so it is where a host checks who is asking.
 
 | Endpoint | Answer |
 |---|---|
-| `GET /health` | The version, and the limits on size and time |
+| `GET /health` | The version, and in `budgets` the limits on size and time that the service keeps, with the two sizes that the canvas is built for |
 | `GET /api/v1/spec/schema` | The JSON Schema of a `DisplaySpec` |
 | `POST /api/v1/spec/validate` | `ValidationResult`, from `{"spec", "ontology"}`; the ontology is optional |
 | `GET /api/v1/sources` | The sources that the backend lists |
@@ -124,7 +134,21 @@ ArangoDB's service reads at most 10,000 rows for a graph. For a query with a LIM
 this leaves out are asked for again by one of their values.
 
 Numbers beyond 2^53 come as text: all integers, and any key. A key can be sent back as it came.
-An error is `{"code", "message"}`. `graphService` in `@cgv/core` calls these.
+`graphService` in `@cgv/core` calls these.
+
+An error is `{"code", "message"}`. The message is for the reader.
+
+- `INVALID_REQUEST` is a request that does not fit the endpoint, and its message names the field. A
+  field that the endpoint does not know is refused too, so a misspelled filter does not answer with
+  everything. What is inside a `locator` or an `ontology` may say more than is read here.
+- `TOO_LARGE` is a body over 15 MB, `max_payload_bytes` in `/health`. This limit holds for routes
+  that a host adds to the app as well.
+- An `HTTPException` that `backend_for` raises keeps its status and headers. Its `detail` is the
+  message, or `{"code", "message"}` to give a code of your own.
+- `FAILED` is a fault of the service itself. The log says more.
+
+There is one exception: a ready server, as below, that is called by a host name it does not answer
+to says so in plain text.
 
 For one database on your own machine there is a ready server. It has no sign-in, so it answers
 only requests that name this machine; its variables are listed in

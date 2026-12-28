@@ -56,7 +56,10 @@ echo "command-line tool: accepts a valid spec, exits 1 on an invalid one"
 step "5. @cgv/core, the wrapper over the WebAssembly build: shared cases and its own suite"
 npm test --workspace @cgv/core
 
-step "6. The backend, which calls the extension: shared cases through its functions and its own suite"
+step "6. @cgv/react, the canvas, which draws the shared cases"
+npm test --workspace @cgv/react
+
+step "7. The backend, which calls the extension: shared cases through its functions and its own suite"
 (cd services/backend && "$PY" -m pytest -q)
 
 printf '\nAll checks passed.\n'
