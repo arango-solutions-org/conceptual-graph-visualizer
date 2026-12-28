@@ -854,6 +854,30 @@ def test_a_withheld_source_has_no_name() -> None:
     assert view.meta and view.meta.partial and not view.meta.failed_sources
 
 
+@pytest.mark.parametrize("status", ["refused", "partial"])
+@pytest.mark.parametrize(
+    "told",
+    [
+        {"failed_sources": ["withheld"]},
+        {"failed_sources": [CRM], "citations": [{"source_id": CRM, "withheld": True}]},
+        {"failed_sources": [CRM], "withheld_sources": [CRM]},
+    ],
+)
+def test_a_withheld_source_that_is_down_is_not_named(told: dict[str, Any], status: str) -> None:
+    fabric = Fabric()
+    for name in ("Account", "Contact"):
+        fabric.answers[f"<{NS}{name}>"] = {"status": status, "refusal_reason": "no ?a0"} | told
+    asked = adapter(fabric)
+    # Not that the node is gone, nor why a question that the reader did not ask was refused.
+    grown = asked.expand_nodes(REF, ExpandRequest(seeds=[account("A-1")]))
+    assert grown.nodes == []
+    views = [grown, asked.load_subgraph(REF, LoadRequest())]
+    views.append(asked.load_subgraph(REF, LoadRequest(abstractionLevel="classSummary")))
+    for view in views:
+        assert view.meta and view.meta.partial and view.meta.refusal is None
+        assert CRM not in view.meta.model_dump_json()
+
+
 def test_a_question_over_more_than_can_be_drawn_shows_the_first() -> None:
     fabric = Fabric()
     rows = [{"n": n, "k": f"K-{n}", "o": f"A-{n}"} for n in range(60_000)]

@@ -252,6 +252,14 @@ pub struct Citation {
     withheld: bool,
 }
 
+/// Whether a citation says that a policy keeps its source from this reader. Anything but a plain no
+/// withholds: a mark that cannot be read must not disclose.
+pub(crate) fn is_withheld(citation: &Map<String, Value>) -> bool {
+    let marked = !matches!(citation.get("withheld"), None | Some(Value::Null | Value::Bool(false)));
+    let kind = citation.get("kind").and_then(Value::as_str);
+    marked || kind.is_some_and(|kind| kind.eq_ignore_ascii_case("withheld"))
+}
+
 impl Citation {
     /// Reads each field on its own, in camel or snake case, so that an odd one, such as a row count
     /// of -1 for "unknown", does not lose the query beside it. None if nothing in it is read.
@@ -266,9 +274,7 @@ impl Citation {
                 .map(str::to_string)
         };
         let kind = text("kind", "kind");
-        // Anything but a plain no withholds: a mark that cannot be read must not disclose.
-        let marked = !matches!(fields.get("withheld"), None | Some(Value::Null | Value::Bool(false)));
-        if marked || kind.as_deref().is_some_and(|kind| kind.eq_ignore_ascii_case("withheld")) {
+        if is_withheld(fields) {
             return Some(Self { withheld: true, ..Self::default() });
         }
         let citation = Self {

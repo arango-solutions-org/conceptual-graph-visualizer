@@ -1273,6 +1273,33 @@ fabric("with a source withheld, what two sources hold is credited to neither",
         "/ok/nodes/1/provenance": {"source": "postgresql:crm"}},
        answered("?a a c:Account ; c:accountId ?k . ?p a c:Contact ; c:contactId ?c", [{"k": "A-1", "c": "P-1"}], citations=READ,
                 withheld_sources=["withheld"]), TWO_HOLDERS)
+# A citation can also be marked, with the source's own name and query still in it.
+MARKED = {"source_id": "arango:documents", "kind": "arango", "native_query": "FOR d IN documents RETURN d"}
+HELD = answered("?a a c:Account ; c:accountId ?k", [{"k": "A-1"}], status="partial", failed_sources=["arango:documents"],
+                retrieval_path=[{"source_id": "arango:documents", "stale": True, "as_of": "2026-12-01T08:00:00+00:00"}])
+fabric("a citation that is marked as withheld tells nothing else, nor does the rest of the answer",
+       {"/ok/citations": [{"withheld": True}, {"sourceId": "postgresql:crm", "kind": "postgresql"}], "/ok/meta/partial": True,
+        "/ok/meta/failedSources": None, "/ok/meta/staleSources": [{"source": "withheld", "asOf": "2026-12-01T08:00:00+00:00"}]},
+       {**HELD, "citations": [{**MARKED, "withheld": True}, {**READ[0], "copy_of": "arango:documents"}]})
+COPY = {"source_id": "postgresql:mirror", "kind": "postgresql", "copy_of": "arango:documents"}
+for how, given in (("a citation without a name", {"citations": [{"withheld": True}, COPY]}),
+                   ("a citation of withheld", {"citations": [{"source_id": "withheld", "kind": "withheld"}, COPY]}),
+                   ("the list of them", {"citations": [COPY], "withheld_sources": ["arango:documents"]})):
+    fabric(f"beside a source withheld by {how}, a copy does not say what it is one of",
+           {f"/ok/citations/{len(given['citations']) - 1}": {"sourceId": "postgresql:mirror", "kind": "postgresql"},
+            **({"/ok/meta/failedSources": None, "/ok/meta/staleSources/0/source": "withheld", "/ok/meta/withheldSources": 1} if "withheld_sources" in given else {})},
+           {**HELD, **given})
+fabric("a copy of a source that is cited openly says so, also beside a withheld one",
+       {"/ok/citations/1/copyOf": "arango:documents"}, {**HELD, "citations": [{"withheld": True}, COPY, MARKED]})
+fabric("a mark that cannot be read withholds, and so does one without a name",
+       {"/ok/citations": [{"withheld": True}] * 3}, {**HELD, "citations": [{**MARKED, "withheld": "yes"}, {**MARKED, "kind": "Withheld"}, {"withheld": True}]})
+fabric("a mark that says no withholds nothing",
+       {"/ok/citations/0/nativeQuery": MARKED["native_query"], "/ok/citations/1/withheld": None, "/ok/meta/failedSources": ["arango:documents"]},
+       {**HELD, "citations": [{**MARKED, "withheld": False}, {**MARKED, "withheld": None}]})
+fabric("a source that another citation gives openly keeps its name",
+       {"/ok/citations/0": {"withheld": True}, "/ok/citations/1/sourceId": "arango:documents", "/ok/meta/failedSources": ["arango:documents"],
+        "/ok/meta/staleSources/0/source": "arango:documents"},
+       {**HELD, "citations": [{**MARKED, "withheld": True}, MARKED]})
 fabric("a query with a base is refused by name",
        {"/ok/nodes": [], "/ok/meta/refusal": {"code": "NO_GRAPH", "message": "This answer's query has BASE, which cannot be drawn."}},
        {"status": "grounded", "bindings": [{"k": "A-1"}], "conceptual_sparql": f"BASE <{CONCEPT}> SELECT * {{ ?a a <Account> ; <accountId> ?k }}"})
