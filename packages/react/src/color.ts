@@ -18,7 +18,7 @@ export function paintColor(color: string, opacity: number): string {
   return `rgba(${channel(0)},${channel(2)},${channel(4)},${a})`;
 }
 
-/** Black or white, whichever stands out more from a resolved colour. The node program does the same. */
+/** Black or white, whichever stands out more from a resolved colour. The canvas and the legend both ask it. */
 export function inkOn(color: string): string {
   if (!HEX.test(color)) return "currentColor";
   const hex = color.length === 4 ? [...color.slice(1)].map((c) => c + c).join("") : color.slice(1);

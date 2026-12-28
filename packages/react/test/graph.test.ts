@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { iconNames, resolveVisualState, type DisplaySpec } from "@cgv/core";
 
-import { paintColor } from "../src/color.js";
+import { inkOn, paintColor } from "../src/color.js";
 import { buildGraph, paintGraph, SHAPES, syncGraph, type CanvasGraph } from "../src/graph.js";
 import { ICONS, ICON_NAMES } from "../src/icons.js";
 import { conformance, ID, resolve, withHidden } from "./fixtures.js";
@@ -37,6 +37,7 @@ test("every node and edge is drawn exactly as the core resolved it", () => {
       assert.equal(got.color, paintColor(want.color, want.opacity), id);
       assert.equal(got.borderColor, paintColor(want.borderColor, want.opacity), id);
       assert.equal(ICON_NAMES[got.icon], want.icon, id);
+      assert.equal(got.lightIcon, inkOn(want.color) === "#ffffff", id);
       assert.equal(got.type, "shape");
     }
     assert.equal(graph.size, Object.keys(state.edges).length);
