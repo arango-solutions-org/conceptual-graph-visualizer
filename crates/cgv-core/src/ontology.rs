@@ -68,6 +68,11 @@ fn none_as_empty<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<String>, D::E
     Ok(Option::deserialize(from)?.unwrap_or_default())
 }
 
+/// A mark that is there in any form counts, and one that is not a boolean must not stop a graph from opening.
+fn set<'de, D: Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
+    Ok(!matches!(Value::deserialize(from)?, Value::Null | Value::Bool(false)))
+}
+
 fn one() -> f64 {
     1.0
 }
@@ -99,6 +104,11 @@ pub struct PropertyDef {
     pub inverse_of: Option<String>,
     #[serde(default)]
     pub nullable: Option<bool>,
+    /// A relationship that is not stored as an edge, which cannot be followed yet, and why.
+    #[serde(default, rename = "unsupportedInMvp", deserialize_with = "set")]
+    pub unsupported_in_mvp: bool,
+    #[serde(default, rename = "unsupportedReason", deserialize_with = "text_or_none")]
+    pub unsupported_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]

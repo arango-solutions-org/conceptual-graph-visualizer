@@ -145,6 +145,11 @@ def links(view: GraphView) -> list[tuple[str, str, str]]:
     return sorted((labels[e.source], local(e.property), labels[e.target]) for e in view.edges)
 
 
+def known(node: GraphNode) -> dict[str, Any]:
+    """All of a node but the places of its citations, which count in its own view only."""
+    return node.model_dump(exclude={"provenance": {"cites"}})
+
+
 def test_it_is_a_conceptual_backend(backends: Backends) -> None:
     assert isinstance(backends["lpg"], ConceptualBackend)
     assert backends["lpg"].list_sources() == [REF]
@@ -182,7 +187,7 @@ def test_a_bounded_load_says_so_and_knows_its_nodes_as_well(backends: Backends, 
     assert view.meta is not None and view.meta.truncated is not None
     assert (view.meta.truncated.shown, view.meta.truncated.total) == (limit, None)
     assert [node.id for node in view.nodes] == sorted(node.id for node in view.nodes)
-    assert all(node == whole[node.id] for node in view.nodes)
+    assert all(known(node) == known(whole[node.id]) for node in view.nodes)
 
 
 def test_loading_one_class(backends: Backends) -> None:
@@ -244,7 +249,7 @@ def test_expanding_finds_the_nodes_that_loading_finds(backends: Backends) -> Non
         ("A-1", "hasCustomer", "DE, 7"),
         ("A-1", "transfersTo", "A-2"),
     ]
-    assert all(found == whole[found.id] for found in view.nodes)
+    assert all(known(found) == known(whole[found.id]) for found in view.nodes)
 
 
 def test_expanding_one_way_along_one_relationship(backends: Backends) -> None:
@@ -327,6 +332,45 @@ def test_a_query_finds_the_nodes_that_loading_finds(backends: Backends) -> None:
     view = same(backends, lambda backend: backend.execute_query(REF, "sparql", query, {}))
     assert {n.id for n in view.nodes} <= {n.id for n in same(backends, load()).nodes}
     assert links(view) == [("A-0", "hasCustomer", "DE, 7"), ("A-2", "hasCustomer", "FR, 7")]
+
+
+@pytest.mark.parametrize("cite_aql", [False, True])
+def test_what_a_node_cites_finds_it(backends: Backends, cite_aql: bool) -> None:
+    seed = next(n.locator for n in backends["lpg"].load_subgraph(REF, LoadRequest()).nodes)
+    assert seed is not None
+    for layout, backend in backends.items():
+        service = backend._source(REF).service
+        asked = ArangoSparqlBackend([ArangoSource(REF, service, cite_aql=cite_aql)])
+        query = f"SELECT ?id ?name {{ ?a a <{NS}CheckingAccount> ; <{NS}accountId> ?id ; "
+        query += f"<{NS}name> ?name }}"
+        for view in (
+            asked.load_subgraph(REF, LoadRequest()),
+            asked.expand_nodes(REF, ExpandRequest(seeds=[seed], hops=2)),
+            asked.execute_query(REF, "sparql", query, {}),
+        ):
+            told = view.model_dump()["citations"]
+            assert view.nodes and told
+            rows = [
+                service.execute(one["sparql"], 15_000)["bindings"] if "sparql" in one else None
+                for one in told
+            ]
+            for node in view.nodes:
+                assert node.locator is not None and node.provenance is not None
+                own = [rows[place] for place in node.provenance.cites or []]
+                found = [each for each in own if each is not None]
+                keys = set(node.locator.keys.values())
+                # One about a relationship has the far end without its key.
+                assert found and all(found)
+                assert any(keys <= {*map(_plain, row.values())} for each in found for row in each)
+            aql = "".join(one.get("nativeQuery", "") for one in told)
+            assert bool(aql) == cite_aql
+            if cite_aql:
+                # What the setting is for, and why it is off.
+                assert ("accounts" if layout == "lpg" else "CheckingAccount") in aql
+
+
+def _plain(value: Any) -> Any:
+    return None if isinstance(value, (list, dict)) else value
 
 
 def test_a_query_that_would_write_is_refused(backends: Backends) -> None:

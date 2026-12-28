@@ -79,8 +79,6 @@ Phases 1, 2, and 4 of the roadmap below, and most of Phase 3, followed from
 **Open:**
 
 - Per-leg streaming and the four lenses (`CGV-FR-8`).
-- `buildContextMenu` and `getLegalPropertiesForClass` are still TypeScript
-  (`CGV-CC-1`).
 - All of Phase 5 (`CGV-FR-10`), and the rest of Phase 6 (`CGV-FR-12` to
   `CGV-FR-15`, and what they add to themes).
 
@@ -115,9 +113,6 @@ call that crate. They do not restate the rule. The same input produces the
 same bytes from the native build, the WebAssembly module, and the Python
 extension. Recorded answers live in `crates/cgv-core/tests/vectors`. A rule
 change re-records them and names every answer that moved.
-
-**Open.** Two rules are still TypeScript, in `@cgv/core`: `buildContextMenu`
-and `getLegalPropertiesForClass`. They move to the core.
 
 ### CGV-CC-6 — Phase 8 slots stay in spec 1.0
 
@@ -307,6 +302,7 @@ the layout unless the user asks.
 
 - `<GraphContextMenu/>` — ontology-typed actions and expand, including
   multi-select intersection, opened from a right-click on a node or an edge.
+  What it offers is a core rule (`contextMenu`).
 - `<GraphDetailPanel/>` — read-only detail and the SQL or AQL citations on
   the element's provenance.
 - `<GraphStatusBanner/>` — partial leg, withheld source, stale `as_of`, and

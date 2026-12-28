@@ -627,8 +627,12 @@ impl Colors {
 
 /// The node's asserted classes: `classes` first, then `class`, without repeats or blanks.
 fn node_classes(node: &Node) -> Vec<&str> {
+    asserted_classes(node.classes.as_deref(), node.class.as_deref())
+}
+
+pub(crate) fn asserted_classes<'a>(classes: Option<&'a [String]>, class: Option<&'a str>) -> Vec<&'a str> {
     let mut out: Vec<&str> = Vec::new();
-    for c in node.classes.iter().flatten().map(String::as_str).chain(node.class.as_deref()) {
+    for c in classes.into_iter().flatten().map(String::as_str).chain(class) {
         if !c.is_empty() && !out.contains(&c) {
             out.push(c);
         }

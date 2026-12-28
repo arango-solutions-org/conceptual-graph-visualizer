@@ -712,6 +712,10 @@
     "name": "project: only what is behind the table's rows"
   },
   {
+    "answer": "{\"ok\":{\"nodes\":[{\"attributeState\":{\"https://example.org/bank#limit\":\"partial\"},\"attributes\":{\"https://example.org/bank#accountId\":\"A-100\",\"https://example.org/bank#name\":\"Household\"},\"class\":\"https://example.org/bank#CheckingAccount\",\"id\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-100\",\"identityKind\":\"canonical\",\"label\":\"Household\",\"locator\":{\"classIri\":\"https://example.org/bank#CheckingAccount\",\"keys\":{\"https://example.org/bank#accountId\":\"A-100\"},\"sourceId\":\"bank-eu\"},\"provenance\":{\"cites\":[0,2],\"source\":\"bank-eu\"}},{\"attributeState\":{\"https://example.org/bank#limit\":\"partial\"},\"attributes\":{\"https://example.org/bank#accountId\":\"A-200\",\"https://example.org/bank#name\":\"Rainy day\"},\"class\":\"https://example.org/bank#SavingsAccount\",\"id\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-200\",\"identityKind\":\"canonical\",\"label\":\"Rainy day\",\"locator\":{\"classIri\":\"https://example.org/bank#SavingsAccount\",\"keys\":{\"https://example.org/bank#accountId\":\"A-200\"},\"sourceId\":\"bank-eu\"},\"provenance\":{\"cites\":[0,2],\"source\":\"bank-eu\"}},{\"attributes\":{\"https://example.org/bank#customerId\":\"C-1\",\"https://example.org/bank#fullName\":\"Ada Lovelace\"},\"class\":\"https://example.org/bank#Customer\",\"id\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Customer:https%3A%2F%2Fexample.org%2Fbank%23customerId=C-1\",\"identityKind\":\"canonical\",\"label\":\"C-1\",\"locator\":{\"classIri\":\"https://example.org/bank#Customer\",\"keys\":{\"https://example.org/bank#customerId\":\"C-1\"},\"sourceId\":\"bank-eu\"},\"provenance\":{\"cites\":[1,2],\"source\":\"bank-eu\"}}],\"edges\":[{\"id\":\"urn:cgv:edge:https%3A%2F%2Fexample.org%2Fbank%23hasCustomer:urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-100->urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Customer:https%3A%2F%2Fexample.org%2Fbank%23customerId=C-1\",\"label\":\"hasCustomer\",\"property\":\"https://example.org/bank#hasCustomer\",\"provenance\":{\"cites\":[2],\"source\":\"bank-eu\"},\"source\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-100\",\"target\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Customer:https%3A%2F%2Fexample.org%2Fbank%23customerId=C-1\"},{\"id\":\"urn:cgv:edge:https%3A%2F%2Fexample.org%2Fbank%23hasCustomer:urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-200->urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Customer:https%3A%2F%2Fexample.org%2Fbank%23customerId=C-1\",\"label\":\"hasCustomer\",\"property\":\"https://example.org/bank#hasCustomer\",\"provenance\":{\"cites\":[2],\"source\":\"bank-eu\"},\"source\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-200\",\"target\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Customer:https%3A%2F%2Fexample.org%2Fbank%23customerId=C-1\"}],\"meta\":{\"abstractionLevel\":\"instance\",\"seedless\":true},\"report\":{\"rows\":2,\"unidentified\":[],\"ambiguous\":[],\"unreadEntities\":0,\"unreadClasses\":0,\"physicalKeys\":[]}}}",
+    "name": "project: patterns that say which query they are of give each node and edge its citations"
+  },
+  {
     "answer": "{\"ok\":{\"nodes\":[{\"attributeState\":{\"https://example.org/bank#limit\":\"partial\"},\"attributes\":{\"https://example.org/bank#accountId\":\"A-100\",\"https://example.org/bank#name\":\"Household\"},\"class\":\"https://example.org/bank#CheckingAccount\",\"id\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:tenant=acme:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-100\",\"identityKind\":\"canonical\",\"label\":\"Household\",\"locator\":{\"classIri\":\"https://example.org/bank#CheckingAccount\",\"keys\":{\"https://example.org/bank#accountId\":\"A-100\"},\"sourceId\":\"bank-eu\"},\"provenance\":{\"source\":\"bank-eu\"}},{\"attributeState\":{\"https://example.org/bank#limit\":\"partial\"},\"attributes\":{\"https://example.org/bank#accountId\":\"A-200\",\"https://example.org/bank#name\":\"Rainy day\"},\"class\":\"https://example.org/bank#SavingsAccount\",\"id\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:tenant=acme:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-200\",\"identityKind\":\"canonical\",\"label\":\"Rainy day\",\"locator\":{\"classIri\":\"https://example.org/bank#SavingsAccount\",\"keys\":{\"https://example.org/bank#accountId\":\"A-200\"},\"sourceId\":\"bank-eu\"},\"provenance\":{\"source\":\"bank-eu\"}},{\"attributes\":{\"https://example.org/bank#customerId\":\"C-1\",\"https://example.org/bank#fullName\":\"Ada Lovelace\"},\"class\":\"https://example.org/bank#Customer\",\"id\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Customer:tenant=acme:https%3A%2F%2Fexample.org%2Fbank%23customerId=C-1\",\"identityKind\":\"canonical\",\"label\":\"C-1\",\"locator\":{\"classIri\":\"https://example.org/bank#Customer\",\"keys\":{\"https://example.org/bank#customerId\":\"C-1\"},\"sourceId\":\"bank-eu\"},\"provenance\":{\"source\":\"bank-eu\"}}],\"edges\":[{\"id\":\"urn:cgv:edge:https%3A%2F%2Fexample.org%2Fbank%23hasCustomer:urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:tenant=acme:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-100->urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Customer:tenant=acme:https%3A%2F%2Fexample.org%2Fbank%23customerId=C-1\",\"label\":\"hasCustomer\",\"property\":\"https://example.org/bank#hasCustomer\",\"provenance\":{\"source\":\"bank-eu\"},\"source\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:tenant=acme:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-100\",\"target\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Customer:tenant=acme:https%3A%2F%2Fexample.org%2Fbank%23customerId=C-1\"},{\"id\":\"urn:cgv:edge:https%3A%2F%2Fexample.org%2Fbank%23hasCustomer:urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:tenant=acme:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-200->urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Customer:tenant=acme:https%3A%2F%2Fexample.org%2Fbank%23customerId=C-1\",\"label\":\"hasCustomer\",\"property\":\"https://example.org/bank#hasCustomer\",\"provenance\":{\"source\":\"bank-eu\"},\"source\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Account:tenant=acme:https%3A%2F%2Fexample.org%2Fbank%23accountId=A-200\",\"target\":\"urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Customer:tenant=acme:https%3A%2F%2Fexample.org%2Fbank%23customerId=C-1\"}],\"meta\":{\"abstractionLevel\":\"instance\",\"seedless\":true},\"report\":{\"rows\":2,\"unidentified\":[],\"ambiguous\":[],\"unreadEntities\":0,\"unreadClasses\":0,\"physicalKeys\":[]}}}",
     "name": "project: a tenant and a source"
   },
@@ -1242,6 +1246,58 @@
   {
     "answer": "{\"ok\":{\"nodes\":[{\"attributeState\":{\"urn:arango-sparql:concept#parentAccountId\":\"partial\",\"urn:arango-sparql:concept#region\":\"partial\"},\"attributes\":{\"urn:arango-sparql:concept#accountId\":\"A-1\",\"urn:arango-sparql:concept#accountName\":\"Aster Foods\"},\"class\":\"urn:arango-sparql:concept#Account\",\"id\":\"urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1\",\"identityKind\":\"canonical\",\"label\":\"Aster Foods\",\"locator\":{\"classIri\":\"urn:arango-sparql:concept#Account\",\"keys\":{\"urn:arango-sparql:concept#accountId\":\"A-1\"},\"sourceId\":\"postgresql:crm\"},\"provenance\":{\"cites\":[0],\"source\":\"postgresql:crm\"}},{\"attributeState\":{\"urn:arango-sparql:concept#parentAccountId\":\"partial\",\"urn:arango-sparql:concept#region\":\"partial\"},\"attributes\":{\"urn:arango-sparql:concept#accountId\":\"A-2\",\"urn:arango-sparql:concept#accountName\":\"Birch Retail\"},\"class\":\"urn:arango-sparql:concept#Account\",\"id\":\"urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-2\",\"identityKind\":\"canonical\",\"label\":\"Birch Retail\",\"locator\":{\"classIri\":\"urn:arango-sparql:concept#Account\",\"keys\":{\"urn:arango-sparql:concept#accountId\":\"A-2\"},\"sourceId\":\"postgresql:crm\"},\"provenance\":{\"cites\":[0],\"source\":\"postgresql:crm\"}}],\"edges\":[],\"meta\":{\"abstractionLevel\":\"instance\",\"partial\":true,\"seedless\":true,\"staleSources\":[{\"asOf\":\"2026-12-01T08:00:00+00:00\",\"source\":\"postgresql:crm\"}]},\"citations\":[{\"kind\":\"postgresql\",\"sourceId\":\"postgresql:crm\"}],\"report\":{\"ambiguous\":[],\"masked\":[],\"physicalKeys\":[],\"rows\":3,\"skipped\":[],\"unbound\":[],\"undeclaredJoins\":[],\"unidentified\":[],\"unreadClasses\":0,\"unreadEntities\":0,\"unreadable\":\"This answer does not say which query it is for.\"}}}",
     "name": "fabric: of several answers one cannot be read"
+  },
+  {
+    "answer": "{\"ok\":[5,4,3,1,0]}",
+    "name": "legal properties: those of the class and of the classes above it, by IRI"
+  },
+  {
+    "answer": "{\"ok\":[5,1,0]}",
+    "name": "legal properties: not those of a class below it"
+  },
+  {
+    "answer": "{\"ok\":[5]}",
+    "name": "legal properties: a class that is not in the ontology has those without a domain"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"export\",\"label\":\"export\"},{\"kind\":\"action\",\"id\":\"Refresh\",\"label\":\"Refresh\"},{\"kind\":\"action\",\"id\":\"zoom\",\"label\":\"zoom\"}]}",
+    "name": "menu: the canvas has its actions only, by label with case set aside"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"Explain\",\"label\":\"Explain\"},{\"kind\":\"action\",\"id\":\"trace\",\"label\":\"trace\"}]}",
+    "name": "menu: an edge has the actions for its property and those for any"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"Explain\",\"label\":\"Explain\"}]}",
+    "name": "menu: an edge without a property has the actions for any"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"expand\",\"id\":\"expand:Zone\",\"label\":\"Expand Zone\",\"disabled\":false,\"propertyIri\":\"Zone\"},{\"kind\":\"expand\",\"id\":\"expand:groupedWith\",\"label\":\"Expand Grouped With\",\"disabled\":true,\"disabledReason\":\"Traversal of relationships that are not stored as edges is not supported yet.\",\"propertyIri\":\"groupedWith\"},{\"kind\":\"expand\",\"id\":\"expand:ownedBy\",\"label\":\"Expand Owned By\",\"disabled\":true,\"disabledReason\":\"It is a foreign key.\",\"propertyIri\":\"ownedBy\"},{\"kind\":\"expand\",\"id\":\"expand:transfersTo\",\"label\":\"Expand Transfers To\",\"disabled\":false,\"propertyIri\":\"transfersTo\"},{\"kind\":\"action\",\"id\":\"audit\",\"label\":\"audit\",\"databaseLocal\":true},{\"kind\":\"action\",\"id\":\"compare\",\"label\":\"compare\"},{\"kind\":\"action\",\"id\":\"either\",\"label\":\"either\"}]}",
+    "name": "menu: a node has the relationships of its class, then the actions for it as given"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"expand\",\"id\":\"expand:Zone\",\"label\":\"Expand Zone\",\"disabled\":false,\"propertyIri\":\"Zone\"},{\"kind\":\"expand\",\"id\":\"expand:transfersTo\",\"label\":\"Expand Transfers To\",\"disabled\":false,\"propertyIri\":\"transfersTo\"},{\"kind\":\"action\",\"id\":\"audit\",\"label\":\"audit\",\"databaseLocal\":true},{\"kind\":\"action\",\"id\":\"compare\",\"label\":\"compare\"},{\"kind\":\"action\",\"id\":\"either\",\"label\":\"either\"}]}",
+    "name": "menu: several nodes have what all of them allow"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"expand\",\"id\":\"expand:Zone\",\"label\":\"Expand Zone\",\"disabled\":false,\"propertyIri\":\"Zone\"},{\"kind\":\"expand\",\"id\":\"expand:groupedWith\",\"label\":\"Expand Grouped With\",\"disabled\":true,\"disabledReason\":\"Traversal of relationships that are not stored as edges is not supported yet.\",\"propertyIri\":\"groupedWith\"},{\"kind\":\"expand\",\"id\":\"expand:ownedBy\",\"label\":\"Expand Owned By\",\"disabled\":true,\"disabledReason\":\"It is a foreign key.\",\"propertyIri\":\"ownedBy\"},{\"kind\":\"expand\",\"id\":\"expand:transfersTo\",\"label\":\"Expand Transfers To\",\"disabled\":false,\"propertyIri\":\"transfersTo\"},{\"kind\":\"action\",\"id\":\"vendor check\",\"label\":\"vendor check\"},{\"kind\":\"action\",\"id\":\"audit\",\"label\":\"audit\",\"databaseLocal\":true},{\"kind\":\"action\",\"id\":\"compare\",\"label\":\"compare\"},{\"kind\":\"action\",\"id\":\"either\",\"label\":\"either\"}]}",
+    "name": "menu: a node of two classes has the relationships of the one it is drawn as, and the actions for both"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"compare\",\"label\":\"compare\"}]}",
+    "name": "menu: a node without a class has the actions for any"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"compare\",\"label\":\"compare\"}]}",
+    "name": "menu: a node of a class that is not in the ontology"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"compare\",\"label\":\"compare\"}]}",
+    "name": "menu: one node without a class among several"
+  },
+  {
+    "answer": "{\"ok\":[]}",
+    "name": "menu: no node"
   },
   {
     "answer": "{\"ok\":{\"styles\":{\"classes\":{\"Account\":{\"color\":\"#ff0000\"},\"CustomerAccount\":{\"size\":9}}}}}",

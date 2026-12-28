@@ -106,17 +106,12 @@ export function resolveEffectiveClass(
 }
 
 /**
- * Returns object properties legally applicable to a class (respecting rdfs:subClassOf on domain).
- * Not in the Rust core yet: this and the context-menu builder are the TypeScript rules left.
+ * The properties, of either kind, that an instance of a class can have: those whose domain is the
+ * class or one above it, and those without a domain. In order of IRI, by Unicode code point.
  */
 export function getLegalPropertiesForClass(
   ontology: OntologyModel,
   classIri: string
 ): PropertyDef[] {
-  return ontology.properties
-    .filter((p) => {
-      if (p.domain.length === 0) return true;
-      return p.domain.some((d) => isSubclassOf(ontology, classIri, d));
-    })
-    .sort((a, b) => a.iri.localeCompare(b.iri));
+  return call<number[]>("legalProperties", { ontology, classIri }).map((place) => ontology.properties[place]!);
 }
