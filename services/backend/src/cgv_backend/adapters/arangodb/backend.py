@@ -559,7 +559,8 @@ class _Gathering:
         ends = schema.ends(far)
         # Rows are pairs, in the order of their far ends. So many hold at least `limit` of those.
         pairs = limit * min(len(seeds), CHUNK)
-        rows, reached = (pairs, NODE_LIMIT) if pairs <= ROWS else (ROWS, ROW_LIMIT)
+        # At just as many, a higher limit does not bring more.
+        rows, reached = (pairs, NODE_LIMIT) if pairs < ROWS else (ROWS, ROW_LIMIT)
         near_said, far_said = (prop.domain, prop.range)[:: 1 if outward else -1]
         implied = far_said == far and len(far) == 1 and bool(schema.keys(far[0]))
         if not outward and len(seeds) >= MANY:

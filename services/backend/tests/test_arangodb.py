@@ -509,8 +509,9 @@ def test_a_load_whose_relationships_are_too_many_says_so(
         (40, 40, 40, None),
         (100, 10, 10, "row limit"),
         (5, 10, 5, "node limit"),
-        # As many rows as nodes: what stopped here is still the node limit.
-        (10, 10, 10, "node limit"),
+        (9, 10, 9, "node limit"),
+        # As many rows as nodes: a higher node limit does not bring more.
+        (10, 10, 10, "row limit"),
     ],
 )
 def test_an_expansion_says_which_limit_it_reached(
