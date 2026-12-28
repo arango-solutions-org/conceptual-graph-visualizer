@@ -879,9 +879,10 @@ fn citation(given: &Value) -> Option<Value> {
     Some(Value::Object(out))
 }
 
-/// The names of the sources that are cited only as withheld. The rest of an answer can still give them.
+/// The names of the sources that are withheld and that no citation gives openly. The rest of an answer
+/// can still give them.
 fn hidden(envelopes: &[Envelope]) -> BTreeSet<&str> {
-    let mut withheld = BTreeSet::new();
+    let mut withheld: BTreeSet<&str> = envelopes.iter().flat_map(|e| &e.withheld_sources).map(String::as_str).collect();
     let mut open = BTreeSet::new();
     for citation in envelopes.iter().flat_map(|e| &e.citations).filter_map(Value::as_object) {
         if let Some(name) = citation.get("source_id").and_then(Value::as_str) {
@@ -1195,14 +1196,19 @@ pub fn project(input: EnvelopeIn) -> Answer {
     }
 
     let mut citations: Vec<Value> = envelopes.iter().flat_map(|e| &e.citations).filter_map(citation).collect();
-    for one in citations.iter_mut().filter_map(Value::as_object_mut) {
-        if one.get("copyOf").and_then(Value::as_str).is_some_and(|name| hidden.contains(name)) {
-            one.remove("copyOf");
+    let withheld = envelopes.iter().any(|e| !e.withheld_sources.is_empty())
+        || citations.iter().any(|c| c.get("withheld").is_some());
+    if withheld {
+        // The withheld one may have no name here, so a name that no open citation gives may be its own.
+        let open: BTreeSet<String> =
+            citations.iter().filter_map(|c| Some(c.get("sourceId")?.as_str()?.to_string())).collect();
+        for one in citations.iter_mut().filter_map(Value::as_object_mut) {
+            if one.get("copyOf").is_some_and(|name| !name.as_str().is_some_and(|name| open.contains(name))) {
+                one.remove("copyOf");
+            }
         }
     }
     let cited: BTreeSet<&str> = citations.iter().filter_map(|c| c.get("sourceId")?.as_str()).collect();
-    let withheld = envelopes.iter().any(|e| !e.withheld_sources.is_empty())
-        || citations.iter().any(|c| c.get("withheld").is_some());
     for node in &mut nodes {
         let source = source_of(&index, &catalog, &cited, withheld, &classes_of(node));
         if let Some(source) = source {

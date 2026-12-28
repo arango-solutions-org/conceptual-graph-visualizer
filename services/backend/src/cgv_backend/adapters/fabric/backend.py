@@ -142,7 +142,8 @@ class _Gathering:
     unasked: set[str] = field(default_factory=set)
     # What the fabric could not be asked about.
     unavailable: set[str] = field(default_factory=set)
-    # The fabric's sources that did not answer.
+    # The fabric's sources that did not answer. Not every name here is for the reader: the core says
+    # which are, in the `failed_sources` of what it projects.
     failed: set[str] = field(default_factory=set)
     # Whether the fabric may hold something else than its catalog said.
     stale: bool = False
@@ -325,8 +326,9 @@ def _only(view: FabricProjection, ids: Collection[str], gathering: _Gathering) -
         "unasked": sorted(gathering.unasked),
     }
     report = view.report.model_copy(update=left_out)
-    if meta.failed_sources and meta.refusal is not None:
-        # The question was made up here, so its refusal says nothing to a reader. The source does.
+    if gathering.failed and meta.refusal is not None:
+        # The question was made up here, so its refusal says nothing to a reader. That a source
+        # failed does, also of one that has no name here.
         meta = meta.model_copy(update={"refusal": None})
     if (gathering.unavailable and (nodes or meta.refusal is None)) or gathering.missing:
         meta = meta.model_copy(update={"partial": True})
@@ -425,6 +427,8 @@ class CdfFederationAdapter:
             if c.iri in schema.held and c.instance_count is None and (only is None or c.iri in only)
         ][: gathering.source.questions]
 
+        answers: list[dict[str, Any]] = []
+
         def number(class_iri: str) -> int | None:
             try:
                 answer = gathering.federate(count(class_iri))
@@ -432,6 +436,8 @@ class CdfFederationAdapter:
                 if error.code != "SOURCE_REFUSED":
                     raise
                 return None
+            # Without the count, which is not a graph.
+            answers.append({**answer, "bindings": []})
             rows = answer.get("bindings") or [{}]
             found = rows[0].get("n") if answer.get("status") == "grounded" else None
             # Unknown is not none. The summary says of such a class that it was not counted.
@@ -466,9 +472,10 @@ class CdfFederationAdapter:
                 )
         meta = view.meta or GraphViewMeta()
         if gathering.failed:
-            # One that the caller may not see has no name.
-            named = sorted(gathering.failed - {"withheld"})
-            meta = meta.model_copy(update={"partial": True, "failed_sources": named or None})
+            # Only the core knows which of them the caller may see.
+            told = project_cdf_envelope(schema.ontology, answers, catalog=schema.catalog).meta
+            named = told.failed_sources if told is not None else None
+            meta = meta.model_copy(update={"partial": True, "failed_sources": named})
         in_order = [edges[key] for key in sorted(edges)]
         return view.model_copy(update={"edges": in_order, "meta": meta})
 
@@ -541,7 +548,8 @@ class CdfFederationAdapter:
         view = gathering.project()
         known = {node.id: node for node in view.nodes}
         if not seeds.keys() & known.keys():
-            failed = view.meta is not None and (view.meta.failed_sources or view.meta.refusal)
+            # That a source failed is told also of one that has no name here.
+            failed = view.meta is not None and (view.meta.partial or view.meta.refusal)
             if failed or gathering.unavailable or gathering.unasked:
                 # Not gone: the source that has it did not answer, or was not asked.
                 return _only(view, [], gathering)

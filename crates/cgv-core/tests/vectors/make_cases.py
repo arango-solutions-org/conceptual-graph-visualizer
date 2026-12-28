@@ -1281,6 +1281,16 @@ fabric("a citation that is marked as withheld tells nothing else, nor does the r
        {"/ok/citations": [{"withheld": True}, {"sourceId": "postgresql:crm", "kind": "postgresql"}], "/ok/meta/partial": True,
         "/ok/meta/failedSources": None, "/ok/meta/staleSources": [{"source": "withheld", "asOf": "2026-12-01T08:00:00+00:00"}]},
        {**HELD, "citations": [{**MARKED, "withheld": True}, {**READ[0], "copy_of": "arango:documents"}]})
+COPY = {"source_id": "postgresql:mirror", "kind": "postgresql", "copy_of": "arango:documents"}
+for how, given in (("a citation without a name", {"citations": [{"withheld": True}, COPY]}),
+                   ("a citation of withheld", {"citations": [{"source_id": "withheld", "kind": "withheld"}, COPY]}),
+                   ("the list of them", {"citations": [COPY], "withheld_sources": ["arango:documents"]})):
+    fabric(f"beside a source withheld by {how}, a copy does not say what it is one of",
+           {f"/ok/citations/{len(given['citations']) - 1}": {"sourceId": "postgresql:mirror", "kind": "postgresql"},
+            **({"/ok/meta/failedSources": None, "/ok/meta/staleSources/0/source": "withheld", "/ok/meta/withheldSources": 1} if "withheld_sources" in given else {})},
+           {**HELD, **given})
+fabric("a copy of a source that is cited openly says so, also beside a withheld one",
+       {"/ok/citations/1/copyOf": "arango:documents"}, {**HELD, "citations": [{"withheld": True}, COPY, MARKED]})
 fabric("a mark that cannot be read withholds, and so does one without a name",
        {"/ok/citations": [{"withheld": True}] * 3}, {**HELD, "citations": [{**MARKED, "withheld": "yes"}, {**MARKED, "kind": "Withheld"}, {"withheld": True}]})
 fabric("a mark that says no withholds nothing",
