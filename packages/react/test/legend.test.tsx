@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { GraphLegend } from "../src/GraphLegend.js";
+import { GraphLegend, ShapeSwatch } from "../src/GraphLegend.js";
+import { ICONS } from "../src/icons.js";
 import { countText, legendRows } from "../src/legend.js";
 import { conformance, resolve, withHidden } from "./fixtures.js";
 
@@ -24,6 +25,13 @@ test("the legend lists the classes on screen with the core's look and the ontolo
   assert.equal(rows.noClass, null);
   assert.deepEqual(rows.relationships.map((r) => [r.property, r.label, r.width]), [["transfersTo", "Transfers To", 2.5]]);
   assert.deepEqual(rows.rules.map((r) => [r.id, r.label, r.count]), [["high-risk-modulate", "High Risk Modulation", 1]]);
+});
+
+test("a class's icon is in its swatch, and a name that the set lacks is not", () => {
+  const swatch = (icon: string | null) => renderToStaticMarkup(<ShapeSwatch shape="circle" color="#ffffff" borderColor="#000000" opacity={1} icon={icon} />);
+  assert.ok(swatch("bank").includes(ICONS.bank!));
+  assert.ok(swatch("bank").includes('stroke="#000000" stroke-width="2"'));
+  assert.equal(swatch("spaceship"), swatch(null));
 });
 
 test("without an ontology the legend shows IRIs", () => {

@@ -13,6 +13,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::fabric::FUNCTIONS;
+use crate::icons;
 use crate::ontology::{Ontology, OntologyIndex, PropertyDef};
 use crate::palette::{self, default_semantic, Theme};
 use crate::schema::{Path, Schema};
@@ -370,6 +371,17 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
     let classes: Vec<&str> = ontology.map(|o| o.classes.iter().map(|c| c.iri.as_str()).collect()).unwrap_or_default();
     let class_set: BTreeSet<&str> = classes.iter().copied().collect();
     let class_names = Names::new(classes, &effort);
+    let icon_names = Names::new(icons::names().collect(), &effort);
+    let check_icon = |icon: Option<&Value>, path: String, warnings: &mut Report| {
+        // A name with a prefix is an error already.
+        let Some(name) = icon.and_then(Value::as_str).filter(|n| !n.is_empty() && !n.contains(':')) else { return };
+        if !icons::is_known(name) {
+            warnings.add(|| {
+                let message = format!("There is no icon \"{name}\", so none is drawn.");
+                diag(path, "UNKNOWN_ICON", message, icon_names.did_you_mean(name))
+            });
+        }
+    };
     let properties = ontology.map_or(&[][..], |o| o.properties.as_slice());
     let property_names = Names::new(properties.iter().map(|p| p.iri.as_str()).collect(), &effort);
     let relationships = properties.iter().filter(|p| p.kind.as_deref() != Some("datatype"));
@@ -433,7 +445,9 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
                 }
             }
             if let Value::Object(s) = style {
-                if s.contains_key("color") && !s.contains_key("icon") && !s.contains_key("shape") {
+                check_icon(s.get("icon"), join(&path, "icon"), warnings);
+                let has_icon = s.get("icon").is_some_and(|icon| icon != icons::NONE);
+                if s.contains_key("color") && !has_icon && !s.contains_key("shape") {
                     warnings.add(|| {
                         diag(
                             path,
@@ -452,6 +466,11 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
         for (idx, rule) in rules.iter().enumerate() {
             let rpath = format!("/styles/rules/{idx}");
             let Value::Object(rule) = rule else { continue };
+            // An edge has no icon, which `settings_without_effect` says.
+            if rule.get("scope").and_then(Value::as_str) != Some("edge") {
+                let icon = rule.get("apply").and_then(|apply| apply.get("icon"));
+                check_icon(icon, format!("{rpath}/apply/icon"), warnings);
+            }
 
             if let Some(id) = rule.get("id").and_then(Value::as_str) {
                 if !seen_ids.insert(id) {

@@ -8,6 +8,7 @@ pub mod arena;
 mod arrange;
 pub mod detail;
 pub mod fabric;
+pub mod icons;
 pub mod identity;
 mod layout;
 pub mod ontology;
@@ -394,6 +395,7 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
             let index = ontology::OntologyIndex::new(&p.ontology);
             text(&palette::tree_colors_palette(&index, theme))
         }
+        "iconNames" => text(&icons::names().collect::<Vec<_>>()),
         "resolveEffectiveClass" => {
             let c: EffectiveClassIn = parse(input)?;
             let index = ontology::OntologyIndex::new(&c.ontology);

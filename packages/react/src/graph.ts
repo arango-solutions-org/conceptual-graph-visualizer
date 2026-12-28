@@ -8,6 +8,7 @@ import { type CanonicalOrder, type GraphView, type LineStyle, type ResolvedColum
 import { MultiDirectedGraph } from "graphology";
 
 import { paintColor } from "./color.js";
+import { ICON_NAMES } from "./icons.js";
 
 /** The shapes the resolver can name, in the order the node program numbers them. */
 export const SHAPES = ["circle", "square", "diamond", "hexagon", "triangle"] as const;
@@ -21,6 +22,8 @@ export interface NodeAttributes {
   borderColor: string;
   /** Index into `SHAPES`. */
   shape: number;
+  /** Index into `ICON_NAMES`, or -1 for none. */
+  icon: number;
   type: "shape";
   hidden: boolean;
   /** Set while the pointer is over the node. */
@@ -65,6 +68,8 @@ function nodeAttributes(columns: ResolvedColumns, i: number, highlighted: boolea
     color: paintColor(strings[n.color[i]!]!, opacity),
     borderColor: paintColor(strings[n.borderColor[i]!]!, opacity),
     shape: shape < 0 ? 0 : shape,
+    // A name that the set lacks draws nothing. The validator has a warning for it.
+    icon: n.icon[i]! < 0 ? -1 : ICON_NAMES.indexOf(strings[n.icon[i]!]!),
     type: "shape",
     hidden: n.hidden[i] === 1,
     ...(highlighted ? { highlighted } : {}),

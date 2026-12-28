@@ -9,6 +9,8 @@ export interface LegendClassRow {
   color: string;
   borderColor: string;
   shape: NodeShape;
+  /** Null for a class without one. */
+  icon: string | null;
   opacity: number;
   /** The class, or a subclass link above it, is a proposal and not yet settled. */
   proposed: boolean;
@@ -62,6 +64,7 @@ export function legendRows(legend: ResolvedLegend, ontology?: OntologyModel | nu
       color: c.color,
       borderColor: c.borderColor,
       shape: c.shape,
+      icon: c.icon ?? null,
       opacity: c.opacity,
       proposed: c.isProposed,
       confidence: c.confidence,

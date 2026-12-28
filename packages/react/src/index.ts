@@ -24,6 +24,7 @@ export { legendRows, countText } from "./legend.js";
 export type { LegendRows, LegendClassRow, LegendRelationshipRow, LegendRuleRow } from "./legend.js";
 export { buildGraph, paintGraph, syncGraph, SHAPES } from "./graph.js";
 export type { ResolvedGraph, CanvasGraph, NodeAttributes, EdgeAttributes } from "./graph.js";
+export { ICONS, ICON_NAMES } from "./icons.js";
 export { paintColor } from "./color.js";
 export { fitState, focusState, FOCUS_RATIO } from "./camera.js";
 export type { CameraTarget } from "./camera.js";

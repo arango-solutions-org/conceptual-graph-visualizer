@@ -82,7 +82,8 @@ Phases 1, 2, and 4 of the roadmap below, and most of Phase 3, followed from
 - `buildContextMenu` and `getLegalPropertiesForClass` are still TypeScript
   (`CGV-CC-1`).
 - Choosing a layout from the canvas menu (`CGV-FR-9`).
-- All of Phase 5 (`CGV-FR-10`) and Phase 6 (`CGV-FR-11` to `CGV-FR-16`).
+- All of Phase 5 (`CGV-FR-10`), and Phase 6 after its icons (`CGV-FR-12` to
+  `CGV-FR-16`).
 
 ## 3. Roadmap
 
@@ -97,7 +98,7 @@ not the build order.
 | 3 | `project_cdf_envelope` and `CdfFederationAdapter`: dashed `synthetic: true` edges for CDF value-based `joinKeys` / `manifest.links`, mapping of `cdf:pageRank`, `cdf:component`, and `cdf:shortestPath`, progressive per-leg delta streaming, and the four standard lenses. **Projector and adapter done; streaming and lenses open.** | Old Phase 6, pulled forward. |
 | 4 | `@cgv/react` object-centric workspace: `<GraphContextMenu/>`, `<GraphDetailPanel/>` with SQL/AQL citations, `<GraphStatusBanner/>`, edge picking, drag-to-pin sync, `"arango"` theme. **Done.** | Old Phase 2, plus the federation chrome. |
 | 5 | Standalone BYOC container. **Not started.** | Old Phase 3. The stock theme lifter of old Phase 5 is dropped (§7). |
-| 6 | Themes and what they hold: icons, the editable legend, saved SPARQL queries, and contextual actions and rules attached to the ontology. **Not started. Built before Phase 5.** | New. |
+| 6 | Themes and what they hold: icons, the editable legend, saved SPARQL queries, and contextual actions and rules attached to the ontology. **Icons done; the rest open. Built before Phase 5.** | New. |
 | — | `(binding → effect)` execution, expression grammar, client analytics, `describe` verbalization. Schema slots stay in spec 1.0. Execution stays unscheduled. | Old Phase 8. |
 
 Phase 6 is built in this order: icons; then themes that hold styles only, with
@@ -357,13 +358,17 @@ automatically:
   (`CGV-CC-8`).
 
 An icon can be set to "none", which gives the class its plain shape and stops
-an automatic or inherited one. Spec 1.0 has no value for it, so this is an
-additive schema change.
+an automatic or inherited one. The word is `"none"`, which spec 1.0 already
+accepts, since `icon` is any string.
 
 Shape and color stay readable without the icon, so that zooming out or a
 missing icon loses nothing.
 
-**Open.** Not started.
+**Done.** The set is 94 drawings from [Lucide](https://lucide.dev) under the ISC
+license, bundled in `@cgv/react`. The core holds their names and keywords
+(`icons.rs`, `iconNames`). The last words of a class's name decide, so
+"Customer Account" is an account. A node that is too small to read an icon on
+is drawn without it.
 
 ### CGV-FR-12 — Phase 6 editable legend
 

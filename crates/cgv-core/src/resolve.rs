@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
+use crate::icons;
 use crate::ontology::{ClassResolution, Ontology, OntologyIndex};
 use crate::order::{self, Algorithm};
 use crate::palette::{self, round_half_up, Theme};
@@ -912,9 +913,12 @@ pub fn resolve_rows(
                     if let Some(s) = filled(&inherited.shape) {
                         base.shape = strings.id(s);
                     }
-                    if let Some(i) = filled(&inherited.icon) {
-                        base.icon = Some(strings.id(i));
-                    }
+                    let icon = match filled(&inherited.icon) {
+                        Some(icon) => Some(icon).filter(|i| *i != icons::NONE),
+                        None => (resolution.chain.iter().filter_map(|iri| index.class(iri)))
+                            .find_map(|class| icons::for_class(class.label.as_deref().unwrap_or(""), &class.iri)),
+                    };
+                    base.icon = icon.map(|i| strings.id(i));
                     if let Some(s) = inherited.size {
                         base.size = s;
                     }
@@ -1033,7 +1037,7 @@ pub fn resolve_rows(
                 shape = strings.id(s);
             }
             if let Some(i) = filled(&apply.icon) {
-                icon = Some(strings.id(i));
+                icon = Some(i).filter(|i| *i != icons::NONE).map(|i| strings.id(i));
             }
             if let Some(s) = apply.size {
                 size = s;

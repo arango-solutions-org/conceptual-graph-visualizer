@@ -14,7 +14,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "LICENSE-icons"
   ],
   "engines": {
     "node": ">=22"

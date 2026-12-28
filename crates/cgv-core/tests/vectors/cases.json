@@ -5915,6 +5915,332 @@
   }
  },
  {
+  "name": "validate: icons that are not in the set",
+  "op": "validateSpec",
+  "input": {
+   "spec": {
+    "specVersion": "1.0",
+    "id": "spec-account-risk",
+    "label": "Account Risk View",
+    "ontologyRef": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "palette": {
+     "mode": "treeColors",
+     "theme": "dark",
+     "seed": 42
+    },
+    "styles": {
+     "classes": {
+      "Account": {
+       "color": "#4e79a7",
+       "shape": "circle",
+       "icon": "usr"
+      },
+      "CustomerAccount": {
+       "shape": "square",
+       "labelAttribute": "name",
+       "icon": "none"
+      }
+     },
+     "relationships": {
+      "transfersTo": {
+       "color": "#9aa0a6",
+       "width": 2,
+       "lineStyle": "solid"
+      }
+     },
+     "rules": [
+      {
+       "id": "high-risk",
+       "label": "High Risk Account",
+       "scope": "node",
+       "class": "Account",
+       "when": {
+        "property": "riskScore",
+        "op": ">=",
+        "value": 0.8,
+        "missing": {
+         "policy": "notEvaluated"
+        }
+       },
+       "apply": {
+        "mode": "modulate",
+        "modulate": {
+         "mix": "semantic.bad",
+         "amount": 0.5
+        },
+        "borderColor": "semantic.bad",
+        "icon": "spaceship"
+       }
+      }
+     ]
+    },
+    "layout": {
+     "algorithm": "forceAtlas2",
+     "seed": 42
+    }
+   },
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "tier",
+      "label": "Customer Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "string"
+      ],
+      "nullable": false
+     },
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok/valid": true,
+   "/ok/warnings/2": null,
+   "/ok/warnings/0/code": "UNKNOWN_ICON",
+   "/ok/warnings/0/path": "/styles/classes/Account/icon",
+   "/ok/warnings/1/code": "UNKNOWN_ICON",
+   "/ok/warnings/1/path": "/styles/rules/0/apply/icon"
+  }
+ },
+ {
+  "name": "validate: a colour with the icon none is a hue only",
+  "op": "validateSpec",
+  "input": {
+   "spec": {
+    "specVersion": "1.0",
+    "id": "spec-account-risk",
+    "label": "Account Risk View",
+    "ontologyRef": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "palette": {
+     "mode": "treeColors",
+     "theme": "dark",
+     "seed": 42
+    },
+    "styles": {
+     "classes": {
+      "Account": {
+       "color": "#4e79a7",
+       "shape": "circle",
+       "icon": "user"
+      },
+      "CustomerAccount": {
+       "shape": "square",
+       "labelAttribute": "name"
+      },
+      "VendorAccount": {
+       "color": "#112233",
+       "icon": "none"
+      }
+     },
+     "relationships": {
+      "transfersTo": {
+       "color": "#9aa0a6",
+       "width": 2,
+       "lineStyle": "solid"
+      }
+     },
+     "rules": [
+      {
+       "id": "high-risk",
+       "label": "High Risk Account",
+       "scope": "node",
+       "class": "Account",
+       "when": {
+        "property": "riskScore",
+        "op": ">=",
+        "value": 0.8,
+        "missing": {
+         "policy": "notEvaluated"
+        }
+       },
+       "apply": {
+        "mode": "modulate",
+        "modulate": {
+         "mix": "semantic.bad",
+         "amount": 0.5
+        },
+        "borderColor": "semantic.bad"
+       }
+      }
+     ]
+    },
+    "layout": {
+     "algorithm": "forceAtlas2",
+     "seed": 42
+    }
+   },
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "tier",
+      "label": "Customer Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "string"
+      ],
+      "nullable": false
+     },
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok/valid": true,
+   "/ok/warnings/1": null,
+   "/ok/warnings/0/code": "HUE_ONLY_ENCODING",
+   "/ok/warnings/0/path": "/styles/classes/VendorAccount"
+  }
+ },
+ {
+  "name": "icon names",
+  "op": "iconNames",
+  "input": {},
+  "expect": {
+   "/ok/0": "account"
+  }
+ },
+ {
   "name": "validate: settings without effect",
   "op": "validateSpec",
   "input": {
@@ -18643,6 +18969,375 @@
    "/ok/nodes/c3/label": "42",
    "/ok/nodes/c1/x": 0,
    "/ok/nodes/c2/x": 100
+  }
+ },
+ {
+  "name": "resolve: icons by the names of the classes",
+  "op": "resolveVisualState",
+  "input": {
+   "spec": {
+    "specVersion": "1.0",
+    "id": "icons",
+    "ontologyRef": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "styles": {
+     "classes": {},
+     "rules": []
+    },
+    "layout": {
+     "algorithm": "grid"
+    }
+   },
+   "view": {
+    "nodes": [
+     {
+      "id": "Party",
+      "label": "Party",
+      "class": "urn:x#Party",
+      "attributes": {
+       "urn:x#email": "bank"
+      }
+     },
+     {
+      "id": "Company",
+      "label": "Company",
+      "class": "urn:x#Company",
+      "attributes": {
+       "urn:x#email": "bank"
+      }
+     },
+     {
+      "id": "C7",
+      "label": "C7",
+      "class": "urn:x#C7",
+      "attributes": {
+       "urn:x#email": "bank"
+      }
+     },
+     {
+      "id": "SupportTicket",
+      "label": "SupportTicket",
+      "class": "urn:x#SupportTicket",
+      "attributes": {
+       "urn:x#email": "bank"
+      }
+     },
+     {
+      "id": "TicketStatus",
+      "label": "TicketStatus",
+      "class": "urn:x#TicketStatus",
+      "attributes": {
+       "urn:x#email": "bank"
+      }
+     },
+     {
+      "id": "Vessel",
+      "label": "Vessel",
+      "class": "urn:x#Vessel",
+      "attributes": {
+       "urn:x#email": "bank"
+      }
+     },
+     {
+      "id": "Tanker",
+      "label": "Tanker",
+      "class": "urn:x#Tanker",
+      "attributes": {
+       "urn:x#email": "bank"
+      }
+     },
+     {
+      "id": "Barge",
+      "label": "Barge",
+      "class": "urn:x#Barge",
+      "attributes": {
+       "urn:x#email": "bank"
+      }
+     },
+     {
+      "id": "Stray",
+      "label": "Bank",
+      "class": "urn:x#Bank"
+     }
+    ],
+    "edges": []
+   },
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "urn:x#Party"
+     },
+     {
+      "iri": "urn:x#Company"
+     },
+     {
+      "iri": "urn:x#C7",
+      "label": "Kunde"
+     },
+     {
+      "iri": "urn:x#SupportTicket"
+     },
+     {
+      "iri": "urn:x#TicketStatus",
+      "label": "Ticket status"
+     },
+     {
+      "iri": "urn:x#Vessel"
+     },
+     {
+      "iri": "urn:x#Tanker"
+     },
+     {
+      "iri": "urn:x#Barge"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "urn:x#Company",
+      "superClass": "urn:x#Party"
+     },
+     {
+      "subClass": "urn:x#C7",
+      "superClass": "urn:x#Party"
+     },
+     {
+      "subClass": "urn:x#Tanker",
+      "superClass": "urn:x#Vessel"
+     },
+     {
+      "subClass": "urn:x#Barge",
+      "superClass": "urn:x#Tanker"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "urn:x#email",
+      "label": "Email",
+      "kind": "datatype",
+      "domain": [
+       "urn:x#TicketStatus"
+      ],
+      "range": []
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok/nodes/Party/icon": "user",
+   "/ok/nodes/Company/icon": "building",
+   "/ok/nodes/C7/icon": "user",
+   "/ok/nodes/SupportTicket/icon": "ticket",
+   "/ok/nodes/TicketStatus/icon": null,
+   "/ok/nodes/Vessel/icon": "ship",
+   "/ok/nodes/Tanker/icon": "ship",
+   "/ok/nodes/Barge/icon": "ship",
+   "/ok/nodes/Stray/icon": null
+  }
+ },
+ {
+  "name": "resolve: icons from a spec win over the automatic ones, also from a superclass",
+  "op": "resolveVisualState",
+  "input": {
+   "spec": {
+    "specVersion": "1.0",
+    "id": "icons",
+    "ontologyRef": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "styles": {
+     "classes": {
+      "urn:x#Party": {
+       "icon": "globe"
+      },
+      "urn:x#C7": {
+       "icon": "bank"
+      },
+      "urn:x#Vessel": {
+       "icon": "none"
+      },
+      "urn:x#Barge": {
+       "icon": "truck"
+      }
+     },
+     "rules": [
+      {
+       "id": "plain",
+       "label": "Plain",
+       "scope": "node",
+       "class": "urn:x#SupportTicket",
+       "when": {
+        "property": "urn:x#email",
+        "op": "=",
+        "value": "bank"
+       },
+       "apply": {
+        "icon": "none"
+       }
+      }
+     ]
+    },
+    "layout": {
+     "algorithm": "grid"
+    }
+   },
+   "view": {
+    "nodes": [
+     {
+      "id": "Party",
+      "label": "Party",
+      "class": "urn:x#Party",
+      "attributes": {
+       "urn:x#email": "bank"
+      }
+     },
+     {
+      "id": "Company",
+      "label": "Company",
+      "class": "urn:x#Company",
+      "attributes": {
+       "urn:x#email": "bank"
+      }
+     },
+     {
+      "id": "C7",
+      "label": "C7",
+      "class": "urn:x#C7",
+      "attributes": {
+       "urn:x#email": "bank"
+      }
+     },
+     {
+      "id": "SupportTicket",
+      "label": "SupportTicket",
+      "class": "urn:x#SupportTicket",
+      "attributes": {
+       "urn:x#email": "bank"
+      }
+     },
+     {
+      "id": "TicketStatus",
+      "label": "TicketStatus",
+      "class": "urn:x#TicketStatus",
+      "attributes": {
+       "urn:x#email": "bank"
+      }
+     },
+     {
+      "id": "Vessel",
+      "label": "Vessel",
+      "class": "urn:x#Vessel",
+      "attributes": {
+       "urn:x#email": "bank"
+      }
+     },
+     {
+      "id": "Tanker",
+      "label": "Tanker",
+      "class": "urn:x#Tanker",
+      "attributes": {
+       "urn:x#email": "bank"
+      }
+     },
+     {
+      "id": "Barge",
+      "label": "Barge",
+      "class": "urn:x#Barge",
+      "attributes": {
+       "urn:x#email": "bank"
+      }
+     },
+     {
+      "id": "Stray",
+      "label": "Bank",
+      "class": "urn:x#Bank"
+     }
+    ],
+    "edges": []
+   },
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "urn:x#Party"
+     },
+     {
+      "iri": "urn:x#Company"
+     },
+     {
+      "iri": "urn:x#C7",
+      "label": "Kunde"
+     },
+     {
+      "iri": "urn:x#SupportTicket"
+     },
+     {
+      "iri": "urn:x#TicketStatus",
+      "label": "Ticket status"
+     },
+     {
+      "iri": "urn:x#Vessel"
+     },
+     {
+      "iri": "urn:x#Tanker"
+     },
+     {
+      "iri": "urn:x#Barge"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "urn:x#Company",
+      "superClass": "urn:x#Party"
+     },
+     {
+      "subClass": "urn:x#C7",
+      "superClass": "urn:x#Party"
+     },
+     {
+      "subClass": "urn:x#Tanker",
+      "superClass": "urn:x#Vessel"
+     },
+     {
+      "subClass": "urn:x#Barge",
+      "superClass": "urn:x#Tanker"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "urn:x#email",
+      "label": "Email",
+      "kind": "datatype",
+      "domain": [
+       "urn:x#TicketStatus"
+      ],
+      "range": []
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok/nodes/Party/icon": "globe",
+   "/ok/nodes/Company/icon": "globe",
+   "/ok/nodes/C7/icon": "bank",
+   "/ok/nodes/Vessel/icon": null,
+   "/ok/nodes/Tanker/icon": null,
+   "/ok/nodes/Barge/icon": "truck",
+   "/ok/nodes/SupportTicket/icon": null,
+   "/ok/legend/classes/0/icon": "truck"
   }
  },
  {

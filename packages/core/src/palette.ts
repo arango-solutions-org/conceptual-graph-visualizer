@@ -12,6 +12,14 @@ import { call } from "./wasm.js";
 export type ThemeMode = "light" | "dark" | "arango" | "arangoDark";
 export type NodeShape = "circle" | "square" | "diamond" | "hexagon" | "triangle";
 
+/**
+ * The names a style's `icon` can have, in order. "none", which is not among them, means no icon.
+ * A class that no style gives an icon gets the one that its name calls for, if there is one.
+ */
+export function iconNames(): string[] {
+  return call<string[]>("iconNames", {});
+}
+
 export interface DerivedClassAppearance {
   color: string;
   borderColor: string;

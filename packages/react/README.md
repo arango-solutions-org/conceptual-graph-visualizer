@@ -221,16 +221,29 @@ graph or its `layout` changes.
 |---|---|
 | `color`, `borderColor`, `opacity` | Fill and border, premultiplied for sigma's blending |
 | `shape` | Circle, square, diamond, hexagon or triangle ([shapeProgram.ts](src/shapeProgram.ts)) |
+| `icon` | Inside the shape, dark or light, whichever stands out more. Not on a node too small to read it on |
 | `size`, `x`, `y`, `label`, `hidden` | As given |
 | Edge `color`, `width`, `opacity`, `label`, `hidden` | As given, with an arrow head |
 | Edge `lineStyle` | Solid, dashed or dotted ([edgeProgram.ts](src/edgeProgram.ts)) |
 | `legend` | [GraphLegend](src/GraphLegend.tsx): classes, unknown and unclassed counts, relationships, rules that applied |
 
-Not drawn yet: icons (`icon` is resolved but there is no icon set), and hover information
-(`hoverInfo`): the pointer on a node shows its whole label only.
+Not drawn yet: hover information (`hoverInfo`): the pointer on a node shows its whole label only.
 
 Not built yet: dragging several selected nodes together, and a ready-built browser file for hosts
 without a build step.
+
+### Icons
+
+A class gets the icon that its name asks for: "Bank Account" gets `account`. Set another in the
+display spec, for a class and its subclasses or in a rule, or `"none"` for the plain shape:
+
+```json
+{ "styles": { "classes": { "Customer": { "icon": "user" }, "Note": { "icon": "none" } } } }
+```
+
+`iconNames()` of `@cgv/core` lists the names. The drawings are from [Lucide](https://lucide.dev),
+under the license in [LICENSE-icons](LICENSE-icons). [icons.mjs](scripts/icons.mjs) writes
+[icons.ts](src/icons.ts) from them.
 
 ## The harness
 

@@ -310,6 +310,24 @@ for (const which of ["worker", "allowed"]) {
   check(expanded.canUndo && !expanded.canRedo, `${where}: the expand can be undone`);
   await shot(page, `7-arena-${which}-expanded`);
 
+  // The middle of a node is one plain colour, unless an icon is on it.
+  const inkOf = (id) => page.evaluate((id) => {
+    const canvas = document.querySelector("canvas.sigma-nodes");
+    const box = canvas.getBoundingClientRect();
+    const at = window.__cgvArena.screen(id);
+    const copy = document.createElement("canvas");
+    copy.width = copy.height = 13;
+    const scale = canvas.width / box.width;
+    const context = copy.getContext("2d");
+    context.drawImage(canvas, (at.x - box.left) * scale - 6, (at.y - box.top) * scale - 6, 13, 13, 0, 0, 13, 13);
+    const seen = new Map();
+    const data = context.getImageData(0, 0, 13, 13).data;
+    for (let i = 0; i < data.length; i += 4) seen.set(data.slice(i, i + 4).join(), (seen.get(data.slice(i, i + 4).join()) ?? 0) + 1);
+    return 1 - Math.max(...seen.values()) / 169;
+  }, id);
+  const inks = [await inkOf(target), await inkOf(ids.find((id) => /bank/i.test(id)) ?? ids[0])];
+  check(inks.every((ink) => ink > 0.5), `${where}: a person and a bank have an icon (${inks.map((ink) => Math.round(ink * 100)).join("% and ")}% of the middle is not the plain colour)`);
+
   // A tap on a node fades the rest only while the finger is down.
   const canvasShot = async () => (await page.locator("main").screenshot()).toString("base64");
   await page.waitForTimeout(500);

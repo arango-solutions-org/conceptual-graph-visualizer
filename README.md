@@ -27,7 +27,7 @@ for every query.
 |---|---|---|
 | **Contract core** (Rust): spec validator, conceptual identity, canonical order, layouts, class precedence, palette, style resolver with legend, a graph that changes in place with undo, and turning query results into graphs | [`crates/`](crates/README.md) | Built. One crate, compiled to WebAssembly, a Python extension and a command-line validator. All three are held to the same recorded answers in CI. |
 | **`@cgv/core`** (TypeScript): types, and one typed function per rule | [`packages/core`](packages/core/README.md) | Built. Runs on the WebAssembly build. |
-| **`@cgv/react`**: the canvas and legend, over sigma.js | [`packages/react`](packages/react/README.md) | Built. Draws what the core resolves, with layouts, expand and collapse, pinning, selection, context menus, details, status messages and undo. No icons yet. |
+| **`@cgv/react`**: the canvas and legend, over sigma.js | [`packages/react`](packages/react/README.md) | Built. Draws what the core resolves, with layouts, expand and collapse, pinning, selection, context menus, details, status messages, icons and undo. |
 | **Backend** (FastAPI) | [`services/backend`](services/backend/README.md) | Built. Checks specs, and serves graphs from a data adapter over HTTP. |
 | **Data adapters** | [`adapters`](services/backend/src/cgv_backend/adapters) | Two: [ArangoDB](services/backend/README.md#a-graph-from-arangodb), through `arango-sparql-py`, and a [contextual data fabric](services/backend/README.md#a-graph-from-a-data-fabric). |
 

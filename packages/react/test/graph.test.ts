@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { resolveVisualState, type DisplaySpec } from "@cgv/core";
+import { iconNames, resolveVisualState, type DisplaySpec } from "@cgv/core";
 
 import { paintColor } from "../src/color.js";
 import { buildGraph, paintGraph, SHAPES, syncGraph, type CanvasGraph } from "../src/graph.js";
+import { ICONS, ICON_NAMES } from "../src/icons.js";
 import { conformance, ID, resolve, withHidden } from "./fixtures.js";
 
 const positions = (graph: CanvasGraph) => graph.mapNodes((id, a) => [id, a.x, a.y]);
@@ -35,6 +36,7 @@ test("every node and edge is drawn exactly as the core resolved it", () => {
       );
       assert.equal(got.color, paintColor(want.color, want.opacity), id);
       assert.equal(got.borderColor, paintColor(want.borderColor, want.opacity), id);
+      assert.equal(ICON_NAMES[got.icon], want.icon, id);
       assert.equal(got.type, "shape");
     }
     assert.equal(graph.size, Object.keys(state.edges).length);
@@ -49,6 +51,12 @@ test("every node and edge is drawn exactly as the core resolved it", () => {
     }
     session.close();
   }
+});
+
+test("there is a drawing for every icon name of the core, and no other", () => {
+  assert.deepEqual([...ICON_NAMES].sort(), iconNames().sort());
+  // Each starts from a place of its own: they are several paths in one.
+  for (const [name, drawing] of Object.entries(ICONS)) assert.match(drawing, /^M[^a-z]*\d/, name);
 });
 
 test("a node a rule hid is hidden, and so is an edge that touches it", () => {

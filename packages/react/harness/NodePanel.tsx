@@ -12,6 +12,7 @@ interface Look {
   shape: NodeShape;
   color: string;
   borderColor: string;
+  icon: string | null;
 }
 
 /** How the canvas draws every node, by id. */
@@ -24,6 +25,7 @@ function looksOf(graph: ResolvedGraph | null): Map<string, Look> {
       shape: strings[nodes.shape[i]!] as NodeShape,
       color: strings[nodes.color[i]!]!,
       borderColor: strings[nodes.borderColor[i]!]!,
+      icon: strings[nodes.icon[i]!] ?? null,
     });
   });
   return looks;
