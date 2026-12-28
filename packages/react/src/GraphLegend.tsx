@@ -116,7 +116,7 @@ export function GraphLegend({ graph, ontology = null, className, style }: GraphL
               swatch={
                 r.scope === "edge"
                   ? <LineSwatch color={r.color ?? "currentColor"} width={2} lineStyle="solid" opacity={r.color ? 1 : 0.4} />
-                  : <ShapeSwatch shape="circle" color={r.color ?? "transparent"} borderColor={r.color ?? "currentColor"} opacity={1} />
+                  : <ShapeSwatch shape="circle" color={r.color ?? "transparent"} borderColor={r.color ?? "currentColor"} opacity={1} icon={r.icon} />
               }>
               {r.label}
             </Row>

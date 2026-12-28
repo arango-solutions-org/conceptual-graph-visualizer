@@ -37,6 +37,8 @@ export interface LegendRuleRow {
   scope: "node" | "edge";
   count: number;
   color: string | null;
+  /** Null for a rule that gives none. */
+  icon: string | null;
 }
 
 export interface LegendRows {
@@ -89,6 +91,7 @@ export function legendRows(legend: ResolvedLegend, ontology?: OntologyModel | nu
       scope: r.scope,
       count: r.count,
       color: r.color ?? null,
+      icon: r.icon ?? null,
     })),
   };
 }

@@ -152,9 +152,11 @@ def icons_named(s):
     s["styles"]["classes"]["Account"]["icon"] = "usr"
     s["styles"]["classes"]["CustomerAccount"]["icon"] = "none"
     s["styles"]["classes"]["TierOneCustomer"] = {"icon": "mdi:user"}
+    s["styles"]["classes"]["VendorAccount"] = {"icon": "person"}
     s["styles"]["rules"][0]["apply"]["icon"] = "spaceship"
 warns("icons that are not in the set", icons_named,
       ("UNKNOWN_ICON", "/styles/classes/Account/icon"), ("UNKNOWN_ICON", "/styles/classes/TierOneCustomer/icon"),
+      ("UNKNOWN_ICON", "/styles/classes/VendorAccount/icon"),
       ("UNKNOWN_ICON", "/styles/rules/0/apply/icon"))
 warns("a colour with the icon none is a hue only",
       lambda s: s["styles"]["classes"].update(VendorAccount={"color": "#112233", "icon": "none"}),
@@ -536,12 +538,15 @@ resolve("icons by the names of the classes",
                   Tanker="ship", Barge="ship", Stray=None),
         spec=icon_spec({}), view=ICON_VIEW, ontology=ICON_ONTOLOGY)
 resolve("icons from a spec win over the automatic ones, also from a superclass",
-        icons_are(Party="globe", Company="globe", C7="bank", Vessel=None, Tanker=None, Barge="truck", SupportTicket=None)
-        | {"/ok/legend/classes/0/icon": "truck"},
+        icons_are(Party="globe", Company="globe", C7="bank", Vessel=None, Tanker=None, Barge="truck", SupportTicket=None,
+                  TicketStatus="warning")
+        | {"/ok/legend/classes/0/icon": "truck", "/ok/legend/rules/0/icon": "warning", "/ok/legend/rules/1/icon": None},
         spec=icon_spec({"urn:x#Party": {"icon": "globe"}, "urn:x#C7": {"icon": "bank"}, "urn:x#Vessel": {"icon": "none"},
                         "urn:x#Barge": {"icon": "truck"}},
                        [{"id": "plain", "label": "Plain", "scope": "node", "class": "urn:x#SupportTicket",
-                         "when": {"property": "urn:x#email", "op": "=", "value": "bank"}, "apply": {"icon": "none"}}]),
+                         "when": {"property": "urn:x#email", "op": "=", "value": "bank"}, "apply": {"icon": "none"}},
+                        {"id": "marked", "label": "Marked", "scope": "node", "class": "urn:x#TicketStatus",
+                         "when": {"property": "urn:x#email", "op": "=", "value": "bank"}, "apply": {"icon": "warning"}}]),
         view=ICON_VIEW, ontology=ICON_ONTOLOGY)
 resolve("unknown theme is an error", {"/error": "unknown theme \"sepia\""}, theme="sepia")
 

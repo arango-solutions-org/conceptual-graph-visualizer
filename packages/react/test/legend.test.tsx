@@ -34,6 +34,16 @@ test("a class's icon is in its swatch, and a name that the set lacks is not", ()
   assert.equal(swatch("spaceship"), swatch(null));
 });
 
+test("a rule's icon is in its swatch", () => {
+  const { resolved, session } = resolve(conformance);
+  session.close();
+  const { legend } = resolved.columns;
+  const marked = { ...legend, rules: [{ id: "late", label: "Late", scope: "node" as const, count: 1, icon: "warning" }] };
+  assert.deepEqual(legendRows(marked).rules.map((r) => r.icon), ["warning"]);
+  const html = renderToStaticMarkup(<GraphLegend graph={{ ...resolved, columns: { ...resolved.columns, legend: marked } }} />);
+  assert.ok(html.includes(ICONS.warning!));
+});
+
 test("without an ontology the legend shows IRIs", () => {
   const { resolved, session } = resolve(conformance);
   session.close();

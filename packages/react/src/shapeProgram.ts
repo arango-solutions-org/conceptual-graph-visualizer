@@ -150,7 +150,9 @@ void main(void) {
   float band = smoothstep(gap - feather, gap, dist) * (1.0 - smoothstep(gap * 2.0, gap * 2.0 + feather, dist));
   gl_FragColor = mix(color, transparent, clamp(dist / feather, 0.0, 1.0)) + v_ringColor * band;
   if (!plain) {
-    float badge = length(v_diffVector - vec2(0.8 * v_radius)) - v_radius * 0.44;
+    // A triangle has no corner up there, so its mark sits on its side.
+    vec2 corner = v_shape > 3.5 ? vec2(0.7, 0.35) : vec2(0.8);
+    float badge = length(v_diffVector - corner * v_radius) - v_radius * 0.44;
     gl_FragColor = mix(gl_FragColor, vec4(v_borderColor.rgb, v_borderColor.a), v_pinColor.a * (1.0 - smoothstep(0.0, feather, badge)));
     gl_FragColor = mix(gl_FragColor, v_pinColor, v_pinColor.a * (1.0 - smoothstep(0.0, feather, badge + v_radius * 0.2)));
   }

@@ -10,20 +10,33 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
+use crate::project::local_name;
+
 /// Written in a style for "no icon": it stops an automatic one, and one from a superclass.
 pub const NONE: &str = "none";
 
 /// Each icon, and the names of things it stands for: singular, in lower case, several words at
-/// most. Only words with one plain meaning are here ("plant" is a factory or a leaf, so neither).
+/// most. A word that says too little even on its own is not here: a "plant" is a factory or a leaf.
 const ICONS: &[(&str, &[&str])] = &[
     ("account", &["account", "user account", "customer account", "login", "profile"]),
     ("alert", &["alert", "notification", "alarm", "reminder"]),
     ("animal", &["animal", "pet", "dog", "cat"]),
-    ("app", &["app", "application", "software", "program", "web application"]),
+    (
+        "app",
+        &[
+            "app",
+            "application",
+            "software",
+            "web application",
+            "software application",
+            "mobile application",
+            "computer program",
+        ],
+    ),
     ("award", &["award", "certificate", "certification", "qualification", "achievement", "medal"]),
     ("bank", &["bank", "government", "ministry", "museum", "treasury", "institution", "authority", "regulator"]),
     ("book", &["book", "manual", "guide", "handbook", "library"]),
-    ("bot", &["bot", "robot", "assistant", "chatbot", "ai agent"]),
+    ("bot", &["bot", "robot", "chatbot", "ai agent", "virtual assistant", "ai assistant"]),
     ("briefcase", &["job", "occupation", "profession", "project", "portfolio", "case", "engagement"]),
     ("bug", &["bug"]),
     (
@@ -44,7 +57,8 @@ const ICONS: &[(&str, &[&str])] = &[
             "office",
             "agency",
             "legal entity",
-            "partner",
+            "business partner",
+            "bank branch",
         ],
     ),
     (
@@ -58,17 +72,20 @@ const ICONS: &[(&str, &[&str])] = &[
         "chart",
         &["chart", "metric", "measure", "measurement", "statistic", "indicator", "kpi", "usage", "forecast", "trend"],
     ),
-    ("chat", &["message", "comment", "conversation", "chat", "post", "reply", "feedback"]),
+    ("chat", &["message", "comment", "conversation", "chat", "post", "reply", "feedback", "blog post"]),
     ("chip", &["chip", "processor", "cpu", "gpu"]),
-    ("clock", &["time", "duration", "shift", "timestamp"]),
+    ("clock", &["time", "duration", "shift", "timestamp", "work shift"]),
     ("cloud", &["cloud", "cloud service"]),
-    ("code", &["code", "script", "function", "api", "source file", "endpoint"]),
+    ("code", &["code", "script", "function", "api", "source file", "endpoint", "source code"]),
     ("coins", &["coin", "budget", "cost", "fee", "tax", "price"]),
     ("computer", &["computer", "device", "laptop", "workstation"]),
     ("contact", &["contact", "contact person", "address book"]),
     ("contract", &["contract", "agreement", "lease", "treaty", "deed"]),
     ("credit-card", &["credit card", "debit card", "payment card", "bank card"]),
-    ("database", &["database", "dataset", "data set", "data source", "data store", "repository", "table"]),
+    (
+        "database",
+        &["database", "dataset", "data set", "data source", "data store", "repository", "table", "database table"],
+    ),
     ("dna", &["gene", "genome", "dna", "protein", "chromosome"]),
     ("doctor", &["doctor", "physician", "nurse", "diagnosis", "treatment"]),
     (
@@ -84,21 +101,54 @@ const ICONS: &[(&str, &[&str])] = &[
             "specification",
             "form",
             "record",
+            "order form",
+            "application form",
         ],
     ),
     ("droplet", &["water", "oil", "liquid"]),
-    ("education", &["school", "university", "college", "course", "education", "degree", "lesson"]),
+    (
+        "education",
+        &[
+            "school",
+            "university",
+            "college",
+            "course",
+            "education",
+            "degree",
+            "lesson",
+            "training course",
+            "academic degree",
+        ],
+    ),
     ("employee", &["employee", "worker", "staff member", "badge", "identity card", "passport", "identity"]),
-    ("energy", &["energy", "electricity", "power", "power station"]),
+    ("energy", &["energy", "electricity", "power", "power station", "electric power"]),
     ("factory", &["factory", "manufacturer", "producer", "supplier", "power plant", "manufacturing plant"]),
     ("flag", &["flag", "milestone"]),
-    ("flask", &["experiment", "laboratory", "lab", "chemical", "compound", "sample"]),
+    (
+        "flask",
+        &["experiment", "laboratory", "lab", "chemical", "compound", "sample", "chemical compound", "blood sample"],
+    ),
     ("folder", &["folder", "directory", "collection"]),
     ("food", &["food", "restaurant", "meal", "recipe", "dish"]),
     ("gauge", &["gauge", "score", "speed"]),
     ("globe", &["country", "world", "nation", "website", "web site", "web page", "webpage"]),
-    ("goal", &["goal", "objective", "target", "opportunity", "lead", "prospect", "sales opportunity"]),
-    ("group", &["group", "team", "household", "family", "community", "department", "crew", "committee"]),
+    ("goal", &["goal", "objective", "target", "opportunity", "prospect", "sales opportunity", "sales lead"]),
+    (
+        "group",
+        &[
+            "group",
+            "team",
+            "household",
+            "family",
+            "community",
+            "department",
+            "crew",
+            "committee",
+            "user group",
+            "customer group",
+            "working group",
+        ],
+    ),
     ("health", &["disease", "disorder", "symptom", "illness"]),
     ("home", &["home", "house", "residence", "dwelling", "apartment"]),
     ("hospital", &["hospital", "clinic"]),
@@ -108,35 +158,83 @@ const ICONS: &[(&str, &[&str])] = &[
     ("key", &["key", "secret", "password", "token"]),
     ("leaf", &["species", "tree", "crop", "leaf"]),
     ("link", &["link", "connection", "relationship"]),
-    ("location", &["location", "place", "address", "site", "venue", "city", "town", "village", "point of interest"]),
+    (
+        "location",
+        &[
+            "location",
+            "place",
+            "address",
+            "site",
+            "venue",
+            "city",
+            "town",
+            "village",
+            "point of interest",
+            "postal address",
+            "street address",
+            "mailing address",
+            "billing address",
+            "shipping address",
+            "delivery address",
+            "home address",
+        ],
+    ),
     ("lock", &["lock", "permission", "privilege", "access right"]),
     ("mail", &["mail", "email", "e mail", "letter", "mailbox", "email message", "email address"]),
     ("map", &["map", "region", "territory", "zone", "district", "area"]),
     ("medicine", &["medicine", "medication", "drug", "pill", "prescription"]),
     ("money", &["money", "payment", "cash", "currency", "loan", "salary", "dividend", "revenue"]),
     ("music", &["music", "song", "track", "album"]),
-    ("network", &["network", "subnet", "network interface"]),
+    ("network", &["network", "subnet", "network interface", "ip address", "mac address"]),
     ("news", &["news", "newspaper", "press release", "journal", "news article"]),
-    ("package", &["product", "package", "parcel", "goods", "sku", "item"]),
+    ("package", &["product", "package", "parcel", "goods", "sku", "item", "line item", "order item", "inventory item"]),
     ("part", &["part", "component", "module", "plugin", "extension", "assembly"]),
     ("phone", &["phone", "telephone", "phone number", "phone call", "call"]),
     ("plane", &["plane", "airplane", "aircraft", "flight", "airport", "airline"]),
-    ("receipt", &["receipt", "invoice", "bill", "expense"]),
+    ("receipt", &["receipt", "invoice", "bill", "expense", "utility bill"]),
     ("route", &["route", "path", "journey", "trip", "itinerary"]),
     ("router", &["router", "network switch", "access point"]),
     (
         "rule",
-        &["law", "regulation", "court", "judgment", "judgement", "statute", "legislation", "lawsuit", "legal case"],
+        &[
+            "law",
+            "regulation",
+            "court",
+            "judgment",
+            "judgement",
+            "statute",
+            "legislation",
+            "lawsuit",
+            "legal case",
+            "district court",
+            "supreme court",
+        ],
     ),
     ("search", &["search", "query", "query event", "search query"]),
     ("sensor", &["sensor", "signal", "antenna", "beacon"]),
     ("server", &["server", "host", "virtual machine"]),
     ("service", &["service", "process", "machine", "engine", "equipment", "procedure", "configuration", "setting"]),
-    ("shield", &["security", "policy", "control", "insurance", "protection", "insurance policy", "security policy"]),
+    (
+        "shield",
+        &[
+            "policy",
+            "control",
+            "insurance",
+            "protection",
+            "insurance policy",
+            "security policy",
+            "information security",
+            "cyber security",
+            "cybersecurity",
+            "access control",
+            "internal control",
+            "security control",
+        ],
+    ),
     ("ship", &["ship", "vessel", "boat"]),
-    ("shopping-cart", &["order", "purchase", "cart", "purchase order", "sales order", "basket"]),
+    ("shopping-cart", &["order", "purchase", "cart", "purchase order", "sales order", "basket", "customer order"]),
     ("smartphone", &["smartphone", "mobile", "mobile phone", "mobile device", "cell phone"]),
-    ("star", &["rating", "review", "star"]),
+    ("star", &["rating", "review", "star", "customer review", "product review"]),
     ("store", &["store", "shop", "merchant", "retailer", "vendor", "seller", "market", "marketplace"]),
     ("survey", &["survey", "questionnaire", "checklist", "assessment", "inspection", "audit"]),
     ("tag", &["tag", "label", "category", "keyword", "brand"]),
@@ -210,6 +308,82 @@ const ICONS: &[(&str, &[&str])] = &[
     ("weather", &["weather", "climate", "weather event"]),
 ];
 
+/// Words that mean the above on their own, and often something else after another word: an "order"
+/// is a purchase, a "court order" is not, nor is a "decision tree" a plant.
+const ALONE: &[&str] = &[
+    "address",
+    "album",
+    "application",
+    "area",
+    "assembly",
+    "badge",
+    "bill",
+    "branch",
+    "call",
+    "case",
+    "checking",
+    "client",
+    "cloud",
+    "code",
+    "collection",
+    "compound",
+    "control",
+    "course",
+    "court",
+    "degree",
+    "device",
+    "dish",
+    "engagement",
+    "episode",
+    "exchange",
+    "extension",
+    "family",
+    "film",
+    "form",
+    "function",
+    "group",
+    "guide",
+    "host",
+    "house",
+    "identity",
+    "issue",
+    "item",
+    "job",
+    "journal",
+    "key",
+    "label",
+    "leaf",
+    "library",
+    "map",
+    "market",
+    "measure",
+    "order",
+    "part",
+    "party",
+    "passage",
+    "path",
+    "plane",
+    "post",
+    "power",
+    "processor",
+    "producer",
+    "promotion",
+    "review",
+    "sample",
+    "savings",
+    "section",
+    "sentence",
+    "shift",
+    "signal",
+    "star",
+    "table",
+    "track",
+    "treatment",
+    "tree",
+    "vessel",
+    "zone",
+];
+
 /// The most words that an entry above has.
 const LONGEST: usize = 3;
 
@@ -229,13 +403,17 @@ fn by_word() -> &'static BTreeMap<&'static str, &'static str> {
 
 /// The icon for a class of this name, if the name says what it is.
 pub fn for_class(label: &str, iri: &str) -> Option<&'static str> {
-    let local = iri.rsplit(['#', '/', ':']).next().unwrap_or(iri);
-    for_name(label).or_else(|| for_name(local))
+    for_name(label).or_else(|| for_name(local_name(iri)))
+}
+
+/// The icon that someone may have meant by a name that the set lacks: "mdi:person" is a user.
+pub fn meant_by(name: &str) -> Option<&'static str> {
+    for_name(name.rsplit(':').next().unwrap_or(name))
 }
 
 /// An English name ends in what the thing is: a "support ticket" is a ticket, and a "ticket
-/// status" is not. So the last words decide, as many of them as are known together. In "head of
-/// department" they come before the preposition.
+/// status" is not. So the last words decide, as many of them as are known together. With a
+/// preposition the whole must be known: a "bill of materials" is no bill.
 fn for_name(name: &str) -> Option<&'static str> {
     // What stands in brackets is a remark: "Account (legacy)".
     let words = words(name.split('(').next().unwrap_or(name));
@@ -243,12 +421,13 @@ fn for_name(name: &str) -> Option<&'static str> {
     if let Some(icon) = by_word().get(whole.as_str()) {
         return Some(icon);
     }
-    let end =
-        words.iter().skip(1).position(|word| PREPOSITIONS.contains(&word.as_str())).map_or(words.len(), |at| at + 1);
-    let words = &words[..end];
-    (1..=LONGEST.min(words.len()))
-        .rev()
-        .find_map(|n| by_word().get(singular_phrase(&words[words.len() - n..]).as_str()).copied())
+    if words.iter().any(|word| PREPOSITIONS.contains(&word.as_str())) {
+        return None;
+    }
+    (1..=LONGEST.min(words.len())).rev().find_map(|n| {
+        let ending = singular_phrase(&words[words.len() - n..]);
+        by_word().get(ending.as_str()).filter(|_| ALONE.binary_search(&ending.as_str()).is_err()).copied()
+    })
 }
 
 const PREPOSITIONS: [&str; 8] = ["of", "for", "in", "with", "by", "at", "from", "to"];
@@ -304,6 +483,8 @@ mod tests {
             assert!(word.split(' ').count() <= LONGEST, "{word} has too many words");
         }
         assert!(!names.contains(&NONE));
+        assert!(ALONE.windows(2).all(|pair| pair[0] < pair[1]), "for_name searches by halves");
+        assert!(ALONE.iter().all(|word| by_word().contains_key(word)));
     }
 
     #[test]
@@ -317,7 +498,19 @@ mod tests {
             ("Boxes", None),
             ("Head of Department", None),
             ("Point of interest", Some("location")),
-            ("Member of parliament", Some("user")),
+            ("Member of parliament", None),
+            ("BillOfMaterials", None),
+            ("PowerOfAttorney", None),
+            ("Bills", Some("receipt")),
+            ("Order", Some("shopping-cart")),
+            ("SalesOrders", Some("shopping-cart")),
+            ("CourtOrder", None),
+            ("TeamLead", None),
+            ("DecisionTree", None),
+            ("PostalCode", None),
+            ("PoliticalParty", None),
+            ("ResearchAssistant", None),
+            ("LoanApplication", None),
             ("Account (legacy)", Some("account")),
             ("Ticket status", None),
             ("Entity", None),
@@ -334,5 +527,6 @@ mod tests {
         assert_eq!(for_class("Bank", "https://example.org/onto#Person"), Some("bank"));
         assert_eq!(for_class("Kunde", "https://example.org/onto#Customer"), Some("user"));
         assert_eq!(for_class("Kunde", "urn:example:C1042"), None);
+        assert_eq!(for_class("", "https://example.org/onto/Customer/"), Some("user"));
     }
 }

@@ -5946,6 +5946,9 @@
       },
       "TierOneCustomer": {
        "icon": "mdi:user"
+      },
+      "VendorAccount": {
+       "icon": "person"
       }
      },
      "relationships": {
@@ -6069,13 +6072,15 @@
   },
   "expect": {
    "/ok/valid": true,
-   "/ok/warnings/3": null,
+   "/ok/warnings/4": null,
    "/ok/warnings/0/code": "UNKNOWN_ICON",
    "/ok/warnings/0/path": "/styles/classes/Account/icon",
    "/ok/warnings/1/code": "UNKNOWN_ICON",
    "/ok/warnings/1/path": "/styles/classes/TierOneCustomer/icon",
    "/ok/warnings/2/code": "UNKNOWN_ICON",
-   "/ok/warnings/2/path": "/styles/rules/0/apply/icon"
+   "/ok/warnings/2/path": "/styles/classes/VendorAccount/icon",
+   "/ok/warnings/3/code": "UNKNOWN_ICON",
+   "/ok/warnings/3/path": "/styles/rules/0/apply/icon"
   }
  },
  {
@@ -19188,6 +19193,20 @@
        "apply": {
         "icon": "none"
        }
+      },
+      {
+       "id": "marked",
+       "label": "Marked",
+       "scope": "node",
+       "class": "urn:x#TicketStatus",
+       "when": {
+        "property": "urn:x#email",
+        "op": "=",
+        "value": "bank"
+       },
+       "apply": {
+        "icon": "warning"
+       }
       }
      ]
     },
@@ -19342,7 +19361,10 @@
    "/ok/nodes/Tanker/icon": null,
    "/ok/nodes/Barge/icon": "truck",
    "/ok/nodes/SupportTicket/icon": null,
-   "/ok/legend/classes/0/icon": "truck"
+   "/ok/nodes/TicketStatus/icon": "warning",
+   "/ok/legend/classes/0/icon": "truck",
+   "/ok/legend/rules/0/icon": "warning",
+   "/ok/legend/rules/1/icon": null
   }
  },
  {

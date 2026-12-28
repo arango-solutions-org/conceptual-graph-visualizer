@@ -416,6 +416,9 @@ pub struct LegendRule {
     /// The colour the rule sets or mixes in, when it changes colour.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// The icon the rule gives, when it gives one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1257,7 +1260,15 @@ pub fn resolve_rows(
             Some(m) => Some(colors.resolve(&m.mix)),
             None => filled(&apply.color).map(|c| colors.resolve(c)),
         };
-        LegendRule { id: rule.id.clone(), label: rule.label.clone(), scope: rule.scope.clone(), count: hits, color }
+        let icon = filled(&apply.icon).filter(|i| *i != icons::NONE && rule.scope == "node").map(str::to_string);
+        LegendRule {
+            id: rule.id.clone(),
+            label: rule.label.clone(),
+            scope: rule.scope.clone(),
+            count: hits,
+            color,
+            icon,
+        }
     };
     legend.rules = node_rules
         .iter()
