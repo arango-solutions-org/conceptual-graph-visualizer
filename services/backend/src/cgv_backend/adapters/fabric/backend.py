@@ -45,7 +45,7 @@ ROWS = 10_000
 # A fabric takes one question at a time, and each may ask several sources. The most that one call
 # may ask, and how many at once. What is left out then counts as truncated.
 QUESTIONS = 50
-AT_ONCE = PERFORMANCE_BUDGETS["max_concurrent_queries_per_session"]
+AT_ONCE = 4
 # Rows to draw of all answers together, well below what the core takes. A row of an expansion has
 # one new entity.
 DRAWN = 40_000
@@ -57,11 +57,19 @@ class FabricSource:
 
     Without `ontology`, it is read from the fabric's catalog. Give one to add what a catalog does
     not hold, such as label properties, and keys of classes that it declares none for.
+
+    `questions` is the most that one request may ask. A class takes one, and so does a relationship
+    between two. More takes longer, and all of it has to be done within the request's time limit.
     """
 
     ref: SourceRef
     service: FabricService
     ontology: OntologyModel | None = None
+    questions: int = QUESTIONS
+
+    def __post_init__(self) -> None:
+        if self.questions < 1:
+            raise ValueError("a request needs at least one question")
 
 
 @dataclass
@@ -130,9 +138,12 @@ class _Gathering:
     # Whether something was left out here.
     more: bool = False
     missing: bool = False
+    # What there was no question left for.
+    unasked: set[str] = field(default_factory=set)
     # What the fabric could not be asked about.
     unavailable: set[str] = field(default_factory=set)
-    # The fabric's sources that did not answer.
+    # The fabric's sources that did not answer. Not every name here is for the reader: the core says
+    # which are, in the `failed_sources` of what it projects.
     failed: set[str] = field(default_factory=set)
     # Whether the fabric may hold something else than its catalog said.
     stale: bool = False
@@ -160,13 +171,14 @@ class _Gathering:
 
     @property
     def cut(self) -> bool:
-        return self.more or any(asked.cut for asked in self.answered)
+        return self.more or bool(self.unasked) or any(asked.cut for asked in self.answered)
 
     def ask(self, asked: Sequence[_Asked], *, spare: int = 0) -> None:
         """Asks several questions at once. One that is refused is noted, and the others stand. Leaves
         room for `spare` later ones, but no more than half."""
-        room = QUESTIONS - self.questions - min(spare, QUESTIONS // 2)
-        self.more = self.more or len(asked) > room
+        most = self.source.questions
+        room = most - self.questions - min(spare, most // 2)
+        self.unasked.update(this.question.about for this in asked[room:])
         asked = asked[:room]
         self.questions += len(asked)
         refusals: list[BackendError] = []
@@ -303,13 +315,20 @@ def _only(view: FabricProjection, ids: Collection[str], gathering: _Gathering) -
     kept = {node.id for node in nodes}
     edges = [edge for edge in view.edges if edge.source in kept and edge.target in kept]
     meta = view.meta or GraphViewMeta()
-    if gathering.cut and nodes:
-        # How many there are is not known: the questions stopped there.
-        cut = TruncationInfo(shown=len(nodes), reason="node limit")
+    if gathering.unasked or (gathering.cut and nodes):
+        # How many there are is not known: the questions stopped there. A higher node limit does not
+        # bring what was not asked for, so that is the reason to give if there are both.
+        reason = "question limit" if gathering.unasked else "node limit"
+        cut = TruncationInfo(shown=len(nodes), reason=reason)
         meta = meta.model_copy(update={"truncated": cut})
-    report = view.report.model_copy(update={"unavailable": sorted(gathering.unavailable)})
-    if meta.failed_sources and meta.refusal is not None:
-        # The question was made up here, so its refusal says nothing to a reader. The source does.
+    left_out = {
+        "unavailable": sorted(gathering.unavailable),
+        "unasked": sorted(gathering.unasked),
+    }
+    report = view.report.model_copy(update=left_out)
+    if gathering.failed and meta.refusal is not None:
+        # The question was made up here, so its refusal says nothing to a reader. That a source
+        # failed does, also of one that has no name here.
         meta = meta.model_copy(update={"refusal": None})
     if (gathering.unavailable and (nodes or meta.refusal is None)) or gathering.missing:
         meta = meta.model_copy(update={"partial": True})
@@ -406,7 +425,9 @@ class CdfFederationAdapter:
             c.iri
             for c in schema.ontology.classes
             if c.iri in schema.held and c.instance_count is None and (only is None or c.iri in only)
-        ][:QUESTIONS]
+        ][: gathering.source.questions]
+
+        answers: list[dict[str, Any]] = []
 
         def number(class_iri: str) -> int | None:
             try:
@@ -415,6 +436,8 @@ class CdfFederationAdapter:
                 if error.code != "SOURCE_REFUSED":
                     raise
                 return None
+            # Without the count, which is not a graph.
+            answers.append({**answer, "bindings": []})
             rows = answer.get("bindings") or [{}]
             found = rows[0].get("n") if answer.get("status") == "grounded" else None
             # Unknown is not none. The summary says of such a class that it was not counted.
@@ -449,9 +472,10 @@ class CdfFederationAdapter:
                 )
         meta = view.meta or GraphViewMeta()
         if gathering.failed:
-            # One that the caller may not see has no name.
-            named = sorted(gathering.failed - {"withheld"})
-            meta = meta.model_copy(update={"partial": True, "failed_sources": named or None})
+            # Only the core knows which of them the caller may see.
+            told = project_cdf_envelope(schema.ontology, answers, catalog=schema.catalog).meta
+            named = told.failed_sources if told is not None else None
+            meta = meta.model_copy(update={"partial": True, "failed_sources": named})
         in_order = [edges[key] for key in sorted(edges)]
         return view.model_copy(update={"edges": in_order, "meta": meta})
 
@@ -519,14 +543,15 @@ class CdfFederationAdapter:
                 for class_iri in schema.alike(locator.class_iri)
                 for reading in self._readings(schema, class_iri, locator)
             ],
-            spare=QUESTIONS,
+            spare=gathering.source.questions,
         )
         view = gathering.project()
         known = {node.id: node for node in view.nodes}
         if not seeds.keys() & known.keys():
-            failed = view.meta is not None and (view.meta.failed_sources or view.meta.refusal)
-            if failed or gathering.unavailable:
-                # Not gone: the source that has it did not answer.
+            # That a source failed is told also of one that has no name here.
+            failed = view.meta is not None and (view.meta.partial or view.meta.refusal)
+            if failed or gathering.unavailable or gathering.unasked:
+                # Not gone: the source that has it did not answer, or was not asked.
                 return _only(view, [], gathering)
             raise BackendError("NODE_NOT_FOUND", "The source does not have this node any more.")
         gathering.missing = not seeds.keys() <= known.keys()

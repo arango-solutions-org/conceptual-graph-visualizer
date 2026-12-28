@@ -6,16 +6,19 @@ import json
 import re
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 from bank import NS, TURTLE
+from fastapi.testclient import TestClient
 
 from cgv_backend.adapters.arangodb import ArangoSource, ArangoSparqlBackend, SparqlService
 from cgv_backend.adapters.arangodb.queries import Query, iri, literal, only_rows
 from cgv_backend.adapters.arangodb.turtle import read_turtle
 from cgv_backend.errors import BackendError
+from cgv_backend.projector import SparqlProjection
 from cgv_backend.protocol import (
     EntityLocator,
     ExpandRequest,
@@ -386,7 +389,161 @@ def test_one_call_keeps_within_the_requests_that_the_service_allows() -> None:
     view = backend(source, turtle).load_subgraph(REF, LoadRequest())
     assert len(view.nodes) == 60
     assert len(source.requests) == 50
-    assert view.meta is not None and view.meta.truncated is not None
+    # Not the node limit: a higher one would change nothing.
+    reason, unasked = left_out(view)
+    assert reason == "request limit" and unasked and all(name[0] == "r" for name in unasked)
+
+
+def left_out(view: Any) -> tuple[str | None, list[str]]:
+    """The reason for what is left out, and what was not asked for."""
+    cut = view.meta.truncated if view.meta else None
+    return cut and cut.reason, [iri.removeprefix(NS) for iri in view.report.unasked]
+
+
+# Four classes, each related to the next, with one instance of each.
+LINE = PREFIXES + "".join(
+    f':C{i} a owl:Class ; phys:collectionName "C{i}" ; owl:hasKey ( :k{i} ) .\n'
+    f":k{i} a owl:DatatypeProperty ; rdfs:domain :C{i} ; rdfs:range xsd:string .\n"
+    f":r{i} a owl:ObjectProperty ; rdfs:domain :C{i} ; rdfs:range :C{i + 1} ;\n"
+    f'    phys:edgeCollectionName "r{i}" .\n'
+    for i in range(4)
+).replace(":C4 ;", ":C0 ;")
+
+
+def line(text: str, names: list[str]) -> Rows:
+    link = re.search(rf"\?(\w+) <{NS}r(\d)> \?(\w+)", text)
+    if link is None:
+        kind = re.findall(rf"a <{NS}C(\d)>", text)[0]
+        return [{names[0]: f"x{kind}", names[1]: f"K-{kind}"}]
+    source, at, target = link[1], int(link[2]), link[3]
+    row = {source: f"x{at}", target: f"x{(at + 1) % 4}"}
+    for name, key in re.findall(rf"\?(\w+) <{NS}k\d> \?(\w+)", text):
+        row[key] = f"K-{row[name][1:]}"
+    return [row]
+
+
+def asking(
+    monkeypatch: pytest.MonkeyPatch, requests: int, one: Callable[[str, list[str]], Rows] = line
+) -> tuple[Source, ArangoSparqlBackend]:
+    """The line, by a call that may make so many requests, each with one query."""
+    monkeypatch.setattr("cgv_backend.adapters.arangodb.backend.BATCH", 1)
+    source = Source(one)
+    given = ArangoSource(REF, service(source, LINE), requests=requests)
+    return source, ArangoSparqlBackend([given])
+
+
+@pytest.mark.parametrize(
+    ("requests", "nodes", "edges", "said"),
+    [
+        (8, 4, 4, (None, [])),
+        (6, 4, 2, ("request limit", ["r2", "r3"])),
+        (3, 3, 0, ("request limit", ["C3", "r0", "r1", "r2"])),
+    ],
+)
+def test_a_host_says_how_many_requests_a_call_may_make(
+    monkeypatch: pytest.MonkeyPatch, requests: int, nodes: int, edges: int, said: Any
+) -> None:
+    source, asked = asking(monkeypatch, requests)
+    view = asked.load_subgraph(REF, LoadRequest())
+    assert len(source.requests) == requests
+    assert (len(view.nodes), len(view.edges)) == (nodes, edges)
+    assert left_out(view) == said
+
+
+def test_which_limit_was_reached(monkeypatch: pytest.MonkeyPatch) -> None:
+    fewer = LoadRequest(limit=2)
+    assert left_out(asking(monkeypatch, 50)[1].load_subgraph(REF, fewer)) == ("node limit", [])
+    both = asking(monkeypatch, 3)[1].load_subgraph(REF, fewer)
+    assert len(both.nodes) == 2 and left_out(both)[0] == "request limit"
+
+
+def test_nothing_found_before_the_requests_ran_out_is_not_an_empty_graph(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def last(text: str, names: list[str]) -> Rows:
+        return line(text, names) if a("C3") in text else []
+
+    view = asking(monkeypatch, 3, last)[1].load_subgraph(REF, LoadRequest())
+    assert view.nodes == [] and left_out(view) == ("request limit", ["C3"])
+
+
+def test_an_expansion_says_which_relationships_it_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    seed = EntityLocator(classIri=NS + "C1", keys={NS + "k1": "K-1"})
+    request = ExpandRequest(seeds=[seed])
+    whole = asking(monkeypatch, 50)[1].expand_nodes(REF, request)
+    assert [n.label for n in whole.nodes] == ["K-0", "K-1", "K-2"] and left_out(whole) == (None, [])
+    # One for the node itself, and one for the first of its two relationships.
+    source, asked = asking(monkeypatch, 2)
+    some = asked.expand_nodes(REF, request.model_copy(update={"hops": 2}))
+    assert len(source.requests) == 2 and len(some.nodes) == 2
+    reason, unasked = left_out(some)
+    # Its second, and what the second hop would have asked about the node that was found.
+    assert reason == "request limit" and {"r1", "r3"} <= set(unasked)
+
+
+def test_a_node_that_was_not_asked_for_is_not_gone(monkeypatch: pytest.MonkeyPatch) -> None:
+    def nowhere(text: str, names: list[str]) -> Rows:
+        return []
+
+    seeds = [EntityLocator(classIri=f"{NS}C{i}", keys={f"{NS}k{i}": f"K-{i}"}) for i in (0, 1)]
+    request = ExpandRequest(seeds=seeds)
+    view = asking(monkeypatch, 1, nowhere)[1].expand_nodes(REF, request)
+    assert isinstance(view, SparqlProjection)
+    assert view.nodes == [] and left_out(view) == ("request limit", ["C1"])
+    gone = asking(monkeypatch, 2, nowhere)[1]
+    assert refusal(lambda: gone.expand_nodes(REF, request)).code == "NODE_NOT_FOUND"
+
+
+def test_a_summary_keeps_within_the_requests_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("cgv_backend.adapters.arangodb.backend.BATCH", 1)
+    asked: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request)
+        return httpx.Response(200, json={"bindings": [{"n0": 5}]})
+
+    source = ArangoSource(REF, service(answer, LINE), requests=3)
+    summary = LoadRequest(abstractionLevel="classSummary")
+    view = ArangoSparqlBackend([source]).load_subgraph(REF, summary)
+    assert len(asked) == 3
+    # The count that is missing is said to be.
+    assert [n.label for n in view.nodes if n.attribute_state] == ["C3"]
+
+
+def test_a_call_needs_a_request() -> None:
+    with pytest.raises(ValueError, match="at least one"):
+        ArangoSource(REF, service(nothing), requests=0)
+
+
+def test_the_ready_server_takes_the_number_of_requests(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from cgv_backend.adapters.arangodb import server
+
+    file = tmp_path / "line.ttl"
+    file.write_text(LINE, encoding="utf-8")
+    monkeypatch.setattr("cgv_backend.adapters.arangodb.backend.BATCH", 1)
+    monkeypatch.setenv("ARANGO_URL", "http://database")
+    monkeypatch.setenv("ARANGO_DB", "line")
+    monkeypatch.setenv("CGV_ONTOLOGY", str(file))
+    monkeypatch.delenv("CGV_ALLOWED_HOSTS", raising=False)
+    client = httpx.Client(transport=httpx.MockTransport(Source(line)), base_url="http://source")
+    monkeypatch.setattr(server, "connect", lambda *_, **__: client)
+    for wrong in ("0", "-3", "many"):
+        monkeypatch.setenv("CGV_SPARQL_REQUESTS", wrong)
+        with pytest.raises(SystemExit, match="CGV_SPARQL_REQUESTS"):
+            server.from_environment()
+
+    def loaded() -> Any:
+        api = TestClient(server.from_environment(), base_url="http://localhost")
+        return api.post("/api/v1/sources/line/load", json={}).json()
+
+    monkeypatch.setenv("CGV_SPARQL_REQUESTS", "6")
+    body = loaded()
+    assert body["meta"]["truncated"] == {"shown": 4, "reason": "request limit"}
+    assert body["report"]["unasked"] == [NS + "r2", NS + "r3"]
+    monkeypatch.delenv("CGV_SPARQL_REQUESTS")
+    assert len(loaded()["edges"]) == 4
 
 
 # What the source cannot be asked about.

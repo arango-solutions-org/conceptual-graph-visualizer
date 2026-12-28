@@ -79,8 +79,13 @@ Undo and redo cover changes to the graph. To cover the choice of layout or style
 settings they come from as `view`, and take them back in `onView`:
 
 ```tsx
-const [view, setView] = useState({ layout: "barnesHut", style: "risk" });
-const arena = useGraphArena({ wasm, ontology, spec: specs[view.style], layout: view.layout, view, onView: setView });
+interface Settings { layout: ArenaLayout; style: "risk" | "plain" }
+
+const [view, setView] = useState<Settings>({ layout: "barnesHut", style: "risk" });
+const arena = useGraphArena({
+  wasm, ontology, spec: specs[view.style], layout: view.layout,
+  view, onView: (back) => setView(back as Settings),
+});
 ```
 
 Undoing a layout puts every node back where it was.
@@ -92,16 +97,17 @@ node, an edge, or neither. `GraphContextMenu` opens there:
 
 ```tsx
 const [menu, setMenu] = useState<ContextRequest | null>(null);
+const node = menu?.target === "node" ? nodesById.get(menu.id) : undefined;
 
 <GraphCanvas graph={arena.graph} onContextMenu={setMenu} />
-{menu?.target === "node" && (
+{menu && node && (
   <GraphContextMenu
     at={menu}
-    context={{ target: "node", nodes: [nodesById.get(menu.id)] }}
+    context={{ target: "node", nodes: [node] }}
     ontology={ontology}
     actions={actions}
-    commands={[{ id: "collapse", label: "Collapse", run: () => arena.collapse(menu.id) }]}
-    onChoose={(item) => run(item, menu.id)}
+    commands={[{ id: "collapse", label: "Collapse", run: () => arena.collapse(node.id) }]}
+    onChoose={(item) => run(item, node.id)}
     onClose={() => setMenu(null)}
   />
 )}
@@ -119,9 +125,10 @@ buttons go in as `children`.
 
 ```tsx
 const [edge, setEdge] = useState<string | null>(null);
+const element = edge ? edgesById.get(edge) : undefined;
 
 <GraphCanvas graph={arena.graph} selectedEdge={edge} onSelectEdge={setEdge} onClearSelection={() => setEdge(null)} />
-{edge && <GraphDetailPanel element={edgesById.get(edge)} ontology={ontology} theme={theme} nameOf={nameOf} onSelectNode={goTo} />}
+{element && <GraphDetailPanel element={element} ontology={ontology} theme={theme} nameOf={nameOf} onSelectNode={goTo} />}
 ```
 
 - `element` is the `GraphNode` or `GraphEdge` as you hold it. The canvas's own `graph.view` has ids
@@ -250,6 +257,6 @@ once) and does not run in CI.
 npm test --workspace @cgv/react
 ```
 
-The unit tests run in Node without WebGL: the graph is built and repainted from the core's
-answer on the shared cases, and checked against `resolveVisualState` node by node. Sigma
-itself is exercised only by the browser check above.
+The examples above are type-checked. The unit tests run in Node without WebGL: the graph is
+built and repainted from the core's answer on the shared cases, and checked against
+`resolveVisualState` node by node. Sigma itself is exercised only by the browser check above.

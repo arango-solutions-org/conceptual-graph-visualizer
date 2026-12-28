@@ -41,6 +41,9 @@ class ProjectionReport(BaseModel):
     physical_keys: list[str] = Field(alias="physicalKeys")
     # From a backend: the classes and relationships that the source could not be asked about.
     unavailable: list[str] = Field(default_factory=list)
+    # From a backend: the classes, relationships and properties that it did not ask for, or not in
+    # full, since it may ask only so often.
+    unasked: list[str] = Field(default_factory=list)
 
     model_config = {"populate_by_name": True}
 

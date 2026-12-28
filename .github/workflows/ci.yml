@@ -33,6 +33,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+      - run: node scripts/check-packs.mjs
 
   python-backend:
     name: Python backend (cgv-backend)
@@ -96,5 +97,5 @@ jobs:
           key: rust-core-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
       - run: npm ci
       # Lint, native tests, the three builds, the shared cases through each binding, and the
-      # @cgv/core and backend suites, which both run on the core.
+      # @cgv/core, @cgv/react and backend suites, which all run on the core.
       - run: crates/check.sh

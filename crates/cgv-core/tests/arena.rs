@@ -671,6 +671,58 @@ fn undoing_a_collapse_restores_the_neighbourhood() {
     close(handle);
 }
 
+/// A hub `S` with as many leaves, each linked to it by two edges, and a link to itself.
+fn hub(leaves: usize) -> u64 {
+    let handle = open();
+    let ids: Vec<String> = (0..leaves).map(|i| format!("n{i:05}")).collect();
+    let mut nodes: Vec<Value> = ids.iter().map(|id| json!({ "id": id, "label": id })).collect();
+    nodes.push(json!({ "id": "S", "label": "seed" }));
+    let mut edges = vec![json!({ "id": "self", "source": "S", "target": "S" })];
+    for id in &ids {
+        edges.push(json!({ "id": format!("out {id}"), "source": "S", "target": id }));
+        edges.push(json!({ "id": format!("in {id}"), "source": id, "target": "S" }));
+    }
+    ok(&call("applyDelta", &json!({ "handle": handle, "upsertNodes": nodes, "upsertEdges": edges })));
+    handle
+}
+
+#[test]
+fn collapse_goes_by_every_link_between_neighbours() {
+    let handle = hub(5);
+    // Two neighbours that are linked to each other stay, and one that is linked to itself does not.
+    let edges = json!([
+        { "id": "both", "source": "n00001", "target": "n00000" },
+        { "id": "loop", "source": "n00002", "target": "n00002" }
+    ]);
+    ok(&call("applyDelta", &json!({ "handle": handle, "upsertEdges": edges })));
+    let before = graph(handle);
+    let collapsed = call("collapseNeighborhood", &json!({ "handle": handle, "seedId": "S" }));
+    let collapsed = ok(&collapsed);
+    assert_eq!(collapsed["removedNodeIds"], json!(["n00002", "n00003", "n00004"]));
+    assert_eq!(
+        collapsed["removedEdgeIds"],
+        json!(["in n00002", "in n00003", "in n00004", "loop", "out n00002", "out n00003", "out n00004"])
+    );
+    assert_eq!(collapsed["nodeIds"], json!(["S", "n00000", "n00001"]));
+    assert_eq!(collapsed["edgeIds"], json!(["both", "in n00000", "in n00001", "out n00000", "out n00001", "self"]));
+    undo(handle);
+    assert_eq!(graph(handle), before);
+    close(handle);
+}
+
+#[test]
+fn a_large_hub_collapses_in_a_moment() {
+    let handle = hub(16_000);
+    let started = std::time::Instant::now();
+    let collapsed = call("collapseNeighborhood", &json!({ "handle": handle, "seedId": "S" }));
+    // Going through every edge for each neighbour took half a minute in a build without optimisation.
+    assert!(started.elapsed().as_secs() < 10, "took {:?}", started.elapsed());
+    assert_eq!(ok(&collapsed)["removedNodeIds"].as_array().unwrap().len(), 16_000);
+    assert_eq!(ok(&collapsed)["removedEdgeIds"].as_array().unwrap().len(), 32_000);
+    assert_eq!(ok(&collapsed)["edgeIds"], json!(["self"]));
+    close(handle);
+}
+
 #[test]
 fn undoing_a_pin_moves_the_node_back_and_frees_it() {
     let (handle, ids) = settled_tree();

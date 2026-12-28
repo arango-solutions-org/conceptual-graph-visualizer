@@ -670,20 +670,149 @@ def test_only_rows_about_what_is_shown_are_projected(monkeypatch: pytest.MonkeyP
     assert rows[-1] == len(view.nodes) + len(view.edges)
 
 
-def test_many_classes_leave_room_for_their_relationships() -> None:
+def chain(length: int, *, held_by: int | None = None) -> Fabric:
+    """Classes C00, C01 and on, each related to the next, with one instance of each. With `held_by`
+    only that one has an instance."""
     held: dict[str, str | None] = {"id": "string", "next": "string"}
-    names = [f"C{n:02}" for n in range(60)]
+    names = [f"C{n:02}" for n in range(length)]
     links = [link("then", a, "next", b, "id") for a, b in pairwise(names)]
     fabric, records = made_up(
         [("a:one", dict.fromkeys(names, held), dict.fromkeys(names, "id"))], links
     )
-    for name in names:
-        add(records, name, "1", id="1", next="1")
+    for n, name in enumerate(names):
+        if held_by in (None, n):
+            add(records, name, "1", id="1", next="1")
+    return fabric
+
+
+def asking(fabric: Fabric, questions: int) -> CdfFederationAdapter:
+    source = FabricSource(REF, FabricService(fabric.client()), questions=questions)
+    return CdfFederationAdapter([source])
+
+
+def left_out(view: Any) -> tuple[str | None, list[str]]:
+    """The reason for what is left out, and what was not asked for."""
+    cut = view.meta.truncated if view.meta else None
+    return cut and cut.reason, [iri.removeprefix(NS) for iri in view.report.unasked]
+
+
+def test_many_classes_leave_room_for_their_relationships() -> None:
+    fabric = chain(60)
     view = adapter(fabric).load_subgraph(REF, LoadRequest())
     assert len(fabric.asked) <= 50 and len(view.nodes) == 25 and len(view.edges) == 24
-    assert view.meta and view.meta.truncated
+    # Not the node limit: a higher one would change nothing.
+    assert left_out(view) == ("question limit", [f"C{n:02}" for n in range(25, 60)])
     seeds = [n.locator for n in view.nodes if n.locator]
     assert adapter(fabric).expand_nodes(REF, ExpandRequest(seeds=seeds)).edges
+
+
+def test_with_more_questions_all_classes_are_there() -> None:
+    fabric = chain(60)
+    view = asking(fabric, 119).load_subgraph(REF, LoadRequest())
+    assert (len(fabric.asked), len(view.nodes), len(view.edges)) == (119, 60, 59)
+    assert left_out(view) == (None, [])
+    fabric = chain(60)
+    summary = LoadRequest(abstractionLevel="classSummary")
+    asking(fabric, 7).load_subgraph(REF, summary)
+    assert len(fabric.asked) == 7
+
+
+def test_which_limit_was_reached() -> None:
+    # Both, of 10 classes and 9 relationships. Then one, and the other.
+    assert left_out(asking(chain(10), 12).load_subgraph(REF, LoadRequest(limit=2))) == (
+        "question limit",
+        ["C06", "C07", "C08", "C09"],
+    )
+    many = adapter(Fabric()).load_subgraph(REF, LoadRequest(limit=2))
+    assert left_out(many) == ("node limit", [])
+    view = asking(Fabric(), 4).load_subgraph(REF, LoadRequest())
+    assert len(view.nodes) == 13 and left_out(view) == ("question limit", ["Document"])
+
+
+def test_relationships_that_were_left_out_are_named() -> None:
+    order: dict[str, str | None] = dict.fromkeys(["id", "one", "two", "three"], "string")
+    fabric, records = made_up(
+        [("a:one", {"Firm": {"id": "string"}, "Order": order}, {"Firm": "id", "Order": "id"})],
+        [link(f"by {name}", "Order", name, "Firm", "id") for name in ("one", "two", "three")],
+    )
+    add(records, "Firm", "1", id="F-1")
+    add(records, "Order", "1", id="O-1", one="F-1", two="F-1", three="F-1")
+    view = asking(fabric, 4).load_subgraph(REF, LoadRequest())
+    assert (len(view.nodes), len(view.edges)) == (2, 2)
+    assert left_out(view) == ("question limit", ["by two"])
+
+
+def test_nothing_found_before_the_questions_ran_out_is_not_an_empty_graph() -> None:
+    view = asking(chain(10, held_by=9), 4).load_subgraph(REF, LoadRequest())
+    assert view.nodes == [] and left_out(view)[0] == "question limit"
+
+
+def test_an_expansion_says_which_relationships_it_left_out() -> None:
+    request = ExpandRequest(seeds=[account("A-1")])
+    whole = asking(Fabric(), 50).expand_nodes(REF, request)
+    assert left_out(whole) == (None, [])
+    some = asking(Fabric(), 2).expand_nodes(REF, request)
+    reason, unasked = left_out(some)
+    assert reason == "question limit" and unasked and len(some.nodes) < len(whole.nodes)
+
+
+def test_what_later_hops_would_have_asked_is_named_too() -> None:
+    order: dict[str, str | None] = dict.fromkeys(["id", "one", "two", "at"], "string")
+    held = {"Firm": {"id": "string"}, "Depot": {"id": "string"}, "Order": order}
+    fabric, records = made_up(
+        [("a:one", held, dict.fromkeys(held, "id"))],
+        [
+            link("by one", "Order", "one", "Firm", "id"),
+            link("by two", "Order", "two", "Firm", "id"),
+            link("from", "Order", "at", "Depot", "id"),
+        ],
+    )
+    add(records, "Firm", "1", id="F-1")
+    add(records, "Depot", "1", id="D-1")
+    add(records, "Order", "1", id="O-1", one="F-1", two="F-1", at="D-1")
+    seed = EntityLocator(classIri=NS + "Firm", keys={NS + "id": "F-1"})
+    request = ExpandRequest(seeds=[seed], hops=2)
+    assert len(asking(fabric, 50).expand_nodes(REF, request).nodes) == 3
+    # One for the firm and one for its orders. How an order leads to a depot is for the second hop.
+    view = asking(fabric, 2).expand_nodes(REF, request)
+    assert len(view.nodes) == 2
+    reason, unasked = left_out(view)
+    assert reason == "question limit" and {"by two", "from"} <= set(unasked)
+
+
+def test_a_node_that_was_not_asked_for_is_not_gone() -> None:
+    fabric = Fabric()
+    fabric.catalog = {**CATALOG, "links": []}
+    ontology = adapter(fabric).get_ontology(REF)
+    other = ontology.model_copy(
+        update={
+            "sub_class_edges": [
+                SubClassEdge(subClass=NS + name, superClass=NS + "Party")
+                for name in ("Account", "Contact")
+            ],
+            "classes": [
+                c.model_copy(update={"key_fields": [NS + "accountId"]})
+                if c.label in ("Party", "Account", "Contact")
+                else c
+                for c in ontology.classes
+            ],
+        }
+    )
+    # Account A-9 is not there, but a contact with that number is. One question reaches one class.
+    add(fabric.records, "Contact", "c9", accountId="A-9", fullName="Contact c9")
+    request = ExpandRequest(seeds=[account("A-9")])
+
+    def grown(questions: int) -> Any:
+        source = FabricSource(REF, FabricService(fabric.client()), other, questions)
+        return CdfFederationAdapter([source]).expand_nodes(REF, request)
+
+    assert len(grown(50).nodes) == 1
+    assert grown(1).nodes == [] and left_out(grown(1)) == ("question limit", ["Contact"])
+
+
+def test_a_request_needs_a_question() -> None:
+    with pytest.raises(ValueError, match="at least one"):
+        asking(Fabric(), 0)
 
 
 def test_the_key_is_the_one_that_others_refer_to() -> None:
@@ -723,6 +852,30 @@ def test_a_withheld_source_has_no_name() -> None:
     request = LoadRequest(abstractionLevel="classSummary")
     view = adapter(fabric).load_subgraph(REF, request)
     assert view.meta and view.meta.partial and not view.meta.failed_sources
+
+
+@pytest.mark.parametrize("status", ["refused", "partial"])
+@pytest.mark.parametrize(
+    "told",
+    [
+        {"failed_sources": ["withheld"]},
+        {"failed_sources": [CRM], "citations": [{"source_id": CRM, "withheld": True}]},
+        {"failed_sources": [CRM], "withheld_sources": [CRM]},
+    ],
+)
+def test_a_withheld_source_that_is_down_is_not_named(told: dict[str, Any], status: str) -> None:
+    fabric = Fabric()
+    for name in ("Account", "Contact"):
+        fabric.answers[f"<{NS}{name}>"] = {"status": status, "refusal_reason": "no ?a0"} | told
+    asked = adapter(fabric)
+    # Not that the node is gone, nor why a question that the reader did not ask was refused.
+    grown = asked.expand_nodes(REF, ExpandRequest(seeds=[account("A-1")]))
+    assert grown.nodes == []
+    views = [grown, asked.load_subgraph(REF, LoadRequest())]
+    views.append(asked.load_subgraph(REF, LoadRequest(abstractionLevel="classSummary")))
+    for view in views:
+        assert view.meta and view.meta.partial and view.meta.refusal is None
+        assert CRM not in view.meta.model_dump_json()
 
 
 def test_a_question_over_more_than_can_be_drawn_shows_the_first() -> None:
@@ -788,3 +941,13 @@ def test_the_ready_server(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> No
     grown = api.post("/api/v1/sources/fabric/expand", json={"seeds": [seed["locator"]]})
     assert seed["id"] in {node["id"] for node in grown.json()["nodes"]}
     assert TestClient(app, base_url="http://elsewhere").get("/api/v1/sources").status_code == 400
+    for wrong in ("0", "-3", "many"):
+        monkeypatch.setenv("CGV_FABRIC_QUESTIONS", wrong)
+        with pytest.raises(SystemExit, match="CGV_FABRIC_QUESTIONS"):
+            server.from_environment()
+    monkeypatch.setenv("CGV_FABRIC_QUESTIONS", "2")
+    with monkeypatch.context() as patched:
+        patched.setattr(httpx, "Client", client)
+        api = TestClient(server.from_environment(), base_url="http://localhost")
+    body = api.post("/api/v1/sources/fabric/load", json={}).json()
+    assert body["meta"]["truncated"]["reason"] == "question limit" and body["report"]["unasked"]
