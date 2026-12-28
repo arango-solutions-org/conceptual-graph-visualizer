@@ -810,54 +810,45 @@ pub fn collapse_neighborhood(input: &str) -> Result<Value, String> {
     if !arena.nodes.contains_key(&parsed.seed_id) {
         return Err(format!("no node {} in the arena", parsed.seed_id));
     }
-    let mut incident: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let seed = parsed.seed_id.as_str();
+    let mut leaving: BTreeSet<&str> = arena
+        .edges
+        .values()
+        .filter_map(|edge| match (edge.source.as_str(), edge.target.as_str()) {
+            (source, target) if source == seed => Some(target),
+            (source, target) if target == seed => Some(source),
+            _ => None,
+        })
+        .filter(|id| *id != seed && !arena.nodes.get(*id).is_some_and(|node| node.pinned))
+        .collect();
+    // A neighbour that is linked to anything but the seed and itself stays.
     for edge in arena.edges.values() {
-        incident.entry(edge.source.clone()).or_default().push(edge.target.clone());
-        if edge.source != edge.target {
-            incident.entry(edge.target.clone()).or_default().push(edge.source.clone());
+        if edge.source != edge.target && edge.source != seed && edge.target != seed {
+            leaving.remove(edge.source.as_str());
+            leaving.remove(edge.target.as_str());
         }
     }
-    let neighbors: BTreeSet<String> = incident
-        .get(&parsed.seed_id)
-        .map(|ends| ends.iter().filter(|id| *id != &parsed.seed_id).cloned().collect())
-        .unwrap_or_default();
-    let mut removed_nodes = Vec::new();
-    for id in &neighbors {
-        if arena.nodes.get(id).is_some_and(|node| node.pinned) {
-            continue;
-        }
-        let ends = incident.get(id).map(Vec::as_slice).unwrap_or(&[]);
-        let bridge = ends.iter().any(|other| other != &parsed.seed_id && other != id);
-        if !bridge {
-            removed_nodes.push(id.clone());
-        }
-    }
-    removed_nodes.sort();
+    let removed_edges: Vec<String> = arena
+        .edges
+        .iter()
+        .filter(|(_, edge)| leaving.contains(edge.source.as_str()) || leaving.contains(edge.target.as_str()))
+        .map(|(id, _)| id.clone())
+        .collect();
+    let removed_nodes: Vec<String> = leaving.into_iter().map(str::to_string).collect();
     let mut change = Change::new(false);
     for id in &removed_nodes {
         change.keep_node(arena, id);
     }
-    for (edge_id, edge) in &arena.edges {
-        if removed_nodes.contains(&edge.source) || removed_nodes.contains(&edge.target) {
-            change.keep_edge(arena, edge_id);
-        }
+    for id in &removed_edges {
+        change.keep_edge(arena, id);
     }
     let anchors_before = arena.anchors.clone();
-    let mut removed_edges = Vec::new();
+    for id in &removed_edges {
+        arena.edges.remove(id);
+    }
     for id in &removed_nodes {
-        let edge_ids: Vec<String> = arena
-            .edges
-            .iter()
-            .filter(|(_, edge)| &edge.source == id || &edge.target == id)
-            .map(|(edge_id, _)| edge_id.clone())
-            .collect();
-        for edge_id in edge_ids {
-            arena.edges.remove(&edge_id);
-            removed_edges.push(edge_id);
-        }
         arena.nodes.remove(id);
     }
-    removed_edges.sort();
     arena.anchors.retain(|id| arena.nodes.contains_key(id));
     if arena.anchors != anchors_before {
         change.anchors = Some(anchors_before);
