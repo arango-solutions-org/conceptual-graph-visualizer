@@ -89,6 +89,9 @@ pub(crate) struct Pattern {
     /// For a relationship that a computation found: what it says of it, by property and variable.
     #[serde(skip)]
     pub carries: Vec<(String, String)>,
+    /// Of several answers, the one that it is about.
+    #[serde(skip)]
+    pub answer: Option<usize>,
 }
 
 fn groups<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<Group>, D::Error> {
@@ -128,7 +131,15 @@ enum Kind {
 /// rows came in.
 type Values = BTreeMap<String, BTreeMap<String, Value>>;
 /// By subject, property and object.
-type Links = BTreeMap<(String, String, String), Values>;
+type Links = BTreeMap<(String, String, String), Link>;
+/// The answers that something was read from, if the patterns say.
+pub(crate) type Answers = BTreeSet<usize>;
+
+#[derive(Default)]
+struct Link {
+    said: Values,
+    answers: Answers,
+}
 
 fn attributes(values: &Values) -> Map<String, Value> {
     let one_or_all = |values: &BTreeMap<String, Value>| {
@@ -151,6 +162,7 @@ struct Entity {
     values: Values,
     /// Properties that it has, with a value that could not be taken over.
     unloaded: BTreeSet<String>,
+    answers: Answers,
 }
 
 impl Entity {
@@ -207,6 +219,9 @@ pub struct Projection {
     pub(crate) edges: Vec<Value>,
     pub(crate) meta: Value,
     pub(crate) report: Report,
+    /// By the id of a node or edge. Empty if the patterns do not say.
+    #[serde(skip)]
+    pub(crate) answers: BTreeMap<String, Answers>,
 }
 
 pub(crate) fn bound<'a>(row: &'a Row, name: &str) -> Option<&'a Value> {
@@ -337,7 +352,7 @@ impl<'a> Reader<'a> {
             Term::Literal(_) => return,
         };
         let Some(subject) = self.entity(&pattern.subject, row) else { return };
-        self.note(&subject);
+        self.note(&subject).answers.extend(pattern.answer);
         let kind = self.kind(pattern, &predicate);
         if kind == Kind::Type {
             let class = match &pattern.object {
@@ -367,11 +382,14 @@ impl<'a> Reader<'a> {
         if kind == Kind::Relationship {
             let Some(object) = self.entity(&pattern.object, row) else { return };
             let class = self.implied(|p| &p.range, &predicate);
-            self.note(&object).implied.extend(class);
-            let said = self.links.entry((subject, predicate, object)).or_default();
+            let end = self.note(&object);
+            end.implied.extend(class);
+            end.answers.extend(pattern.answer);
+            let link = self.links.entry((subject, predicate, object)).or_default();
+            link.answers.extend(pattern.answer);
             for (property, name) in &pattern.carries {
                 if let Some(value) = bound(row, name) {
-                    said.entry(property.clone()).or_default().insert(value.to_string(), value.clone());
+                    link.said.entry(property.clone()).or_default().insert(value.to_string(), value.clone());
                 }
             }
             return;
@@ -599,6 +617,7 @@ pub fn project(input: ProjectIn, rounded: &Rounded) -> Projection {
                 draft.entity.asserted.extend(entity.asserted);
                 draft.entity.implied.extend(entity.implied);
                 draft.entity.unloaded.extend(entity.unloaded);
+                draft.entity.answers.extend(entity.answers);
                 for (property, values) in entity.values {
                     draft.entity.values.entry(property).or_default().extend(values);
                 }
@@ -606,10 +625,11 @@ pub fn project(input: ProjectIn, rounded: &Rounded) -> Projection {
         }
     }
     let mut joined = Links::new();
-    for ((subject, property, object), said) in links {
-        let link = joined.entry((ids[&subject].clone(), property, ids[&object].clone())).or_default();
+    for ((subject, property, object), Link { said, answers }) in links {
+        let link: &mut Link = joined.entry((ids[&subject].clone(), property, ids[&object].clone())).or_default();
+        link.answers.extend(answers);
         for (property, values) in said {
-            link.entry(property).or_default().extend(values);
+            link.said.entry(property).or_default().extend(values);
         }
     }
     let links = joined;
@@ -643,7 +663,7 @@ pub fn project(input: ProjectIn, rounded: &Rounded) -> Projection {
                 links.len()
             ),
         });
-        return Projection { nodes: Vec::new(), edges: Vec::new(), meta, report };
+        return Projection { nodes: Vec::new(), edges: Vec::new(), meta, report, answers: BTreeMap::new() };
     }
     if drafts.is_empty() && !rows.is_empty() {
         // Rows without a graph are not an empty graph.
@@ -748,11 +768,20 @@ pub fn project(input: ProjectIn, rounded: &Rounded) -> Projection {
             node
         })
         .collect();
+    let mut read_from: BTreeMap<String, Answers> = drafts
+        .into_iter()
+        .filter(|(_, draft)| !draft.entity.answers.is_empty())
+        .map(|(id, draft)| (id, draft.entity.answers))
+        .collect();
     let mut edges: Vec<Value> = links
         .iter()
-        .map(|((source, property, target), said)| {
+        .map(|((source, property, target), Link { said, answers })| {
+            let id = mint_conceptual_edge_id(property, source, target, None);
+            if !answers.is_empty() {
+                read_from.insert(id.clone(), answers.clone());
+            }
             let mut edge = json!({
-                "id": mint_conceptual_edge_id(property, source, target, None),
+                "id": id,
                 "source": source,
                 "target": target,
                 "property": property,
@@ -770,5 +799,5 @@ pub fn project(input: ProjectIn, rounded: &Rounded) -> Projection {
         })
         .collect();
     edges.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
-    Projection { nodes, edges, meta, report }
+    Projection { nodes, edges, meta, report, answers: read_from }
 }

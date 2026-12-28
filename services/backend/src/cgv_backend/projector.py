@@ -106,7 +106,8 @@ class FabricReport(ProjectionReport):
 
 
 class FabricProjection(GraphView):
-    # One per source and query. A node's `provenance` names the source whose citations are its own.
+    # One per source and query. The `provenance.cites` of a node or edge are the places here of its
+    # own: what its source ran for the answers that it is in.
     citations: list[dict[str, Any]]
     report: FabricReport
 

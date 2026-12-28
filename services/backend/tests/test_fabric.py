@@ -780,6 +780,35 @@ def test_what_later_hops_would_have_asked_is_named_too() -> None:
     assert reason == "question limit" and {"by two", "from"} <= set(unasked)
 
 
+def test_each_node_and_edge_cites_what_its_source_ran_for_it() -> None:
+    fabric = Fabric()
+    fabric.cites = True
+    client = TestClient(create_app(backend_for=lambda: adapter(fabric)))
+    loaded = client.post("/api/v1/sources/fabric/load", json={}).json()
+    seed = next(n["locator"] for n in loaded["nodes"] if n["class"] == NS + "Account")
+    grown = client.post("/api/v1/sources/fabric/expand", json={"seeds": [seed]}).json()
+    sparql = f"SELECT ?k {{ ?a a <{NS}Account> ; <{NS}accountId> ?k }}"
+    drawn = client.post("/api/v1/sources/fabric/query", json={"query": sparql}).json()
+    for view in (loaded, grown, drawn):
+        texts = [one["nativeQuery"] for one in view["citations"]]
+        classes = {node["id"]: node["class"] for node in view["nodes"]}
+        assert view["nodes"]
+        for node in view["nodes"]:
+            source, cites = node["provenance"]["source"], node["provenance"]["cites"]
+            assert cites and len(cites) == len(set(cites))
+            for text in (texts[place] for place in cites):
+                assert text.startswith(f"{source} for ") and f"<{node['class']}>" in text
+        for edge in view["edges"]:
+            # A comparison of values is no source's.
+            assert bool(edge.get("synthetic")) != ("provenance" in edge)
+            for place in edge.get("provenance", {}).get("cites", []):
+                assert all(
+                    f"<{classes[edge[end]]}>" in texts[place] for end in ("source", "target")
+                )
+    # Fewer than all: a node does not cite the questions about other classes.
+    assert all(len(n["provenance"]["cites"]) < len(loaded["citations"]) for n in loaded["nodes"])
+
+
 def test_a_node_that_was_not_asked_for_is_not_gone() -> None:
     fabric = Fabric()
     fabric.catalog = {**CATALOG, "links": []}

@@ -13,6 +13,8 @@ export type IdentityKind = "canonical" | "ephemeral";
 export interface ProvenanceInfo {
   source?: string;
   citations?: ReadonlyArray<Record<string, unknown>>;
+  /** The places of its citations in the list that came with the view. `withCitations` puts them in `citations`. */
+  cites?: readonly number[];
 }
 
 /**

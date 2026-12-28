@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { type Fetch, graphService, GraphServiceError } from "../src/index.js";
+import { describeEdge, describeNode, type Fetch, graphService, GraphServiceError, type OntologyModel, withCitations } from "../src/node.js";
 
 type Call = Parameters<Fetch>;
 
@@ -41,6 +41,29 @@ describe("graphService", () => {
     assert.deepEqual(JSON.parse(calls[4]![1].body!), { query: "SELECT ?a", limit: 5 });
     assert.deepEqual(JSON.parse(calls[5]![1].body!), { question: "Which accounts?" });
     assert.deepEqual(JSON.parse(calls[6]![1].body!), { question: "Which accounts?", timeoutMs: 900 });
+  });
+
+  it("puts its citations on each node and edge, where their details are read", async () => {
+    const citations = [{ sourceId: "crm", nativeQuery: "SELECT 1", nativeLanguage: "SQL" }, { sourceId: "crm", nativeQuery: "SELECT 2" }];
+    const own = { sourceId: "notes" };
+    const nodes = [
+      { id: "a", label: "A", provenance: { source: "crm", cites: [0, 1] } },
+      { id: "b", label: "B", provenance: { source: "crm", cites: [1, 7], citations: [own] } },
+      { id: "c", label: "C", provenance: { source: "crm" } },
+    ];
+    const edges = [{ id: "e", source: "a", target: "b", provenance: { source: "crm", cites: [1] } }];
+    const ontology: OntologyModel = { ref: { system: "external", ontology_id: "o", version: "1" }, classes: [], subClassEdges: [], properties: [] };
+    const service = graphService("", answering(200, { nodes, edges, citations }).fetch);
+    for (const view of [await service.load("x"), await service.expand("x", { seeds: [] }), await service.query("x", { query: "" })]) {
+      assert.deepEqual(view.nodes.map((node) => describeNode(node, ontology).citations), [citations, [own, citations[1]], []]);
+      assert.deepEqual(describeEdge(view.edges[0]!, ontology).citations, [citations[1]]);
+      // Views are kept together, and a place counts in its own view only.
+      assert.ok(![...view.nodes, ...view.edges].some(({ provenance }) => provenance && "cites" in provenance));
+      // One record, however many elements cite it.
+      assert.equal(view.nodes[0]!.provenance!.citations![1], view.edges[0]!.provenance!.citations![0]);
+      assert.deepEqual(withCitations(view), view);
+    }
+    assert.deepEqual(nodes[0]!.provenance.cites, [0, 1]);
   });
 
   it("raises what the backend says went wrong", async () => {

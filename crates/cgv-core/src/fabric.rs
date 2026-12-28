@@ -412,6 +412,7 @@ impl<'a> Reader<'a> {
                     kind: Some("type".to_string()),
                     when: pattern.when.clone(),
                     carries: Vec::new(),
+                    answer: None,
                 });
             }
         }
@@ -609,6 +610,7 @@ impl<'a> Reader<'a> {
                     kind: Some(kind.to_string()),
                     when: when.clone(),
                     carries: Vec::new(),
+                    answer: None,
                 };
                 reader.patterns.push(pattern(RDF_TYPE, Term::Iri(class.clone()), "type"));
                 reader.patterns.push(pattern(key, value, "property"));
@@ -651,6 +653,7 @@ impl<'a> Reader<'a> {
                     kind: Some("property".to_string()),
                     when: step.when.clone(),
                     carries: Vec::new(),
+                    answer: None,
                 });
             }
             // Paths from several starts can share this edge, each at another distance.
@@ -676,6 +679,7 @@ impl<'a> Reader<'a> {
                 kind: Some("relationship".to_string()),
                 when,
                 carries: carries.into_iter().collect(),
+                answer: None,
             });
         }
         wanted
@@ -814,6 +818,7 @@ impl<'a> Reader<'a> {
                             kind: Some("relationship".to_string()),
                             when: distinct(when),
                             carries: Vec::new(),
+                            answer: None,
                         });
                         related.extend([from.entity, to.entity]);
                     };
@@ -979,7 +984,8 @@ pub struct Answer {
     nodes: Vec<Value>,
     edges: Vec<Value>,
     meta: Value,
-    /// One per source and query. A node's `provenance.source` names those that are its own.
+    /// One per source and query. The `provenance.cites` of a node or edge are the places here of its own:
+    /// what its source ran for the answers that it is in.
     citations: Vec<Value>,
     report: Value,
 }
@@ -1013,6 +1019,7 @@ fn patterns(triples: Vec<sparql::Triple>, constants: &mut BTreeMap<String, Value
         kind: None,
         when: triple.when,
         carries: Vec::new(),
+        answer: None,
     };
     triples.into_iter().map(pattern).collect()
 }
@@ -1165,12 +1172,13 @@ pub fn project(input: EnvelopeIn, rounded: &Rounded) -> Answer {
         if several {
             part.rename(number);
         }
+        part.patterns.iter_mut().for_each(|pattern| pattern.answer = Some(number));
         all.add(part);
     }
     let Part { patterns, rows, terms, stated, compared, skipped, undeclared, masked, mut unbound, unreadable } = all;
     unbound.sort();
 
-    let Projection { mut nodes, mut edges, mut meta, report } = project::project(
+    let Projection { mut nodes, mut edges, mut meta, report, answers } = project::project(
         ProjectIn {
             ontology: ontology.clone(),
             result: project::RunResult {
@@ -1201,7 +1209,11 @@ pub fn project(input: EnvelopeIn, rounded: &Rounded) -> Answer {
         meta["partial"] = json!(true);
     }
 
-    let mut citations: Vec<Value> = envelopes.iter().flat_map(|e| &e.citations).filter_map(citation).collect();
+    let (answered, mut citations): (Vec<usize>, Vec<Value>) = envelopes
+        .iter()
+        .enumerate()
+        .flat_map(|(number, e)| e.citations.iter().filter_map(citation).map(move |one| (number, one)))
+        .unzip();
     let withheld = envelopes.iter().any(|e| !e.withheld_sources.is_empty())
         || citations.iter().any(|c| c.get("withheld").is_some());
     if withheld {
@@ -1215,10 +1227,26 @@ pub fn project(input: EnvelopeIn, rounded: &Rounded) -> Answer {
         }
     }
     let cited: BTreeSet<&str> = citations.iter().filter_map(|c| c.get("sourceId")?.as_str()).collect();
+    let mut ran: BTreeMap<(&str, usize), Vec<usize>> = BTreeMap::new();
+    for (place, one) in citations.iter().enumerate() {
+        if let Some(source) = one.get("sourceId").and_then(Value::as_str) {
+            ran.entry((source, answered[place])).or_default().push(place);
+        }
+    }
+    // What another source ran, or this one for an answer without the element, says nothing of it.
+    let provenance = |id: &Value, source: &str| {
+        let own = id.as_str().and_then(|id| answers.get(id)).into_iter().flatten();
+        let cites: Vec<usize> = own.filter_map(|number| ran.get(&(source, *number))).flatten().copied().collect();
+        if cites.is_empty() {
+            json!({ "source": source })
+        } else {
+            json!({ "source": source, "cites": cites })
+        }
+    };
     for node in &mut nodes {
         let source = source_of(&index, &catalog, &cited, withheld, &classes_of(node));
         if let Some(source) = source {
-            node["provenance"] = json!({ "source": source });
+            node["provenance"] = provenance(&node["id"], source);
             if node.get("locator").is_some() {
                 node["locator"]["sourceId"] = json!(source);
             }
@@ -1253,7 +1281,7 @@ pub fn project(input: EnvelopeIn, rounded: &Rounded) -> Answer {
         if property == path || compared.contains(&property) || (linked && !stored) {
             edge["synthetic"] = json!(true);
         } else if let Some(source) = one_source {
-            edge["provenance"] = json!({ "source": source });
+            edge["provenance"] = provenance(&edge["id"], source);
         }
     }
 

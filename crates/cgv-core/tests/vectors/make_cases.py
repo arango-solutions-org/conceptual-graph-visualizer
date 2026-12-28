@@ -1178,7 +1178,7 @@ ABOUT_EDGES = {f"/ok/edges/{n}": relates(ABOUT, document_id(d), account_id(a), l
                for n, (d, a) in enumerate((("D-1", "A-1"), ("D-2", "A-1"), ("D-3", "A-3")))}
 fabric("two sources joined by value are linked, and the link is stored nowhere",
        {**ABOUT_EDGES, "/ok/edges/3": None, "/ok/nodes/0/id": account_id("A-1"), "/ok/nodes/0/label": "Aster Foods",
-        "/ok/nodes/0/provenance": {"source": "postgresql:crm"}, "/ok/nodes/2/provenance": {"source": "arango:documents"},
+        "/ok/nodes/0/provenance": {"source": "postgresql:crm", "cites": [0]}, "/ok/nodes/2/provenance": {"source": "arango:documents", "cites": [1]},
         "/ok/nodes/0/locator/sourceId": "postgresql:crm", "/ok/nodes/5": None, "/ok/citations/0/nativeLanguage": "SQL",
         "/ok/citations/1/nativeLanguage": "AQL", "/ok/citations/2": None}, "value_join")
 fabric("the same entities when only their keys are selected", {**ABOUT_EDGES, "/ok/nodes/5": None, "/ok/report/unbound": []}, "keys_only")
@@ -1342,7 +1342,7 @@ TWO_HOLDERS = {**FABRIC_CATALOG, "sources": [*FABRIC_CATALOG["sources"], {"sourc
 READ = [{"source_id": "postgresql:crm", "kind": "postgresql"}, {"source_id": "withheld", "kind": "withheld"}]
 fabric("with a source withheld, what two sources hold is credited to neither",
        {"/ok/nodes/0/id": account_id("A-1"), "/ok/nodes/0/provenance": None, "/ok/nodes/0/locator/sourceId": None,
-        "/ok/nodes/1/provenance": {"source": "postgresql:crm"}},
+        "/ok/nodes/1/provenance": {"source": "postgresql:crm", "cites": [0]}},
        answered("?a a c:Account ; c:accountId ?k . ?p a c:Contact ; c:contactId ?c", [{"k": "A-1", "c": "P-1"}], citations=READ,
                 withheld_sources=["withheld"]), TWO_HOLDERS)
 # A citation can also be marked, with the source's own name and query still in it.
@@ -1403,7 +1403,7 @@ fabric("an equality holds everywhere if it does so once",
        answered(SAME + "OPTIONAL { ?a c:accountName ?n FILTER(?j = ?k) } FILTER(?j = ?k)", [{"k": "A-1", "j": "A-1", "doc": "D-1", "n": None}]))
 PARENT = "?a a c:Account ; c:accountId ?k ; c:parentAccount ?b . ?b a c:Account ; c:accountId ?j"
 fabric("a relationship that one source answers is stored there, although it is a link too",
-       {"/ok/edges/0/synthetic": None, "/ok/edges/0/provenance": {"source": "postgresql:crm"}, "/ok/edges/1": None},
+       {"/ok/edges/0/synthetic": None, "/ok/edges/0/provenance": {"source": "postgresql:crm", "cites": [0]}, "/ok/edges/1": None},
        answered(PARENT, [{"k": "A-2", "j": "A-1"}], citations=[{"source_id": "postgresql:crm", "kind": "postgresql"}]))
 STARTS = "?a a c:Account ; c:accountId ?s . ?b a c:Account ; c:accountId ?k ; cdf:shortestPath [ cdf:from ?a ; cdf:distance ?l ; cdf:parent ?p ]"
 fabric("an edge that paths from several starts share has no distance",
@@ -1496,6 +1496,22 @@ NAMES = answered("?a a c:Account ; c:accountId ?k ; c:accountName ?n", [{"k": "A
                  citations=READ[:1], retrieval_path=[{"source_id": "postgresql:crm", "stale": True, "as_of": "2026-12-01T08:00:00+00:00"}])
 TITLES = answered("?a a c:Document ; c:documentId ?k ; c:title ?n ; c:accountId ?x . ?b a c:Account ; c:accountId ?x", [{"k": "D-1", "n": "Renewal notes", "x": "A-1"}],
                   citations=[{"source_id": "arango:documents", "kind": "arango"}])
+# What the sources ran for each of several answers. A node and an edge cite what their own source ran for the answers they are in.
+RAN = {"source_id": "postgresql:crm", "kind": "postgresql"}
+PEOPLE = answered("?p a c:Contact ; c:contactId ?c", [{"c": "P-1"}], citations=[{**RAN, "native_query": "SELECT contact"}])
+CHILDREN = answered(PARENT, [{"k": "A-2", "j": "A-1"}], citations=[{**RAN, "native_query": "SELECT parent"}])
+CRM = {"source": "postgresql:crm"}
+fabrics("a node and an edge cite the queries of the answers that they are in",
+        {"/ok/nodes/0/id": account_id("A-1"), "/ok/nodes/0/provenance": {**CRM, "cites": [0, 2]}, "/ok/nodes/1/provenance": {**CRM, "cites": [0, 2]},
+         "/ok/nodes/2/id": concept_id("Contact", "contactId", "P-1"), "/ok/nodes/2/provenance": {**CRM, "cites": [1]},
+         "/ok/edges/0/provenance": {**CRM, "cites": [2]}, "/ok/edges/1": None, "/ok/citations/2/nativeQuery": "SELECT parent"},
+        NAMES, PEOPLE, CHILDREN)
+fabrics("a node does not cite what another source ran for the same answer",
+        {"/ok/nodes/0/id": account_id("A-1"), "/ok/nodes/0/provenance": {**CRM, "cites": [1, 2]}, "/ok/nodes/1/id": document_id("D-1"),
+         "/ok/nodes/1/provenance": {"source": "arango:documents", "cites": [0]}, "/ok/edges/0/provenance": None},
+        {**TITLES, "citations": [*TITLES["citations"], {**RAN, "native_query": "SELECT account"}, {**RAN, "native_query": "SELECT region"}]})
+fabrics("a node of a source that is cited for another answer only has nothing to cite",
+        {"/ok/nodes/2/id": concept_id("Contact", "contactId", "P-1"), "/ok/nodes/2/provenance": CRM}, NAMES, {**PEOPLE, "citations": []})
 NOT_ALLOWED = {"status": "refused", "bindings": [], "refusal_reason": "Not allowed.", "withheld_sources": ["withheld"]}
 fabrics("several answers are one graph, and the same name in two is not the same entity",
         {"/ok/nodes/0/label": "Aster Foods", "/ok/nodes/1/label": "Birch Retail", "/ok/nodes/2/label": "Renewal notes", "/ok/nodes/3": None,

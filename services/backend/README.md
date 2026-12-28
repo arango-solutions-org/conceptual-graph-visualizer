@@ -101,6 +101,8 @@ view = backend.ask_question(crm, "Which accounts have documents?")
   if the fabric is slow: a request that runs out of time shows nothing.
 - A source that fails is named in `meta.failedSources`, and the others are drawn. What the fabric
   refuses is listed in `report.unavailable`.
+- What each source ran is in the view's `citations`, as the fabric gives it, so with table and
+  collection names. The `provenance.cites` of a node or edge are the places there of its own.
 - Where the catalog gives no datatype, the fabric cannot sort. Which instances a limit then keeps
   is up to the source.
 
