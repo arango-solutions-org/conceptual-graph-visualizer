@@ -117,6 +117,26 @@ It lists your `commands`, then an expand entry for each relationship the ontolog
 class, then the `actions` declared for its type. For several nodes it lists what all of them allow.
 The menu runs no query: `onChoose` says what was chosen. Actions are read only.
 
+Commands that share a `group` stand under it as a heading. For a choice of one from several, give each
+a `checked`, and the one in use gets a tick:
+
+```tsx
+const [menu, setMenu] = useState<ContextRequest | null>(null);
+const [layout, setLayout] = useState<ArenaLayout>("barnesHut");
+const layouts: ReadonlyArray<[ArenaLayout, string]> = [["barnesHut", "Force directed"], ["grid", "Grid"]];
+
+{menu?.target === "canvas" && (
+  <GraphContextMenu
+    at={menu}
+    context={{ target: "canvas" }}
+    ontology={ontology}
+    commands={layouts.map(([id, label]) => ({ id, label, group: "Layout", checked: id === layout, run: () => setLayout(id) }))}
+    onChoose={() => {}}
+    onClose={() => setMenu(null)}
+  />
+)}
+```
+
 ## Details and sources
 
 `GraphDetailPanel` shows what is known about one node or edge: its class or relationship, its

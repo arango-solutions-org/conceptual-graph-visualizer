@@ -38,3 +38,15 @@ test("the host can leave out or disable an entry, and an empty menu is not drawn
   assert.deepEqual(kept, ["audit"]);
   assert.deepEqual(labels({ target: "canvas" }), []);
 });
+
+test("commands of one group stand under its heading, and a choice says which is in use", () => {
+  const choice = (id: string, checked: boolean) => ({ id, label: id, group: "Layout", checked, run: () => {} });
+  const html = renderToStaticMarkup(
+    <GraphContextMenu at={{ x: 0, y: 0 }} context={{ target: "canvas" }} ontology={conformance.ontology} onChoose={() => {}} onClose={() => {}}
+      commands={[{ id: "fit", label: "Fit", run: () => {} }, choice("Grid", false), choice("Radial", true)]} />,
+  );
+  assert.equal(html.match(/role="group"/g)!.length, 2);
+  assert.equal(html.match(/aria-label="Layout"/g)!.length, 1);
+  assert.deepEqual([...html.matchAll(/role="menuitemradio" aria-checked="(\w+)"/g)].map((m) => m[1]), ["false", "true"]);
+  assert.equal(html.match(/<svg/g)!.length, 1);
+});

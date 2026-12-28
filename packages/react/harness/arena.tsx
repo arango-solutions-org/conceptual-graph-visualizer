@@ -422,22 +422,31 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
     void begin();
   }, [arena.loading, arena.error, arena.graph, begin]);
 
-  // Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y redo (Cmd on a Mac).
+  /** Every node that is drawn. What a style hides stays out, as it does from a box. */
+  const selectAll = useCallback(() => {
+    const { view, order, columns } = arena.graph!;
+    setChosen(new Set(order.nodeOrder.filter((_, i) => !columns.nodes.hidden[i]).map((at) => view.nodes[at]!.id)));
+  }, [arena.graph]);
+
+  // Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y redo, Ctrl+A selects every node (Cmd on a Mac).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      // A text has its own undo.
+      // A text has its own undo, and its own select all.
       if (event.target instanceof HTMLElement && event.target.matches("input, textarea")) return;
       if (event.key === "Escape") return setSelected(null);
       if (!(event.ctrlKey || event.metaKey)) return;
       const key = event.key.toLowerCase();
       if (key === "z" && !event.shiftKey) void arena.undo();
       else if ((key === "z" && event.shiftKey) || key === "y") void arena.redo();
-      else return;
+      else if (key === "a" && !event.shiftKey && !event.altKey) {
+        setMenu(null);
+        if (arena.graph) selectAll();
+      } else return;
       event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [arena.undo, arena.redo, setSelected]);
+  }, [arena.undo, arena.redo, arena.graph, setSelected, selectAll]);
 
   useEffect(() => {
     if (arena.graph && [...chosen].some((id) => !shown.has(id))) setChosen(new Set([...chosen].filter((id) => shown.has(id))));
@@ -498,6 +507,10 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
   const remaining = source.total === null ? 0 : source.total - shown.size;
   const addAll = () => void add([...source.nodes.keys()], []);
   const addAllLabel = `Add all ${(source.total ?? 0).toLocaleString("en-US")}`;
+  const arrange = (next: ArenaLayout) => {
+    setLayout(next);
+    canvas.current?.fitAll();
+  };
   const copy = (id: string): GraphMenuCommand => ({ id: "copy", label: "Copy ID", icon: <Copy size={16} />, run: () => void navigator.clipboard?.writeText(id).catch(() => {}) });
   const nameOf = (id: string) => source.nodes.get(id)?.label ?? id;
   const pinHere = (ids: readonly string[]) => {
@@ -564,9 +577,10 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
     }
     return [
       { id: "fit", label: "Fit to screen", icon: <Scan size={16} />, run: () => canvas.current?.fitAll() },
-      ...(shown.size > 0 ? [{ id: "select", label: "Select all", icon: <SquareDashedMousePointer size={16} />, run: () => setChosen(shown) }] : []),
+      ...(shown.size > 0 ? [{ id: "select", label: "Select all", icon: <SquareDashedMousePointer size={16} />, run: selectAll }] : []),
       ...(arena.pinned.size > 0 ? [{ id: "unpin", label: "Unpin all", icon: <PinOff size={16} />, run: () => void arena.unpin([...arena.pinned]) }] : []),
       ...(remaining > 0 ? [{ id: "all", label: addAllLabel, icon: <Plus size={16} />, run: addAll }] : []),
+      ...(shown.size > 0 ? LAYOUTS.map(([value, label]) => ({ id: `layout:${value}`, label, group: "Layout", checked: value === layout, run: () => arrange(value) })) : []),
     ];
   };
   /** Where a relationship leads from the menu's nodes. */
@@ -614,7 +628,7 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
           <IconButton label="Redo" disabled={!arena.canRedo} onClick={() => void arena.redo()}><Redo2 /></IconButton>
           <span className="rule" />
           <IconButton label="Fit to screen" onClick={() => canvas.current?.fitAll()}><Scan /></IconButton>
-          <Select label="Layout" hideLabel value={layout} options={LAYOUTS} onChange={(next) => { setLayout(next); canvas.current?.fitAll(); }} />
+          <Select label="Layout" hideLabel value={layout} options={LAYOUTS} onChange={arrange} />
           {source.classes.size > 0 && (
             <button type="button" className="button" disabled={single === 0 && wholes === source.classes.size} onClick={() => { setSelected(null); void showClasses(); }}><Shapes />All classes</button>
           )}

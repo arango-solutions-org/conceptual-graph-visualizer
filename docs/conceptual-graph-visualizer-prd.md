@@ -81,7 +81,6 @@ Phases 1, 2, and 4 of the roadmap below, and most of Phase 3, followed from
 - Per-leg streaming and the four lenses (`CGV-FR-8`).
 - `buildContextMenu` and `getLegalPropertiesForClass` are still TypeScript
   (`CGV-CC-1`).
-- Choosing a layout from the canvas menu (`CGV-FR-9`).
 - All of Phase 5 (`CGV-FR-10`), and Phase 6 after its icons (`CGV-FR-12` to
   `CGV-FR-16`).
 
@@ -104,8 +103,7 @@ not the build order.
 Phase 6 is built in this order: icons; then themes that hold styles only, with
 their layers and their store in the browser; the legend, which edits them;
 saved queries; contextual actions; and rules on the ontology. Each of the last
-three adds its part to the theme. The canvas menu's layout choice comes first,
-as the last open part of Phase 4.
+three adds its part to the theme.
 
 ## 4. Cross-cutting requirements
 
@@ -326,9 +324,10 @@ the layout unless the user asks.
 
 Actions stay `readOnly: true`. The canvas does not write the store.
 
-**Open.** The menu on the empty canvas does not offer the layouts. It should
-list the ones that the toolbar has, mark the current one, and take its turn in
-undo as the toolbar does.
+The menu on the empty canvas lists the layouts that the toolbar has and marks
+the current one. A layout chosen there is one step to undo, as in the toolbar.
+Ctrl+A, or Cmd+A on a Mac, selects every node that is drawn, except in a text
+box, where it selects the text.
 
 ### CGV-FR-10 — Phase 5 standalone container
 
@@ -367,8 +366,11 @@ missing icon loses nothing.
 **Done.** The set is 94 drawings from [Lucide](https://lucide.dev) under the ISC
 license, bundled in `@cgv/react`. The core holds their names and keywords
 (`icons.rs`, `iconNames`). The last words of a class's name decide, so
-"Customer Account" is an account. A node that is too small to read an icon on
-is drawn without it.
+"Customer Account" is an account. A word with several meanings counts only when
+it is the whole name: "Order" is a purchase, "Court Order" gets no icon. Neither
+does a name with a preposition, such as "Bill of Materials", unless the set
+knows the whole phrase. A node that is too small to read an icon on is drawn
+without it.
 
 ### CGV-FR-12 — Phase 6 editable legend
 

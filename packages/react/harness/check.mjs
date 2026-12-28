@@ -424,7 +424,7 @@ for (const which of ["worker", "allowed"]) {
   check(wrong.length === 0, `${where}: every layout rearranges the graph${wrong.length ? `, but not ${wrong.join(", ")}` : ""}`);
 
   // A choice of layout or style is undone in its turn, before older changes to the graph.
-  const layoutNow = () => page.getByLabel(/^Layout/).inputValue();
+  const layoutNow = () => page.locator(".toolbar select").inputValue();
   await page.getByText("Settings", { exact: true }).click();
   await page.getByLabel(/^Layout/).selectOption("barnesHut");
   await rest();
@@ -561,6 +561,22 @@ for (const which of ["worker", "allowed"]) {
   await page.mouse.click(corner.x, corner.y, { button: "right" });
   const inside = await menu.boundingBox();
   check((await item("Fit to screen").count()) === 1 && inside.x + inside.width <= 1280 && inside.y + inside.height <= 800, `${where}: a right-click on the empty canvas opens its menu, inside the window`);
+  const radio = (name) => menu.getByRole("menuitemradio", { name, exact: true });
+  const wasLayout = await layoutNow();
+  const offered = await menu.getByRole("menuitemradio").allInnerTexts();
+  const inToolbar = await page.locator(".toolbar select option").allInnerTexts();
+  const ticked = await menu.locator('[aria-checked="true"]').innerText();
+  await shot(page, `10-arena-${which}-menu-canvas`);
+  await radio("Grid").click();
+  await rest();
+  const nowLayout = await layoutNow();
+  check(same(offered, inToolbar) && ticked === (await page.locator(`.toolbar select option[value="${wasLayout}"]`).innerText()) && nowLayout === "grid", `${where}: the canvas menu offers the toolbar's layouts, ticks the one in use (${ticked}), and applies another`);
+  await button("Undo").click();
+  await page.waitForFunction((name) => document.querySelector(".toolbar select").value === name, wasLayout, { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(700);
+  await rest();
+  check((await layoutNow()) === wasLayout, `${where}: a layout chosen from the menu is undone`);
+  await page.mouse.click(corner.x, corner.y, { button: "right" });
   await page.mouse.click(stage.x + 5, stage.y + 5);
   check((await menu.count()) === 0, `${where}: a click elsewhere closes the menu`);
 
@@ -642,6 +658,23 @@ for (const which of ["worker", "allowed"]) {
   await rest();
   await page.keyboard.press("Escape");
   check((await chosenNow()).length === 0, `${where}: Escape clears the selection`);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.waitForFunction(() => window.__cgvArena.selected.length === window.__cgvArena.nodes, null, { timeout: 5000 }).catch(() => {});
+  const marked = await page.evaluate(() => String(window.getSelection()));
+  check((await chosenNow()).length === (await arena()).nodes && marked === "", `${where}: Ctrl+A selects every node, and no text of the page`);
+  await page.getByLabel("Style").selectOption("Hide accounts with no score");
+  const drawn = () => page.evaluate(() => window.__cgvArena.ids().filter((id) => window.__cgvArena.screen(id)).sort());
+  await page.waitForFunction(() => window.__cgvArena.ids().some((id) => !window.__cgvArena.screen(id)), null, { timeout: 5000 }).catch(() => {});
+  await page.locator("h1").click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.waitForTimeout(200);
+  const [seen, all] = [await drawn(), (await arena()).nodes];
+  check(seen.length < all && same((await chosenNow()).sort(), seen), `${where}: Ctrl+A leaves out the ${all - seen.length} nodes that the style hides`);
+  await button("Undo").click();
+  await page.waitForFunction(() => window.__cgvArena.ids().every((id) => window.__cgvArena.screen(id)), null, { timeout: 5000 });
+  await rest();
+  await page.keyboard.press("Escape");
   // The box is drawn where it is even if nothing around the canvas is positioned, as in most pages.
   await page.addStyleTag({ content: ".canvas, .stage { position: static !important }" });
   // A box over the left half of the canvas, from an empty corner to the middle of the bottom edge.
@@ -996,6 +1029,8 @@ for (const which of ["worker", "allowed"]) {
   await sparql.pressSequentially("b");
   await sparql.press("ControlOrMeta+z");
   check((await sparql.inputValue()) !== "SELECT ?ab" && (await ids()) === "a1,a2,a3", "ask: Ctrl+Z in the box is about its text");
+  await sparql.press("ControlOrMeta+a");
+  check((await page.evaluate(() => window.__cgvArena.selected.length)) === 0 && (await sparql.evaluate((box) => box.selectionEnd - box.selectionStart === box.value.length)), "ask: Ctrl+A in the box selects its text, not the nodes");
   await sparql.fill("SELECT ?a");
   await button("Run query").click();
   check(await reach("a2,a3,a9") && (await page.evaluate(() => window.__cgvArena.edgeList())).length === 1, "ask: the answer takes the place of the graph");
