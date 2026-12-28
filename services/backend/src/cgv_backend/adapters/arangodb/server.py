@@ -12,6 +12,8 @@ is asking.
                          finds one itself, without keys, so its nodes cannot be expanded
     CGV_SPARQL_REQUESTS  the most requests that one call may make of that service. Default 50. The
                          service has its own limit, 100 a minute by default, so raise that too
+    CGV_CITE_AQL         1 to show the AQL behind each node and edge too, and not only the SPARQL. It
+                         tells what the collections and stored fields are called
     CGV_SOURCE_LABEL     what to call the source. Default the database's name
     CGV_ALLOWED_HOSTS    host names to answer to, with commas. Default localhost,127.0.0.1
 """
@@ -39,6 +41,9 @@ def from_environment() -> FastAPI:
     requests = (given("CGV_SPARQL_REQUESTS") or str(REQUESTS)).strip()
     if not requests.isdecimal() or int(requests) < 1:
         raise SystemExit("CGV_SPARQL_REQUESTS is a number of requests, from 1.")
+    cite_aql = (given("CGV_CITE_AQL") or "0").strip()
+    if cite_aql not in ("0", "1"):
+        raise SystemExit("CGV_CITE_AQL is 1 or 0.")
     database = os.environ["ARANGO_DB"]
     file = given("CGV_ONTOLOGY")
     client = connect(
@@ -58,7 +63,8 @@ def from_environment() -> FastAPI:
     )
     turtle = Path(file).read_text(encoding="utf-8") if file else None
     service = SparqlService(client, turtle=turtle)
-    backend = ArangoSparqlBackend([ArangoSource(ref, service, requests=int(requests))])
+    source = ArangoSource(ref, service, requests=int(requests), cite_aql=cite_aql == "1")
+    backend = ArangoSparqlBackend([source])
     app = create_app(backend_for=lambda: backend)
     hosts = (given("CGV_ALLOWED_HOSTS") or "localhost,127.0.0.1").split(",")
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[h.strip() for h in hosts])

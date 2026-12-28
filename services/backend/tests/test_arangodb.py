@@ -629,6 +629,90 @@ def test_a_summary_keeps_within_the_requests_too(monkeypatch: pytest.MonkeyPatch
     assert [n.label for n in view.nodes if n.attribute_state] == ["C3"]
 
 
+def answering_aql(one: Callable[[str, list[str]], Rows]) -> Answer:
+    """As the service answers: with the AQL that it ran."""
+    source = Source(one)
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        said = json.loads(source(request).content)
+        return httpx.Response(200, json=said | {"aql": f"FOR secret_{len(source.requests)}"})
+
+    return answer
+
+
+def test_each_node_and_edge_cites_the_sparql_that_found_it() -> None:
+    view = backend(answering_aql(line), LINE).load_subgraph(REF, LoadRequest())
+    texts = [one["sparql"] for one in view.citations]
+    assert len(texts) == 8 and len(view.nodes) == len(view.edges) == 4
+    assert all(one.keys() == {"sourceId", "kind", "sparql"} for one in view.citations)
+    for node in view.nodes:
+        assert node.provenance is not None and node.primary_class is not None
+        own = [texts[place] for place in node.provenance.cites or []]
+        number = int(node.primary_class[-1])
+        # Its class, and the relationships to and from it.
+        wanted = [a(f"C{number}"), p(f"r{number}"), p(f"r{(number - 1) % 4}")]
+        assert len(own) == 3 and all(any(text in one for one in own) for text in wanted)
+    for edge in view.edges:
+        assert edge.provenance is not None and edge.property is not None
+        [place] = edge.provenance.cites or []
+        assert f"<{edge.property}>" in texts[place]
+
+
+def test_what_ran_for_nothing_that_is_shown_is_not_cited() -> None:
+    view = backend(answering_aql(line), LINE).load_subgraph(REF, LoadRequest(limit=1))
+    assert len(view.nodes) == 1
+    cites = [place for n in view.nodes if n.provenance for place in n.provenance.cites or []]
+    assert cites == list(range(len(view.citations)))
+    assert not any(a("C2") in one["sparql"] for one in view.citations)
+
+
+def test_the_aql_is_told_only_if_the_host_says_so() -> None:
+    def ask(cite_aql: bool) -> list[Any]:
+        asked = service(answering_aql(line), LINE)
+        host = ArangoSparqlBackend([ArangoSource(REF, asked, cite_aql=cite_aql)])
+        seed = EntityLocator(classIri=NS + "C1", keys={NS + "k1": "K-1"})
+        return [
+            host.load_subgraph(REF, LoadRequest()),
+            host.expand_nodes(REF, ExpandRequest(seeds=[seed])),
+        ]
+
+    assert not any("secret" in view.model_dump_json() for view in ask(False))
+    for view in ask(True):
+        ran = [one for one in view.citations if "nativeQuery" in one]
+        # One record for a request, however many queries went with it.
+        assert 0 < len(ran) == len({one["nativeQuery"] for one in ran}) < len(view.citations) / 2
+        assert all(one["nativeLanguage"] == "AQL" and "sparql" not in one for one in ran)
+        for element in (*view.nodes, *view.edges):
+            own = [view.citations[place] for place in element.provenance.cites]
+            assert {"sparql", "nativeQuery"} <= {name for one in own for name in one}
+
+
+@pytest.mark.parametrize("cite_aql", [False, True])
+@pytest.mark.parametrize("limit", [1, 200])
+def test_the_answer_to_a_query_cites_that_query(cite_aql: bool, limit: int) -> None:
+    query = f"SELECT ?id {{ ?a a <{NS}Account> ; <{NS}accountId> ?id }}"
+    patterns = [
+        {
+            "subject": {"var": "a"},
+            "predicate": {"iri": NS + "accountId"},
+            "object": {"var": "id"},
+            "kind": "property",
+        }
+    ]
+    body = {
+        "bindings": [{"a": f"x{i}", "id": f"A-{i}"} for i in range(2)],
+        "graph": {"patterns": patterns},
+        "aql": "FOR secret",
+    }
+    asked = service(lambda _: httpx.Response(200, json=body))
+    host = ArangoSparqlBackend([ArangoSource(REF, asked, cite_aql=cite_aql)])
+    view = host.execute_query(REF, "sparql", query, {}, limit=limit)
+    assert isinstance(view, SparqlProjection) and len(view.nodes) == min(limit, 2)
+    aql = {"nativeQuery": "FOR secret", "nativeLanguage": "AQL"} if cite_aql else {}
+    assert view.citations == [{"sourceId": "bank", "kind": "arangodb", "sparql": query} | aql]
+    assert all(n.provenance and n.provenance.cites == [0] for n in view.nodes)
+
+
 def test_a_call_needs_a_request() -> None:
     with pytest.raises(ValueError, match="at least one"):
         ArangoSource(REF, service(nothing), requests=0)
@@ -646,7 +730,9 @@ def test_the_ready_server_takes_the_number_of_requests(
     monkeypatch.setenv("ARANGO_DB", "line")
     monkeypatch.setenv("CGV_ONTOLOGY", str(file))
     monkeypatch.delenv("CGV_ALLOWED_HOSTS", raising=False)
-    client = httpx.Client(transport=httpx.MockTransport(Source(line)), base_url="http://source")
+    client = httpx.Client(
+        transport=httpx.MockTransport(answering_aql(line)), base_url="http://source"
+    )
     monkeypatch.setattr(server, "connect", lambda *_, **__: client)
     for wrong in ("0", "-3", "many"):
         monkeypatch.setenv("CGV_SPARQL_REQUESTS", wrong)
@@ -658,7 +744,14 @@ def test_the_ready_server_takes_the_number_of_requests(
         return api.post("/api/v1/sources/line/load", json={}).json()
 
     monkeypatch.setenv("CGV_SPARQL_REQUESTS", "6")
+    monkeypatch.setenv("CGV_CITE_AQL", "yes")
+    with pytest.raises(SystemExit, match="CGV_CITE_AQL"):
+        server.from_environment()
+    monkeypatch.setenv("CGV_CITE_AQL", "1")
+    assert any("nativeQuery" in one for one in loaded()["citations"])
+    monkeypatch.delenv("CGV_CITE_AQL")
     body = loaded()
+    assert body["citations"] and not any("nativeQuery" in one for one in body["citations"])
     assert body["meta"]["truncated"] == {"shown": 4, "reason": "request limit"}
     assert body["report"]["unasked"] == [NS + "r2", NS + "r3"]
     monkeypatch.delenv("CGV_SPARQL_REQUESTS")
