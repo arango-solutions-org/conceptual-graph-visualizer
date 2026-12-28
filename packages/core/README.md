@@ -65,6 +65,9 @@ client.dispose();
   the whole graph in one of `radial`, `circular`, `grid`, `layeredDag` or `random` in one step.
 - `pinPositions`, `unpinNodes` and `collapseNeighborhood` change it too. `undo` and `redo` go
   through the last 100 changes. `rememberView` puts a choice of layout or style among them.
+- Leave `provenance` out of a delta if its citations are long, as those from `graphService` can be. A delta
+  goes in as JSON, so a query that 1,000 nodes share goes in 1,000 times. Nothing is drawn from it:
+  `describeNode` and `describeEdge` read the elements that you hold.
 - A delta that would take it past 50,000 nodes or 150,000 edges changes nothing, and the receipt
   says so in `refused`.
 - A page with a content security policy must also allow `blob:` in `worker-src`. Otherwise the arena

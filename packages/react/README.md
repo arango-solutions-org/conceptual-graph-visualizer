@@ -152,7 +152,8 @@ const element = edge ? edgesById.get(edge) : undefined;
 ```
 
 - `element` is the `GraphNode` or `GraphEdge` as you hold it. The canvas's own `graph.view` has ids
-  and labels only.
+  and labels only. The arena does not need `provenance`: leave it out of what you `apply`, or each
+  query goes in once for every element that cites it.
 - With `onSelectEdge`, a click within 6 pixels of an edge selects it. A node under the pointer comes first.
 - A property with no value reads "Not set", and one that was not fetched "Not loaded".
 - Sources come from `provenance.citations`, which the views of `graphService` have if their source says
