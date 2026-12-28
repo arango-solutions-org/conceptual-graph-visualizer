@@ -18,6 +18,10 @@ export interface GraphMenuCommand {
   disabled?: boolean;
   /** Shown when the pointer rests on a disabled command. */
   disabledReason?: string;
+  /** For one of several to choose from: whether it is the one in use, which gets a tick. */
+  checked?: boolean;
+  /** Sets it apart, under this heading, with the commands beside it that name the same one. */
+  group?: string;
   run: () => void;
 }
 
@@ -53,6 +57,14 @@ const ROW: CSSProperties = {
   whiteSpace: "nowrap", userSelect: "none",
 };
 
+const HEADING: CSSProperties = { padding: "6px 8px", fontSize: 13, lineHeight: "18px" };
+
+const TICK = (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3 8.5l3.5 3.5l6.5-8" />
+  </svg>
+);
+
 export function GraphContextMenu({
   at, context, ontology, actions = [], commands = [], refine, onChoose, onClose, title, theme = "light", className, style,
 }: GraphContextMenuProps) {
@@ -66,13 +78,18 @@ export function GraphContextMenu({
   const offered = useMemo(() => buildContextMenu(ontology, actions, context), [ontology, actions, context]);
   const listed = offered.flatMap((item) => (refine ? (refine(item) ?? []) : item));
   const rowOf = (item: ContextMenuItem): Row => ({ ...item, key: `${item.kind}:${item.id}`, run: () => onChoose(item) });
+  const own: Row[][] = [];
+  commands.forEach((command, k) => {
+    if (k === 0 || command.group !== commands[k - 1]!.group) own.push([]);
+    own.at(-1)!.push({ ...command, key: `command:${command.id}` });
+  });
   const sections: Row[][] = [
-    commands.map((command) => ({ ...command, key: `command:${command.id}` })),
+    ...own,
     listed.filter((item) => item.kind === "expand").map(rowOf),
     listed.filter((item) => item.kind === "action").map(rowOf),
   ].filter((rows) => rows.length > 0);
   const rows = sections.flat();
-  const withIcons = rows.some((row) => row.icon);
+  const withIcons = rows.some((row) => row.icon || row.checked !== undefined);
 
   // Beside the pointer, but inside the window.
   useLayoutEffect(() => {
@@ -168,27 +185,29 @@ export function GraphContextMenu({
       }}
     >
       {title && (
-        <div role="presentation" title={title} style={{ padding: "6px 8px", color: colors.edgeLabel, fontSize: 13, lineHeight: "18px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div role="presentation" title={title} style={{ ...HEADING, color: colors.edgeLabel, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {title}
         </div>
       )}
       {sections.map((section, s) => (
-        <div key={section[0]!.key} role="group">
+        <div key={section[0]!.key} role="group" aria-label={section[0]!.group}>
           {(s > 0 || title) && <div role="separator" style={{ height: 1, margin: "4px -4px", background: colors.menuBorder }} />}
+          {section[0]!.group && <div role="presentation" style={{ ...HEADING, color: colors.edgeLabel }}>{section[0]!.group}</div>}
           {section.map((row) => {
             const k = index++;
             return (
               <div
                 key={row.key}
                 id={`${id}-${k}`}
-                role="menuitem"
+                role={row.checked === undefined ? "menuitem" : "menuitemradio"}
+                aria-checked={row.checked}
                 aria-disabled={row.disabled || undefined}
                 title={row.disabled ? row.disabledReason : undefined}
                 onPointerMove={() => setActive(row.disabled ? -1 : k)}
                 onClick={() => choose(row)}
                 style={{ ...ROW, cursor: "default", ...(k === active ? { background: colors.menuActive, color: colors.menuActiveText } : {}), opacity: row.disabled ? 0.5 : 1 }}
               >
-                {withIcons && <span aria-hidden style={{ display: "flex", flex: "none", width: 16, height: 16 }}>{row.icon}</span>}
+                {withIcons && <span aria-hidden style={{ display: "flex", flex: "none", width: 16, height: 16 }}>{row.checked ? TICK : row.icon}</span>}
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{row.label}</span>
               </div>
             );

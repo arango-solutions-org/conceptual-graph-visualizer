@@ -81,7 +81,6 @@ Phases 1, 2, and 4 of the roadmap below, and most of Phase 3, followed from
 - Per-leg streaming and the four lenses (`CGV-FR-8`).
 - `buildContextMenu` and `getLegalPropertiesForClass` are still TypeScript
   (`CGV-CC-1`).
-- Choosing a layout from the canvas menu (`CGV-FR-9`).
 - All of Phase 5 (`CGV-FR-10`) and Phase 6 (`CGV-FR-11` to `CGV-FR-16`).
 
 ## 3. Roadmap
@@ -103,8 +102,7 @@ not the build order.
 Phase 6 is built in this order: icons; then themes that hold styles only, with
 their layers and their store in the browser; the legend, which edits them;
 saved queries; contextual actions; and rules on the ontology. Each of the last
-three adds its part to the theme. The canvas menu's layout choice comes first,
-as the last open part of Phase 4.
+three adds its part to the theme.
 
 ## 4. Cross-cutting requirements
 
@@ -325,9 +323,10 @@ the layout unless the user asks.
 
 Actions stay `readOnly: true`. The canvas does not write the store.
 
-**Open.** The menu on the empty canvas does not offer the layouts. It should
-list the ones that the toolbar has, mark the current one, and take its turn in
-undo as the toolbar does.
+The menu on the empty canvas lists the layouts that the toolbar has and marks
+the current one. A layout chosen there is one step to undo, as in the toolbar.
+Ctrl+A, or Cmd+A on a Mac, selects every node that is drawn, except in a text
+box, where it selects the text.
 
 ### CGV-FR-10 — Phase 5 standalone container
 
