@@ -2,11 +2,9 @@
 
 The typed TypeScript face of the [Rust contract core](../../crates/README.md). The rules
 (spec validator, conceptual identity, canonical order, layouts, class precedence, palette,
-style resolver, the arena, projections, element details and result status) are compiled to WebAssembly and shipped inside this package as
-`dist/cgv_core.wasm`. This package adds the types and one function per rule.
-
-Two things are still TypeScript because the core does not have them yet: the context-menu
-builder (`buildContextMenu`) and `getLegalPropertiesForClass`.
+style resolver, the arena, projections, element details, result status and the context menu) are
+compiled to WebAssembly and shipped inside this package as `dist/cgv_core.wasm`. This package
+adds the types and one function per rule.
 
 ## Loading
 

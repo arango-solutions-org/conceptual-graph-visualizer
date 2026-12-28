@@ -26,6 +26,7 @@ from cgv_backend.protocol import (
     ConceptualActionDef,
     EntityLocator,
     ExpandRequest,
+    GraphEdge,
     GraphNode,
     GraphView,
     GraphViewMeta,
@@ -60,6 +61,9 @@ REQUESTS = 50
 REQUEST_LIMIT, ROW_LIMIT, NODE_LIMIT = REASONS = ("request limit", "row limit", "node limit")
 
 
+Citation = dict[str, str]
+
+
 @dataclass
 class ArangoSource:
     """One database, and how to reach it.
@@ -69,18 +73,32 @@ class ArangoSource:
 
     `requests` is the most that one call may make of the service. Each holds several queries. The
     service refuses those over its own number a minute, and a call that it refuses shows nothing.
+
+    Each node and edge cites the SPARQL that found it. With `cite_aql` also the AQL that the database
+    ran, which tells the reader what its collections and stored fields are called.
     """
 
     ref: SourceRef
     service: SparqlService
     ontology: OntologyModel | None = None
     requests: int = REQUESTS
+    cite_aql: bool = False
 
     def __post_init__(self) -> None:
         if self.requests < 1:
             raise ValueError("a call needs at least one request")
         # The tenant that the ids name is the one whose records are read.
         self.service = self.service.for_tenant(self.ref.tenant_id)
+
+    def citation(self, sparql: str | None, answer: Mapping[str, Any] | None = None) -> Citation:
+        """What a reader is told of a query, and of what the service ran for it."""
+        out = {"sourceId": self.ref.source_id, "kind": "arangodb"}
+        if sparql is not None:
+            out["sparql"] = sparql
+        aql = answer.get("aql") if answer is not None and self.cite_aql else None
+        if isinstance(aql, str):
+            out |= {"nativeQuery": aql, "nativeLanguage": "AQL"}
+        return out
 
 
 def _chunks(items: Sequence[EntityLocator]) -> Iterator[list[EntityLocator]]:
@@ -209,6 +227,8 @@ class _Asked:
     reached: str
     rows: list[dict[str, Any]] = field(default_factory=list)
     cut: str | None = None
+    # Of the request that it went with, if the source says what ran. One record for all of a request.
+    ran: Citation | None = None
 
 
 @dataclass
@@ -320,12 +340,14 @@ class _Gathering:
             self._send_batch(batch[half:])
             return
         self._some_answer = True
+        ran = self._source.citation(None, out)
         answered = out.get("bindings") or []
         for asked in batch:
             rows = [row for row in answered if asked.query.binds(row)]
             # The service's own cap is one on rows.
             asked.cut = asked.reached if len(rows) > asked.limit else ROW_LIMIT if capped else None
             asked.rows = rows[: asked.limit]
+            asked.ran = ran if "nativeQuery" in ran else None
 
     def project(self) -> SparqlProjection:
         """The graph of all rows so far."""
@@ -335,9 +357,9 @@ class _Gathering:
     def _project(self, parts: Iterable[tuple[Query, list[dict[str, Any]]]]) -> SparqlProjection:
         rows: list[dict[str, Any]] = []
         patterns: list[dict[str, Any]] = []
-        for query, found in parts:
+        for number, (query, found) in enumerate(parts):
             rows.extend(found)
-            patterns.extend(query.patterns)
+            patterns.extend(pattern | {"answer": number} for pattern in query.patterns)
         ref = self._source.ref
         return project_sparql_result(
             self._schema.ontology,
@@ -345,6 +367,18 @@ class _Gathering:
             tenant_id=ref.tenant_id,
             source_id=ref.source_id,
         )
+
+    def shown(self, ids: Collection[str]) -> SparqlProjection:
+        """The part of the graph between some of its nodes, with what ran for it."""
+        view = _only(self.project(), ids, self)
+        ran = [
+            [
+                self._source.citation(asked.query.text(asked.limit + 1)),
+                *([asked.ran] if asked.ran else []),
+            ]
+            for asked in self._answered
+        ]
+        return _cited(view, ran)
 
     def project_what_fits(self, newest: int) -> SparqlProjection:
         """The graph of all rows so far. If the core finds it too large, the queries after the
@@ -615,6 +649,26 @@ def _only(view: SparqlProjection, ids: Collection[str], gathering: _Gathering) -
     return view.model_copy(update={"nodes": nodes, "edges": edges, "meta": meta, "report": report})
 
 
+def _cited(view: SparqlProjection, ran: Sequence[Sequence[Citation]]) -> SparqlProjection:
+    """A view whose nodes and edges cite the answers they are in by number, with what ran for those.
+    What ran for nothing that is shown is left out."""
+    citations: list[Citation] = []
+    places: dict[int, int] = {}
+
+    def place(record: Citation) -> int:
+        if id(record) not in places:
+            places[id(record)] = len(citations)
+            citations.append(record)
+        return places[id(record)]
+
+    elements: list[GraphNode | GraphEdge] = [*view.nodes, *view.edges]
+    for element in elements:
+        if element.provenance is not None and element.provenance.cites:
+            own = {place(record) for number in element.provenance.cites for record in ran[number]}
+            element.provenance.cites = sorted(own)
+    return view.model_copy(update={"citations": citations})
+
+
 class ArangoSparqlBackend:
     """See the module. Nodes come back in the order of their conceptual ids."""
 
@@ -669,7 +723,7 @@ class ArangoSparqlBackend:
         listings = [gathering.members(c, request.limit) for c in schema.below(classes)]
         chosen = gathering.share(listings, request.limit)
         gathering.follow(listings)
-        return _only(gathering.project(), chosen, gathering)
+        return gathering.shown(chosen)
 
     def _summary(
         self,
@@ -794,7 +848,7 @@ class ArangoSparqlBackend:
         if not seeds & known.keys():
             if gathering.unasked:
                 # Not known to be gone: there was no request left to ask for it.
-                return _only(gathering.project(), [], gathering)
+                return gathering.shown([])
             raise BackendError("NODE_NOT_FOUND", "The source does not have this node any more.")
         gathering.missing = not seeds <= known.keys()
         for _ in range(request.hops):
@@ -830,7 +884,7 @@ class ArangoSparqlBackend:
             frontier = [(locator, known.get(node.id)) for locator, node in found]
             if gathering.more:
                 break
-        return _only(gathering.project(), seeds | chosen, gathering)
+        return gathering.shown(seeds | chosen)
 
     def execute_query(
         self,
@@ -873,6 +927,10 @@ class ArangoSparqlBackend:
                         raise
                 else:
                     result, lacking = again, _lacks(again, rows)
+        ran = [[asked.citation(query, result)]]
+        if shape := result.get("graph"):
+            patterns = [pattern | {"answer": 0} for pattern in shape.get("patterns") or []]
+            result = result | {"graph": shape | {"patterns": patterns}}
         view = project_sparql_result(
             schema.ontology,
             result,
@@ -887,10 +945,10 @@ class ArangoSparqlBackend:
             )
             meta = GraphViewMeta(refusal=refusal, seedless=True)
             return view.model_copy(update={"nodes": [], "edges": [], "meta": meta})
-        if len(view.nodes) <= limit:
-            return view
-        gathering.more = True
-        return _only(view, {node.id for node in view.nodes[:limit]}, gathering)
+        if len(view.nodes) > limit:
+            gathering.more = True
+            view = _only(view, {node.id for node in view.nodes[:limit]}, gathering)
+        return _cited(view, ran)
 
     def list_actions(self, source: SourceRef) -> list[ConceptualActionDef]:
         self._source(source)

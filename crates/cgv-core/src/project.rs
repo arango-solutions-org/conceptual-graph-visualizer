@@ -89,8 +89,9 @@ pub(crate) struct Pattern {
     /// For a relationship that a computation found: what it says of it, by property and variable.
     #[serde(skip)]
     pub carries: Vec<(String, String)>,
-    /// Of several answers, the one that it is about.
-    #[serde(skip)]
+    /// Of several answers, the one that it is about. A host gives the place of what ran for it in the
+    /// citations of the view.
+    #[serde(default)]
     pub answer: Option<usize>,
 }
 
@@ -670,7 +671,14 @@ pub fn project(input: ProjectIn, rounded: &Rounded) -> Projection {
         meta["refusal"] = json!({ "code": "NO_GRAPH", "message": no_graph });
     }
 
-    let provenance = source_id.as_ref().map(|source| json!({ "source": source }));
+    let provenance = |answers: &Answers| {
+        let source = source_id.as_ref()?;
+        Some(if answers.is_empty() {
+            json!({ "source": source })
+        } else {
+            json!({ "source": source, "cites": answers })
+        })
+    };
     let mut expected: BTreeMap<Vec<String>, Vec<&str>> = BTreeMap::new();
     let nodes = drafts
         .iter()
@@ -762,8 +770,8 @@ pub fn project(input: ProjectIn, rounded: &Rounded) -> Projection {
                     node["locator"]["sourceId"] = json!(source);
                 }
             }
-            if let Some(provenance) = &provenance {
-                node["provenance"] = provenance.clone();
+            if let Some(provenance) = provenance(&entity.answers) {
+                node["provenance"] = provenance;
             }
             node
         })
@@ -792,8 +800,8 @@ pub fn project(input: ProjectIn, rounded: &Rounded) -> Projection {
             if !said.is_empty() {
                 edge["attributes"] = Value::Object(attributes(said));
             }
-            if let Some(provenance) = &provenance {
-                edge["provenance"] = provenance.clone();
+            if let Some(provenance) = provenance(answers) {
+                edge["provenance"] = provenance;
             }
             edge
         })

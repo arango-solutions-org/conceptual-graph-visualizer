@@ -1,15 +1,12 @@
 /**
- * Type-scoped conceptual Action model and context-menu filter.
+ * Type-scoped conceptual Action model, and what a menu offers for a selection. The rule lives in the
+ * Rust core; `buildContextMenu` is a typed call.
  * `parameters`, `permissionRef` and `auditTag` are reserved slots: carried, not interpreted here.
  */
 
-import {
-  type OntologyModel,
-  getLegalPropertiesForClass,
-  isSubclassOf,
-  resolveEffectiveClass,
-} from "./ontology.js";
-import { type GraphNode, getNodeClasses } from "./view.js";
+import type { OntologyModel } from "./ontology.js";
+import type { GraphNode } from "./view.js";
+import { call } from "./wasm.js";
 
 export type ActionTarget = "node" | "edge" | "canvas" | "selection";
 
@@ -55,100 +52,28 @@ export interface ContextMenuItem {
   propertyIri?: string;
 }
 
-function nodeMatchesActionTypes(
-  ontology: OntologyModel,
-  node: GraphNode,
-  applicableTypes: readonly string[]
-): boolean {
-  if (applicableTypes.length === 0) return true;
-  const asserted = getNodeClasses(node);
-  if (asserted.length === 0) return false;
-  return asserted.some((cls) =>
-    applicableTypes.some((req) => isSubclassOf(ontology, cls, req))
-  );
-}
+/** What a menu is for: the empty canvas, one or several selected nodes, or an edge. */
+export type ContextMenuContext =
+  | { target: "canvas" }
+  | { target: "node"; nodes: readonly GraphNode[] }
+  | { target: "edge"; edgeProperty?: string };
 
 /**
- * Filters conceptual actions and generates ontology-driven expand entries for the current selection.
- * Multi-select rule: an action is offered iff EVERY selected node matches.
+ * What the ontology and the declared actions allow for the current selection. For nodes: an entry
+ * for each relationship to expand along, then the actions for their classes. Several nodes get what
+ * all of them allow. For an edge or the canvas: its actions, by label.
  */
 export function buildContextMenu(
   ontology: OntologyModel,
   actions: readonly ConceptualActionDef[],
-  context:
-    | { target: "canvas" }
-    | { target: "node"; nodes: readonly GraphNode[] }
-    | { target: "edge"; edgeProperty?: string }
+  context: ContextMenuContext
 ): ContextMenuItem[] {
-  const items: ContextMenuItem[] = [];
-
-  if (context.target === "canvas") {
-    for (const a of actions) {
-      if (a.target === "canvas") {
-        items.push({ kind: "action", id: a.id, label: a.label, databaseLocal: a.databaseLocal });
-      }
-    }
-    return items.sort((a, b) => a.label.localeCompare(b.label));
-  }
-
-  if (context.target === "edge") {
-    for (const a of actions) {
-      if (a.target !== "edge") continue;
-      if (
-        a.applicableTypes.length === 0 ||
-        (context.edgeProperty && a.applicableTypes.includes(context.edgeProperty))
-      ) {
-        items.push({ kind: "action", id: a.id, label: a.label, databaseLocal: a.databaseLocal });
-      }
-    }
-    return items.sort((a, b) => a.label.localeCompare(b.label));
-  }
-
-  // Node or multi-node selection
-  const selected = context.nodes;
-  if (selected.length === 0) return [];
-
-  // 1. Ontology-driven Expand entries (single node or common legal properties across selection)
-  const legalSets = selected.map((node) => {
-    const res = resolveEffectiveClass(ontology, getNodeClasses(node));
-    if (!res.primaryClass) return new Map<string, ReturnType<typeof getLegalPropertiesForClass>[number]>();
-    const props = getLegalPropertiesForClass(ontology, res.primaryClass).filter((p) => p.kind === "object");
-    return new Map(props.map((p) => [p.iri, p]));
+  return call("contextMenu", {
+    ontology,
+    // Only what the rule reads: a selection can be large, and its attribute values play no part.
+    actions: actions.map(({ id, label, target, applicableTypes, databaseLocal }) => ({ id, label, target, applicableTypes, databaseLocal })),
+    context: context.target === "node"
+      ? { target: "node", nodes: context.nodes.map((node) => ({ class: node.class, classes: node.classes })) }
+      : context,
   });
-
-  if (legalSets.length > 0) {
-    const first = legalSets[0]!;
-    for (const [iri, prop] of first.entries()) {
-      if (legalSets.every((s) => s.has(iri))) {
-        items.push({
-          kind: "expand",
-          id: `expand:${iri}`,
-          label: `Expand ${prop.label}`,
-          propertyIri: iri,
-          disabled: Boolean(prop.unsupportedInMvp),
-          disabledReason: prop.unsupportedInMvp
-            ? (prop.unsupportedReason ?? "Traversal of relationships that are not stored as edges is not supported yet.")
-            : undefined,
-        });
-      }
-    }
-  }
-
-  // 2. Type-scoped conceptual actions (intersection across multi-select)
-  for (const a of actions) {
-    if (a.target !== "node" && a.target !== "selection") continue;
-    if (selected.length > 1 && a.target === "node" && a.applicableTypes.length > 0) {
-      // Multi-select still applies iff every selected node satisfies applicableTypes
-    }
-    if (selected.every((n) => nodeMatchesActionTypes(ontology, n, a.applicableTypes))) {
-      items.push({
-        kind: "action",
-        id: a.id,
-        label: a.label,
-        databaseLocal: a.databaseLocal,
-      });
-    }
-  }
-
-  return items;
 }

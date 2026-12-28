@@ -53,6 +53,11 @@ view = backend.load_subgraph(bank, LoadRequest(limit=200))
   does not bring it. Load fewer nodes, or expand one.
 - What the source cannot be asked about, such as a class without a collection or a relationship
   that is not stored as edges, is listed in `report.unavailable`, and `meta.partial` is true.
+- The view's `citations` have the SPARQL that found what is shown, and the `provenance.cites` of a
+  node or edge the places there of its own. `ArangoSource(..., cite_aql=True)` adds the AQL that the
+  database ran for it. The AQL names stored fields and collections, so it is off unless you say so. It
+  is that of a whole request, which can hold several queries, and the values it was given are not
+  in it.
 - The tenant is `SourceRef.tenantId`. It goes into the ids and to the service.
 - A datatype property below `rdfs:label` (`rdfs:subPropertyOf`) is what a node is called.
   One without a domain is for every class. Without any, a node is called by its key.
