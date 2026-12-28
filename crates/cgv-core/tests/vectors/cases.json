@@ -56784,6 +56784,186 @@
   }
  },
  {
+  "name": "theme: a property to show that is gone is set aside, and the rest of its part is used",
+  "op": "openTheme",
+  "expect": {
+   "/ok/errors": [],
+   "/ok/spec/styles/classes": {
+    "Account": {
+     "size": 4,
+     "hoverInfoAttributes": [
+      "tier",
+      "riskScore"
+     ]
+    },
+    "CustomerAccount": {
+     "labelAttribute": "name"
+    }
+   },
+   "/ok/spec/styles/relationships/transfersTo/labelAttribute": "amount",
+   "/ok/spec/styles/rules/0/apply": {
+    "size": 3
+   },
+   "/ok/setAside/0/path": "/spec/styles/classes/Account/hoverInfoAttributes/1",
+   "/ok/setAside/1/path": "/spec/styles/classes/Account/labelAttribute",
+   "/ok/setAside/2/path": "/spec/styles/rules/0/class",
+   "/ok/setAside/3/path": "/spec/styles/rules/1/apply/labelAttribute",
+   "/ok/setAside/4": null
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "tier",
+      "label": "Customer Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "string"
+      ],
+      "nullable": false
+     },
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "theme": {
+    "themeVersion": "1.0",
+    "spec": {
+     "specVersion": "1.0",
+     "id": "spec-account-risk",
+     "label": "Account Risk View",
+     "ontologyRef": {
+      "system": "aoe",
+      "ontology_id": "account-taxonomy",
+      "version": "v1.0.0"
+     },
+     "palette": {
+      "mode": "treeColors",
+      "theme": "dark",
+      "seed": 42
+     },
+     "styles": {
+      "classes": {
+       "Account": {
+        "size": 4,
+        "labelAttribute": "title",
+        "hoverInfoAttributes": [
+         "tier",
+         "closedOn",
+         "riskScore"
+        ]
+       },
+       "CustomerAccount": {
+        "labelAttribute": "name"
+       }
+      },
+      "relationships": {
+       "transfersTo": {
+        "labelAttribute": "amount"
+       }
+      },
+      "rules": [
+       {
+        "id": "gone",
+        "label": "Gone",
+        "scope": "node",
+        "class": "ClosedAccount",
+        "when": {
+         "property": "tier",
+         "op": "=",
+         "value": "1"
+        },
+        "apply": {
+         "size": 3
+        }
+       },
+       {
+        "id": "tier",
+        "label": "Tier",
+        "scope": "node",
+        "class": "CustomerAccount",
+        "when": {
+         "property": "tier",
+         "op": "=",
+         "value": "1"
+        },
+        "apply": {
+         "size": 3,
+         "labelAttribute": "title"
+        }
+       }
+      ]
+     }
+    }
+   }
+  }
+ },
+ {
   "name": "theme: a part with a collection's name is an error, and not set aside",
   "op": "openTheme",
   "expect": {

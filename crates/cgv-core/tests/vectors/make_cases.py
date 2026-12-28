@@ -1588,6 +1588,16 @@ opened("one with an error has no spec", {"/ok/spec": None, "/ok/errors/0/path": 
 WRONG = copy.deepcopy(OLD)
 WRONG["spec"]["styles"]["rules"][1]["apply"]["size"] = 0
 opened("an error is named by its place in the theme too", {"/ok/spec": None, "/ok/errors/0/path": "/spec/styles/rules/1/apply/size", "/ok/errors/1": None}, WRONG)
+UNNAMED = copy.deepcopy(THEME)
+UNNAMED["spec"]["styles"] = {
+    "classes": {"Account": {"size": 4, "labelAttribute": "title", "hoverInfoAttributes": ["tier", "closedOn", "riskScore"]}, "CustomerAccount": {"labelAttribute": "name"}},
+    "relationships": {"transfersTo": {"labelAttribute": "amount"}},
+    "rules": [OLD["spec"]["styles"]["rules"][0], {**OLD["spec"]["styles"]["rules"][1], "apply": {"size": 3, "labelAttribute": "title"}}]}
+opened("a property to show that is gone is set aside, and the rest of its part is used", {
+    "/ok/errors": [], "/ok/spec/styles/classes": {"Account": {"size": 4, "hoverInfoAttributes": ["tier", "riskScore"]}, "CustomerAccount": {"labelAttribute": "name"}},
+    "/ok/spec/styles/relationships/transfersTo/labelAttribute": "amount", "/ok/spec/styles/rules/0/apply": {"size": 3},
+    "/ok/setAside/0/path": "/spec/styles/classes/Account/hoverInfoAttributes/1", "/ok/setAside/1/path": "/spec/styles/classes/Account/labelAttribute",
+    "/ok/setAside/2/path": "/spec/styles/rules/0/class", "/ok/setAside/3/path": "/spec/styles/rules/1/apply/labelAttribute", "/ok/setAside/4": None}, UNNAMED)
 LEAKING = copy.deepcopy(THEME)
 LEAKING["spec"]["styles"]["classes"] = {"accounts:Customer": {"size": 4}, "Ledger": {"size": 4, "_id": "accounts/1"}, "Gone": {"size": 4}}
 opened("a part with a collection's name is an error, and not set aside", {

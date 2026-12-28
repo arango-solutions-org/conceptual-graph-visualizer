@@ -69,6 +69,17 @@ export interface ThemeStore {
   setDefault(ontologyId: string, id: string | null): Promise<void>;
 }
 
+/** With a theme in the place of the one that has its id, or as a new one. */
+export function withTheme({ themes, defaultId }: SavedThemes, theme: Theme): SavedThemes {
+  const at = themes.findIndex((each) => each.spec.id === theme.spec.id);
+  return { themes: at < 0 ? [...themes, theme] : themes.with(at, theme), defaultId };
+}
+
+/** Without a theme, which is no longer the default either. */
+export function withoutTheme({ themes, defaultId }: SavedThemes, id: string): SavedThemes {
+  return { themes: themes.filter((each) => each.spec.id !== id), defaultId: defaultId === id ? null : defaultId };
+}
+
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The name to show for a theme. */
@@ -114,14 +125,8 @@ export function browserThemes(storage: TextStorage, prefix = "cgv-themes:"): The
   const change = async (ontologyId: string, to: (saved: SavedThemes) => SavedThemes) => storage.setItem(prefix + ontologyId, JSON.stringify(to(read(ontologyId))));
   return {
     list: async (ontologyId) => read(ontologyId),
-    put: (ontologyId, theme) => change(ontologyId, ({ themes, defaultId }) => {
-      const at = themes.findIndex((each) => each.spec.id === theme.spec.id);
-      return { themes: at < 0 ? [...themes, theme] : themes.with(at, theme), defaultId };
-    }),
-    remove: (ontologyId, id) => change(ontologyId, ({ themes, defaultId }) => ({
-      themes: themes.filter((each) => each.spec.id !== id),
-      defaultId: defaultId === id ? null : defaultId,
-    })),
+    put: (ontologyId, theme) => change(ontologyId, (saved) => withTheme(saved, theme)),
+    remove: (ontologyId, id) => change(ontologyId, (saved) => withoutTheme(saved, id)),
     setDefault: (ontologyId, id) => change(ontologyId, ({ themes }) => ({ themes, defaultId: id })),
   };
 }

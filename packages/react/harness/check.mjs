@@ -1301,6 +1301,10 @@ for (const which of ["worker", "allowed"]) {
   await act("Delete theme").click();
   await card.getByRole("button", { name: "Delete", exact: true }).click();
   check((await becomes("Accounts by risk (default)")) && (await choice.locator("option", { hasText: "Mine" }).count()) === 0, "themes: with the default theme deleted the page's own is used");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  check((await becomes("Mine (deleted)")) && (await act("Delete theme").isDisabled()), "themes: undo brings the deleted theme back on screen");
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  check(await becomes("Accounts by risk (default)"), "themes: and redo goes on from there");
   check(errors.length === 0, `themes: no console errors${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : ""}`);
   await page.close();
 }

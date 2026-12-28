@@ -127,13 +127,19 @@ def _storage(graph: Graph) -> Storage:
     )
 
 
-def _own_ref(graph: Graph, ref: OntologyRef) -> OntologyRef:
-    """`ref` with the name and version that the ontology gives itself, so that two sources of one
-    ontology say the same. A file of several ontologies does not say which of them it is. One that
-    was inferred from a database is named by the tool, the same for every database."""
+def declared_ref(turtle: str, ref: OntologyRef) -> OntologyRef:
+    """`ref` with the name and version that an ontology gives itself, so that two sources of one
+    ontology say the same. For a file that someone wrote: one that was inferred from a database is
+    named by the tool, the same for every database. A file of several ontologies does not say which
+    of them it is, and one that cannot be read is reported when it is used."""
+    graph = Graph()
+    try:
+        graph.parse(data=turtle, format="turtle")
+    except Exception:  # rdflib raises several unrelated kinds
+        return ref
     own = [iri for iri in graph.subjects(RDF.type, OWL.Ontology) if isinstance(iri, URIRef)]
     # `<>` is read as the directory that this runs in.
-    if ref.system == "asa" or len(own) != 1 or own[0].startswith("file:"):
+    if len(own) != 1 or own[0].startswith("file:"):
         return ref
     said = (graph.objects(own[0], OWL.versionInfo), graph.objects(own[0], OWL.versionIRI))
     versions = [text for values in said for text in sorted(str(v).strip() for v in values) if text]
@@ -162,7 +168,7 @@ def read_turtle(turtle: str, ref: OntologyRef) -> tuple[OntologyModel, Storage]:
     storage = _storage(graph)
     names = _names(graph, known)
     ontology = OntologyModel(
-        ref=_own_ref(graph, ref),
+        ref=ref,
         classes=[
             ClassDef(
                 iri=str(iri),

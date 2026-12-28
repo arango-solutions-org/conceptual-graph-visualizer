@@ -602,12 +602,13 @@ a certain way:
 - **Managing.** `useThemes` in `@cgv/react`, and a card on the demo page: copy,
   rename, describe, set as default, export, import, delete. Switching is one
   step of undo.
-- **The ontology's name.** `ontologyRef.ontology_id` is the ontology's own IRI,
-  without a final `#` or `/`, if its Turtle declares one ontology. Its
-  `owl:versionInfo` or `owl:versionIRI` is the version. For a fabric it is the
-  IRI that the names in its catalog start with, and the version stays "working",
-  since the catalog has none. An ontology without a declaration, or one inferred
-  from a database, still goes by the name of the database.
+- **The ontology's name.** Themes are kept by `ontologyRef.ontology_id`, which a
+  host sets. The ready server for ArangoDB takes the ontology's own IRI, without
+  a final `#` or `/`, and its `owl:versionInfo` or `owl:versionIRI`, from the
+  Turtle file it is given. An ontology inferred from a database goes by the name
+  of the database, since the tool names all of them alike. A fabric's catalog
+  names no ontology, so two fabrics share themes unless the host tells them
+  apart.
 
 Still open: unsaved edits, which come with the legend (`CGV-FR-12`); a layer from
 the ontology, which nothing fills yet; hiding a rule of an earlier layer; and a

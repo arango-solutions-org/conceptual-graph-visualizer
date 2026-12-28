@@ -26,6 +26,7 @@ export function ThemeCard({ themes }: { themes: Themes }) {
   const open = asked?.id === current.id ? asked : null;
   const file = useRef<HTMLInputElement>(null);
   const isFirst = (id: string) => id === (defaultId ?? all[0]!.id);
+  const fixed = current.provided || current.deleted;
   const described = current.theme.spec.description;
   const setAside = opened?.setAside ?? [];
 
@@ -39,16 +40,16 @@ export function ThemeCard({ themes }: { themes: Themes }) {
   return (
     <section className="card theme" aria-label="Theme">
       <h2>Theme</h2>
-      <Select label="Theme" hideLabel value={current.id} options={all.map(({ id, name }) => [id, isFirst(id) ? `${name} (default)` : name] as const)}
+      <Select label="Theme" hideLabel value={current.id} options={all.map(({ id, name, deleted }) => [id, deleted ? `${name} (deleted)` : isFirst(id) ? `${name} (default)` : name] as const)}
         onChange={(id) => { setOpen(null); themes.choose(id); }} />
       {described && <p className="quiet">{described}</p>}
       <div className="tools">
         <IconButton small label="Copy theme" onClick={() => setOpen({ id: current.id, task: "copy", label: `Copy of ${current.name}`, description: described ?? "" })}><Copy /></IconButton>
-        <IconButton small label="Rename theme" disabled={current.provided} onClick={() => setOpen({ id: current.id, task: "rename", label: current.name, description: described ?? "" })}><Pencil /></IconButton>
-        <IconButton small label="Use as default" pressed={isFirst(current.id)} disabled={isFirst(current.id)} onClick={() => void themes.setDefault(current.id === all[0]!.id ? null : current.id)}><Star /></IconButton>
+        <IconButton small label="Rename theme" disabled={fixed} onClick={() => setOpen({ id: current.id, task: "rename", label: current.name, description: described ?? "" })}><Pencil /></IconButton>
+        <IconButton small label="Use as default" pressed={isFirst(current.id)} disabled={isFirst(current.id) || current.deleted} onClick={() => void themes.setDefault(current.id === all[0]!.id ? null : current.id)}><Star /></IconButton>
         <IconButton small label="Export theme" onClick={() => download(current)}><Download /></IconButton>
         <IconButton small label="Import theme" onClick={() => file.current?.click()}><FolderOpen /></IconButton>
-        <IconButton small label="Delete theme" disabled={current.provided} onClick={() => setOpen({ id: current.id, task: "delete" })}><Trash2 /></IconButton>
+        <IconButton small label="Delete theme" disabled={fixed} onClick={() => setOpen({ id: current.id, task: "delete" })}><Trash2 /></IconButton>
         <input ref={file} type="file" accept=".json,application/json" hidden aria-label="Theme file" onChange={(event) => {
           const chosen = event.target.files?.[0];
           // So that the same file can be chosen again.
@@ -67,7 +68,7 @@ export function ThemeCard({ themes }: { themes: Themes }) {
           </div>
         </form>
       )}
-      {open?.task === "delete" && !current.provided && (
+      {open?.task === "delete" && !fixed && (
         <div role="alertdialog" aria-label="Delete theme" onKeyDown={(event) => { if (event.key === "Escape") setOpen(null); }}>
           <p>Delete "{current.name}"? This cannot be undone.</p>
           <div className="tools">

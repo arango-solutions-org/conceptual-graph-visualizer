@@ -248,6 +248,52 @@ fn place_in_theme(path: &str, places: &[usize]) -> String {
     }
 }
 
+/// Takes out the properties to show that the ontology lacks. A label would be empty, or an id, while
+/// the ontology may name a property of its own for it. What relationships have is often not in the
+/// ontology at all, so theirs are left.
+fn take_unknown_names(spec: &mut Value, ontology: &Ontology, places: &[usize]) -> Vec<Diagnostic> {
+    let of_classes = ontology
+        .classes
+        .iter()
+        .flat_map(|class| class.label_property.iter().chain(&class.key_fields))
+        .map(String::as_str);
+    let known: BTreeSet<&str> = ontology.properties.iter().map(|p| p.iri.as_str()).chain(of_classes).collect();
+    let mut gone = Vec::new();
+    let mut is_gone = |value: &Value, path: String| {
+        let Some(name) = value.as_str().filter(|name| !name.is_empty() && !known.contains(name)) else { return false };
+        let message = format!("Property \"{name}\" is not declared in the ontology.");
+        gone.push(diag(place_in_theme(&path, places), "UNKNOWN_PROPERTY", message, None));
+        true
+    };
+    let mut check = |style: &mut Object, path: &str| {
+        if style.get("labelAttribute").is_some_and(|value| is_gone(value, join(path, "labelAttribute"))) {
+            style.remove("labelAttribute");
+        }
+        if let Some(Value::Array(shown)) = style.get_mut("hoverInfoAttributes") {
+            let path = join(path, "hoverInfoAttributes");
+            let mut at = 0..;
+            shown.retain(|value| !is_gone(value, format!("{path}/{}", at.next().unwrap_or(0))));
+        }
+    };
+    if let Some(Value::Object(styles)) = spec.pointer_mut("/styles/classes") {
+        for (iri, style) in styles.iter_mut() {
+            if let Some(style) = style.as_object_mut() {
+                check(style, &join("/styles/classes", iri));
+            }
+        }
+    }
+    if let Some(Value::Array(rules)) = spec.pointer_mut("/styles/rules") {
+        for (i, rule) in rules.iter_mut().enumerate() {
+            if rule.get("scope").and_then(Value::as_str) != Some("edge") {
+                if let Some(apply) = rule.get_mut("apply").and_then(Value::as_object_mut) {
+                    check(apply, &format!("/styles/rules/{i}/apply"));
+                }
+            }
+        }
+    }
+    gone
+}
+
 /// Checks a theme against an ontology that need not be the version it was made for.
 pub fn open_theme(theme: &Value, ontology: &Ontology) -> OpenedTheme {
     let mut opened = OpenedTheme { spec: None, set_aside: Vec::new(), errors: Vec::new(), warnings: Vec::new() };
@@ -314,6 +360,7 @@ pub fn open_theme(theme: &Value, ontology: &Ontology) -> OpenedTheme {
         }
         result = validate_spec(&spec, Some(ontology));
     }
+    opened.set_aside.extend(take_unknown_names(&mut spec, ontology, &places));
     opened.set_aside.sort();
 
     let of_theme = |found: Vec<Diagnostic>| {
