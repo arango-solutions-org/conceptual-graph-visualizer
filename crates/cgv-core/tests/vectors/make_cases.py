@@ -1526,6 +1526,59 @@ UNREAD = {"status": "grounded", "bindings": [{"k": "A-3"}]}
 fabrics("of several answers one cannot be read", {"/ok/nodes/1/label": "Birch Retail", "/ok/nodes/2": None, "/ok/meta/refusal": None, "/ok/meta/partial": True,
                                                   "/ok/report/unreadable": "This answer does not say which query it is for."}, NAMES, UNREAD)
 
+MENU_ONTOLOGY = {**TAXONOMY, "properties": [
+    *reversed(TAXONOMY["properties"]),
+    {"iri": "suppliedBy", "label": "Supplied By", "kind": "object", "domain": ["VendorAccount"], "range": ["Account"]},
+    {"iri": "ownedBy", "label": "Owned By", "kind": "object", "domain": ["CustomerAccount"], "range": ["Account"],
+     "unsupportedInMvp": True, "unsupportedReason": "It is a foreign key."},
+    {"iri": "groupedWith", "label": "Grouped With", "kind": "object", "domain": ["CustomerAccount"], "range": ["Account"], "unsupportedInMvp": True},
+    {"iri": "Zone", "label": 7, "kind": "object", "domain": [], "range": []},
+]}
+
+def legal(name, class_iri, iris):
+    """The answer is places in the ontology's list, so the expected ones are looked up by IRI."""
+    order = [p["iri"] for p in MENU_ONTOLOGY["properties"]]
+    cases.append({"name": f"legal properties: {name}", "op": "legalProperties", "input": {"ontology": MENU_ONTOLOGY, "classIri": class_iri},
+                  "expect": {"/ok": [order.index(iri) for iri in iris]}})
+legal("those of the class and of the classes above it, by IRI", "TierOneCustomer", ["Zone", "groupedWith", "ownedBy", "riskScore", "transfersTo"])
+legal("not those of a class below it", "Account", ["Zone", "riskScore", "transfersTo"])
+legal("a class that is not in the ontology has those without a domain", "Unlisted", ["Zone"])
+
+def act(action, target, types, **more):
+    return {"id": action, "label": action, "target": target, "applicableTypes": types, **more}
+ACTIONS = [
+    act("vendor check", "node", ["VendorAccount"]), act("audit", "node", ["Account"], databaseLocal=True), act("compare", "selection", []),
+    act("either", "node", ["TierOneCustomer", "VendorAccount"]),
+    act("trace", "edge", ["transfersTo"]), act("Explain", "edge", []), act("owner", "edge", ["ownedBy"]),
+    act("zoom", "canvas", []), act("Refresh", "canvas", []), act("export", "canvas", ["Account"]), act("elsewhere", "legend", []),
+]
+def offered(action, **more):
+    return {"kind": "action", "id": action, "label": action, **more}
+def along(iri, label, reason=None):
+    return {"kind": "expand", "id": f"expand:{iri}", "label": f"Expand {label}", "propertyIri": iri, "disabled": reason is not None,
+            **({} if reason is None else {"disabledReason": reason})}
+def menu(name, context, want):
+    cases.append({"name": f"menu: {name}", "op": "contextMenu", "input": {"ontology": MENU_ONTOLOGY, "actions": ACTIONS, "context": context},
+                  "expect": {"/ok": want}})
+def chosen(*classes):
+    return {"target": "node", "nodes": [{"classes": list(c)} if isinstance(c, tuple) else {"class": c} for c in classes]}
+ZONE, TRANSFERS = along("Zone", "Zone"), along("transfersTo", "Transfers To")
+GROUPED = along("groupedWith", "Grouped With", "Traversal of relationships that are not stored as edges is not supported yet.")
+OWNED, AUDIT = along("ownedBy", "Owned By", "It is a foreign key."), offered("audit", databaseLocal=True)
+menu("the canvas has its actions only, by label with case set aside", {"target": "canvas"}, [offered("export"), offered("Refresh"), offered("zoom")])
+menu("an edge has the actions for its property and those for any", {"target": "edge", "edgeProperty": "transfersTo"}, [offered("Explain"), offered("trace")])
+menu("an edge without a property has the actions for any", {"target": "edge"}, [offered("Explain")])
+menu("a node has the relationships of its class, then the actions for it as given", chosen("TierOneCustomer"),
+     [ZONE, GROUPED, OWNED, TRANSFERS, AUDIT, offered("compare"), offered("either")])
+menu("several nodes have what all of them allow", chosen("TierOneCustomer", "VendorAccount", "TierOneCustomer"),
+     [ZONE, TRANSFERS, AUDIT, offered("compare"), offered("either")])
+menu("a node of two classes has the relationships of the one it is drawn as, and the actions for both", chosen(("VendorAccount", "CustomerAccount")),
+     [ZONE, GROUPED, OWNED, TRANSFERS, offered("vendor check"), AUDIT, offered("compare"), offered("either")])
+menu("a node without a class has the actions for any", chosen(()), [offered("compare")])
+menu("a node of a class that is not in the ontology", chosen("Unlisted"), [offered("compare")])
+menu("one node without a class among several", chosen("Account", ""), [offered("compare")])
+menu("no node", chosen(), [])
+
 cases.append({"name": "unknown operation is an error, not a crash", "op": "nope", "input": {},
               "expect": {"/error": "unknown operation \"nope\""}})
 

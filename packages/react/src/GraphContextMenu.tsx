@@ -2,13 +2,14 @@
 // ontology lets a node of its class expand to, then the actions declared for its type. The last
 // two are `buildContextMenu`'s answer. The menu runs nothing itself: it says what was chosen.
 
-import { buildContextMenu, type ConceptualActionDef, type ContextMenuItem, type OntologyModel, type ThemeMode } from "@cgv/core";
+import { buildContextMenu, type ConceptualActionDef, type ContextMenuContext, type ContextMenuItem, type OntologyModel, type ThemeMode } from "@cgv/core";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 
 import { CHROME } from "./chrome.js";
+import { useCoreReady } from "./core.js";
 
 /** What the menu is for: `buildContextMenu`'s own context. Several nodes get what they share. */
-export type GraphMenuContext = Parameters<typeof buildContextMenu>[2];
+export type GraphMenuContext = ContextMenuContext;
 
 /** One of the host's own commands, such as "Collapse". */
 export interface GraphMenuCommand {
@@ -50,6 +51,9 @@ export interface GraphContextMenuProps {
 /** The space kept between the menu and the edge of the window. */
 const MARGIN = 8;
 
+/** One list for every render, so that what is offered is not worked out again at each of them. */
+const NO_ACTIONS: readonly ConceptualActionDef[] = [];
+
 type Row = Omit<GraphMenuCommand, "id"> & { key: string };
 
 const ROW: CSSProperties = {
@@ -66,7 +70,7 @@ const TICK = (
 );
 
 export function GraphContextMenu({
-  at, context, ontology, actions = [], commands = [], refine, onChoose, onClose, title, theme = "light", className, style,
+  at, context, ontology, actions = NO_ACTIONS, commands = [], refine, onChoose, onClose, title, theme = "light", className, style,
 }: GraphContextMenuProps) {
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
@@ -75,7 +79,9 @@ export function GraphContextMenu({
   const [place, setPlace] = useState({ left: 0, top: 0 });
   const id = useId();
 
-  const offered = useMemo(() => buildContextMenu(ontology, actions, context), [ontology, actions, context]);
+  const ready = useCoreReady();
+  // Until the core is loaded, the host's own commands are all there is.
+  const offered = useMemo(() => (ready ? buildContextMenu(ontology, actions, context) : []), [ready, ontology, actions, context]);
   const listed = offered.flatMap((item) => (refine ? (refine(item) ?? []) : item));
   const rowOf = (item: ContextMenuItem): Row => ({ ...item, key: `${item.kind}:${item.id}`, run: () => onChoose(item) });
   const own: Row[][] = [];

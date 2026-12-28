@@ -11,6 +11,7 @@ pub mod fabric;
 pub mod icons;
 pub mod identity;
 mod layout;
+pub mod menu;
 pub mod ontology;
 pub mod order;
 pub mod palette;
@@ -407,6 +408,12 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
             let index = ontology::OntologyIndex::new(&s.ontology);
             text(&index.is_subclass_of(&s.candidate_class, &s.ancestor_class))
         }
+        "legalProperties" => {
+            let k: KeysIn = parse(input)?;
+            let index = ontology::OntologyIndex::new(&k.ontology);
+            text(&menu::legal_properties(&index, &k.class_iri))
+        }
+        "contextMenu" => text(&menu::context_menu(&parse(input)?)),
         other => Err(format!("unknown operation \"{other}\"")),
     }
 }
