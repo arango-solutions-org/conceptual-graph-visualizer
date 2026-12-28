@@ -94,7 +94,10 @@ class _Asked:
         return (self.envelope or {}).get("bindings") or []
 
     def keep(self, number: int, reason: str) -> None:
-        if self.envelope is not None and len(self.rows) > number:
+        if self.envelope is None:
+            return
+        # Cut before at the same place, it would have been cut here too.
+        if len(self.rows) > number or (self.cut and len(self.rows) == number):
             self.envelope["bindings"] = self.rows[:number]
             self.cut = reason
 

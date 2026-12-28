@@ -769,6 +769,9 @@ def test_a_load_whose_relationships_are_too_many_says_so(
         (100, 100, 21, None),
         # Two answers share the rows: the firm itself, and its orders.
         (100, 20, 11, "row limit"),
+        (9, 20, 10, "node limit"),
+        # As many rows as nodes: a higher node limit does not bring more.
+        (10, 20, 11, "row limit"),
         (5, 100, 6, "node limit"),
         # There is room for one more, but no row.
         (5, 8, 5, "row limit"),
