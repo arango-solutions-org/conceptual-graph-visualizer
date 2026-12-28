@@ -2,7 +2,7 @@
 // partly transparent has to arrive with its red, green and blue already multiplied by the
 // opacity, or it is drawn brighter than it should be.
 
-import { colorToArray } from "sigma/utils";
+import { colorToArray, HTML_COLORS } from "sigma/utils";
 
 const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 const PREMULTIPLIED = /^rgba\((\d+),(\d+),(\d+),([\d.e-]+)\)$/;
@@ -20,11 +20,14 @@ export function paintColor(color: string, opacity: number): string {
   return `rgba(${channel(0)},${channel(2)},${channel(4)},${a})`;
 }
 
+const RGB = /^rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*(,\s*[\d.]+\s*)?\)$/;
+
 /**
- * Black or white, whichever stands out more from a colour as sigma reads it: `#rgb`, `rgb()` or a
- * name. The canvas and the legend both ask it.
+ * Black or white, whichever stands out more from a colour. The canvas and the legend both ask it.
+ * `currentColor` for one that sigma does not read, such as "transparent". It draws those black.
  */
 export function inkOn(color: string): string {
+  if (!HEX.test(color) && !RGB.test(color) && !Object.hasOwn(HTML_COLORS, color)) return "currentColor";
   const [r, g, b] = colorToArray(color).map((channel) => (channel / 255) ** 2.2) as [number, number, number, number];
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff";
 }

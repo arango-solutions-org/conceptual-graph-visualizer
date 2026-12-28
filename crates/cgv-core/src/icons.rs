@@ -484,8 +484,7 @@ pub fn meant_by(name: &str) -> Option<&'static str> {
 /// them as are known together. With a joining word the whole must be known: a "bill of materials"
 /// is no bill.
 fn for_name(name: &str) -> Option<(String, &'static str)> {
-    // What stands in brackets is a remark: "Account (legacy)".
-    let words = words(name.split('(').next().unwrap_or(name));
+    let words = words(name);
     let whole = singular_phrase(&words);
     if let Some(icon) = by_word().get(whole.as_str()) {
         return Some((whole, icon));
@@ -507,11 +506,11 @@ const JOINING: [&str; 21] = [
 ];
 
 /// The words of "CustomerAccount", "customer_account" and "NPSSurvey2", in lower case and
-/// without numbers.
+/// without numbers. What stands in brackets is a remark and left out: "Account (legacy)".
 fn words(name: &str) -> Vec<String> {
     let mut words: Vec<String> = Vec::new();
     let mut word = String::new();
-    let letters: Vec<char> = name.chars().collect();
+    let letters: Vec<char> = name.chars().take_while(|c| *c != '(').collect();
     for (i, &c) in letters.iter().enumerate() {
         let before = i.checked_sub(1).map(|j| letters[j]);
         let starts = c.is_uppercase()
@@ -628,6 +627,7 @@ mod tests {
         assert_eq!(for_class("Bill of Materials", "urn:example:Bill"), None);
         assert_eq!(for_class("Ticket status", "urn:example:Ticket"), None);
         assert_eq!(for_class("Kunde in Deutschland", "https://example.org/onto#Customer"), Some("user"));
+        assert_eq!(for_class("Kunde (Customer)", "https://example.org/onto#Customer"), Some("user"));
         assert_eq!(for_class("Compte client", "https://example.org/onto#CustomerAccount"), Some("account"));
         assert_eq!(for_class("", "https://example.org/onto/Customer/"), Some("user"));
     }

@@ -37,7 +37,7 @@ test("every node and edge is drawn exactly as the core resolved it", () => {
       assert.equal(got.color, paintColor(want.color, want.opacity), id);
       assert.equal(got.borderColor, paintColor(want.borderColor, want.opacity), id);
       assert.equal(ICON_NAMES[got.icon], want.icon, id);
-      assert.equal(got.lightIcon, inkOn(want.color) === "#ffffff", id);
+      assert.equal(got.lightIcon, inkOn(want.color) !== "#000000", id);
       assert.equal(got.type, "shape");
     }
     assert.equal(graph.size, Object.keys(state.edges).length);
@@ -147,6 +147,7 @@ test("a part-transparent colour is premultiplied for sigma, and others pass thro
   assert.equal(paintColor("rebeccapurple", 0.5), "rebeccapurple");
   for (const dark of ["#000080", "#008", "navy", "rgb(0, 0, 80)"]) assert.equal(inkOn(dark), "#ffffff", dark);
   for (const light of ["#ffd700", "gold", "rgb(255, 215, 0)"]) assert.equal(inkOn(light), "#000000", light);
+  for (const unread of ["transparent", "hsl(50 90% 60%)", "rgb(255 215 0)"]) assert.equal(inkOn(unread), "currentColor", unread);
 });
 
 test("syncing to a smaller or larger graph matches building it afresh, without a new graph", () => {
