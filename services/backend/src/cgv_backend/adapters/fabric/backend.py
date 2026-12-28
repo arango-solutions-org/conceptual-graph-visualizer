@@ -50,6 +50,10 @@ AT_ONCE = 4
 # one new entity.
 DRAWN = 40_000
 
+# What cut an answer short, as `meta.truncated` gives it. If there are several, the first is given: a
+# higher node limit does not bring what one of the others kept back.
+QUESTION_LIMIT, ROW_LIMIT, NODE_LIMIT = REASONS = ("question limit", "row limit", "node limit")
+
 
 @dataclass
 class FabricSource:
@@ -74,23 +78,25 @@ class FabricSource:
 
 @dataclass
 class _Asked:
-    """A question, the most rows to take, and the envelope once it has been answered."""
+    """A question, the most rows to take, and the envelope once it has been answered. `reached` is
+    the reason to give if there are more, and `cut` the one there is."""
 
     question: Question
     limit: int
     # The entities it is about, by their variable: their classes.
     entities: dict[str, str] = field(default_factory=dict)
     envelope: dict[str, Any] | None = None
-    cut: bool = False
+    reached: str = ROW_LIMIT
+    cut: str | None = None
 
     @property
     def rows(self) -> list[dict[str, Any]]:
         return (self.envelope or {}).get("bindings") or []
 
-    def keep(self, number: int) -> None:
+    def keep(self, number: int, reason: str) -> None:
         if self.envelope is not None and len(self.rows) > number:
             self.envelope["bindings"] = self.rows[:number]
-            self.cut = True
+            self.cut = reason
 
 
 @dataclass
@@ -170,8 +176,20 @@ class _Gathering:
         return envelope
 
     @property
-    def cut(self) -> bool:
-        return self.more or bool(self.unasked) or any(asked.cut for asked in self.answered)
+    def cut(self) -> str | None:
+        """Why there is more than was taken, if there is."""
+        found = {asked.cut for asked in self.answered}
+        found |= {QUESTION_LIMIT} if self.unasked else set()
+        found |= {NODE_LIMIT} if self.more else set()
+        return next((reason for reason in REASONS if reason in found), None)
+
+    def fill(self, newest: int) -> None:
+        """Notes that the answers after the first `newest` have more nodes than there is room for. A
+        higher node limit brings some of those, also where the rows ran out."""
+        self.more = True
+        for asked in self.answered[newest:]:
+            if asked.cut == ROW_LIMIT:
+                asked.cut = NODE_LIMIT
 
     def ask(self, asked: Sequence[_Asked], *, spare: int = 0) -> None:
         """Asks several questions at once. One that is refused is noted, and the others stand. Leaves
@@ -201,7 +219,7 @@ class _Gathering:
                 for each in running:
                     each.cancel()
         for this in asked:
-            this.keep(this.limit)
+            this.keep(this.limit, this.reached)
             if this.envelope is None or this.envelope.get("status") == "refused":
                 self.unavailable.add(this.question.about)
         self.answered += [this for this in asked if this.envelope is not None]
@@ -246,7 +264,8 @@ class _Gathering:
         column = question.ordered("a", by) if by is not None else None
         question.attributes("a")
         order = (by, column) if by is not None and column is not None else None
-        return _Listing(class_iri, _Asked(question, limit, {"a": class_iri}), order)
+        asked = _Asked(question, limit, {"a": class_iri}, reached=NODE_LIMIT)
+        return _Listing(class_iri, asked, order)
 
     def between(self, listings: Sequence[_Listing]) -> list[_Asked]:
         """What relates the instances of some listings."""
@@ -290,7 +309,7 @@ class _Gathering:
         for key, value in locator.keys.items():
             question.compare(near, key, "=", value)
         question.attributes(far)
-        return _Asked(question, limit)
+        return _Asked(question, limit, reached=NODE_LIMIT)
 
 
 def _share(sizes: Sequence[int], limit: int) -> list[int]:
@@ -315,11 +334,9 @@ def _only(view: FabricProjection, ids: Collection[str], gathering: _Gathering) -
     kept = {node.id for node in nodes}
     edges = [edge for edge in view.edges if edge.source in kept and edge.target in kept]
     meta = view.meta or GraphViewMeta()
-    if gathering.unasked or (gathering.cut and nodes):
-        # How many there are is not known: the questions stopped there. A higher node limit does not
-        # bring what was not asked for, so that is the reason to give if there are both.
-        reason = "question limit" if gathering.unasked else "node limit"
-        cut = TruncationInfo(shown=len(nodes), reason=reason)
+    if gathering.cut and (gathering.unasked or nodes):
+        # How many there are is not known: the questions stopped there.
+        cut = TruncationInfo(shown=len(nodes), reason=gathering.cut)
         meta = meta.model_copy(update={"truncated": cut})
     left_out = {
         "unavailable": sorted(gathering.unavailable),
@@ -403,7 +420,7 @@ class CdfFederationAdapter:
         gathering.ask([one.asked for one in listings], spare=spare)
         shares = _share([len(one.asked.rows) for one in listings], request.limit)
         for one, share in zip(listings, shares, strict=True):
-            one.asked.keep(share)
+            one.asked.keep(share, NODE_LIMIT)
         chosen = {node.id for node in gathering.project().nodes}
         related = gathering.between(listings)
         gathering.ask(related)
@@ -567,13 +584,15 @@ class CdfFederationAdapter:
                 if request.direction != ("in" if outward else "out")
                 for how in self._followed(schema, class_iri, request.property_iris, outward=outward)
             ]
+            before = len(gathering.answered)
             gathering.ask(asked)
             for one in gathering.answered:
-                one.keep(DRAWN // len(gathering.answered))
+                one.keep(DRAWN // len(gathering.answered), ROW_LIMIT)
             nodes = gathering.project().nodes
             new = [node for node in nodes if node.id not in seeds and node.id not in chosen]
             room = request.limit - len(chosen)
-            gathering.more = gathering.more or len(new) > room
+            if len(new) > room:
+                gathering.fill(before)
             chosen |= {node.id for node in new[:room]}
             frontier = [node.locator for node in new[:room] if node.locator is not None]
             if gathering.more or not frontier:
@@ -637,15 +656,16 @@ class CdfFederationAdapter:
             raise gathering.source.service.wrong(error) from error
         asked = _Asked(Question(schema, ""), DRAWN, envelope=envelope)
         gathering.answered.append(asked)
-        asked.keep(DRAWN)
+        asked.keep(DRAWN, ROW_LIMIT)
         view = gathering.project()
         while view.meta and view.meta.admission_refusal and len(asked.rows) > 1:
             # Each row can have several entities.
-            asked.keep(len(asked.rows) // 2)
+            asked.keep(len(asked.rows) // 2, ROW_LIMIT)
             view = gathering.project()
-        if len(view.nodes) <= limit and not gathering.cut:
+        if len(view.nodes) > limit:
+            gathering.fill(0)
+        if not gathering.cut:
             return view
-        gathering.more = True
         return _only(view, {node.id for node in view.nodes[:limit]}, gathering)
 
     def list_actions(self, source: SourceRef) -> list[ConceptualActionDef]:

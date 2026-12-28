@@ -99,6 +99,9 @@ view = backend.ask_question(crm, "Which accounts have documents?")
   `report.unasked` lists the classes and relationships that were left out, wholly or in part. Name
   some classes in `classIris`, or raise `FabricSource(..., questions=...)`, and `timeoutMs` with it
   if the fabric is slow: a request that runs out of time shows nothing.
+- One question about a relationship gives at most 10,000 rows, and an expansion or the answer to a
+  query is drawn from at most 40,000. What is past that is left out and the reason is "row limit". A
+  higher `limit` does not bring it. Load fewer nodes, expand one, or ask a narrower query.
 - A source that fails is named in `meta.failedSources`, and the others are drawn. What the fabric
   refuses is listed in `report.unavailable`.
 - Where the catalog gives no datatype, the fabric cannot sort. Which instances a limit then keeps
