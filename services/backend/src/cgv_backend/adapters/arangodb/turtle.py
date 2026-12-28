@@ -127,15 +127,25 @@ def _storage(graph: Graph) -> Storage:
     )
 
 
+def _parse(turtle: str) -> Graph:
+    graph = Graph()
+    try:
+        graph.parse(data=turtle, format="turtle")
+    except Exception as error:  # rdflib raises several unrelated kinds
+        raise BackendError(
+            "BAD_ONTOLOGY", "The ontology is not valid Turtle.", detail=str(error)
+        ) from error
+    return graph
+
+
 def declared_ref(turtle: str, ref: OntologyRef) -> OntologyRef:
     """`ref` with the name and version that an ontology gives itself, so that two sources of one
     ontology say the same. For a file that someone wrote: one that was inferred from a database is
     named by the tool, the same for every database. A file of several ontologies does not say which
     of them it is, and one that cannot be read is reported when it is used."""
-    graph = Graph()
     try:
-        graph.parse(data=turtle, format="turtle")
-    except Exception:  # rdflib raises several unrelated kinds
+        graph = _parse(turtle)
+    except BackendError:
         return ref
     own = [iri for iri in graph.subjects(RDF.type, OWL.Ontology) if isinstance(iri, URIRef)]
     # `<>` is read as the directory that this runs in.
@@ -148,13 +158,7 @@ def declared_ref(turtle: str, ref: OntologyRef) -> OntologyRef:
 
 
 def read_turtle(turtle: str, ref: OntologyRef) -> tuple[OntologyModel, Storage]:
-    graph = Graph()
-    try:
-        graph.parse(data=turtle, format="turtle")
-    except Exception as error:  # rdflib raises several unrelated kinds
-        raise BackendError(
-            "BAD_ONTOLOGY", "The ontology is not valid Turtle.", detail=str(error)
-        ) from error
+    graph = _parse(turtle)
 
     def of_type(*types: URIRef) -> list[URIRef]:
         found = {s for t in types for s in graph.subjects(RDF.type, t) if isinstance(s, URIRef)}
