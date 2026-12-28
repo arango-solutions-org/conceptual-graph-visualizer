@@ -1585,6 +1585,14 @@ opened("one for another ontology, with a part of a later version", {
     {**THEME, "queries": [], "spec": {**THEME["spec"], "ontologyRef": {"system": "external", "ontology_id": "bank", "version": "1"}}})
 opened("one with an error has no spec", {"/ok/spec": None, "/ok/errors/0/path": "/spec/styles/classes/Account/size"},
        {**THEME, "spec": {**THEME["spec"], "styles": {"classes": {"Account": {"size": 0}}}}})
+WRONG = copy.deepcopy(OLD)
+WRONG["spec"]["styles"]["rules"][1]["apply"]["size"] = 0
+opened("an error is named by its place in the theme too", {"/ok/spec": None, "/ok/errors/0/path": "/spec/styles/rules/1/apply/size", "/ok/errors/1": None}, WRONG)
+LEAKING = copy.deepcopy(THEME)
+LEAKING["spec"]["styles"]["classes"] = {"accounts:Customer": {"size": 4}, "Ledger": {"size": 4, "_id": "accounts/1"}, "Gone": {"size": 4}}
+opened("a part with a collection's name is an error, and not set aside", {
+    "/ok/spec": None, "/ok/setAside/0/path": "/spec/styles/classes/Gone", "/ok/setAside/1": None,
+    "/ok/errors/0/path": "/spec/styles/classes/Ledger", "/ok/errors/1/code": "PHYSICAL_LEAKAGE"}, LEAKING)
 opened("a display spec is no theme", {"/ok/spec": None, "/ok/errors/0/code": "INVALID_VERSION"}, BASE)
 opened("a list is no theme", {"/ok/spec": None, "/ok/errors/0/code": "INVALID_ROOT"}, [])
 

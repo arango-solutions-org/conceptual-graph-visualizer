@@ -229,6 +229,25 @@ const MISFITS: [&str; 4] = ["UNKNOWN_CLASS", "UNKNOWN_PROPERTY", "DOMAIN_MISMATC
 /// something else.
 const ROUNDS: usize = 5;
 
+/// The class style or the rule that a path of a spec leads into: `/styles/rules/2` of
+/// `/styles/rules/2/when/property`. Another path is a part by itself.
+fn part_of(path: &str) -> &str {
+    if !path.starts_with("/styles/rules/") && !path.starts_with("/styles/classes/") {
+        return path;
+    }
+    path.match_indices('/').nth(3).map_or(path, |(end, _)| &path[..end])
+}
+
+/// Where a path of the spec that is left leads to in the theme. `places` are its rules' in there.
+fn place_in_theme(path: &str, places: &[usize]) -> String {
+    let part = part_of(path);
+    let place = part.strip_prefix("/styles/rules/").and_then(|at| places.get(at.parse::<usize>().ok()?));
+    match place {
+        Some(place) => format!("/spec/styles/rules/{place}{}", &path[part.len()..]),
+        None => format!("/spec{path}"),
+    }
+}
+
 /// Checks a theme against an ontology that need not be the version it was made for.
 pub fn open_theme(theme: &Value, ontology: &Ontology) -> OpenedTheme {
     let mut opened = OpenedTheme { spec: None, set_aside: Vec::new(), errors: Vec::new(), warnings: Vec::new() };
@@ -268,24 +287,24 @@ pub fn open_theme(theme: &Value, ontology: &Ontology) -> OpenedTheme {
     let mut result = validate_spec(&spec, Some(ontology));
     for _ in 0..ROUNDS {
         let mut rules: BTreeSet<usize> = BTreeSet::new();
-        let mut classes: BTreeSet<String> = BTreeSet::new();
-        for error in result.errors.iter().filter(|e| MISFITS.contains(&e.code.as_str())) {
-            let mut path = error.path.clone();
-            if let Some(rest) = error.path.strip_prefix("/styles/rules/") {
-                let (at, field) = rest.split_once('/').unwrap_or((rest, ""));
-                let Ok(at) = at.parse::<usize>() else { continue };
-                rules.insert(at);
-                path = format!("/styles/rules/{}/{field}", places[at]);
-            } else {
-                classes.insert(path.clone());
-            }
-            opened.set_aside.push(Diagnostic { path: format!("/spec{path}"), ..error.clone() });
+        let mut classes: BTreeSet<&str> = BTreeSet::new();
+        let (misfits, wrong): (Vec<_>, Vec<_>) =
+            result.errors.iter().partition(|error| MISFITS.contains(&error.code.as_str()));
+        // A part with another error as well is an error, or that one would go unseen.
+        let wrong: BTreeSet<&str> = wrong.iter().map(|error| part_of(&error.path)).collect();
+        for error in misfits.into_iter().filter(|error| !wrong.contains(part_of(&error.path))) {
+            let part = part_of(&error.path);
+            match part.strip_prefix("/styles/rules/").and_then(|at| at.parse().ok()) {
+                Some(at) => rules.insert(at),
+                None => classes.insert(part),
+            };
+            opened.set_aside.push(Diagnostic { path: place_in_theme(&error.path, &places), ..error.clone() });
         }
         if rules.is_empty() && classes.is_empty() {
             break;
         }
         if let Some(Value::Object(styles)) = spec.pointer_mut("/styles/classes") {
-            styles.retain(|iri, _| !classes.contains(&join("/styles/classes", iri)));
+            styles.retain(|iri, _| !classes.contains(join("/styles/classes", iri).as_str()));
         }
         if let Some(Value::Array(all)) = spec.pointer_mut("/styles/rules") {
             let mut keep = (0..).map(|at| !rules.contains(&at));
@@ -298,7 +317,7 @@ pub fn open_theme(theme: &Value, ontology: &Ontology) -> OpenedTheme {
     opened.set_aside.sort();
 
     let of_theme = |found: Vec<Diagnostic>| {
-        found.into_iter().map(|each| Diagnostic { path: format!("/spec{}", each.path), ..each })
+        found.into_iter().map(|each| Diagnostic { path: place_in_theme(&each.path, &places), ..each })
     };
     opened.errors.extend(of_theme(result.errors));
     opened.warnings.extend(of_theme(result.warnings));

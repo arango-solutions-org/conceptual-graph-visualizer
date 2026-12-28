@@ -606,8 +606,8 @@ a certain way:
   without a final `#` or `/`, if its Turtle declares one ontology. Its
   `owl:versionInfo` or `owl:versionIRI` is the version. For a fabric it is the
   IRI that the names in its catalog start with, and the version stays "working",
-  since the catalog has none. Without a declaration it is still the name of the
-  database.
+  since the catalog has none. An ontology without a declaration, or one inferred
+  from a database, still goes by the name of the database.
 
 Still open: unsaved edits, which come with the legend (`CGV-FR-12`); a layer from
 the ontology, which nothing fills yet; hiding a rule of an earlier layer; and a

@@ -129,9 +129,11 @@ def _storage(graph: Graph) -> Storage:
 
 def _own_ref(graph: Graph, ref: OntologyRef) -> OntologyRef:
     """`ref` with the name and version that the ontology gives itself, so that two sources of one
-    ontology say the same. A file of several ontologies does not say which of them it is."""
+    ontology say the same. A file of several ontologies does not say which of them it is. One that
+    was inferred from a database is named by the tool, the same for every database."""
     own = [iri for iri in graph.subjects(RDF.type, OWL.Ontology) if isinstance(iri, URIRef)]
-    if len(own) != 1:
+    # `<>` is read as the directory that this runs in.
+    if ref.system == "asa" or len(own) != 1 or own[0].startswith("file:"):
         return ref
     said = (graph.objects(own[0], OWL.versionInfo), graph.objects(own[0], OWL.versionIRI))
     versions = [text for values in said for text in sorted(str(v).strip() for v in values) if text]

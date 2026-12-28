@@ -1280,6 +1280,14 @@
     "name": "theme: one with an error has no spec"
   },
   {
+    "answer": "{\"ok\":{\"spec\":null,\"setAside\":[{\"path\":\"/spec/layout\",\"code\":\"THEME_LAYOUT\",\"message\":\"A theme has no layout. Nodes keep their places.\"},{\"path\":\"/spec/styles/classes/Closed~1Account\",\"code\":\"UNKNOWN_CLASS\",\"message\":\"Class \\\"Closed/Account\\\" does not exist in ontology \\\"account-taxonomy\\\".\",\"suggestion\":\"Did you mean \\\"CustomerAccount\\\"?\"},{\"path\":\"/spec/styles/rules/0/class\",\"code\":\"UNKNOWN_CLASS\",\"message\":\"Rule class \\\"ClosedAccount\\\" does not exist in ontology.\",\"suggestion\":\"Did you mean \\\"CustomerAccount\\\"?\"},{\"path\":\"/spec/styles/rules/2/when/property\",\"code\":\"UNKNOWN_PROPERTY\",\"message\":\"Property \\\"oldScore\\\" is not declared in the ontology.\",\"suggestion\":\"Did you mean \\\"riskScore\\\"?\"}],\"errors\":[{\"path\":\"/spec/styles/rules/1/apply/size\",\"code\":\"SCHEMA_EXCLUSIVE_MINIMUM\",\"message\":\"0 must be greater than 0.\"}],\"warnings\":[]}}",
+    "name": "theme: an error is named by its place in the theme too"
+  },
+  {
+    "answer": "{\"ok\":{\"spec\":null,\"setAside\":[{\"path\":\"/spec/styles/classes/Gone\",\"code\":\"UNKNOWN_CLASS\",\"message\":\"Class \\\"Gone\\\" does not exist in ontology \\\"account-taxonomy\\\".\"}],\"errors\":[{\"path\":\"/spec/styles/classes/Ledger\",\"code\":\"UNKNOWN_CLASS\",\"message\":\"Class \\\"Ledger\\\" does not exist in ontology \\\"account-taxonomy\\\".\"},{\"path\":\"/spec/styles/classes/Ledger/_id\",\"code\":\"PHYSICAL_LEAKAGE\",\"message\":\"Physical storage key \\\"_id\\\" is forbidden in conceptual display specs.\",\"suggestion\":\"Bind to conceptual class IRIs, relationships, and conceptual properties instead.\"},{\"path\":\"/spec/styles/classes/accounts:Customer\",\"code\":\"PHYSICAL_LEAKAGE\",\"message\":\"Class key \\\"accounts:Customer\\\" appears to use a physical collection:type prefix.\",\"suggestion\":\"Use the conceptual class IRI or local conceptual class name without collection prefixes.\"},{\"path\":\"/spec/styles/classes/accounts:Customer\",\"code\":\"UNKNOWN_CLASS\",\"message\":\"Class \\\"accounts:Customer\\\" does not exist in ontology \\\"account-taxonomy\\\".\",\"suggestion\":\"Did you mean \\\"TierOneCustomer\\\"?\"}],\"warnings\":[]}}",
+    "name": "theme: a part with a collection's name is an error, and not set aside"
+  },
+  {
     "answer": "{\"ok\":{\"spec\":null,\"setAside\":[],\"errors\":[{\"path\":\"/themeVersion\",\"code\":\"INVALID_VERSION\",\"message\":\"This is not a theme. It does not say its \\\"themeVersion\\\".\",\"suggestion\":\"Set \\\"themeVersion\\\": \\\"1.0\\\".\"}],\"warnings\":[]}}",
     "name": "theme: a display spec is no theme"
   },

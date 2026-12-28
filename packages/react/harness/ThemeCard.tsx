@@ -16,12 +16,14 @@ function download(entry: ThemeEntry): void {
   URL.revokeObjectURL(url);
 }
 
-/** What is being done to the current theme and wants an answer first. */
-type Open = { task: "copy" | "rename"; label: string; description: string } | { task: "delete" } | null;
+/** What is being done to a theme and wants an answer first. */
+type Open = { id: string } & ({ task: "copy" | "rename"; label: string; description: string } | { task: "delete" });
 
 export function ThemeCard({ themes }: { themes: Themes }) {
   const { all, current, opened, defaultId, problem } = themes;
-  const [open, setOpen] = useState<Open>(null);
+  const [asked, setOpen] = useState<Open | null>(null);
+  // Undo can bring another theme in the meantime.
+  const open = asked?.id === current.id ? asked : null;
   const file = useRef<HTMLInputElement>(null);
   const isFirst = (id: string) => id === (defaultId ?? all[0]!.id);
   const described = current.theme.spec.description;
@@ -41,12 +43,12 @@ export function ThemeCard({ themes }: { themes: Themes }) {
         onChange={(id) => { setOpen(null); themes.choose(id); }} />
       {described && <p className="quiet">{described}</p>}
       <div className="tools">
-        <IconButton small label="Copy theme" onClick={() => setOpen({ task: "copy", label: `Copy of ${current.name}`, description: described ?? "" })}><Copy /></IconButton>
-        <IconButton small label="Rename theme" disabled={current.provided} onClick={() => setOpen({ task: "rename", label: current.name, description: described ?? "" })}><Pencil /></IconButton>
+        <IconButton small label="Copy theme" onClick={() => setOpen({ id: current.id, task: "copy", label: `Copy of ${current.name}`, description: described ?? "" })}><Copy /></IconButton>
+        <IconButton small label="Rename theme" disabled={current.provided} onClick={() => setOpen({ id: current.id, task: "rename", label: current.name, description: described ?? "" })}><Pencil /></IconButton>
         <IconButton small label="Use as default" pressed={isFirst(current.id)} disabled={isFirst(current.id)} onClick={() => void themes.setDefault(current.id === all[0]!.id ? null : current.id)}><Star /></IconButton>
         <IconButton small label="Export theme" onClick={() => download(current)}><Download /></IconButton>
         <IconButton small label="Import theme" onClick={() => file.current?.click()}><FolderOpen /></IconButton>
-        <IconButton small label="Delete theme" disabled={current.provided} onClick={() => setOpen({ task: "delete" })}><Trash2 /></IconButton>
+        <IconButton small label="Delete theme" disabled={current.provided} onClick={() => setOpen({ id: current.id, task: "delete" })}><Trash2 /></IconButton>
         <input ref={file} type="file" accept=".json,application/json" hidden aria-label="Theme file" onChange={(event) => {
           const chosen = event.target.files?.[0];
           // So that the same file can be chosen again.

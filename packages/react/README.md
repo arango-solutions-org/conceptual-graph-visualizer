@@ -103,13 +103,15 @@ const store = browserThemes(localStorage);
 
 const themes = useThemes({ ontology, provided, store });
 const spec = useMemo(
-  () => layerSpecs([base, themes.opened?.spec ?? {}], ontology),
-  [base, themes.opened, ontology],
+  () => (themes.loading ? null : layerSpecs([base, themes.opened?.spec ?? {}], ontology)),
+  [base, themes.loading, themes.opened, ontology],
 );
+
+{spec && <Workspace spec={spec} />}
 ```
 
-Wait for `themes.loading` before you
-open a graph, or it starts in one theme and changes to the default one.
+`themes.loading` is true until the core is loaded and the saved themes are read. A graph that opened
+before would start in one theme and change to the default one.
 
 - `themes.choose`, `copy`, `rename`, `remove`, `setDefault` and `add` do what their names say. If one
   does nothing, `themes.problem` says why. `add` takes the text of a file; the file is

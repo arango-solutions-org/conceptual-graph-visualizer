@@ -1295,8 +1295,9 @@ for (const which of ["worker", "allowed"]) {
     check(await card.getByRole("alert").filter({ hasText: why }).waitFor({ timeout: 5000 }).then(() => true, () => false) && (await named()) === "Given", `themes: a file that is no good is refused and nothing changes (${why})`);
   }
 
+  await act("Rename theme").click();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  check(await becomes("Mine (default)"), "themes: undo takes back a change of theme");
+  check((await becomes("Mine (default)")) && (await card.getByRole("textbox").count()) === 0, "themes: undo takes back a change of theme, and closes the form for the other one");
   await act("Delete theme").click();
   await card.getByRole("button", { name: "Delete", exact: true }).click();
   check((await becomes("Accounts by risk (default)")) && (await choice.locator("option", { hasText: "Mine" }).count()) === 0, "themes: with the default theme deleted the page's own is used");

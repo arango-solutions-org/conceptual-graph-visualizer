@@ -2,7 +2,7 @@
 // opened is the core's `openTheme`. Where themes are kept is the host's `ThemeStore`.
 
 import { copyTheme, nameTheme, openTheme, themeName, type OntologyModel, type OpenedTheme, type SavedThemes, type Theme, type ThemeStore } from "@cgv/core";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useCoreReady } from "./core.js";
 
@@ -63,7 +63,13 @@ const messageOf = (thrown: unknown): string => (thrown instanceof Error ? thrown
 export function useThemes({ ontology, provided, store }: ThemesInput): Themes {
   const ready = useCoreReady();
   const about = ontology.ref.ontology_id;
-  const [saved, setSaved] = useState<SavedThemes | null>(null);
+  /** What a store has for an ontology. That of another one than the host now asks for does not count. */
+  const [read, setRead] = useState<{ about: string; store: ThemeStore; themes: SavedThemes } | null>(null);
+  const saved = read && read.about === about && read.store === store ? read.themes : null;
+  const wanted = useRef({ about, store });
+  wanted.current = { about, store };
+  /** One change at a time, so that the last list read has all of them. */
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const [chosen, setChosen] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -78,7 +84,7 @@ export function useThemes({ ontology, provided, store }: ThemesInput): Themes {
   useEffect(() => {
     if (!ready) return;
     let gone = false;
-    setSaved(null);
+    setRead(null);
     setChosen(null);
     setProblem(null);
     store.list(about).then(
@@ -88,38 +94,46 @@ export function useThemes({ ontology, provided, store }: ThemesInput): Themes {
         const as = first && openTheme(first, ontology);
         if (first && as?.spec) setChosen(first.spec.id);
         else if (first && as) setProblem(whyNot(themeName(first), as));
-        setSaved(found);
+        setRead({ about, store, themes: found });
       },
       (thrown: unknown) => {
         if (gone) return;
         setProblem(messageOf(thrown));
-        setSaved({ themes: [], defaultId: null });
+        setRead({ about, store, themes: { themes: [], defaultId: null } });
       },
     );
     return () => { gone = true; };
   }, [ready, store, about, ontology, provided]);
 
   const choose = useCallback((id: string): boolean => {
-    const wanted = all.find((each) => each.id === id);
-    if (!wanted) return false;
-    const as = openTheme(wanted.theme, ontology);
-    setProblem(as.spec ? null : whyNot(wanted.name, as));
+    const entry = all.find((each) => each.id === id);
+    if (!entry) return false;
+    const as = openTheme(entry.theme, ontology);
+    setProblem(as.spec ? null : whyNot(entry.name, as));
     if (as.spec) setChosen(id);
     return as.spec !== null;
   }, [all, ontology]);
 
   /** Changes the store and reads it again. */
-  const change = useCallback(async (to: () => Promise<void>, use?: string): Promise<boolean> => {
-    try {
-      await to();
-      setSaved(await store.list(about));
-      if (use !== undefined) setChosen(use);
-      setProblem(null);
-      return true;
-    } catch (thrown) {
-      setProblem(messageOf(thrown));
-      return false;
-    }
+  const change = useCallback((to: () => Promise<void>, use?: string): Promise<boolean> => {
+    const isWanted = () => wanted.current.about === about && wanted.current.store === store;
+    const next = queue.current.then(async () => {
+      try {
+        await to();
+        const themes = await store.list(about);
+        if (isWanted()) {
+          setRead({ about, store, themes });
+          if (use !== undefined) setChosen(use);
+          setProblem(null);
+        }
+        return true;
+      } catch (thrown) {
+        if (isWanted()) setProblem(messageOf(thrown));
+        return false;
+      }
+    });
+    queue.current = next;
+    return next;
   }, [store, about]);
 
   const copy = useCallback((name: ThemeName) => {
@@ -136,20 +150,20 @@ export function useThemes({ ontology, provided, store }: ThemesInput): Themes {
   const setDefault = useCallback((id: string | null) => change(() => store.setDefault(about, id)), [change, store, about]);
 
   const add = useCallback(async (text: string) => {
-    let read: unknown;
+    let given: unknown;
     try {
-      read = JSON.parse(text);
+      given = JSON.parse(text);
     } catch {
       setProblem("This file is not a theme. It is not JSON.");
       return false;
     }
-    const as = openTheme(read, ontology);
+    const as = openTheme(given, ontology);
     if (!as.spec) {
-      setProblem(whyNot((read as Partial<Theme> | null)?.spec?.label || "This file", as));
+      setProblem(whyNot((given as Partial<Theme> | null)?.spec?.label || "This file", as));
       return false;
     }
-    const given = read as Theme;
-    const theme = all.some((each) => each.id === given.spec.id) ? copyTheme(given) : given;
+    const whole = given as Theme;
+    const theme = all.some((each) => each.id === whole.spec.id) ? copyTheme(whole) : whole;
     return change(() => store.put(about, theme), theme.spec.id);
   }, [all, ontology, change, store, about]);
 
