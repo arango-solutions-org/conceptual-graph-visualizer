@@ -461,59 +461,43 @@ fn by_word() -> &'static BTreeMap<&'static str, &'static str> {
     TABLE.get_or_init(|| ICONS.iter().flat_map(|(icon, words)| words.iter().map(|word| (*word, *icon))).collect())
 }
 
-/// The icon for a class of this name, if the name says what it is. The local name is asked only when
-/// the label says nothing: a "Court Order" is no order, even if its local name is "Order".
+/// The icon for a class of this name, if the name says what it is. A label that gives no icon
+/// leaves it to the local name, but not to a word that the label has too: a "Court Order" is no
+/// order, even if its local name is "Order".
 pub fn for_class(label: &str, iri: &str) -> Option<&'static str> {
-    match for_name(label) {
-        Said::Nothing => for_name(local_name(iri)).icon(),
-        said => said.icon(),
+    if let Some((_, icon)) = for_name(label) {
+        return Some(icon);
     }
+    let (phrase, icon) = for_name(local_name(iri))?;
+    let refused = words(label);
+    let is_refused = |word: &str| refused.iter().any(|w| w == word || singular_phrase(std::slice::from_ref(w)) == word);
+    (!phrase.split(' ').all(is_refused)).then_some(icon)
 }
 
 /// The icon that someone may have meant by a name that the set lacks: "mdi:person" is a user.
 pub fn meant_by(name: &str) -> Option<&'static str> {
-    for_name(name.rsplit(':').next().unwrap_or(name)).icon()
+    for_name(name.rsplit(':').next().unwrap_or(name)).map(|(_, icon)| icon)
 }
 
-/// What a name says about its icon.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Said {
-    Icon(&'static str),
-    /// It has a word of the table, but stands for something else.
-    NotThis,
-    Nothing,
-}
-
-impl Said {
-    fn icon(self) -> Option<&'static str> {
-        match self {
-            Said::Icon(icon) => Some(icon),
-            Said::NotThis | Said::Nothing => None,
-        }
-    }
-}
-
-/// An English name ends in what the thing is: a "support ticket" is a ticket, and a "ticket
-/// status" is not. So the last words decide, as many of them as are known together. With a
-/// joining word the whole must be known: a "bill of materials" is no bill.
-fn for_name(name: &str) -> Said {
+/// The words of a name that decide, and their icon. An English name ends in what the thing is: a
+/// "support ticket" is a ticket, and a "ticket status" is not. So the last words decide, as many of
+/// them as are known together. With a joining word the whole must be known: a "bill of materials"
+/// is no bill.
+fn for_name(name: &str) -> Option<(String, &'static str)> {
     // What stands in brackets is a remark: "Account (legacy)".
     let words = words(name.split('(').next().unwrap_or(name));
     let whole = singular_phrase(&words);
     if let Some(icon) = by_word().get(whole.as_str()) {
-        return Said::Icon(icon);
+        return Some((whole, icon));
     }
     if words.iter().any(|word| JOINING.contains(&word.as_str())) {
-        return Said::NotThis;
+        return None;
     }
-    (1..=LONGEST.min(words.len()))
-        .rev()
-        .find_map(|n| {
-            let ending = singular_phrase(&words[words.len() - n..]);
-            let icon = by_word().get(ending.as_str())?;
-            Some(if ALONE.binary_search(&ending.as_str()).is_ok() { Said::NotThis } else { Said::Icon(icon) })
-        })
-        .unwrap_or(Said::Nothing)
+    (1..=LONGEST.min(words.len())).rev().find_map(|n| {
+        let ending = singular_phrase(&words[words.len() - n..]);
+        let icon = by_word().get(ending.as_str()).filter(|_| ALONE.binary_search(&ending.as_str()).is_err())?;
+        Some((ending, *icon))
+    })
 }
 
 /// Words that join two things, after which the last one is not what the name stands for.
@@ -630,7 +614,7 @@ mod tests {
             ("Q42", None),
             ("Straße", None),
         ] {
-            assert_eq!(for_name(name).icon(), icon, "{name}");
+            assert_eq!(for_name(name).map(|(_, icon)| icon), icon, "{name}");
         }
     }
 
@@ -640,7 +624,11 @@ mod tests {
         assert_eq!(for_class("Kunde", "https://example.org/onto#Customer"), Some("user"));
         assert_eq!(for_class("Kunde", "urn:example:C1042"), None);
         assert_eq!(for_class("Court Order", "urn:example:Order"), None);
+        assert_eq!(for_class("Court Orders", "urn:example:Order"), None);
         assert_eq!(for_class("Bill of Materials", "urn:example:Bill"), None);
+        assert_eq!(for_class("Ticket status", "urn:example:Ticket"), None);
+        assert_eq!(for_class("Kunde in Deutschland", "https://example.org/onto#Customer"), Some("user"));
+        assert_eq!(for_class("Compte client", "https://example.org/onto#CustomerAccount"), Some("account"));
         assert_eq!(for_class("", "https://example.org/onto/Customer/"), Some("user"));
     }
 }

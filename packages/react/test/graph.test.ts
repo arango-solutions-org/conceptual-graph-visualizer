@@ -145,6 +145,8 @@ test("a part-transparent colour is premultiplied for sigma, and others pass thro
   assert.equal(paintColor("#f80", 0.5), "rgba(128,68,0,0.5)");
   assert.equal(paintColor("#ffffff", 0), "rgba(0,0,0,0)");
   assert.equal(paintColor("rebeccapurple", 0.5), "rebeccapurple");
+  for (const dark of ["#000080", "#008", "navy", "rgb(0, 0, 80)"]) assert.equal(inkOn(dark), "#ffffff", dark);
+  for (const light of ["#ffd700", "gold", "rgb(255, 215, 0)"]) assert.equal(inkOn(light), "#000000", light);
 });
 
 test("syncing to a smaller or larger graph matches building it afresh, without a new graph", () => {
