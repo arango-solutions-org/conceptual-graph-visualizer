@@ -55693,6 +55693,2851 @@
   }
  },
  {
+  "name": "legal properties: those of the class and of the classes above it, by IRI",
+  "op": "legalProperties",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "classIri": "TierOneCustomer"
+  },
+  "expect": {
+   "/ok": [
+    5,
+    4,
+    3,
+    1,
+    0
+   ]
+  }
+ },
+ {
+  "name": "legal properties: not those of a class below it",
+  "op": "legalProperties",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "classIri": "Account"
+  },
+  "expect": {
+   "/ok": [
+    5,
+    1,
+    0
+   ]
+  }
+ },
+ {
+  "name": "legal properties: a class that is not in the ontology has those without a domain",
+  "op": "legalProperties",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "classIri": "Unlisted"
+  },
+  "expect": {
+   "/ok": [
+    5
+   ]
+  }
+ },
+ {
+  "name": "menu: the canvas has its actions only, by label with case set aside",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "vendor check",
+     "label": "vendor check",
+     "target": "node",
+     "applicableTypes": [
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "audit",
+     "label": "audit",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "databaseLocal": true
+    },
+    {
+     "id": "compare",
+     "label": "compare",
+     "target": "selection",
+     "applicableTypes": []
+    },
+    {
+     "id": "either",
+     "label": "either",
+     "target": "node",
+     "applicableTypes": [
+      "TierOneCustomer",
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "trace",
+     "label": "trace",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ]
+    },
+    {
+     "id": "Explain",
+     "label": "Explain",
+     "target": "edge",
+     "applicableTypes": []
+    },
+    {
+     "id": "owner",
+     "label": "owner",
+     "target": "edge",
+     "applicableTypes": [
+      "ownedBy"
+     ]
+    },
+    {
+     "id": "zoom",
+     "label": "zoom",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "Refresh",
+     "label": "Refresh",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "export",
+     "label": "export",
+     "target": "canvas",
+     "applicableTypes": [
+      "Account"
+     ]
+    },
+    {
+     "id": "elsewhere",
+     "label": "elsewhere",
+     "target": "legend",
+     "applicableTypes": []
+    }
+   ],
+   "context": {
+    "target": "canvas"
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "export",
+     "label": "export"
+    },
+    {
+     "kind": "action",
+     "id": "Refresh",
+     "label": "Refresh"
+    },
+    {
+     "kind": "action",
+     "id": "zoom",
+     "label": "zoom"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: an edge has the actions for its property and those for any",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "vendor check",
+     "label": "vendor check",
+     "target": "node",
+     "applicableTypes": [
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "audit",
+     "label": "audit",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "databaseLocal": true
+    },
+    {
+     "id": "compare",
+     "label": "compare",
+     "target": "selection",
+     "applicableTypes": []
+    },
+    {
+     "id": "either",
+     "label": "either",
+     "target": "node",
+     "applicableTypes": [
+      "TierOneCustomer",
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "trace",
+     "label": "trace",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ]
+    },
+    {
+     "id": "Explain",
+     "label": "Explain",
+     "target": "edge",
+     "applicableTypes": []
+    },
+    {
+     "id": "owner",
+     "label": "owner",
+     "target": "edge",
+     "applicableTypes": [
+      "ownedBy"
+     ]
+    },
+    {
+     "id": "zoom",
+     "label": "zoom",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "Refresh",
+     "label": "Refresh",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "export",
+     "label": "export",
+     "target": "canvas",
+     "applicableTypes": [
+      "Account"
+     ]
+    },
+    {
+     "id": "elsewhere",
+     "label": "elsewhere",
+     "target": "legend",
+     "applicableTypes": []
+    }
+   ],
+   "context": {
+    "target": "edge",
+    "edgeProperty": "transfersTo"
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "Explain",
+     "label": "Explain"
+    },
+    {
+     "kind": "action",
+     "id": "trace",
+     "label": "trace"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: an edge without a property has the actions for any",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "vendor check",
+     "label": "vendor check",
+     "target": "node",
+     "applicableTypes": [
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "audit",
+     "label": "audit",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "databaseLocal": true
+    },
+    {
+     "id": "compare",
+     "label": "compare",
+     "target": "selection",
+     "applicableTypes": []
+    },
+    {
+     "id": "either",
+     "label": "either",
+     "target": "node",
+     "applicableTypes": [
+      "TierOneCustomer",
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "trace",
+     "label": "trace",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ]
+    },
+    {
+     "id": "Explain",
+     "label": "Explain",
+     "target": "edge",
+     "applicableTypes": []
+    },
+    {
+     "id": "owner",
+     "label": "owner",
+     "target": "edge",
+     "applicableTypes": [
+      "ownedBy"
+     ]
+    },
+    {
+     "id": "zoom",
+     "label": "zoom",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "Refresh",
+     "label": "Refresh",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "export",
+     "label": "export",
+     "target": "canvas",
+     "applicableTypes": [
+      "Account"
+     ]
+    },
+    {
+     "id": "elsewhere",
+     "label": "elsewhere",
+     "target": "legend",
+     "applicableTypes": []
+    }
+   ],
+   "context": {
+    "target": "edge"
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "Explain",
+     "label": "Explain"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: a node has the relationships of its class, then the actions for it as given",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "vendor check",
+     "label": "vendor check",
+     "target": "node",
+     "applicableTypes": [
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "audit",
+     "label": "audit",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "databaseLocal": true
+    },
+    {
+     "id": "compare",
+     "label": "compare",
+     "target": "selection",
+     "applicableTypes": []
+    },
+    {
+     "id": "either",
+     "label": "either",
+     "target": "node",
+     "applicableTypes": [
+      "TierOneCustomer",
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "trace",
+     "label": "trace",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ]
+    },
+    {
+     "id": "Explain",
+     "label": "Explain",
+     "target": "edge",
+     "applicableTypes": []
+    },
+    {
+     "id": "owner",
+     "label": "owner",
+     "target": "edge",
+     "applicableTypes": [
+      "ownedBy"
+     ]
+    },
+    {
+     "id": "zoom",
+     "label": "zoom",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "Refresh",
+     "label": "Refresh",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "export",
+     "label": "export",
+     "target": "canvas",
+     "applicableTypes": [
+      "Account"
+     ]
+    },
+    {
+     "id": "elsewhere",
+     "label": "elsewhere",
+     "target": "legend",
+     "applicableTypes": []
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "TierOneCustomer"
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "expand",
+     "id": "expand:Zone",
+     "label": "Expand Zone",
+     "propertyIri": "Zone",
+     "disabled": false
+    },
+    {
+     "kind": "expand",
+     "id": "expand:groupedWith",
+     "label": "Expand Grouped With",
+     "propertyIri": "groupedWith",
+     "disabled": true,
+     "disabledReason": "Traversal of relationships that are not stored as edges is not supported yet."
+    },
+    {
+     "kind": "expand",
+     "id": "expand:ownedBy",
+     "label": "Expand Owned By",
+     "propertyIri": "ownedBy",
+     "disabled": true,
+     "disabledReason": "It is a foreign key."
+    },
+    {
+     "kind": "expand",
+     "id": "expand:transfersTo",
+     "label": "Expand Transfers To",
+     "propertyIri": "transfersTo",
+     "disabled": false
+    },
+    {
+     "kind": "action",
+     "id": "audit",
+     "label": "audit",
+     "databaseLocal": true
+    },
+    {
+     "kind": "action",
+     "id": "compare",
+     "label": "compare"
+    },
+    {
+     "kind": "action",
+     "id": "either",
+     "label": "either"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: several nodes have what all of them allow",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "vendor check",
+     "label": "vendor check",
+     "target": "node",
+     "applicableTypes": [
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "audit",
+     "label": "audit",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "databaseLocal": true
+    },
+    {
+     "id": "compare",
+     "label": "compare",
+     "target": "selection",
+     "applicableTypes": []
+    },
+    {
+     "id": "either",
+     "label": "either",
+     "target": "node",
+     "applicableTypes": [
+      "TierOneCustomer",
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "trace",
+     "label": "trace",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ]
+    },
+    {
+     "id": "Explain",
+     "label": "Explain",
+     "target": "edge",
+     "applicableTypes": []
+    },
+    {
+     "id": "owner",
+     "label": "owner",
+     "target": "edge",
+     "applicableTypes": [
+      "ownedBy"
+     ]
+    },
+    {
+     "id": "zoom",
+     "label": "zoom",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "Refresh",
+     "label": "Refresh",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "export",
+     "label": "export",
+     "target": "canvas",
+     "applicableTypes": [
+      "Account"
+     ]
+    },
+    {
+     "id": "elsewhere",
+     "label": "elsewhere",
+     "target": "legend",
+     "applicableTypes": []
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "TierOneCustomer"
+     },
+     {
+      "class": "VendorAccount"
+     },
+     {
+      "class": "TierOneCustomer"
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "expand",
+     "id": "expand:Zone",
+     "label": "Expand Zone",
+     "propertyIri": "Zone",
+     "disabled": false
+    },
+    {
+     "kind": "expand",
+     "id": "expand:transfersTo",
+     "label": "Expand Transfers To",
+     "propertyIri": "transfersTo",
+     "disabled": false
+    },
+    {
+     "kind": "action",
+     "id": "audit",
+     "label": "audit",
+     "databaseLocal": true
+    },
+    {
+     "kind": "action",
+     "id": "compare",
+     "label": "compare"
+    },
+    {
+     "kind": "action",
+     "id": "either",
+     "label": "either"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: a node of two classes has the relationships of the one it is drawn as, and the actions for both",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "vendor check",
+     "label": "vendor check",
+     "target": "node",
+     "applicableTypes": [
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "audit",
+     "label": "audit",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "databaseLocal": true
+    },
+    {
+     "id": "compare",
+     "label": "compare",
+     "target": "selection",
+     "applicableTypes": []
+    },
+    {
+     "id": "either",
+     "label": "either",
+     "target": "node",
+     "applicableTypes": [
+      "TierOneCustomer",
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "trace",
+     "label": "trace",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ]
+    },
+    {
+     "id": "Explain",
+     "label": "Explain",
+     "target": "edge",
+     "applicableTypes": []
+    },
+    {
+     "id": "owner",
+     "label": "owner",
+     "target": "edge",
+     "applicableTypes": [
+      "ownedBy"
+     ]
+    },
+    {
+     "id": "zoom",
+     "label": "zoom",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "Refresh",
+     "label": "Refresh",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "export",
+     "label": "export",
+     "target": "canvas",
+     "applicableTypes": [
+      "Account"
+     ]
+    },
+    {
+     "id": "elsewhere",
+     "label": "elsewhere",
+     "target": "legend",
+     "applicableTypes": []
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "classes": [
+       "VendorAccount",
+       "CustomerAccount"
+      ]
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "expand",
+     "id": "expand:Zone",
+     "label": "Expand Zone",
+     "propertyIri": "Zone",
+     "disabled": false
+    },
+    {
+     "kind": "expand",
+     "id": "expand:groupedWith",
+     "label": "Expand Grouped With",
+     "propertyIri": "groupedWith",
+     "disabled": true,
+     "disabledReason": "Traversal of relationships that are not stored as edges is not supported yet."
+    },
+    {
+     "kind": "expand",
+     "id": "expand:ownedBy",
+     "label": "Expand Owned By",
+     "propertyIri": "ownedBy",
+     "disabled": true,
+     "disabledReason": "It is a foreign key."
+    },
+    {
+     "kind": "expand",
+     "id": "expand:transfersTo",
+     "label": "Expand Transfers To",
+     "propertyIri": "transfersTo",
+     "disabled": false
+    },
+    {
+     "kind": "action",
+     "id": "vendor check",
+     "label": "vendor check"
+    },
+    {
+     "kind": "action",
+     "id": "audit",
+     "label": "audit",
+     "databaseLocal": true
+    },
+    {
+     "kind": "action",
+     "id": "compare",
+     "label": "compare"
+    },
+    {
+     "kind": "action",
+     "id": "either",
+     "label": "either"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: a node without a class has the actions for any",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "vendor check",
+     "label": "vendor check",
+     "target": "node",
+     "applicableTypes": [
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "audit",
+     "label": "audit",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "databaseLocal": true
+    },
+    {
+     "id": "compare",
+     "label": "compare",
+     "target": "selection",
+     "applicableTypes": []
+    },
+    {
+     "id": "either",
+     "label": "either",
+     "target": "node",
+     "applicableTypes": [
+      "TierOneCustomer",
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "trace",
+     "label": "trace",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ]
+    },
+    {
+     "id": "Explain",
+     "label": "Explain",
+     "target": "edge",
+     "applicableTypes": []
+    },
+    {
+     "id": "owner",
+     "label": "owner",
+     "target": "edge",
+     "applicableTypes": [
+      "ownedBy"
+     ]
+    },
+    {
+     "id": "zoom",
+     "label": "zoom",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "Refresh",
+     "label": "Refresh",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "export",
+     "label": "export",
+     "target": "canvas",
+     "applicableTypes": [
+      "Account"
+     ]
+    },
+    {
+     "id": "elsewhere",
+     "label": "elsewhere",
+     "target": "legend",
+     "applicableTypes": []
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "classes": []
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "compare",
+     "label": "compare"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: a node of a class that is not in the ontology",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "vendor check",
+     "label": "vendor check",
+     "target": "node",
+     "applicableTypes": [
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "audit",
+     "label": "audit",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "databaseLocal": true
+    },
+    {
+     "id": "compare",
+     "label": "compare",
+     "target": "selection",
+     "applicableTypes": []
+    },
+    {
+     "id": "either",
+     "label": "either",
+     "target": "node",
+     "applicableTypes": [
+      "TierOneCustomer",
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "trace",
+     "label": "trace",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ]
+    },
+    {
+     "id": "Explain",
+     "label": "Explain",
+     "target": "edge",
+     "applicableTypes": []
+    },
+    {
+     "id": "owner",
+     "label": "owner",
+     "target": "edge",
+     "applicableTypes": [
+      "ownedBy"
+     ]
+    },
+    {
+     "id": "zoom",
+     "label": "zoom",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "Refresh",
+     "label": "Refresh",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "export",
+     "label": "export",
+     "target": "canvas",
+     "applicableTypes": [
+      "Account"
+     ]
+    },
+    {
+     "id": "elsewhere",
+     "label": "elsewhere",
+     "target": "legend",
+     "applicableTypes": []
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Unlisted"
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "compare",
+     "label": "compare"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: one node without a class among several",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "vendor check",
+     "label": "vendor check",
+     "target": "node",
+     "applicableTypes": [
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "audit",
+     "label": "audit",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "databaseLocal": true
+    },
+    {
+     "id": "compare",
+     "label": "compare",
+     "target": "selection",
+     "applicableTypes": []
+    },
+    {
+     "id": "either",
+     "label": "either",
+     "target": "node",
+     "applicableTypes": [
+      "TierOneCustomer",
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "trace",
+     "label": "trace",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ]
+    },
+    {
+     "id": "Explain",
+     "label": "Explain",
+     "target": "edge",
+     "applicableTypes": []
+    },
+    {
+     "id": "owner",
+     "label": "owner",
+     "target": "edge",
+     "applicableTypes": [
+      "ownedBy"
+     ]
+    },
+    {
+     "id": "zoom",
+     "label": "zoom",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "Refresh",
+     "label": "Refresh",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "export",
+     "label": "export",
+     "target": "canvas",
+     "applicableTypes": [
+      "Account"
+     ]
+    },
+    {
+     "id": "elsewhere",
+     "label": "elsewhere",
+     "target": "legend",
+     "applicableTypes": []
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account"
+     },
+     {
+      "class": ""
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "compare",
+     "label": "compare"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: no node",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "vendor check",
+     "label": "vendor check",
+     "target": "node",
+     "applicableTypes": [
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "audit",
+     "label": "audit",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "databaseLocal": true
+    },
+    {
+     "id": "compare",
+     "label": "compare",
+     "target": "selection",
+     "applicableTypes": []
+    },
+    {
+     "id": "either",
+     "label": "either",
+     "target": "node",
+     "applicableTypes": [
+      "TierOneCustomer",
+      "VendorAccount"
+     ]
+    },
+    {
+     "id": "trace",
+     "label": "trace",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ]
+    },
+    {
+     "id": "Explain",
+     "label": "Explain",
+     "target": "edge",
+     "applicableTypes": []
+    },
+    {
+     "id": "owner",
+     "label": "owner",
+     "target": "edge",
+     "applicableTypes": [
+      "ownedBy"
+     ]
+    },
+    {
+     "id": "zoom",
+     "label": "zoom",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "Refresh",
+     "label": "Refresh",
+     "target": "canvas",
+     "applicableTypes": []
+    },
+    {
+     "id": "export",
+     "label": "export",
+     "target": "canvas",
+     "applicableTypes": [
+      "Account"
+     ]
+    },
+    {
+     "id": "elsewhere",
+     "label": "elsewhere",
+     "target": "legend",
+     "applicableTypes": []
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": []
+   }
+  },
+  "expect": {
+   "/ok": []
+  }
+ },
+ {
   "name": "unknown operation is an error, not a crash",
   "op": "nope",
   "input": {},

@@ -3,7 +3,8 @@
 The rules every surface must agree on, written once: the spec validator, conceptual identity,
 canonical order, the layouts, class precedence, the palette and the style resolver; the arena, a
 graph that changes in place and can be undone; what a SPARQL result or a data fabric's answer is
-as a graph; the summary of the classes; and what to tell a reader about a result or an element.
+as a graph; the summary of the classes; what to tell a reader about a result or an element; and
+what a menu offers for a selection.
 They are in Rust so that the browser, the Python backend and a command-line tool all run the
 same code: one crate, compiled three ways, and held to the same recorded answers.
 
@@ -14,8 +15,7 @@ same code: one crate, compiled three ways, and held to the same recorded answers
 | [cgv-py](cgv-py) | Python extension (PyO3, built with maturin), module `cgv_core_rs`. The [backend](../services/backend/README.md) depends on it. |
 | [cgv-cli](cgv-cli/src/main.rs) | `cgv validate <spec.json> [ontology.json]`. |
 
-`@cgv/core` and the backend both run on this core. Neither keeps a copy of these rules. Two others
-are [still in TypeScript](../packages/core/README.md).
+`@cgv/core` and the backend both run on this core. Neither keeps a copy of these rules.
 
 ## Checking
 

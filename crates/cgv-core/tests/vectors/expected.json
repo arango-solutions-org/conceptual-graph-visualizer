@@ -1248,6 +1248,58 @@
     "name": "fabric: of several answers one cannot be read"
   },
   {
+    "answer": "{\"ok\":[5,4,3,1,0]}",
+    "name": "legal properties: those of the class and of the classes above it, by IRI"
+  },
+  {
+    "answer": "{\"ok\":[5,1,0]}",
+    "name": "legal properties: not those of a class below it"
+  },
+  {
+    "answer": "{\"ok\":[5]}",
+    "name": "legal properties: a class that is not in the ontology has those without a domain"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"export\",\"label\":\"export\"},{\"kind\":\"action\",\"id\":\"Refresh\",\"label\":\"Refresh\"},{\"kind\":\"action\",\"id\":\"zoom\",\"label\":\"zoom\"}]}",
+    "name": "menu: the canvas has its actions only, by label with case set aside"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"Explain\",\"label\":\"Explain\"},{\"kind\":\"action\",\"id\":\"trace\",\"label\":\"trace\"}]}",
+    "name": "menu: an edge has the actions for its property and those for any"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"Explain\",\"label\":\"Explain\"}]}",
+    "name": "menu: an edge without a property has the actions for any"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"expand\",\"id\":\"expand:Zone\",\"label\":\"Expand Zone\",\"disabled\":false,\"propertyIri\":\"Zone\"},{\"kind\":\"expand\",\"id\":\"expand:groupedWith\",\"label\":\"Expand Grouped With\",\"disabled\":true,\"disabledReason\":\"Traversal of relationships that are not stored as edges is not supported yet.\",\"propertyIri\":\"groupedWith\"},{\"kind\":\"expand\",\"id\":\"expand:ownedBy\",\"label\":\"Expand Owned By\",\"disabled\":true,\"disabledReason\":\"It is a foreign key.\",\"propertyIri\":\"ownedBy\"},{\"kind\":\"expand\",\"id\":\"expand:transfersTo\",\"label\":\"Expand Transfers To\",\"disabled\":false,\"propertyIri\":\"transfersTo\"},{\"kind\":\"action\",\"id\":\"audit\",\"label\":\"audit\",\"databaseLocal\":true},{\"kind\":\"action\",\"id\":\"compare\",\"label\":\"compare\"},{\"kind\":\"action\",\"id\":\"either\",\"label\":\"either\"}]}",
+    "name": "menu: a node has the relationships of its class, then the actions for it as given"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"expand\",\"id\":\"expand:Zone\",\"label\":\"Expand Zone\",\"disabled\":false,\"propertyIri\":\"Zone\"},{\"kind\":\"expand\",\"id\":\"expand:transfersTo\",\"label\":\"Expand Transfers To\",\"disabled\":false,\"propertyIri\":\"transfersTo\"},{\"kind\":\"action\",\"id\":\"audit\",\"label\":\"audit\",\"databaseLocal\":true},{\"kind\":\"action\",\"id\":\"compare\",\"label\":\"compare\"},{\"kind\":\"action\",\"id\":\"either\",\"label\":\"either\"}]}",
+    "name": "menu: several nodes have what all of them allow"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"expand\",\"id\":\"expand:Zone\",\"label\":\"Expand Zone\",\"disabled\":false,\"propertyIri\":\"Zone\"},{\"kind\":\"expand\",\"id\":\"expand:groupedWith\",\"label\":\"Expand Grouped With\",\"disabled\":true,\"disabledReason\":\"Traversal of relationships that are not stored as edges is not supported yet.\",\"propertyIri\":\"groupedWith\"},{\"kind\":\"expand\",\"id\":\"expand:ownedBy\",\"label\":\"Expand Owned By\",\"disabled\":true,\"disabledReason\":\"It is a foreign key.\",\"propertyIri\":\"ownedBy\"},{\"kind\":\"expand\",\"id\":\"expand:transfersTo\",\"label\":\"Expand Transfers To\",\"disabled\":false,\"propertyIri\":\"transfersTo\"},{\"kind\":\"action\",\"id\":\"vendor check\",\"label\":\"vendor check\"},{\"kind\":\"action\",\"id\":\"audit\",\"label\":\"audit\",\"databaseLocal\":true},{\"kind\":\"action\",\"id\":\"compare\",\"label\":\"compare\"},{\"kind\":\"action\",\"id\":\"either\",\"label\":\"either\"}]}",
+    "name": "menu: a node of two classes has the relationships of the one it is drawn as, and the actions for both"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"compare\",\"label\":\"compare\"}]}",
+    "name": "menu: a node without a class has the actions for any"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"compare\",\"label\":\"compare\"}]}",
+    "name": "menu: a node of a class that is not in the ontology"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"compare\",\"label\":\"compare\"}]}",
+    "name": "menu: one node without a class among several"
+  },
+  {
+    "answer": "{\"ok\":[]}",
+    "name": "menu: no node"
+  },
+  {
     "answer": "{\"error\":\"unknown operation \\\"nope\\\"\"}",
     "name": "unknown operation is an error, not a crash"
   }

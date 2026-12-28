@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  buildContextMenu,
   canonicalizeGraphView,
   classSummary,
   computeDeterministicLayout,
@@ -10,6 +11,7 @@ import {
   iconNames,
   fabricRelations,
   findRootClass,
+  getLegalPropertiesForClass,
   identityKeys,
   isSubclassOf,
   mintConceptualEdgeId,
@@ -73,6 +75,8 @@ const typed: Record<string, (input: Case["input"]) => unknown> = {
   fabricRelations: (i) => fabricRelations(i.ontology, i.catalog),
   projectSparqlResult: ({ ontology, result, ...options }) => projectSparqlResult(ontology, result, options),
   iconNames: () => iconNames(),
+  legalProperties: (i) => getLegalPropertiesForClass(i.ontology, i.classIri),
+  contextMenu: (i) => buildContextMenu(i.ontology, i.actions, i.context),
   treeColorsPalette: (i) => Object.fromEntries(computeTreeColorsPalette(i.ontology, i.theme)),
 };
 
@@ -83,6 +87,7 @@ const recorded: Record<string, (ok: any, input: Case["input"]) => unknown> = {
     edges: ok.edgeOrder.map((n: number) => i.edges[n]),
     droppedEdges: ok.droppedEdges,
   }),
+  legalProperties: (ok, i) => ok.map((place: number) => i.ontology.properties[place]),
 };
 
 describe("shared cases (crates/cgv-core/tests/vectors)", () => {
