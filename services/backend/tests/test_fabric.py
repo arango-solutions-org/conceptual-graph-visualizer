@@ -729,6 +729,92 @@ def test_which_limit_was_reached() -> None:
     assert len(view.nodes) == 13 and left_out(view) == ("question limit", ["Document"])
 
 
+def orders(count: int, firms: int = 1) -> Fabric:
+    """Some firms, and so many orders of each."""
+    order: dict[str, str | None] = {"id": "string", "by": "string"}
+    fabric, records = made_up(
+        [("a:one", {"Firm": {"id": "string"}, "Order": order}, {"Firm": "id", "Order": "id"})],
+        [link("placed", "Order", "by", "Firm", "id")],
+    )
+    for f in range(1, firms + 1):
+        add(records, "Firm", str(f), id=f"F-{f}")
+        for n in range(count):
+            add(records, "Order", f"{f}-{n}", id=f"O-{f}-{n:02}", by=f"F-{f}")
+    return fabric
+
+
+@pytest.mark.parametrize(
+    ("limit", "rows", "nodes", "edges", "reason"),
+    [
+        (100, 20, 21, 20, None),
+        # All nodes are there, and some of their relationships are not.
+        (100, 5, 21, 5, "row limit"),
+        # A higher node limit does not bring the relationships that are missing.
+        (11, 5, 11, 5, "row limit"),
+        (11, 20, 11, 10, "node limit"),
+    ],
+)
+def test_a_load_whose_relationships_are_too_many_says_so(
+    monkeypatch: pytest.MonkeyPatch, limit: int, rows: int, nodes: int, edges: int, reason: Any
+) -> None:
+    monkeypatch.setattr("cgv_backend.adapters.fabric.backend.ROWS", rows)
+    view = adapter(orders(20)).load_subgraph(REF, LoadRequest(limit=limit))
+    assert (len(view.nodes), len(view.edges)) == (nodes, edges)
+    assert left_out(view) == (reason, [])
+
+
+@pytest.mark.parametrize(
+    ("limit", "drawn", "nodes", "reason"),
+    [
+        (100, 100, 21, None),
+        # Two answers share the rows: the firm itself, and its orders.
+        (100, 20, 11, "row limit"),
+        (9, 20, 10, "node limit"),
+        # As many rows as nodes: a higher node limit does not bring more.
+        (10, 20, 11, "row limit"),
+        (5, 100, 6, "node limit"),
+        # There is room for one more, but no row.
+        (5, 8, 5, "row limit"),
+    ],
+)
+def test_an_expansion_says_which_limit_it_reached(
+    monkeypatch: pytest.MonkeyPatch, limit: int, drawn: int, nodes: int, reason: str | None
+) -> None:
+    monkeypatch.setattr("cgv_backend.adapters.fabric.backend.DRAWN", drawn)
+    seed = EntityLocator(classIri=NS + "Firm", keys={NS + "id": "F-1"})
+    view = adapter(orders(20)).expand_nodes(REF, ExpandRequest(seeds=[seed], limit=limit))
+    assert (len(view.nodes), left_out(view)) == (nodes, (reason, []))
+
+
+def test_more_nodes_than_fit_are_the_node_limit_also_where_the_rows_ran_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Four answers with 4 rows each: 8 orders of the two firms, and room for 5.
+    monkeypatch.setattr("cgv_backend.adapters.fabric.backend.DRAWN", 16)
+    seeds = [EntityLocator(classIri=NS + "Firm", keys={NS + "id": f"F-{f}"}) for f in (1, 2)]
+    view = adapter(orders(20, 2)).expand_nodes(REF, ExpandRequest(seeds=seeds, limit=5))
+    assert (len(view.nodes), left_out(view)) == (7, ("node limit", []))
+
+
+@pytest.mark.parametrize(
+    ("limit", "drawn", "nodes", "reason"),
+    [
+        (100, 100, 20, None),
+        (100, 10, 10, "row limit"),
+        (5, 100, 5, "node limit"),
+        # There are more nodes in the rows that were taken.
+        (5, 10, 5, "node limit"),
+    ],
+)
+def test_the_answer_to_a_query_says_which_limit_it_reached(
+    monkeypatch: pytest.MonkeyPatch, limit: int, drawn: int, nodes: int, reason: str | None
+) -> None:
+    monkeypatch.setattr("cgv_backend.adapters.fabric.backend.DRAWN", drawn)
+    sparql = f"SELECT ?id {{ ?o a <{NS}Order> ; <{NS}id> ?id }}"
+    view = adapter(orders(20)).execute_query(REF, "sparql", sparql, {}, limit=limit)
+    assert (len(view.nodes), left_out(view)) == (nodes, (reason, []))
+
+
 def test_relationships_that_were_left_out_are_named() -> None:
     order: dict[str, str | None] = dict.fromkeys(["id", "one", "two", "three"], "string")
     fabric, records = made_up(
@@ -914,8 +1000,12 @@ def test_a_question_over_more_than_can_be_drawn_shows_the_first() -> None:
     sparql = f"""SELECT ?n ?k ?o {{ ?d a <{NS}Document> ; <{NS}number> ?n ; <{NS}title> ?k .
         ?d <{NS}accountId> ?o . ?a a <{NS}Account> ; <{NS}accountId> ?o }}"""
     view = adapter(fabric).execute_query(REF, "sparql", sparql, {}, limit=50)
-    assert len(view.nodes) == 50 and view.meta and view.meta.truncated
-    assert view.meta.admission_refusal is None
+    assert len(view.nodes) == 50 and left_out(view)[0] == "node limit"
+    assert view.meta and view.meta.admission_refusal is None
+    # Two nodes to a row are too many to draw, so half of the rows are.
+    fabric.answers["?o"] = {"bindings": rows}
+    view = adapter(fabric).execute_query(REF, "sparql", sparql, {}, limit=50_000)
+    assert len(view.nodes) == 40_000 and left_out(view)[0] == "row limit"
 
 
 @pytest.mark.parametrize(
