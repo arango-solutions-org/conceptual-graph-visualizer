@@ -79,8 +79,8 @@ Phases 1, 2, and 4 of the roadmap below, and most of Phase 3, followed from
 **Open:**
 
 - Per-leg streaming and the four lenses (`CGV-FR-8`).
-- All of Phase 5 (`CGV-FR-10`), and Phase 6 after its icons (`CGV-FR-12` to
-  `CGV-FR-16`).
+- All of Phase 5 (`CGV-FR-10`), and the rest of Phase 6 (`CGV-FR-12` to
+  `CGV-FR-15`, and what they add to themes).
 
 ## 3. Roadmap
 
@@ -95,7 +95,7 @@ not the build order.
 | 3 | `project_cdf_envelope` and `CdfFederationAdapter`: dashed `synthetic: true` edges for CDF value-based `joinKeys` / `manifest.links`, mapping of `cdf:pageRank`, `cdf:component`, and `cdf:shortestPath`, progressive per-leg delta streaming, and the four standard lenses. **Projector and adapter done; streaming and lenses open.** | Old Phase 6, pulled forward. |
 | 4 | `@cgv/react` object-centric workspace: `<GraphContextMenu/>`, `<GraphDetailPanel/>` with SQL/AQL citations, `<GraphStatusBanner/>`, edge picking, drag-to-pin sync, `"arango"` theme. **Done.** | Old Phase 2, plus the federation chrome. |
 | 5 | Standalone BYOC container. **Not started.** | Old Phase 3. The stock theme lifter of old Phase 5 is dropped (§7). |
-| 6 | Themes and what they hold: icons, the editable legend, saved SPARQL queries, and contextual actions and rules attached to the ontology. **Icons done; the rest open. Built before Phase 5.** | New. |
+| 6 | Themes and what they hold: icons, the editable legend, saved SPARQL queries, and contextual actions and rules attached to the ontology. **Icons and themes of styles done; the rest open. Built before Phase 5.** | New. |
 | — | `(binding → effect)` execution, expression grammar, client analytics, `describe` verbalization. Schema slots stay in spec 1.0. Execution stays unscheduled. | Old Phase 8. |
 
 Phase 6 is built in this order: icons; then themes that hold styles only, with
@@ -548,8 +548,8 @@ a certain way:
 - **Bound to an ontology, not to a database.** A theme names the ontology it was
   written for (`ontologyRef`) and holds no collection name, `_id` or AQL. It
   works on every source that maps that ontology. Opened with another version, it
-  sets aside each part whose class or property is gone, before the validator
-  sees it, reports it, and applies the rest. The saved theme keeps those parts.
+  sets aside each part that no longer fits, such as the style of a class that is
+  gone, reports it, and applies the rest. The saved theme keeps those parts.
 - **Not the layout.** A theme does not carry `layout`, and switching themes does
   not move nodes.
 - **Attached without editing the ontology.** A theme attaches its actions and
@@ -579,14 +579,37 @@ a certain way:
   Its actions run only when chosen. Its query rules do not run until the reader
   allows them.
 
-**Open.** Not started. The resolver has one layer today, and `cgv-core` has to
-resolve all four (`CGV-CC-1`). `ontologyRef` has to name the ontology: the
-servers in `services/backend` fill it with the database's name or a constant,
-and with the version "working", so two sources of one ontology do not match. It
-should carry the ontology's own IRI and version. To be decided before it is
-built: the file format. The proposal is one JSON document that holds a display
-spec without its `layout`, and the templates and attachments as RDF, so that
-they can later move into the ontology as they are.
+**Done for styles; the rest open.** What is there:
+
+- **File format.** One JSON document: `themeVersion` and `spec`, a display spec
+  without `layout`. Saved queries, actions and rules on the ontology will be
+  further parts, with templates and attachments as RDF, so that they can later
+  move into the ontology as they are. A part that a version does not know is
+  reported, and kept.
+- **Layers.** `layerSpecs` in `cgv-core` folds any number of layers into one
+  display spec that draws the same picture. The resolver and the validator go on
+  with an ordinary spec, and saving edits is the same operation. The result can
+  hold a setting that no layer has: under a class with several parents, the
+  winning style is written on the class itself.
+- **Opening.** `openTheme` checks a theme against an ontology and sets parts
+  aside.
+- **Store.** The `ThemeStore` interface, and `browserThemes`, which keeps themes
+  in the browser by the id of the ontology.
+- **Managing.** `useThemes` in `@cgv/react`, and a card on the demo page: copy,
+  rename, describe, set as default, export, import, delete. Switching is one
+  step of undo.
+- **The ontology's name.** Themes are kept by `ontologyRef.ontology_id`, which a
+  host sets. The ready server for ArangoDB takes the ontology's own IRI, without
+  a final `#` or `/`, and its `owl:versionInfo` or `owl:versionIRI`, from the
+  Turtle file it is given. An ontology inferred from a database goes by the name
+  of the database, since the tool names all of them alike. A fabric's catalog
+  names no ontology, so two fabrics share themes unless the host tells them
+  apart.
+
+Still open: unsaved edits, which come with the legend (`CGV-FR-12`); a layer from
+the ontology, which nothing fills yet; hiding a rule of an earlier layer; and a
+store on a server. On the demo page the choice of light or dark wins over the
+color set that a theme names.
 
 ## 6. Performance budgets
 

@@ -14,9 +14,11 @@ import {
   getLegalPropertiesForClass,
   identityKeys,
   isSubclassOf,
+  layerSpecs,
   mintConceptualEdgeId,
   mintConceptualId,
   projectCdfEnvelope,
+  openTheme,
   projectSparqlResult,
   resolveColumns,
   resolveEffectiveClass,
@@ -77,6 +79,8 @@ const typed: Record<string, (input: Case["input"]) => unknown> = {
   iconNames: () => iconNames(),
   legalProperties: (i) => getLegalPropertiesForClass(i.ontology, i.classIri),
   contextMenu: (i) => buildContextMenu(i.ontology, i.actions, i.context),
+  layerSpecs: (i) => layerSpecs(i.layers, i.ontology),
+  openTheme: (i) => openTheme(i.theme, i.ontology),
   treeColorsPalette: (i) => Object.fromEntries(computeTreeColorsPalette(i.ontology, i.theme)),
 };
 

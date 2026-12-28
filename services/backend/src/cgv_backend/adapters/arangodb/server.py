@@ -29,6 +29,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from cgv_backend.adapters.arangodb.backend import REQUESTS, ArangoSource, ArangoSparqlBackend
 from cgv_backend.adapters.arangodb.service import SparqlService
 from cgv_backend.adapters.arangodb.session import connect
+from cgv_backend.adapters.arangodb.turtle import declared_ref
 from cgv_backend.app import create_app
 from cgv_backend.protocol import OntologyRef, SourceRef
 
@@ -53,15 +54,16 @@ def from_environment() -> FastAPI:
         user=given("ARANGO_USER") or "root",
         password=given("ARANGO_PASSWORD") or "",
     )
+    turtle = Path(file).read_text(encoding="utf-8") if file else None
+    named = OntologyRef(
+        system="external" if file else "asa", ontology_id=database, version="working"
+    )
     ref = SourceRef(
         backendKind="arangodb",
         sourceId=database,
         displayName=given("CGV_SOURCE_LABEL") or database,
-        ontologyRef=OntologyRef(
-            system="external" if file else "asa", ontology_id=database, version="working"
-        ),
+        ontologyRef=declared_ref(turtle, named) if turtle else named,
     )
-    turtle = Path(file).read_text(encoding="utf-8") if file else None
     service = SparqlService(client, turtle=turtle)
     source = ArangoSource(ref, service, requests=int(requests), cite_aql=cite_aql == "1")
     backend = ArangoSparqlBackend([source])

@@ -127,7 +127,7 @@ def _storage(graph: Graph) -> Storage:
     )
 
 
-def read_turtle(turtle: str, ref: OntologyRef) -> tuple[OntologyModel, Storage]:
+def _parse(turtle: str) -> Graph:
     graph = Graph()
     try:
         graph.parse(data=turtle, format="turtle")
@@ -135,6 +135,30 @@ def read_turtle(turtle: str, ref: OntologyRef) -> tuple[OntologyModel, Storage]:
         raise BackendError(
             "BAD_ONTOLOGY", "The ontology is not valid Turtle.", detail=str(error)
         ) from error
+    return graph
+
+
+def declared_ref(turtle: str, ref: OntologyRef) -> OntologyRef:
+    """`ref` with the name and version that an ontology gives itself, so that two sources of one
+    ontology say the same. For a file that someone wrote: one that was inferred from a database is
+    named by the tool, the same for every database. A file of several ontologies does not say which
+    of them it is, and one that cannot be read is reported when it is used."""
+    try:
+        graph = _parse(turtle)
+    except BackendError:
+        return ref
+    own = [iri for iri in graph.subjects(RDF.type, OWL.Ontology) if isinstance(iri, URIRef)]
+    # `<>` is read as the directory that this runs in.
+    if len(own) != 1 or own[0].startswith("file:"):
+        return ref
+    said = (graph.objects(own[0], OWL.versionInfo), graph.objects(own[0], OWL.versionIRI))
+    versions = [text for values in said for text in sorted(str(v).strip() for v in values) if text]
+    update = {"ontology_id": str(own[0]).rstrip("#/"), "version": [*versions, ref.version][0]}
+    return ref.model_copy(update=update)
+
+
+def read_turtle(turtle: str, ref: OntologyRef) -> tuple[OntologyModel, Storage]:
+    graph = _parse(turtle)
 
     def of_type(*types: URIRef) -> list[URIRef]:
         found = {s for t in types for s in graph.subjects(RDF.type, t) if isinstance(s, URIRef)}

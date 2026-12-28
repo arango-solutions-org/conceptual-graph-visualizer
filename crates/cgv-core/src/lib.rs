@@ -21,6 +21,7 @@ pub mod schema;
 pub mod session;
 mod sparql;
 pub mod summary;
+pub mod themes;
 pub mod validate;
 
 use std::borrow::Cow;
@@ -154,6 +155,18 @@ struct RepaintIn {
 }
 
 #[derive(Deserialize)]
+struct LayersIn {
+    layers: Vec<Value>,
+    ontology: ontology::Ontology,
+}
+
+#[derive(Deserialize)]
+struct ThemeIn {
+    theme: Value,
+    ontology: ontology::Ontology,
+}
+
+#[derive(Deserialize)]
 struct StatusIn {
     #[serde(default)]
     meta: Value,
@@ -220,6 +233,14 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
             let v: ValidateIn = parse(input)?;
             let result = validate::validate_spec(&v.spec, v.ontology.as_ref());
             text(&result)
+        }
+        "layerSpecs" => {
+            let l: LayersIn = parse(input)?;
+            text(&themes::layer_specs(&l.layers, &l.ontology)?)
+        }
+        "openTheme" => {
+            let t: ThemeIn = parse(input)?;
+            text(&themes::open_theme(&t.theme, &t.ontology))
         }
         "graphStatus" => {
             let v: StatusIn = parse(input)?;

@@ -27,7 +27,8 @@ PERFORMANCE_BUDGETS: dict[str, int] = {
 
 
 class OntologyRef(BaseModel):
-    """Identifies an ontology release: the system that holds it, its id there, and a version."""
+    """Identifies an ontology release: the system that holds it, its id there, and a version.
+    Themes are kept by `ontology_id`, so give all sources of one ontology the same."""
 
     system: Literal["aoe", "asa", "cdf", "external"]
     ontology_id: str = Field(min_length=1)

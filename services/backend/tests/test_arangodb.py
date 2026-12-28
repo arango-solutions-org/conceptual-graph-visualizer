@@ -13,10 +13,11 @@ import httpx
 import pytest
 from bank import NS, TURTLE
 from fastapi.testclient import TestClient
+from rdflib import OWL
 
 from cgv_backend.adapters.arangodb import ArangoSource, ArangoSparqlBackend, SparqlService
 from cgv_backend.adapters.arangodb.queries import Query, iri, literal, only_rows
-from cgv_backend.adapters.arangodb.turtle import read_turtle
+from cgv_backend.adapters.arangodb.turtle import declared_ref, read_turtle
 from cgv_backend.errors import BackendError
 from cgv_backend.projector import SparqlProjection
 from cgv_backend.protocol import (
@@ -127,6 +128,22 @@ def test_what_is_sent() -> None:
         "ontology_ttl": "the turtle",
         "params": {"x": 1},
     }
+
+
+@pytest.mark.parametrize(
+    ("header", "ontology_id", "version"),
+    [
+        ("", "bank", "1"),
+        ("<http://x.org/bank#> a owl:Ontology .", "http://x.org/bank", "1"),
+        ('<http://x.org/bank> a owl:Ontology ; owl:versionInfo "2.0" .', "http://x.org/bank", "2.0"),
+        ("<> a owl:Ontology .", "bank", "1"),
+        ("not turtle", "bank", "1"),
+        ("<http://x.org/a> a owl:Ontology . <http://x.org/b> a owl:Ontology .", "bank", "1"),
+    ],
+)
+def test_an_ontology_goes_by_its_own_name(header: str, ontology_id: str, version: str) -> None:
+    ref = declared_ref(f"@prefix owl: <{OWL}> . {header}", ONTOLOGY_REF)
+    assert (ref.ontology_id, ref.version) == (ontology_id, version)
 
 
 @pytest.mark.parametrize(

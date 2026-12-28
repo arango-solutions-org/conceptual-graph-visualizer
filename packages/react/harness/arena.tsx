@@ -8,10 +8,10 @@
 import "@fontsource-variable/inter";
 import "@fontsource-variable/geist-mono";
 
-import { getNodeClasses, graphService, identityKeys, resolveEffectiveClass, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type RefusalInfo, type ListedSource, type ThemeMode } from "@cgv/core";
+import { browserThemes, getNodeClasses, graphService, identityKeys, layerSpecs, resolveEffectiveClass, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type RefusalInfo, type ListedSource, type ThemeMode } from "@cgv/core";
 import wasmUrl from "@cgv/core/cgv_core.wasm?url";
-import { ChevronDown, CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, MessageCircleQuestion, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, Shapes, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
-import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, MessageCircleQuestion, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, Shapes, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import {
@@ -24,20 +24,24 @@ import {
   loadCore,
   useCoreReady,
   useGraphArena,
+  useThemes,
   type ArenaLayout,
   type ContextRequest,
   type GraphCanvasHandle,
   type GraphMenuCommand,
   type GraphMenuContext,
+  type Themes,
 } from "../src/index.js";
 import "./tokens.css";
 import "./arena.css";
 import logoReversed from "./assets/arango-logo-reversed.svg";
 import logo from "./assets/arango-logo.svg";
+import { IconButton, Select } from "./controls.js";
 import { RESULTS } from "./data.js";
 import { NodePanel, SelectionPanel } from "./NodePanel.js";
 import { QuestionBox, useAsking, type Remark } from "./QuestionBox.js";
 import { live, madeUp, merged, WHOLE_CLASS, type ClassNode, type Found, type GraphSource, type PageMeta } from "./source.js";
+import { ThemeCard } from "./ThemeCard.js";
 
 /** Set by vite.config.ts when CGV_API_URL says where the backend is. */
 declare const __CGV_API__: boolean;
@@ -130,34 +134,6 @@ const asText = (value: unknown): string =>
 
 const refusalOf = (thrown: unknown): RefusalInfo => ({ code: "FAILED", message: thrown instanceof Error ? thrown.message : String(thrown) });
 
-function Select<T extends string>({ label, value, options, onChange, hideLabel = false }: {
-  label: string;
-  value: T;
-  /** Values, or values with the text to show. */
-  options: ReadonlyArray<T | readonly [T, string]>;
-  onChange: (value: T) => void;
-  hideLabel?: boolean;
-}) {
-  return (
-    <label>
-      <span className={hideLabel ? "sr-only" : undefined}>{label}</span>
-      <span className="select-box">
-        <select className="select" value={value} onChange={(event) => onChange(event.target.value as T)}>
-          {options.map((option) => {
-            const [key, text] = typeof option === "string" ? [option, option] : option;
-            return <option key={key} value={key}>{text}</option>;
-          })}
-        </select>
-        <ChevronDown aria-hidden />
-      </span>
-    </label>
-  );
-}
-
-function IconButton({ label, disabled = false, onClick, children }: { label: string; disabled?: boolean; onClick: () => void; children: ReactNode }) {
-  return <button type="button" className="button icon" aria-label={label} title={label} disabled={disabled} onClick={onClick}>{children}</button>;
-}
-
 function Skeleton() {
   return (
     <div className="workspace" aria-busy="true" aria-label="Loading">
@@ -192,13 +168,32 @@ const LAYOUTS: ReadonlyArray<readonly [ArenaLayout, string]> = [
 /** The settings that undo covers. How fast the layout runs and light or dark mode are not among them. */
 interface Settings {
   layout: ArenaLayout;
-  style: string;
+  /** The id of the theme. */
+  theme: string;
   gravity: "strong" | "ordinary";
 }
 
-function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer; theme: ThemeMode }) {
-  const { ontology, styles } = source;
-  const [specName, setSpecName] = useState<string>(Object.keys(styles)[0]!);
+/** Where themes are kept. A browser can block that, and then says so when it is used. */
+const themeStore = browserThemes({
+  getItem: (key) => localStorage.getItem(key),
+  setItem: (key, value) => localStorage.setItem(key, value),
+});
+
+interface DemoProps {
+  source: GraphSource;
+  wasm: ArrayBuffer;
+  theme: ThemeMode;
+}
+
+/** Waits for the saved themes, so that the page starts in the default one. */
+function Demo(props: DemoProps) {
+  const { ontology, themes: provided } = props.source;
+  const themes = useThemes({ ontology, provided, store: themeStore });
+  return themes.loading ? <Skeleton /> : <Workspace {...props} themes={themes} />;
+}
+
+function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes }) {
+  const { ontology } = source;
   const [layout, setLayout] = useState<ArenaLayout>("barnesHut");
   const [speed, setSpeed] = useState("1");
   const [gravity, setGravity] = useState<"strong" | "ordinary">("strong");
@@ -227,14 +222,15 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
   const [problem, setProblem] = useState<RefusalInfo | null>(null);
   // New nodes arrive on rings around the node they came from, or on a circle; then the force
   // layout takes over.
-  const spec = useMemo(() => styles[specName]!("circular"), [styles, specName]);
+  const themed = themes.opened?.spec;
+  const spec = useMemo(() => layerSpecs([source.base("circular"), themed ?? {}], ontology), [source, themed, ontology]);
   const arena = useGraphArena({
     wasm, ontology, spec, theme, layout, ticksPerFrame: Number(speed), strongGravity: gravity === "strong",
-    view: { layout, style: specName, gravity } satisfies Settings,
+    view: { layout, theme: themes.current.id, gravity } satisfies Settings,
     onView: (view) => {
       const back = view as Settings;
       setLayout(back.layout);
-      setSpecName(back.style);
+      themes.choose(back.theme);
       setGravity(back.gravity);
     },
   });
@@ -728,10 +724,10 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
           onGoTo={(id) => void goTo(id)}
         />}
         {shown.size > 0 && <section className="card"><GraphLegend graph={arena.graph} ontology={ontology} style={{ color: "inherit" }} /></section>}
-        <details className="card">
+        <ThemeCard themes={themes} />
+        {(source.total !== null || isForceLayout(layout)) && <details className="card">
           <summary>Settings</summary>
           <div className="settings">
-            {Object.keys(styles).length > 1 && <Select label="Style" value={specName} options={Object.keys(styles)} onChange={setSpecName} />}
             {source.total !== null && <Select label="Result" value={result} options={RESULTS.map(({ id, label }) => [id, label] as const)}
               onChange={(id) => void arena.apply({ meta: { ...RESULTS.find((each) => each.id === id)!.meta } })} />}
             {isForceLayout(layout) && (
@@ -741,7 +737,7 @@ function Demo({ source, wasm, theme }: { source: GraphSource; wasm: ArrayBuffer;
               </>
             )}
           </div>
-        </details>
+        </details>}
       </aside>
     </div>
   );

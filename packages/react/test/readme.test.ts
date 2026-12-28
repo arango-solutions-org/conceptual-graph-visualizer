@@ -9,15 +9,18 @@ import ts from "typescript";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
 const IMPORTS = `
-import { useState, type ComponentProps } from "react";
+import { useMemo, useState, type ComponentProps } from "react";
+import { browserThemes, layerSpecs, type Theme } from "@cgv/core";
 import type { ContextMenuItem, DisplaySpec, GraphEdge, GraphNode, OntologyModel, ThemeMode, GraphView } from "@cgv/core";
-import { GraphCanvas, GraphContextMenu, GraphDetailPanel, GraphStatusBanner, useGraphArena } from "@cgv/react";
+import { GraphCanvas, GraphContextMenu, GraphDetailPanel, GraphStatusBanner, useGraphArena, useThemes } from "@cgv/react";
 import type { ArenaLayout, ContextRequest, GraphArena } from "@cgv/react";
 `;
 const SURROUNDINGS = `
 declare const wasm: ArrayBuffer | null;
 declare const ontology: OntologyModel;
 declare const spec: DisplaySpec;
+declare const base: DisplaySpec;
+declare const Workspace: (props: { spec: DisplaySpec }) => null;
 declare const specs: Record<"risk" | "plain", DisplaySpec>;
 declare const theme: ThemeMode;
 declare const arena: GraphArena;
@@ -37,7 +40,7 @@ function moduleOf(example: string): string {
     const typed = example.replace("{ view, ontology, spec, theme })", `{ view, ontology, spec, theme }: ${props})`);
     return `import { useState } from "react";\nimport type { GraphView, OntologyModel, DisplaySpec, ThemeMode } from "@cgv/core";\n${typed}`;
   }
-  const jsx = example.search(/^</m);
+  const jsx = example.search(/^(<|\{spec)/m);
   const [statements, drawn] = jsx < 0 ? [example, ""] : [example.slice(0, jsx), example.slice(jsx)];
   return `${IMPORTS}${SURROUNDINGS}export function Example() {\n${statements}\nreturn <>${drawn}</>;\n}\n`;
 }

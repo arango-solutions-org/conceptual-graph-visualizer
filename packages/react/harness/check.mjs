@@ -16,7 +16,8 @@
 // that the picture holds still under someone who has zoomed in, and that light and dark mode
 // move no node. With an API behind it, made up here, it checks that a graph loads and expands, that
 // a node is asked for by its locator, that a request that fails says why, and that a query and a
-// question in words show their answer or why there is none.
+// question in words show their answer or why there is none. Themes are copied, set as the default,
+// exported, imported, and deleted.
 //
 // Needs a Chromium for Playwright: `npx playwright install chromium`, once.
 import { readFileSync, mkdirSync } from "node:fs";
@@ -442,9 +443,9 @@ for (const which of ["worker", "allowed"]) {
   await page.waitForFunction(() => !window.__cgvArena.settled, null, { timeout: 10000 });
   await rest();
   const gridded = await arena();
-  await page.getByLabel("Style").selectOption("Restyled by hand");
+  await page.getByRole("combobox", { name: "Theme" }).selectOption("Restyled by hand");
   await button("Undo").click();
-  await page.waitForFunction(() => document.querySelector(".settings select").value === "Accounts by risk", null, { timeout: 5000 });
+  await page.waitForFunction(() => document.querySelector(".theme select").value === "accounts", null, { timeout: 5000 });
   await rest();
   const styleBack = await arena();
   check((await layoutNow()) === "grid" && styleBack.nodes === forced.nodes && Math.max(...moves(atRest(gridded.positions), atRest(styleBack.positions))) < 0.001, `${where}: undo takes back a change of style and nothing else`);
@@ -461,12 +462,12 @@ for (const which of ["worker", "allowed"]) {
   await rest();
   check(Math.max(...moves(atRest(gridded.positions), atRest((await arena()).positions))) < 0.001, `${where}: redo brings the layout back`);
   await button("Redo").click();
-  await page.waitForFunction(() => document.querySelector(".settings select").value === "Restyled by hand", null, { timeout: 5000 });
+  await page.waitForFunction(() => document.querySelector(".theme select").value === "restyled", null, { timeout: 5000 });
   await page.waitForTimeout(700);
   await rest();
   check(Math.max(...moves(atRest(gridded.positions), atRest((await arena()).positions))) < 0.001, `${where}: redoing the change of style moves no node`);
   await button("Undo").click();
-  await page.waitForFunction(() => document.querySelector(".settings select").value === "Accounts by risk", null, { timeout: 5000 });
+  await page.waitForFunction(() => document.querySelector(".theme select").value === "accounts", null, { timeout: 5000 });
   await button("Undo").click();
   await page.waitForFunction(() => document.querySelector(".toolbar select").value === "barnesHut", null, { timeout: 5000 });
   await page.waitForTimeout(300);
@@ -484,7 +485,7 @@ for (const which of ["worker", "allowed"]) {
     }
   }, choices);
   const calm = atRest((await arena()).positions);
-  await pick([[".settings select", "Restyled by hand"], [".toolbar select", "grid"]]);
+  await pick([[".theme select", "restyled"], [".toolbar select", "grid"]]);
   await page.waitForTimeout(700);
   await rest();
   await button("Undo").click();
@@ -504,7 +505,7 @@ for (const which of ["worker", "allowed"]) {
   await rest();
   check(chosen === "grid" && (await layoutNow()) === "barnesHut", `${where}: a layout chosen while an undo is on its way stands, and is undone in turn (${chosen}, ${await layoutNow()})`);
   await button("Undo").click();
-  await page.waitForFunction(() => document.querySelector(".settings select").value === "Accounts by risk", null, { timeout: 5000 });
+  await page.waitForFunction(() => document.querySelector(".theme select").value === "accounts", null, { timeout: 5000 });
   await rest();
 
   // Undo and redo in one go leave the settings as they were; the next choice is
@@ -671,7 +672,7 @@ for (const which of ["worker", "allowed"]) {
   await page.waitForFunction(() => window.__cgvArena.selected.length === window.__cgvArena.nodes, null, { timeout: 5000 }).catch(() => {});
   const marked = await page.evaluate(() => String(window.getSelection()));
   check((await chosenNow()).length === (await arena()).nodes && marked === "", `${where}: Ctrl+A selects every node, and no text of the page`);
-  await page.getByLabel("Style").selectOption("Hide accounts with no score");
+  await page.getByRole("combobox", { name: "Theme" }).selectOption("Hide accounts with no score");
   const drawn = () => page.evaluate(() => window.__cgvArena.ids().filter((id) => window.__cgvArena.screen(id)).sort());
   await page.waitForFunction(() => window.__cgvArena.ids().some((id) => !window.__cgvArena.screen(id)), null, { timeout: 5000 }).catch(() => {});
   await page.locator("h1").click();
@@ -760,7 +761,7 @@ for (const which of ["worker", "allowed"]) {
       select.value = value;
       select.dispatchEvent(new Event("change", { bubbles: true }));
     };
-    set(".settings select", "Restyled by hand");
+    set(".theme select", "restyled");
     await new Promise((r) => setTimeout(r, 5));
     const at = window.__cgvArena.positions();
     set(".toolbar select", "grid");
@@ -781,7 +782,7 @@ for (const which of ["worker", "allowed"]) {
   const [toMidway, toGrid] = [mean(moves(midway, restored)), mean(moves(inGrid, restored))];
   check(toMidway * 2 < toGrid, `${where}: undoing a layout chosen in the middle of a run goes back to that run (${toMidway.toFixed(0)} from it, ${toGrid.toFixed(0)} from the grid)`);
   await button("Undo").click();
-  await page.waitForFunction(() => document.querySelector(".settings select").value === "Accounts by risk", null, { timeout: 5000 });
+  await page.waitForFunction(() => document.querySelector(".theme select").value === "accounts", null, { timeout: 5000 });
   await button("Undo").click();
   await page.waitForFunction((n) => window.__cgvArena.nodes === n, several, { timeout: 5000 });
   await rest();
@@ -1245,6 +1246,66 @@ for (const which of ["worker", "allowed"]) {
   const there = await page.waitForFunction(() => window.__cgvArena?.nodes > 1, null, { timeout: 15000 }).then(() => true, () => false);
   check(there && (await page.getByText("The graph service gave an answer that could not be read.").count()) === 1, "live: without the service the page says so, and the made-up graphs still work");
   await shot(page, "9-live-unlisted");
+  await page.close();
+}
+
+{
+  const { page, errors } = await open("worker", "arena.html");
+  const settled = () => page.waitForFunction(() => window.__cgvArena?.settled && window.__cgvArena.nodes > 1, null, { timeout: 30000 });
+  const card = page.getByRole("region", { name: "Theme" });
+  const choice = card.getByRole("combobox");
+  const named = () => choice.evaluate((select) => select.selectedOptions[0].textContent);
+  const act = (name) => card.getByRole("button", { name, exact: true });
+  const becomes = (name) => page.waitForFunction((n) => document.querySelector(".theme select")?.selectedOptions[0].textContent === n, name, { timeout: 5000 }).then(() => true, () => false);
+  const importing = async (text) => card.getByLabel("Theme file").setInputFiles({ name: "a.theme.json", mimeType: "application/json", buffer: Buffer.from(text) });
+  await settled();
+  check((await act("Delete theme").isDisabled()) && (await act("Rename theme").isDisabled()), "themes: one that comes with the page cannot be renamed or deleted");
+
+  await choice.selectOption("Restyled by hand");
+  await act("Copy theme").click();
+  await card.getByRole("textbox", { name: "Name" }).fill("Mine");
+  await card.getByRole("textbox", { name: "Description" }).fill("For the audit");
+  await act("Save copy").click();
+  check((await becomes("Mine")) && (await card.getByText("For the audit", { exact: true }).count()) === 1, "themes: a copy is saved under its name and used");
+  await act("Use as default").click();
+  check(await becomes("Mine (default)"), "themes: a theme can be made the default");
+  await shot(page, "14-themes");
+  await page.reload();
+  check(await becomes("Mine (default)"), "themes: the page starts in the default theme after a reload");
+  await settled();
+
+  const [file] = await Promise.all([page.waitForEvent("download"), act("Export theme").click()]);
+  const theme = JSON.parse(readFileSync(await file.path(), "utf8"));
+  check(file.suggestedFilename() === "mine.theme.json" && theme.themeVersion === "1.0" && theme.spec.label === "Mine" && !("layout" in theme.spec), "themes: a theme is exported as a file, without a layout");
+
+  const places = () => page.evaluate(() => JSON.stringify(window.__cgvArena.positions()));
+  const before = await places();
+  theme.spec.label = "Given";
+  theme.spec.styles.classes = { Account: { color: "#ff0000", shape: "square" }, Ledger: { color: "#00ff00", shape: "square" } };
+  await importing(JSON.stringify(theme));
+  const red = () => page.waitForFunction(() => document.querySelector(".inspector [fill='#ff0000']") !== null, null, { timeout: 5000 }).then(() => true, () => false);
+  check((await becomes("Given")) && (await red()), "themes: an imported theme is used, beside the one that has its id");
+  check((await card.getByText("1 part does not fit", { exact: true }).count()) === 1, "themes: a part for a class that the ontology lacks is set aside, and the card says so");
+  check((await places()) === before, "themes: a change of theme moves no node");
+  await card.getByText("1 part does not fit", { exact: true }).click();
+  await shot(page, "14-themes-set-aside");
+
+  for (const [text, why] of [["{", "It is not JSON"], [JSON.stringify({ specVersion: "1.0" }), "This is not a theme"], [JSON.stringify({ ...theme, spec: { ...theme.spec, styles: { classes: { Account: { size: 0 } } } } }), "must be greater than 0"]]) {
+    await importing(text);
+    check(await card.getByRole("alert").filter({ hasText: why }).waitFor({ timeout: 5000 }).then(() => true, () => false) && (await named()) === "Given", `themes: a file that is no good is refused and nothing changes (${why})`);
+  }
+
+  await act("Rename theme").click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  check((await becomes("Mine (default)")) && (await card.getByRole("textbox").count()) === 0, "themes: undo takes back a change of theme, and closes the form for the other one");
+  await act("Delete theme").click();
+  await card.getByRole("button", { name: "Delete", exact: true }).click();
+  check((await becomes("Accounts by risk (default)")) && (await choice.locator("option", { hasText: "Mine" }).count()) === 0, "themes: with the default theme deleted the page's own is used");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  check((await becomes("Mine (deleted)")) && (await act("Delete theme").isDisabled()), "themes: undo brings the deleted theme back on screen");
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  check(await becomes("Accounts by risk (default)"), "themes: and redo goes on from there");
+  check(errors.length === 0, `themes: no console errors${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : ""}`);
   await page.close();
 }
 
