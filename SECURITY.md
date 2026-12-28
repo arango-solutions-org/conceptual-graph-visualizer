@@ -27,7 +27,8 @@ You should hear back within 7 days.
   such as a source that the host's `backend_for` does not list, or a value that changes the query
   it is put into.
 - What the reader may not see: a withheld source's name, a masked value, or a collection name or
-  document id that reaches the graph or an error's `message`.
+  document id that reaches the graph or an error's `message`. A citation can name collections if the
+  host asked for that (`cite_aql`), or if a data fabric gives them.
 - The canvas (`packages/react`): a label or attribute value that is drawn as markup or script
   instead of text.
 

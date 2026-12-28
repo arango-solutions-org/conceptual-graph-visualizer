@@ -50,6 +50,8 @@ class ProjectionReport(BaseModel):
 
 class SparqlProjection(GraphView):
     report: ProjectionReport
+    # From a backend: what ran. The `provenance.cites` of a node or edge are the places here of its own.
+    citations: list[dict[str, Any]] = Field(default_factory=list)
 
 
 def project_sparql_result(

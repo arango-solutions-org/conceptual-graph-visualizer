@@ -44,6 +44,8 @@ export interface SparqlPattern {
   kind?: "type" | "relationship" | "property" | null;
   /** The pattern holds for a row that binds one variable of each group. Always, without it. */
   when?: string[][];
+  /** For the rows of several queries at once: the place of its own in the `citations` that you give the view. */
+  answer?: number;
 }
 
 /** The answer of `arango-sparql-py`'s `/execute` to a run with `graph: true`. Other fields are ignored. */

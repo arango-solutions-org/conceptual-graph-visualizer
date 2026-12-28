@@ -932,6 +932,10 @@ projected("rows in another order", ONE_PICTURE, ROWS_4[::-1], ACCOUNTS)
 projected("only what is behind the table's rows",
           {"/ok/nodes/0/label": "Rainy day", "/ok/nodes/2": None, "/ok/edges/1": None, "/ok/report/rows": 1},
           ROWS_4, ACCOUNTS, rows=[{"name": "Rainy day"}])
+projected("patterns that say which query they are of give each node and edge its citations",
+          {"/ok/nodes/0/provenance": {"source": "bank-eu", "cites": [0, 2]}, "/ok/nodes/2/provenance": {"source": "bank-eu", "cites": [1, 2]},
+           "/ok/edges/0/provenance": {"source": "bank-eu", "cites": [2]}},
+          ROWS_4, [{**each, "answer": 2 if each.get("kind") == "relationship" else int(each["subject"] == {"var": "customer"})} for each in ACCOUNTS], sourceId="bank-eu")
 projected("a tenant and a source",
           {"/ok/nodes/0/locator/sourceId": "bank-eu", "/ok/nodes/0/provenance": {"source": "bank-eu"},
            "/ok/edges/0/provenance": {"source": "bank-eu"},
