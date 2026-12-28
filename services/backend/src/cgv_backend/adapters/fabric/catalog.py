@@ -28,7 +28,7 @@ class _Held:
 
 
 def read_catalog(catalog: Mapping[str, Any], ref: OntologyRef) -> OntologyModel:
-    """The ontology of a catalog. A class has a key if the catalog declares one to be unique, and
+    """The ontology of a catalog, by the name that the catalog's IRIs start with. A class has a key if the catalog declares one to be unique, and
     no label property, since the catalog names none.
 
     It has no subclass edges, since ids are minted under the topmost class. That two sources have the
@@ -90,7 +90,7 @@ def read_catalog(catalog: Mapping[str, Any], ref: OntologyRef) -> OntologyModel:
                 range=ends[1],
             )
         return OntologyModel(
-            ref=ref,
+            ref=ref.model_copy(update={"ontology_id": base.rstrip("#/") or ref.ontology_id}),
             classes=list(classes.values()),
             subClassEdges=[],
             properties=list(properties.values()),

@@ -18,6 +18,7 @@ import {
   type OntologyModel,
   type RefusalInfo,
   type SparqlProjection,
+  type Theme,
   type TranslatedQuestion,
 } from "@cgv/core";
 
@@ -57,7 +58,9 @@ export interface Questions {
 
 export interface GraphSource {
   ontology: OntologyModel;
-  styles: Record<string, (layout: LayoutName) => DisplaySpec>;
+  /** What every theme lies on: the layout, and what the page itself wants to be seen. */
+  base: (layout: LayoutName) => DisplaySpec;
+  themes: readonly [Theme, ...Theme[]];
   actions: ConceptualActionDef[];
   /** What is known so far, on screen or not. */
   nodes: ReadonlyMap<string, GraphNode>;
@@ -166,13 +169,19 @@ class Known {
   }
 }
 
+const asTheme = (label: string, spec: (layout: LayoutName) => DisplaySpec): Theme => {
+  const { layout: _, ...rest } = spec("circular");
+  return { themeVersion: "1.0", spec: { ...rest, label } };
+};
+
 export function madeUp(size: number): GraphSource {
   const known = new Known();
   const view = makeView(size);
   known.add(view);
   return {
     ontology: accounts,
-    styles: { "Accounts by risk": accountSpec, ...specs },
+    base: (algorithm) => ({ specVersion: "1.0", id: "accounts", ontologyRef: accounts.ref, layout: { algorithm, seed: 7 }, styles: {} }),
+    themes: [asTheme("Accounts by risk", accountSpec), ...Object.entries(specs).map(([name, spec]) => asTheme(name, spec))],
     actions,
     nodes: known.nodes,
     edges: known.edges,
@@ -331,23 +340,19 @@ export function live(service: GraphService, listed: ListedSource, ontology: Onto
   };
   return {
     ontology,
-    styles: {
-      "Class colors": (algorithm) => ({
-        specVersion: "1.0",
-        id: "classes",
-        label: "Class colors",
-        ontologyRef: ontology.ref,
-        palette: { mode: "treeColors", theme: "dark", seed: 7 },
-        layout: { algorithm, seed: 7 },
-        styles: {
-          defaults: { nodeSize: 10, nodeSizeByDegree: { factor: 0.3, max: 3 } },
-          classes: {},
-          relationships: { [SUB_CLASS_OF]: { lineStyle: "dotted" } },
-          rules: [{ id: "class", label: "Whole class", scope: "node", when: { property: WHOLE_CLASS, op: "notNull" }, apply: { size: 14 } },
-            { id: "proposed", label: "Proposed", scope: "edge", when: { property: "proposed", op: "=", value: true }, apply: { lineStyle: "dashed", opacity: 0.5 } }],
-        },
-      }),
-    },
+    base: (algorithm) => ({
+      specVersion: "1.0",
+      id: "classes",
+      ontologyRef: ontology.ref,
+      layout: { algorithm, seed: 7 },
+      styles: {
+        defaults: { nodeSize: 10, nodeSizeByDegree: { factor: 0.3, max: 3 } },
+        relationships: { [SUB_CLASS_OF]: { lineStyle: "dotted" } },
+        rules: [{ id: "class", label: "Whole class", scope: "node", when: { property: WHOLE_CLASS, op: "notNull" }, apply: { size: 14 } },
+          { id: "proposed", label: "Proposed", scope: "edge", when: { property: "proposed", op: "=", value: true }, apply: { lineStyle: "dashed", opacity: 0.5 } }],
+      },
+    }),
+    themes: [{ themeVersion: "1.0", spec: { specVersion: "1.0", id: "automatic", label: "Automatic", ontologyRef: ontology.ref, styles: {} } }],
     actions: [],
     nodes: known.nodes,
     edges: known.edges,

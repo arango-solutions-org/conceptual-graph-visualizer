@@ -1526,6 +1526,68 @@ UNREAD = {"status": "grounded", "bindings": [{"k": "A-3"}]}
 fabrics("of several answers one cannot be read", {"/ok/nodes/1/label": "Birch Retail", "/ok/nodes/2": None, "/ok/meta/refusal": None, "/ok/meta/partial": True,
                                                   "/ok/report/unreadable": "This answer does not say which query it is for."}, NAMES, UNREAD)
 
+# Themes and layers. The ontology of the base cases with one class of two parents.
+LAYERED = copy.deepcopy(ONTOLOGY)
+LAYERED["classes"] += [{"iri": "Sanctioned", "label": "Sanctioned"}, {"iri": "SanctionedVendor", "label": "Sanctioned Vendor"}]
+LAYERED["subClassEdges"] += [{"subClass": "SanctionedVendor", "superClass": "VendorAccount", "confidence": 1.0},
+                             {"subClass": "SanctionedVendor", "superClass": "Sanctioned", "confidence": 1.0}]
+
+
+def layered(name, expect, *layers):
+    cases.append({"name": f"layers: {name}", "op": "layerSpecs", "expect": expect,
+                  "input": {"ontology": LAYERED, "layers": list(layers)}})
+
+
+def styled(**styles):
+    return {"styles": styles}
+
+
+layered("a later layer wins on a class above", {
+    "/ok/styles/classes": {"Account": {"color": "#ff0000"}, "CustomerAccount": {"size": 9}}},
+    styled(classes={"CustomerAccount": {"color": "#0000ff", "size": 9}}), styled(classes={"Account": {"color": "#ff0000"}}))
+layered("a class with two parents is told which style it has", {
+    "/ok/styles/classes": {"VendorAccount": {"shape": "square"}, "Sanctioned": {"shape": "triangle"}, "SanctionedVendor": {"shape": "triangle"}}},
+    styled(classes={"VendorAccount": {"shape": "square"}}), styled(classes={"Sanctioned": {"shape": "triangle"}}))
+layered("rules run layer by layer, and one id replaces another", {
+    "/ok/styles/rules": [{"id": "a", "priority": 1}, {"id": "b", "label": "new", "priority": 2}, {"id": "c", "priority": 3}]},
+    styled(rules=[{"id": "b", "priority": 1}, {"id": "a", "priority": 30}]), styled(rules=[{"id": "c"}, {"id": "b", "label": "new", "priority": 2}]))
+layered("of everything else the last one wins", {
+    "/ok/id": "theme", "/ok/layout": {"algorithm": "grid"}, "/ok/palette": {"theme": "arango", "seed": 7, "semantic": {"bad": "#aa0000", "good": "#00aa00"}},
+    "/ok/styles/defaults": {"nodeSize": 8, "edgeWidth": 2}, "/ok/styles/relationships/transfersTo": {"width": 3, "lineStyle": "dotted"}},
+    {"id": "host", "layout": {"algorithm": "grid"}, "palette": {"theme": "dark", "seed": 7, "semantic": {"bad": "#ff0000", "good": "#00aa00"}},
+     **styled(defaults={"nodeSize": 8, "edgeWidth": 1}, relationships={"transfersTo": {"width": 1, "lineStyle": "dotted"}})},
+    {"id": "theme", "palette": {"theme": "arango", "semantic": {"bad": "#aa0000"}},
+     **styled(defaults={"edgeWidth": 2}, relationships={"transfersTo": {"width": 3}})})
+layered("one that is no spec is refused", {"/error": "layer 1: /styles is not an object"}, {}, {"styles": []})
+
+
+def opened(name, expect, theme):
+    cases.append({"name": f"theme: {name}", "op": "openTheme", "expect": expect, "input": {"ontology": ONTOLOGY, "theme": theme}})
+
+
+THEME = {"themeVersion": "1.0", "spec": {key: value for key, value in BASE.items() if key != "layout"}}
+OLD = copy.deepcopy(THEME)
+OLD["spec"]["ontologyRef"]["version"] = "v0.9.0"
+OLD["spec"]["layout"] = {"algorithm": "grid"}
+OLD["spec"]["styles"]["classes"]["Closed/Account"] = {"color": "#333333", "shape": "square"}
+OLD["spec"]["styles"]["rules"] = [
+    {"id": "gone", "label": "Gone", "scope": "node", "class": "ClosedAccount", "when": {"property": "tier", "op": "=", "value": "1"}, "apply": {"size": 3}},
+    {"id": "tier", "label": "Tier", "scope": "node", "class": "CustomerAccount", "when": {"property": "tier", "op": "=", "value": "1"}, "apply": {"size": 20}},
+    {"id": "score", "label": "Score", "scope": "node", "when": {"property": "oldScore", "op": ">", "value": 1}, "apply": {"size": 30}}]
+opened("one that fits", {"/ok/errors": [], "/ok/setAside": [], "/ok/spec/id": BASE["id"]}, THEME)
+opened("parts that do not fit are set aside, by their place in the theme", {
+    "/ok/errors": [], "/ok/spec/layout": None, "/ok/spec/styles/rules/0/id": "tier", "/ok/spec/styles/rules/1": None,
+    "/ok/spec/styles/classes/Closed~1Account": None, "/ok/spec/styles/classes/Account/icon": "user",
+    "/ok/setAside/0/path": "/spec/layout", "/ok/setAside/1/path": "/spec/styles/classes/Closed~1Account",
+    "/ok/setAside/2/path": "/spec/styles/rules/0/class", "/ok/setAside/3/path": "/spec/styles/rules/2/when/property", "/ok/setAside/4": None}, OLD)
+opened("one for another ontology, with a part of a later version", {
+    "/ok/errors": [], "/ok/warnings/0/code": "UNKNOWN_THEME_PART", "/ok/warnings/1/code": "OTHER_ONTOLOGY"},
+    {**THEME, "queries": [], "spec": {**THEME["spec"], "ontologyRef": {"system": "external", "ontology_id": "bank", "version": "1"}}})
+opened("one with an error has no spec", {"/ok/spec": None, "/ok/errors/0/path": "/spec/styles/classes/Account/size"},
+       {**THEME, "spec": {**THEME["spec"], "styles": {"classes": {"Account": {"size": 0}}}}})
+opened("a display spec is no theme", {"/ok/spec": None, "/ok/errors/0/code": "INVALID_VERSION"}, BASE)
+opened("a list is no theme", {"/ok/spec": None, "/ok/errors/0/code": "INVALID_ROOT"}, [])
+
 cases.append({"name": "unknown operation is an error, not a crash", "op": "nope", "input": {},
               "expect": {"/error": "unknown operation \"nope\""}})
 

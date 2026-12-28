@@ -127,6 +127,18 @@ def _storage(graph: Graph) -> Storage:
     )
 
 
+def _own_ref(graph: Graph, ref: OntologyRef) -> OntologyRef:
+    """`ref` with the name and version that the ontology gives itself, so that two sources of one
+    ontology say the same. A file of several ontologies does not say which of them it is."""
+    own = [iri for iri in graph.subjects(RDF.type, OWL.Ontology) if isinstance(iri, URIRef)]
+    if len(own) != 1:
+        return ref
+    said = (graph.objects(own[0], OWL.versionInfo), graph.objects(own[0], OWL.versionIRI))
+    versions = [text for values in said for text in sorted(str(v).strip() for v in values) if text]
+    update = {"ontology_id": str(own[0]).rstrip("#/"), "version": [*versions, ref.version][0]}
+    return ref.model_copy(update=update)
+
+
 def read_turtle(turtle: str, ref: OntologyRef) -> tuple[OntologyModel, Storage]:
     graph = Graph()
     try:
@@ -148,7 +160,7 @@ def read_turtle(turtle: str, ref: OntologyRef) -> tuple[OntologyModel, Storage]:
     storage = _storage(graph)
     names = _names(graph, known)
     ontology = OntologyModel(
-        ref=ref,
+        ref=_own_ref(graph, ref),
         classes=[
             ClassDef(
                 iri=str(iri),

@@ -110,11 +110,11 @@ fn escape_token(token: &str) -> String {
     token.replace('~', "~0").replace('/', "~1")
 }
 
-fn join(base: &str, token: &str) -> String {
+pub(crate) fn join(base: &str, token: &str) -> String {
     format!("{base}/{}", escape_token(token))
 }
 
-fn diag(path: String, code: &str, message: String, suggestion: Option<String>) -> Diagnostic {
+pub(crate) fn diag(path: String, code: &str, message: String, suggestion: Option<String>) -> Diagnostic {
     Diagnostic { path, code: code.to_string(), message, suggestion }
 }
 

@@ -57,6 +57,8 @@ h1, h2, h3 { font-weight: 500; }
 .button.primary:hover { background: var(--primary-hover); }
 .button.secondary { background: var(--button-secondary); color: var(--secondary-foreground); }
 .button.secondary:hover { background: var(--button-secondary-hover); }
+.button.destructive { background: var(--code-destructive-bg); color: var(--destructive-text); }
+.button.destructive:hover { background: var(--code-destructive-ring); }
 .button:disabled { opacity: 0.5; cursor: default; pointer-events: none; }
 
 .button:focus-visible, .field:focus-visible, .select:focus-visible, .link-row:focus-visible, summary:focus-visible {
@@ -147,6 +149,15 @@ textarea.field { resize: vertical; min-height: 76px; max-height: 40vh; font: 13p
 .link-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .link-row .how { flex: none; color: var(--muted-foreground-on-card); font-size: 13px; }
 .link-row.unseen .name { color: var(--muted-foreground-on-card); }
+
+.theme { display: grid; gap: 8px; }
+.theme .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.theme form, .theme form label, .theme [role="alertdialog"] { display: grid; gap: 8px; }
+.theme form label { gap: 4px; font-weight: 500; }
+.theme .problem { color: var(--destructive-text); overflow-wrap: anywhere; }
+.theme summary { cursor: pointer; border-radius: var(--radius); color: var(--warning-text); }
+.theme ul { margin-top: 4px; padding-left: 20px; overflow-wrap: anywhere; }
+.button.icon[aria-pressed="true"] svg { fill: currentColor; }
 
 .quiet { color: var(--muted-foreground-on-card); }
 

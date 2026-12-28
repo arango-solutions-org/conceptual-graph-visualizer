@@ -489,6 +489,10 @@ def test_what_it_does_not_do() -> None:
     assert refusal(lambda: asked.get_ontology(other)).code == "UNKNOWN_SOURCE"
 
 
+def test_a_catalog_goes_by_the_name_its_iris_start_with() -> None:
+    assert read_catalog(CATALOG, REF.ontology_ref).ref.ontology_id == NS.rstrip("#/")
+
+
 def test_a_value_stays_inside_its_quotes() -> None:
     catalog = {**CATALOG, "sources": [dict(CATALOG["sources"][0])]}
     concepts = catalog["sources"][0]["concepts"]

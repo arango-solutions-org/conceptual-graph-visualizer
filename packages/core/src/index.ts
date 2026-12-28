@@ -11,4 +11,5 @@ export * from "./arena.js";
 export * from "./detail.js";
 export * from "./project.js";
 export * from "./service.js";
+export * from "./theme.js";
 export { init, initSync, isReady, coreVersion, readArenaColumns, type ArenaColumnBuffers, type WasmBytes } from "./wasm.js";

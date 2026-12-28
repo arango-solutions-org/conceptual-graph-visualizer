@@ -90,6 +90,37 @@ const arena = useGraphArena({
 
 Undoing a layout puts every node back where it was.
 
+## Themes
+
+A theme is a saved look for an ontology: colors, icons, shapes, sizes, labels and rules, by class and
+relationship. It has no layout, so it moves no nodes. `useThemes` lists the themes there are and says
+which is in use:
+
+```tsx
+// These two once, outside of the component.
+const provided: [Theme] = [{ themeVersion: "1.0", spec: { specVersion: "1.0", id: "plain", label: "Plain", ontologyRef: ontology.ref, styles: {} } }];
+const store = browserThemes(localStorage);
+
+const themes = useThemes({ ontology, provided, store });
+const spec = useMemo(
+  () => layerSpecs([base, themes.opened?.spec ?? {}], ontology),
+  [base, themes.opened, ontology],
+);
+```
+
+Wait for `themes.loading` before you
+open a graph, or it starts in one theme and changes to the default one.
+
+- `themes.choose`, `copy`, `rename`, `remove`, `setDefault` and `add` do what their names say. If one
+  does nothing, `themes.problem` says why. `add` takes the text of a file; the file is
+  `JSON.stringify(themes.current.theme)`.
+- `layerSpecs` puts the theme over what your page sets itself. For each setting of a class the later
+  layer wins, on the class or on one above it. The result is an ordinary display spec.
+- `themes.opened.setAside` lists what the ontology has no place for, such as the style of a class that
+  is gone. The rest is used, and the saved theme keeps all of it.
+- `browserThemes` keeps themes on the device. To share them in a team, give your own `ThemeStore`.
+- `theme` of the canvas, light or dark, wins over the color set that a theme names.
+
 ## The context menu
 
 `onContextMenu` hears a right-click, or a long press on a touch screen, and says whether it was on a

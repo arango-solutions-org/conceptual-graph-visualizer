@@ -1,0 +1,441 @@
+//! Themes, and the layers of a look (`CGV-FR-16`).
+//!
+//! A look is made of layers: what the host sets, what the ontology carries, the theme, and unsaved
+//! edits. `layer_specs` folds them into one display spec that draws the same picture, so that the
+//! resolver, the validator and every host go on with an ordinary spec. A saved theme is folded in
+//! the same way.
+
+use std::cmp::Ordering;
+use std::collections::BTreeSet;
+
+use serde::Serialize;
+use serde_json::{json, Map, Value};
+
+use crate::ontology::{Ontology, OntologyIndex};
+use crate::resolve::run_order;
+use crate::validate::{diag, join, validate_spec, Diagnostic};
+
+const THEME_VERSION: &str = "1.0";
+
+type Object = Map<String, Value>;
+
+// ---------------------------------------------------------------------------------------
+// Layers
+// ---------------------------------------------------------------------------------------
+
+/// One spec that looks as the layers do, the first of which lies at the bottom.
+///
+/// For each setting of a class the last layer that has it wins, on the class or on one above it. How
+/// specific the class is decides only within a layer. Rules run layer by layer, and one with the id
+/// of an earlier rule replaces it. Of anything else, the last layer that has it wins.
+pub fn layer_specs(layers: &[Value], ontology: &Ontology) -> Result<Value, String> {
+    let index = OntologyIndex::new(ontology);
+    let mut specs = layers.iter().enumerate().map(|(i, layer)| {
+        layer.as_object().ok_or_else(|| format!("layer {i} is not an object")).and_then(|spec| {
+            for path in ["/palette", "/palette/semantic", "/styles", "/styles/defaults", "/styles/relationships"] {
+                object_at(layer, path).map_err(|e| format!("layer {i}: {e}"))?;
+            }
+            for (iri, style) in object_at(layer, "/styles/classes")?.into_iter().flatten() {
+                style.as_object().ok_or_else(|| format!("layer {i}: the style of class \"{iri}\" is not an object"))?;
+            }
+            match layer.pointer("/styles/rules") {
+                None | Some(Value::Null | Value::Array(_)) => Ok(spec),
+                Some(_) => Err(format!("layer {i}: /styles/rules is not a list")),
+            }
+        })
+    });
+    let mut spec = specs.next().ok_or("there are no layers")??.clone();
+    for later in specs {
+        spec = fold(&spec, later?, &index);
+    }
+    Ok(Value::Object(spec))
+}
+
+fn object_at<'a>(value: &'a Value, path: &str) -> Result<Option<&'a Object>, String> {
+    match value.pointer(path) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Object(map)) => Ok(Some(map)),
+        Some(_) => Err(format!("{path} is not an object")),
+    }
+}
+
+fn part(of: &Object, name: &str) -> Object {
+    of.get(name).and_then(Value::as_object).cloned().unwrap_or_default()
+}
+
+fn fold(earlier: &Object, later: &Object, index: &OntologyIndex) -> Object {
+    let mut spec = earlier.clone();
+    let (under, over) = (part(earlier, "styles"), part(later, "styles"));
+    lay(&mut spec, later, &|name| name != "palette" && name != "styles", false);
+    let mut palette = part(earlier, "palette");
+    lay(&mut palette, &part(later, "palette"), &|_| true, true);
+    let mut styles = under.clone();
+    let put = |into: &mut Object, name: &str, value: Value, said: bool| {
+        if said {
+            into.insert(name.to_string(), value);
+        }
+    };
+    let said = |name: &str| under.contains_key(name) || over.contains_key(name);
+    for (name, each) in [("defaults", false), ("relationships", true)] {
+        let mut merged = part(&under, name);
+        lay(&mut merged, &part(&over, name), &|_| true, each);
+        put(&mut styles, name, merged.into(), said(name));
+    }
+    let classes = fold_classes(&part(&under, "classes"), &part(&over, "classes"), index);
+    put(&mut styles, "classes", classes.into(), said("classes"));
+    put(&mut styles, "rules", fold_rules(under.get("rules"), over.get("rules")), said("rules"));
+    let had = |name: &str| earlier.contains_key(name) || later.contains_key(name);
+    put(&mut spec, "palette", palette.into(), had("palette"));
+    put(&mut spec, "styles", styles.into(), had("styles"));
+    spec
+}
+
+/// Puts the settings of `from` over those of `into`. With `each`, two objects of one name are laid
+/// over each other, and do not replace each other.
+fn lay(into: &mut Object, from: &Object, which: &dyn Fn(&str) -> bool, each: bool) {
+    for (name, value) in from.iter().filter(|(name, value)| which(name) && !value.is_null()) {
+        match (into.get_mut(name), value) {
+            (Some(Value::Object(under)), Value::Object(over)) if each => lay(under, over, &|_| true, false),
+            _ => {
+                into.insert(name.clone(), value.clone());
+            }
+        }
+    }
+}
+
+/// Whether a class style has this setting, as `inherited_style` sees it.
+fn is_set(field: &str, value: &Value) -> bool {
+    !(value.is_null() || field == "icon" && value.as_str() == Some(""))
+}
+
+/// The setting that a class gets from the styles: its own, or that of the nearest class above.
+fn inherited<'a>(styles: &'a Object, chain: &[String], field: &str) -> Option<&'a Value> {
+    chain.iter().find_map(|iri| styles.get(iri)?.get(field).filter(|value| is_set(field, value)))
+}
+
+fn fold_classes(earlier: &Object, later: &Object, index: &OntologyIndex) -> Object {
+    let chain = |iri: &str| index.resolve_effective_class(&[iri]).chain;
+    let mut styles = Object::new();
+    let mut fields: BTreeSet<&str> = BTreeSet::new();
+    let settings = |style: &'_ Value| style.as_object().cloned().unwrap_or_default();
+    for (iri, style) in earlier {
+        // What a later layer sets on the class or above it wins over this.
+        let above = chain(iri);
+        let mut kept = settings(style);
+        kept.retain(|field, value| is_set(field, value) && inherited(later, &above, field).is_none());
+        styles.insert(iri.clone(), kept.into());
+    }
+    for (iri, style) in later {
+        let mut over = settings(style);
+        over.retain(|field, value| is_set(field, value));
+        match styles.get_mut(iri) {
+            Some(Value::Object(under)) => under.extend(over),
+            _ => {
+                styles.insert(iri.clone(), over.into());
+            }
+        }
+    }
+    for style in earlier.values().chain(later.values()).filter_map(Value::as_object) {
+        fields.extend(style.keys().map(String::as_str));
+    }
+
+    // Below a class with several parents, one parent's style from an earlier layer can be nearer than
+    // another's from a later one. Such a class is told outright what it gets.
+    if !earlier.is_empty() && !later.is_empty() {
+        for iri in below_several_parents(index) {
+            let above = chain(iri);
+            for field in &fields {
+                let wanted = inherited(later, &above, field).or_else(|| inherited(earlier, &above, field));
+                if inherited(&styles, &above, field) == wanted {
+                    continue;
+                }
+                if let (Some(value), Some(own)) =
+                    (wanted, styles.entry(iri).or_insert_with(|| json!({})).as_object_mut())
+                {
+                    own.insert((*field).to_string(), value.clone());
+                }
+            }
+        }
+    }
+    styles.retain(|_, style| style.as_object().is_some_and(|style| !style.is_empty()));
+    styles
+}
+
+/// The classes with several parents, themselves or somewhere above, each after those above it.
+fn below_several_parents<'a>(index: &OntologyIndex<'a>) -> Vec<&'a str> {
+    let mut all: Vec<&str> = index.ontology.classes.iter().map(|class| class.iri.as_str()).collect();
+    all.sort_by_key(|iri| (index.depth(iri), *iri));
+    all.dedup();
+    let mut found: BTreeSet<&str> = BTreeSet::new();
+    all.retain(|iri| {
+        let parents = index.parent_edges(iri);
+        let is = parents.len() > 1 || parents.iter().any(|edge| found.contains(edge.super_class.as_str()));
+        is && found.insert(iri)
+    });
+    all
+}
+
+fn fold_rules(earlier: Option<&Value>, later: Option<&Value>) -> Value {
+    fn key(rule: &Value) -> (f64, &str) {
+        let id = rule.get("id").and_then(Value::as_str).unwrap_or("");
+        (rule.get("priority").and_then(Value::as_f64).unwrap_or(crate::resolve::DEFAULT_PRIORITY), id)
+    }
+    let list = |rules: Option<&Value>| rules.and_then(Value::as_array).cloned().unwrap_or_default();
+    let (mut earlier, mut later) = (list(earlier), list(later));
+    let ids: BTreeSet<&str> = later.iter().filter_map(|rule| rule.get("id")?.as_str()).collect();
+    earlier.retain(|rule| !rule.get("id").and_then(Value::as_str).is_some_and(|id| ids.contains(id)));
+
+    let order = |a: &Value, b: &Value| run_order(key(a), key(b));
+    let last = earlier.iter().max_by(|a, b| order(a, b));
+    let first = later.iter().min_by(|a, b| order(a, b));
+    let in_turn = match (last, first) {
+        (Some(last), Some(first)) => order(last, first) != Ordering::Greater,
+        _ => true,
+    };
+    if in_turn {
+        earlier.append(&mut later);
+        return earlier.into();
+    }
+    // Their priorities would mix the layers, so number them in the order they run.
+    earlier.sort_by(order);
+    later.sort_by(order);
+    earlier.append(&mut later);
+    for (i, rule) in earlier.iter_mut().enumerate() {
+        if let Some(rule) = rule.as_object_mut() {
+            rule.insert("priority".into(), (i + 1).into());
+        }
+    }
+    earlier.into()
+}
+
+// ---------------------------------------------------------------------------------------
+// Opening a theme
+// ---------------------------------------------------------------------------------------
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedTheme {
+    /// What to draw with, or none if there are errors.
+    pub spec: Option<Value>,
+    /// Parts that this ontology has no place for. The rest is in `spec`, and the theme still has all.
+    pub set_aside: Vec<Diagnostic>,
+    pub errors: Vec<Diagnostic>,
+    pub warnings: Vec<Diagnostic>,
+}
+
+/// The validator's errors that come from the ontology and not from the spec itself.
+const MISFITS: [&str; 4] = ["UNKNOWN_CLASS", "UNKNOWN_PROPERTY", "DOMAIN_MISMATCH", "MISSING_NULL_POLICY"];
+/// The validator lists so many errors at a time. A theme with more misfits than these is for
+/// something else.
+const ROUNDS: usize = 5;
+
+/// Checks a theme against an ontology that need not be the version it was made for.
+pub fn open_theme(theme: &Value, ontology: &Ontology) -> OpenedTheme {
+    let mut opened = OpenedTheme { spec: None, set_aside: Vec::new(), errors: Vec::new(), warnings: Vec::new() };
+    let Some(parts) = theme.as_object() else {
+        opened.errors.push(diag(String::new(), "INVALID_ROOT", "A theme must be a JSON object.".into(), None));
+        return opened;
+    };
+    if theme.get("themeVersion").and_then(Value::as_str) != Some(THEME_VERSION) {
+        let message = if parts.contains_key("themeVersion") {
+            "This version of a theme cannot be read."
+        } else {
+            "This is not a theme. It does not say its \"themeVersion\"."
+        };
+        let suggestion = format!("Set \"themeVersion\": \"{THEME_VERSION}\".");
+        opened.errors.push(diag("/themeVersion".into(), "INVALID_VERSION", message.into(), Some(suggestion)));
+        return opened;
+    }
+    for name in parts.keys().filter(|name| !["themeVersion", "spec"].contains(&name.as_str())) {
+        let message = format!("\"{name}\" is not known to this version. Nothing in it acts on it.");
+        opened.warnings.push(diag(join("", name), "UNKNOWN_THEME_PART", message, None));
+    }
+
+    let mut spec = parts.get("spec").cloned().unwrap_or(Value::Null);
+    if spec.as_object_mut().and_then(|spec| spec.remove("layout")).is_some() {
+        let message = "A theme has no layout. Nodes keep their places.";
+        opened.set_aside.push(diag("/spec/layout".into(), "THEME_LAYOUT", message.into(), None));
+    }
+    let made_for = spec.pointer("/ontologyRef/ontology_id").and_then(Value::as_str);
+    if let Some(other) = made_for.filter(|id| *id != ontology.reference.ontology_id) {
+        let message = format!("This theme was made for the ontology \"{other}\".");
+        opened.warnings.push(diag("/spec/ontologyRef".into(), "OTHER_ONTOLOGY", message, None));
+    }
+
+    // The place that each remaining rule has in the theme.
+    let mut places: Vec<usize> =
+        (0..spec.pointer("/styles/rules").and_then(Value::as_array).map_or(0, Vec::len)).collect();
+    let mut result = validate_spec(&spec, Some(ontology));
+    for _ in 0..ROUNDS {
+        let mut rules: BTreeSet<usize> = BTreeSet::new();
+        let mut classes: BTreeSet<String> = BTreeSet::new();
+        for error in result.errors.iter().filter(|e| MISFITS.contains(&e.code.as_str())) {
+            let mut path = error.path.clone();
+            if let Some(rest) = error.path.strip_prefix("/styles/rules/") {
+                let (at, field) = rest.split_once('/').unwrap_or((rest, ""));
+                let Ok(at) = at.parse::<usize>() else { continue };
+                rules.insert(at);
+                path = format!("/styles/rules/{}/{field}", places[at]);
+            } else {
+                classes.insert(path.clone());
+            }
+            opened.set_aside.push(Diagnostic { path: format!("/spec{path}"), ..error.clone() });
+        }
+        if rules.is_empty() && classes.is_empty() {
+            break;
+        }
+        if let Some(Value::Object(styles)) = spec.pointer_mut("/styles/classes") {
+            styles.retain(|iri, _| !classes.contains(&join("/styles/classes", iri)));
+        }
+        if let Some(Value::Array(all)) = spec.pointer_mut("/styles/rules") {
+            let mut keep = (0..).map(|at| !rules.contains(&at));
+            all.retain(|_| keep.next() == Some(true));
+            let mut keep = (0..).map(|at| !rules.contains(&at));
+            places.retain(|_| keep.next() == Some(true));
+        }
+        result = validate_spec(&spec, Some(ontology));
+    }
+    opened.set_aside.sort();
+
+    let of_theme = |found: Vec<Diagnostic>| {
+        found.into_iter().map(|each| Diagnostic { path: format!("/spec{}", each.path), ..each })
+    };
+    opened.errors.extend(of_theme(result.errors));
+    opened.warnings.extend(of_theme(result.warnings));
+    opened.spec = opened.errors.is_empty().then_some(spec);
+    opened
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ontology(classes: &[&str], edges: &[(&str, &str)]) -> Ontology {
+        serde_json::from_value(json!({
+            "ref": { "ontology_id": "o" },
+            "classes": classes.iter().map(|iri| json!({ "iri": iri })).collect::<Vec<_>>(),
+            "subClassEdges": edges.iter().map(|(a, b)| json!({ "subClass": a, "superClass": b })).collect::<Vec<_>>(),
+        }))
+        .unwrap()
+    }
+
+    fn classes(styles: Value) -> Value {
+        json!({ "styles": { "classes": styles } })
+    }
+
+    #[test]
+    fn a_later_layer_wins_over_a_more_specific_class() {
+        let ontology = ontology(&["Account", "CustomerAccount"], &[("CustomerAccount", "Account")]);
+        let own = classes(json!({ "CustomerAccount": { "color": "#0000ff", "size": 9 } }));
+        let theme = classes(json!({ "Account": { "color": "#ff0000" } }));
+        let both = layer_specs(&[own.clone(), theme.clone()], &ontology).unwrap();
+        assert_eq!(both, classes(json!({ "Account": { "color": "#ff0000" }, "CustomerAccount": { "size": 9 } })));
+        let other_way = layer_specs(&[theme, own], &ontology).unwrap();
+        assert_eq!(other_way.pointer("/styles/classes/CustomerAccount/color"), Some(&json!("#0000ff")));
+        assert_eq!(other_way.pointer("/styles/classes/Account/color"), Some(&json!("#ff0000")));
+    }
+
+    #[test]
+    fn a_class_with_two_parents_gets_the_later_ones_style() {
+        let ontology = ontology(&["A", "B", "X", "Y"], &[("X", "A"), ("X", "B"), ("Y", "X")]);
+        let both =
+            layer_specs(&[classes(json!({ "A": { "size": 1 } })), classes(json!({ "B": { "size": 2 } }))], &ontology);
+        // Y has it from X.
+        assert_eq!(both.unwrap(), classes(json!({ "A": { "size": 1 }, "B": { "size": 2 }, "X": { "size": 2 } })));
+    }
+
+    /// Whatever the classes and the layers, each class ends up with the setting of the last layer
+    /// that has one for it.
+    #[test]
+    fn folding_keeps_the_picture() {
+        let mut state = 7u64;
+        let mut roll = |below: usize| {
+            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            (state >> 33) as usize % below
+        };
+        let names: Vec<String> = (0..9).map(|i| format!("C{i}")).collect();
+        let fields = ["color", "icon", "size", "labelAttribute"];
+        for round in 0..400 {
+            let mut edges = Vec::new();
+            for child in 1..names.len() {
+                for _ in 0..roll(4) {
+                    // Now and then upwards, which makes a cycle.
+                    let parent = if roll(20) == 0 { roll(names.len()) } else { roll(child) };
+                    edges.push((names[child].as_str(), names[parent].as_str()));
+                }
+            }
+            let has_cycle = edges.iter().any(|(a, b)| a <= b);
+            let ontology = ontology(&names.iter().map(String::as_str).collect::<Vec<_>>(), &edges);
+            let layers: Vec<Value> = (0..2 + roll(3))
+                .map(|layer| {
+                    let mut styles = Object::new();
+                    for name in &names {
+                        let mut style = Object::new();
+                        for field in fields {
+                            if roll(4) > 0 {
+                                continue;
+                            }
+                            let value = if roll(5) == 0 { String::new() } else { format!("{layer}{name}") };
+                            style.insert(field.to_string(), value.into());
+                        }
+                        styles.insert(name.clone(), style.into());
+                    }
+                    classes(styles.into())
+                })
+                .collect();
+            let folded = layer_specs(&layers, &ontology).unwrap();
+            let index = OntologyIndex::new(&ontology);
+            for name in &names {
+                let chain = index.resolve_effective_class(&[name]).chain;
+                for field in fields {
+                    let of = |spec: &Value| {
+                        inherited(&part(&part(spec.as_object().unwrap(), "styles"), "classes"), &chain, field).cloned()
+                    };
+                    let wanted = layers.iter().rev().find_map(of);
+                    // In a cycle, classes that are above each other cannot all be told apart.
+                    assert!(has_cycle || of(&folded) == wanted, "round {round}, {name}.{field}: {folded}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn rules_run_layer_by_layer_and_one_id_replaces_another() {
+        let ontology = ontology(&[], &[]);
+        let rules = |rules: Value| json!({ "styles": { "rules": rules } });
+        let ran = |spec: &Value| -> Vec<(String, Option<i64>)> {
+            let mut all = spec.pointer("/styles/rules").unwrap().as_array().unwrap().clone();
+            all.sort_by_key(|r| (r["priority"].as_i64().unwrap_or(10), r["id"].to_string()));
+            all.iter().map(|r| (r["id"].as_str().unwrap().into(), r["priority"].as_i64())).collect()
+        };
+        let mixed = layer_specs(
+            &[
+                rules(json!([{ "id": "b", "priority": 50 }, { "id": "a" }])),
+                rules(json!([{ "id": "c", "priority": 1 }])),
+            ],
+            &ontology,
+        );
+        assert_eq!(ran(&mixed.unwrap()), [("a".into(), Some(1)), ("b".into(), Some(2)), ("c".into(), Some(3))]);
+        let in_turn = layer_specs(&[rules(json!([{ "id": "a" }])), rules(json!([{ "id": "b" }]))], &ontology);
+        assert_eq!(ran(&in_turn.unwrap()), [("a".into(), None), ("b".into(), None)]);
+        let replaced = layer_specs(
+            &[rules(json!([{ "id": "a", "priority": 99 }])), rules(json!([{ "id": "a", "label": "new" }]))],
+            &ontology,
+        );
+        assert_eq!(replaced.unwrap(), rules(json!([{ "id": "a", "label": "new" }])));
+    }
+
+    #[test]
+    fn layers_that_are_no_specs_are_refused() {
+        let ontology = ontology(&[], &[]);
+        for (layers, why) in [
+            (vec![], "there are no layers"),
+            (vec![json!(1)], "layer 0 is not an object"),
+            (vec![json!({}), json!({ "styles": [] })], "layer 1: /styles is not an object"),
+            (vec![json!({}), classes(json!({ "A": 1 }))], "layer 1: the style of class \"A\" is not an object"),
+            (vec![json!({ "styles": { "rules": {} } })], "layer 0: /styles/rules is not a list"),
+        ] {
+            assert_eq!(layer_specs(&layers, &ontology).unwrap_err(), why);
+        }
+    }
+}

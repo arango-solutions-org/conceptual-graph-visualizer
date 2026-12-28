@@ -12,9 +12,11 @@ import {
   findRootClass,
   identityKeys,
   isSubclassOf,
+  layerSpecs,
   mintConceptualEdgeId,
   mintConceptualId,
   projectCdfEnvelope,
+  openTheme,
   projectSparqlResult,
   resolveColumns,
   resolveEffectiveClass,
@@ -73,6 +75,8 @@ const typed: Record<string, (input: Case["input"]) => unknown> = {
   fabricRelations: (i) => fabricRelations(i.ontology, i.catalog),
   projectSparqlResult: ({ ontology, result, ...options }) => projectSparqlResult(ontology, result, options),
   iconNames: () => iconNames(),
+  layerSpecs: (i) => layerSpecs(i.layers, i.ontology),
+  openTheme: (i) => openTheme(i.theme, i.ontology),
   treeColorsPalette: (i) => Object.fromEntries(computeTreeColorsPalette(i.ontology, i.theme)),
 };
 

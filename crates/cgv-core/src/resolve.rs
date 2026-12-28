@@ -587,6 +587,14 @@ fn caption(
     }
 }
 
+/// The priority of a rule that names none.
+pub(crate) const DEFAULT_PRIORITY: f64 = 10.0;
+
+/// Which of two rules runs first, by priority and id. A later one wins over it.
+pub(crate) fn run_order(a: (f64, &str), b: (f64, &str)) -> std::cmp::Ordering {
+    a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.1.cmp(b.1))
+}
+
 fn filled(text: &Option<String>) -> Option<&str> {
     text.as_deref().filter(|t| !t.is_empty())
 }
@@ -871,8 +879,7 @@ pub fn resolve_rows(
 
     let mut rules: Vec<&Rule> = spec.styles.rules.iter().flatten().collect();
     rules.sort_by(|a, b| {
-        let (pa, pb) = (a.priority.unwrap_or(10.0), b.priority.unwrap_or(10.0));
-        pa.partial_cmp(&pb).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.id.cmp(&b.id))
+        run_order((a.priority.unwrap_or(DEFAULT_PRIORITY), &a.id), (b.priority.unwrap_or(DEFAULT_PRIORITY), &b.id))
     });
     let node_rules: Vec<&Rule> = rules.iter().copied().filter(|r| r.scope == "node").collect();
     let edge_rules: Vec<&Rule> = rules.iter().copied().filter(|r| r.scope == "edge").collect();

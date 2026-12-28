@@ -1,0 +1,86 @@
+// Which theme the page uses, and what can be done with it: copy, rename, use it first, save it as a
+// file, open one, delete.
+
+import { Copy, Download, FolderOpen, Pencil, Star, Trash2 } from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
+
+import type { ThemeEntry, Themes } from "../src/index.js";
+import { IconButton, Select } from "./controls.js";
+
+function download(entry: ThemeEntry): void {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(entry.theme, null, 2) + "\n"], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${entry.name.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || "graph"}.theme.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+/** What is being done to the current theme and wants an answer first. */
+type Open = { task: "copy" | "rename"; label: string; description: string } | { task: "delete" } | null;
+
+export function ThemeCard({ themes }: { themes: Themes }) {
+  const { all, current, opened, defaultId, problem } = themes;
+  const [open, setOpen] = useState<Open>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const isFirst = (id: string) => id === (defaultId ?? all[0]!.id);
+  const described = current.theme.spec.description;
+  const setAside = opened?.setAside ?? [];
+
+  const naming = open?.task === "copy" || open?.task === "rename" ? open : null;
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    if (!naming) return;
+    const name = { label: naming.label.trim(), description: naming.description.trim() };
+    void (naming.task === "copy" ? themes.copy(name) : themes.rename(current.id, name)).then((done) => { if (done) setOpen(null); });
+  };
+  return (
+    <section className="card theme" aria-label="Theme">
+      <h2>Theme</h2>
+      <Select label="Theme" hideLabel value={current.id} options={all.map(({ id, name }) => [id, isFirst(id) ? `${name} (default)` : name] as const)}
+        onChange={(id) => { setOpen(null); themes.choose(id); }} />
+      {described && <p className="quiet">{described}</p>}
+      <div className="tools">
+        <IconButton small label="Copy theme" onClick={() => setOpen({ task: "copy", label: `Copy of ${current.name}`, description: described ?? "" })}><Copy /></IconButton>
+        <IconButton small label="Rename theme" disabled={current.provided} onClick={() => setOpen({ task: "rename", label: current.name, description: described ?? "" })}><Pencil /></IconButton>
+        <IconButton small label="Use as default" pressed={isFirst(current.id)} disabled={isFirst(current.id)} onClick={() => void themes.setDefault(current.id === all[0]!.id ? null : current.id)}><Star /></IconButton>
+        <IconButton small label="Export theme" onClick={() => download(current)}><Download /></IconButton>
+        <IconButton small label="Import theme" onClick={() => file.current?.click()}><FolderOpen /></IconButton>
+        <IconButton small label="Delete theme" disabled={current.provided} onClick={() => setOpen({ task: "delete" })}><Trash2 /></IconButton>
+        <input ref={file} type="file" accept=".json,application/json" hidden aria-label="Theme file" onChange={(event) => {
+          const chosen = event.target.files?.[0];
+          // So that the same file can be chosen again.
+          event.target.value = "";
+          setOpen(null);
+          if (chosen) void chosen.text().then(themes.add);
+        }} />
+      </div>
+      {naming && (
+        <form onSubmit={save} onKeyDown={(event) => { if (event.key === "Escape") setOpen(null); }}>
+          <label>Name<input className="field" type="text" autoFocus required maxLength={80} value={naming.label} onChange={(event) => setOpen({ ...naming, label: event.target.value })} /></label>
+          <label>Description<input className="field" type="text" maxLength={200} value={naming.description} onChange={(event) => setOpen({ ...naming, description: event.target.value })} /></label>
+          <div className="tools">
+            <button type="submit" className="button small secondary" disabled={!naming.label.trim()}>{naming.task === "copy" ? "Save copy" : "Rename"}</button>
+            <button type="button" className="button small" onClick={() => setOpen(null)}>Cancel</button>
+          </div>
+        </form>
+      )}
+      {open?.task === "delete" && !current.provided && (
+        <div role="alertdialog" aria-label="Delete theme" onKeyDown={(event) => { if (event.key === "Escape") setOpen(null); }}>
+          <p>Delete "{current.name}"? This cannot be undone.</p>
+          <div className="tools">
+            <button type="button" autoFocus className="button small destructive" onClick={() => { setOpen(null); void themes.remove(current.id); }}><Trash2 />Delete</button>
+            <button type="button" className="button small" onClick={() => setOpen(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {problem && <p className="problem" role="alert">{problem}</p>}
+      {setAside.length > 0 && (
+        <details>
+          <summary>{setAside.length === 1 ? "1 part does not fit" : `${setAside.length.toLocaleString("en-US")} parts do not fit`}</summary>
+          <ul>{setAside.map(({ path, code, message }) => <li key={path + code}>{message}</li>)}</ul>
+        </details>
+      )}
+    </section>
+  );
+}

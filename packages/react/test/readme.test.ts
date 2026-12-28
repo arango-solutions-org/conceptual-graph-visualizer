@@ -9,15 +9,17 @@ import ts from "typescript";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
 const IMPORTS = `
-import { useState, type ComponentProps } from "react";
+import { useMemo, useState, type ComponentProps } from "react";
+import { browserThemes, layerSpecs, type Theme } from "@cgv/core";
 import type { ContextMenuItem, DisplaySpec, GraphEdge, GraphNode, OntologyModel, ThemeMode, GraphView } from "@cgv/core";
-import { GraphCanvas, GraphContextMenu, GraphDetailPanel, GraphStatusBanner, useGraphArena } from "@cgv/react";
+import { GraphCanvas, GraphContextMenu, GraphDetailPanel, GraphStatusBanner, useGraphArena, useThemes } from "@cgv/react";
 import type { ArenaLayout, ContextRequest, GraphArena } from "@cgv/react";
 `;
 const SURROUNDINGS = `
 declare const wasm: ArrayBuffer | null;
 declare const ontology: OntologyModel;
 declare const spec: DisplaySpec;
+declare const base: DisplaySpec;
 declare const specs: Record<"risk" | "plain", DisplaySpec>;
 declare const theme: ThemeMode;
 declare const arena: GraphArena;
