@@ -38,19 +38,63 @@ fn normalise(value: &Value) -> Value {
     }
 }
 
-/// Whether a number may have lost digits when it was read. A whole number that 64 bits do not hold is
-/// kept as the nearest float, and so are its neighbours: as a key it would make all of them one.
-fn is_rounded(number: &Number) -> bool {
-    let whole = number.is_i64() || number.is_u64();
-    // 2^64, and -2^63: the first ones past what an integer holds.
-    !whole && number.as_f64().is_none_or(|f| f >= 18_446_744_073_709_551_616.0 || f <= -9_223_372_036_854_775_808.0)
+/// Whether this is a whole number, in digits only, that 64 bits do not hold. It would be read as the
+/// nearest float, and so would its neighbours.
+pub(crate) fn is_too_large(text: &str) -> bool {
+    let digits = text.strip_prefix(['-', '+']).unwrap_or(text);
+    let whole = !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
+    whole && text.parse::<i64>().is_err() && text.parse::<u64>().is_err()
 }
 
-/// Text form of a key value, or `None` when the value cannot identify anything.
-pub(crate) fn key_text(value: &Value) -> Option<String> {
-    match value {
-        Value::Number(number) if is_rounded(number) => None,
-        value => plain_text(value),
+/// The floats that whole numbers of an input became because 64 bits do not hold them. As keys they would
+/// make different entities one. Read from the input's text: a float that was one from the start, such as
+/// `1e25`, has lost nothing, and once both are read they are the same.
+#[derive(Debug)]
+pub struct Rounded(BTreeSet<u64>);
+
+impl Rounded {
+    /// Of an input without rows.
+    pub(crate) const NONE: &'static Self = &Self(BTreeSet::new());
+
+    pub fn of(json: &str) -> Self {
+        let bytes = json.as_bytes();
+        let mut found = BTreeSet::new();
+        let mut at = 0;
+        while at < bytes.len() {
+            let start = at;
+            match bytes[at] {
+                b'"' => {
+                    at += 1;
+                    while at < bytes.len() && bytes[at] != b'"' {
+                        at += if bytes[at] == b'\\' { 2 } else { 1 };
+                    }
+                    at += 1;
+                }
+                b'-' | b'0'..=b'9' => {
+                    while at < bytes.len() && matches!(bytes[at], b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9') {
+                        at += 1;
+                    }
+                    // Any shorter one fits.
+                    if at - start >= 19 && is_too_large(&json[start..at]) {
+                        found.extend(json[start..at].parse().map(f64::to_bits));
+                    }
+                }
+                _ => at += 1,
+            }
+        }
+        Self(found)
+    }
+
+    fn holds(&self, number: &Number) -> bool {
+        !self.0.is_empty() && number.is_f64() && number.as_f64().is_some_and(|f| self.0.contains(&f.to_bits()))
+    }
+
+    /// Text form of a key value, or `None` when the value cannot identify anything.
+    pub(crate) fn key_text(&self, value: &Value) -> Option<String> {
+        match value {
+            Value::Number(number) if self.holds(number) => None,
+            value => plain_text(value),
+        }
     }
 }
 
@@ -95,6 +139,7 @@ pub fn mint_conceptual_id(
     attributes: &Map<String, Value>,
     tenant_id: Option<&str>,
     ephemeral_seed: Option<&str>,
+    rounded: &Rounded,
 ) -> (String, &'static str) {
     let mut prefix = format!("urn:cgv:{}", encode_component(root_class));
     if let Some(t) = tenant_id.filter(|t| !t.is_empty()) {
@@ -107,7 +152,7 @@ pub fn mint_conceptual_id(
             .map(|key| {
                 attributes
                     .get(key)
-                    .and_then(key_text)
+                    .and_then(|value| rounded.key_text(value))
                     .map(|v| format!("{}={}", encode_component(key), encode_component(&v)))
             })
             .collect();
@@ -146,14 +191,28 @@ mod tests {
     /// The shared cases cannot hold these: a browser reads them as floats before the core does.
     #[test]
     fn a_key_is_exact_up_to_what_64_bits_hold() {
-        let text = |json: &str| key_text(&serde_json::from_str(json).unwrap());
+        let text = |json: &str| Rounded::of(json).key_text(&serde_json::from_str(json).unwrap());
         for exact in ["18446744073709551615", "-9223372036854775808", "9007199254740993"] {
             assert_eq!(text(exact).as_deref(), Some(exact));
         }
-        for rounded in ["18446744073709551616", "-9223372036854775809", "1e300"] {
+        for rounded in ["18446744073709551616", "-9223372036854775809", "10000000000000000000000000"] {
             assert_eq!(text(rounded), None, "{rounded}");
         }
-        assert_eq!(text("0.5").as_deref(), Some("0.5"));
+        // Not whole numbers that were rounded, but floats as they are.
+        for float in ["0.5", "1e+25", "1E300", "1.8446744073709552e19", "18446744073709551616.0"] {
+            assert!(text(float).is_some(), "{float}");
+        }
         assert_eq!(text("\"18446744073709551616\"").as_deref(), Some("18446744073709551616"));
+    }
+
+    #[test]
+    fn only_numbers_are_looked_at_and_any_text_can_be() {
+        let found = |json: &str| Rounded::of(json).0.len();
+        let large = "18446744073709551616";
+        assert_eq!(found(&format!(r#"{{"{large}": ["a \" {large}", "\\", "é{large}"]}}"#)), 0);
+        assert_eq!(found(&format!(r#"{{"a\\":{large},"b":[-{large},{large}]}}"#)), 2);
+        for broken in ["\"", "\"\\", "-", "\"é", "é-1", &format!("{large}é"), ""] {
+            assert!(found(broken) < 2);
+        }
     }
 }

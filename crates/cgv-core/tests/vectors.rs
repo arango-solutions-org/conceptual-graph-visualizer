@@ -5,10 +5,17 @@
 
 use std::{env, fs, path::PathBuf};
 
-use serde_json::{json, Value};
+use serde::Deserialize;
+use serde_json::{json, value::RawValue, Value};
 
 fn vectors_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/vectors")
+}
+
+/// A case's input as the file has it: read as a value, a large number would lose its digits here.
+#[derive(Deserialize)]
+struct Given {
+    input: Box<RawValue>,
 }
 
 /// Equality that treats `12` and `12.0` as the same number.
@@ -22,12 +29,13 @@ fn loosely_equal(a: &Value, b: &Value) -> bool {
 
 #[test]
 fn every_case_meets_its_expectations_and_matches_the_recording() {
-    let cases: Vec<Value> =
-        serde_json::from_str(&fs::read_to_string(vectors_dir().join("cases.json")).unwrap()).unwrap();
+    let file = fs::read_to_string(vectors_dir().join("cases.json")).unwrap();
+    let cases: Vec<Value> = serde_json::from_str(&file).unwrap();
+    let given: Vec<Given> = serde_json::from_str(&file).unwrap();
     let mut answers = Vec::new();
-    for case in &cases {
+    for (case, given) in cases.iter().zip(&given) {
         let name = case["name"].as_str().unwrap();
-        let raw = cgv_core::call(case["op"].as_str().unwrap(), &case["input"].to_string());
+        let raw = cgv_core::call(case["op"].as_str().unwrap(), given.input.get());
         let answer: Value = serde_json::from_str(&raw).unwrap();
         if let Some(expect) = case.get("expect").and_then(Value::as_object) {
             for (pointer, want) in expect {

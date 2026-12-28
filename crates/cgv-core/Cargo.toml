@@ -16,3 +16,5 @@ libm = "0.2"
 [dev-dependencies]
 # Reference implementation, used only by tests to check src/schema.rs.
 jsonschema = { version = "0.65", default-features = false }
+# raw_value: the shared cases go to the core as they are written.
+serde_json = { version = "1", features = ["raw_value"] }

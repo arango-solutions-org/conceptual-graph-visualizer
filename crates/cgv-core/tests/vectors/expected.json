@@ -268,8 +268,8 @@
     "name": "identity: a number too large to be read exactly is ephemeral, 3"
   },
   {
-    "answer": "{\"ok\":{\"id\":\"urn:cgv:Account:ephemeral=ff9e3460a5325042\",\"identityKind\":\"ephemeral\"}}",
-    "name": "identity: a number too large to be read exactly is ephemeral, 4"
+    "answer": "{\"ok\":{\"id\":\"urn:cgv:Account:accountNo=1e%2B25\",\"identityKind\":\"canonical\"}}",
+    "name": "identity: a large float has lost nothing"
   },
   {
     "answer": "{\"ok\":{\"id\":\"urn:cgv:Account:accountNo=18446744073709551617\",\"identityKind\":\"canonical\"}}",
@@ -934,6 +934,10 @@
   {
     "answer": "{\"ok\":{\"nodes\":[],\"edges\":[],\"meta\":{\"abstractionLevel\":\"instance\",\"refusal\":{\"code\":\"NO_GRAPH\",\"message\":\"This answer's rows do not identify the entities behind them.\"},\"seedless\":true},\"citations\":[],\"report\":{\"ambiguous\":[],\"masked\":[],\"physicalKeys\":[],\"rows\":2,\"skipped\":[],\"unbound\":[{\"class\":\"urn:arango-sparql:concept#Account\",\"keys\":[],\"rows\":2,\"variable\":\"a\"}],\"undeclaredJoins\":[],\"unidentified\":[],\"unreadClasses\":0,\"unreadEntities\":0}}}",
     "name": "fabric: a key too large to be read exactly does not make different entities one"
+  },
+  {
+    "answer": "{\"ok\":{\"nodes\":[{\"attributeState\":{\"urn:arango-sparql:concept#parentAccountId\":\"partial\",\"urn:arango-sparql:concept#region\":\"partial\"},\"attributes\":{\"urn:arango-sparql:concept#accountId\":\"18446744073709551617\",\"urn:arango-sparql:concept#accountName\":\"Aster Foods\"},\"class\":\"urn:arango-sparql:concept#Account\",\"id\":\"urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=18446744073709551617\",\"identityKind\":\"canonical\",\"label\":\"Aster Foods\",\"locator\":{\"classIri\":\"urn:arango-sparql:concept#Account\",\"keys\":{\"urn:arango-sparql:concept#accountId\":\"18446744073709551617\"}}}],\"edges\":[],\"meta\":{\"abstractionLevel\":\"instance\",\"seedless\":true},\"citations\":[],\"report\":{\"ambiguous\":[],\"masked\":[],\"physicalKeys\":[],\"rows\":1,\"skipped\":[],\"unbound\":[],\"undeclaredJoins\":[],\"unidentified\":[],\"unreadClasses\":0,\"unreadEntities\":0}}}",
+    "name": "fabric: a large key that the question states is exact"
   },
   {
     "answer": "{\"ok\":{\"nodes\":[{\"attributeState\":{\"urn:arango-sparql:concept#fullName\":\"partial\"},\"attributes\":{\"urn:arango-sparql:concept#accountId\":\"A-1\",\"urn:arango-sparql:concept#contactId\":\"P-1\"},\"class\":\"urn:arango-sparql:concept#Contact\",\"id\":\"urn:cgv:urn%3Aarango-sparql%3Aconcept%23Contact:urn%3Aarango-sparql%3Aconcept%23contactId=P-1\",\"identityKind\":\"canonical\",\"label\":\"P-1\",\"locator\":{\"classIri\":\"urn:arango-sparql:concept#Contact\",\"keys\":{\"urn:arango-sparql:concept#contactId\":\"P-1\"}}},{\"attributeState\":{\"urn:arango-sparql:concept#title\":\"partial\"},\"attributes\":{\"urn:arango-sparql:concept#accountId\":\"A-1\",\"urn:arango-sparql:concept#documentId\":\"D-1\"},\"class\":\"urn:arango-sparql:concept#Document\",\"id\":\"urn:cgv:urn%3Aarango-sparql%3Aconcept%23Document:urn%3Aarango-sparql%3Aconcept%23documentId=D-1\",\"identityKind\":\"canonical\",\"label\":\"D-1\",\"locator\":{\"classIri\":\"urn:arango-sparql:concept#Document\",\"keys\":{\"urn:arango-sparql:concept#documentId\":\"D-1\"}}}],\"edges\":[],\"meta\":{\"abstractionLevel\":\"instance\",\"seedless\":true},\"citations\":[],\"report\":{\"ambiguous\":[],\"masked\":[],\"physicalKeys\":[],\"rows\":1,\"skipped\":[],\"unbound\":[],\"undeclaredJoins\":[[\"urn:arango-sparql:concept#accountId\"]],\"unidentified\":[],\"unreadClasses\":0,\"unreadEntities\":0}}}",

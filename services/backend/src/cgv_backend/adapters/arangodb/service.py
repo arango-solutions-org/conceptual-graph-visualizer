@@ -25,6 +25,18 @@ _UNREAD = "E_SPARQL_PARSE"
 _AT = re.compile(r"\s*\(at char \d+\), \(line:(\d+), col:(\d+)\)")
 
 
+def _stored(value: Any) -> Any:
+    """A value as the database holds it. It keeps a number that 64 bits do not hold as a float, and
+    writes some of those in digits, which read as an integer look exact to the last one."""
+    if isinstance(value, dict):
+        return {key: _stored(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_stored(item) for item in value]
+    if isinstance(value, int) and not -(2**63) <= value < 2**64:
+        return float(value)
+    return value
+
+
 class SparqlService:
     """One database, through a client that already carries its session.
 
@@ -75,7 +87,8 @@ class SparqlService:
             body["ontology_ttl"] = self._turtle
         if params:
             body["params"] = dict(params)
-        return self._send("POST", "/execute", timeout_ms, body)
+        out = self._send("POST", "/execute", timeout_ms, body)
+        return out | {"bindings": _stored(out.get("bindings"))}
 
     @staticmethod
     def wrong(error: BackendError) -> BackendError:

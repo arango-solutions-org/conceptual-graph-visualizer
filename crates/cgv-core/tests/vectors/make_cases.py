@@ -285,9 +285,11 @@ mint("integer key", canonical("urn:cgv:Account:accountNo=42"),
      rootClass="Account", identityKeys=["accountNo"], attributes={"accountNo": 42})
 mint("whole-number float key equals the integer", canonical("urn:cgv:Account:accountNo=42"),
      rootClass="Account", identityKeys=["accountNo"], attributes={"accountNo": 42.0})
-for n, number in enumerate((2**64, 2**64 + 1, -(2**63) - 1, 1e300)):
+for n, number in enumerate((2**64, 2**64 + 1, -(2**63) - 1)):
     mint(f"a number too large to be read exactly is ephemeral, {n + 1}", {"/ok/identityKind": "ephemeral"},
          rootClass="Account", identityKeys=["accountNo"], attributes={"accountNo": number}, ephemeralSeed=f"row-{n}")
+mint("a large float has lost nothing", canonical("urn:cgv:Account:accountNo=1e%2B25"),
+     rootClass="Account", identityKeys=["accountNo"], attributes={"accountNo": 1e25})
 mint("the same number as text is exact", canonical("urn:cgv:Account:accountNo=18446744073709551617"),
      rootClass="Account", identityKeys=["accountNo"], attributes={"accountNo": str(2**64 + 1)})
 mint("boolean key", canonical("urn:cgv:Flag:on=true"),
@@ -1178,6 +1180,9 @@ fabric("a key too large to be read exactly does not make different entities one"
        {"/ok/nodes": [], "/ok/meta/refusal/code": "NO_GRAPH",
         "/ok/report/unbound": [{"variable": "a", "class": CONCEPT + "Account", "keys": [], "rows": 2}]},
        answered("?a a c:Account ; c:accountId ?k ; c:accountName ?n", [{"k": 2**64, "n": "Aster Foods"}, {"k": 2**64 + 1, "n": "Cedar Labs"}]))
+fabric("a large key that the question states is exact",
+       {"/ok/nodes/0/id": account_id("18446744073709551617"), "/ok/nodes/0/identityKind": "canonical", "/ok/nodes/1": None},
+       answered("?a a c:Account ; c:accountId 18446744073709551617 ; c:accountName ?n", [{"n": "Aster Foods"}]))
 fabric("two that only share the key of a third are not linked",
        {"/ok/edges": [], "/ok/nodes/1/id": document_id("D-1"), "/ok/report/undeclaredJoins": [[CONCEPT + "accountId"]]},
        answered("?p a c:Contact ; c:contactId ?c ; c:accountId ?k . ?d a c:Document ; c:documentId ?doc ; c:accountId ?k",
