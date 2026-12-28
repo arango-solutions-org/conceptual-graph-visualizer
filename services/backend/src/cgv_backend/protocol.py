@@ -105,6 +105,8 @@ IdentityKind = Literal["canonical", "ephemeral"]
 class ProvenanceInfo(BaseModel):
     source: str | None = None
     citations: list[dict[str, Any]] | None = None
+    # The places of its citations in the list that comes with the view.
+    cites: list[int] | None = None
 
 
 class EntityLocator(BaseModel):

@@ -4,7 +4,7 @@
  */
 
 import { type OntologyModel } from "./ontology.js";
-import { type GraphEdge, type GraphNode, type GraphViewMeta } from "./view.js";
+import { type GraphEdge, type GraphNode, type GraphView, type GraphViewMeta } from "./view.js";
 import { call } from "./wasm.js";
 
 /** How instances of a class are identified. Ask for these properties to get canonical ids. */
@@ -135,7 +135,10 @@ export interface FabricProjection {
   nodes: GraphNode[];
   edges: GraphEdge[];
   meta: GraphViewMeta;
-  /** One per source and query. A node's `provenance.source` names those that are its own. */
+  /**
+   * One per source and query. The `provenance.cites` of a node or edge are the places here of its own:
+   * what its source ran for the answers that it is in. `withCitations` puts them there.
+   */
   citations: Array<Record<string, unknown>>;
   report: FabricReport;
 }
@@ -148,6 +151,23 @@ export function projectCdfEnvelope(
 ): FabricProjection {
   const given = Array.isArray(envelope) ? { envelopes: envelope } : { envelope };
   return call("projectCdfEnvelope", { ...options, ontology, ...given });
+}
+
+/**
+ * The view with each element's citations in its `provenance.citations`, where `describeNode` and
+ * `describeEdge` read them. They come as places in one list, since many elements share a query; here
+ * they share the record.
+ */
+export function withCitations<V extends GraphView & { citations?: ReadonlyArray<Record<string, unknown>> }>(view: V): V {
+  const all = view.citations;
+  if (!all) return view;
+  const cite = <E extends GraphNode | GraphEdge>(element: E): E => {
+    if (!element.provenance?.cites) return element;
+    const { cites, citations = [], ...provenance } = element.provenance;
+    const own = cites.flatMap((place) => all[place] ?? []);
+    return { ...element, provenance: { ...provenance, citations: [...citations, ...own] } };
+  };
+  return { ...view, nodes: view.nodes.map(cite), edges: view.edges.map(cite) };
 }
 
 export interface WidenedQuery {

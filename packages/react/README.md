@@ -152,10 +152,12 @@ const element = edge ? edgesById.get(edge) : undefined;
 ```
 
 - `element` is the `GraphNode` or `GraphEdge` as you hold it. The canvas's own `graph.view` has ids
-  and labels only.
+  and labels only. The arena does not need `provenance`: leave it out of what you `apply`, or each
+  query goes in once for every element that cites it.
 - With `onSelectEdge`, a click within 6 pixels of an edge selects it. A node under the pointer comes first.
 - A property with no value reads "Not set", and one that was not fetched "Not loaded".
-- Sources come from `provenance.citations`. The fields read are `sourceId`, `kind`, `nativeQuery`,
+- Sources come from `provenance.citations`, which the views of `graphService` have if their source says
+  what it ran, as a data fabric does. The fields read are `sourceId`, `kind`, `nativeQuery`,
   `nativeLanguage`, `sparql`, `sourceObjects`, `rowCount`, `asOf`, `copyOf` and `withheld`, in camel
   or snake case. A query is headed "SQL" or "AQL" only if `nativeLanguage` says so.
 - Of a citation marked `withheld`, nothing but that is shown. Beside one, `source` and `copyOf` are

@@ -1,10 +1,11 @@
 /**
  * The graph endpoints of `services/backend`: its sources, their ontology, loading, expanding and queries.
- * Only calls and types; what comes back is a `GraphView`.
+ * Only calls and types; what comes back is a `GraphView`, with its citations on its nodes and edges.
  */
 
 import { type QueryLanguage } from "./actions.js";
 import { type OntologyModel, type OntologyRef } from "./ontology.js";
+import { withCitations } from "./project.js";
 import { type EntityLocator, type GraphView } from "./view.js";
 
 export interface SourceRef {
@@ -102,13 +103,14 @@ export function graphService(base: string, fetch: Fetch): GraphService {
       ? new GraphServiceError(code, message, answer.status)
       : new GraphServiceError("UNEXPECTED", "The graph service gave an answer that could not be read.", answer.status);
   };
+  const draw = async (path: string, body: unknown) => withCitations(await ask<GraphView>(path, body));
   const at = (sourceId: string) => `/${encodeURIComponent(sourceId)}`;
   return {
     sources: () => ask(""),
     ontology: (sourceId) => ask(`${at(sourceId)}/ontology`),
-    load: (sourceId, request = {}) => ask(`${at(sourceId)}/load`, request),
-    expand: (sourceId, request) => ask(`${at(sourceId)}/expand`, request),
-    query: (sourceId, request) => ask(`${at(sourceId)}/query`, request),
+    load: (sourceId, request = {}) => draw(`${at(sourceId)}/load`, request),
+    expand: (sourceId, request) => draw(`${at(sourceId)}/expand`, request),
+    query: (sourceId, request) => draw(`${at(sourceId)}/query`, request),
     translate: (sourceId, question, options = {}) => ask(`${at(sourceId)}/translate`, { question, ...options }),
   };
 }

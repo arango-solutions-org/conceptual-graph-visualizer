@@ -65,6 +65,9 @@ client.dispose();
   the whole graph in one of `radial`, `circular`, `grid`, `layeredDag` or `random` in one step.
 - `pinPositions`, `unpinNodes` and `collapseNeighborhood` change it too. `undo` and `redo` go
   through the last 100 changes. `rememberView` puts a choice of layout or style among them.
+- Leave `provenance` out of a delta if its citations are long, as those from `graphService` can be. A delta
+  goes in as JSON, so a query that 1,000 nodes share goes in 1,000 times. Nothing is drawn from it:
+  `describeNode` and `describeEdge` read the elements that you hold.
 - A delta that would take it past 50,000 nodes or 150,000 edges changes nothing, and the receipt
   says so in `refused`.
 - A page with a content security policy must also allow `blob:` in `worker-src`. Otherwise the arena
@@ -106,8 +109,12 @@ are attributes under `urn:cdf:fn#`, and a shortest path is a synthetic edge.
 
 An answer holds only the columns its question selects. An entity whose keys are among them is drawn;
 any other is left out, and `report.unbound` names the keys still to select and counts the rows. Failed, out-of-date and withheld
-sources are in `meta`, where `graphStatus` reads them. `citations` has what each source ran, and a node's
-`provenance.source` says which are its own.
+sources are in `meta`, where `graphStatus` reads them.
+
+`citations` has what each source ran. A node or edge has the places of its own in `provenance.cites`: what
+its source ran for the answers that it is in, not what was asked about others. `withCitations(view)` puts
+them in `provenance.citations`, where `describeNode` and `describeEdge` read them. Do so for each answer
+before you put several together. `graphService` has done it already.
 
 Several answers go in as an array and come out as one graph. `widenFabricQuery(ontology, sparql, catalog)`
 adds the keys that a question lacks before it is asked, and `fabricRelations(ontology, catalog)` lists the

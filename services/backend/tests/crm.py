@@ -127,6 +127,8 @@ class Fabric:
         # When each request said to stop, and whether such a request is refused.
         self.deadlines: list[str | None] = []
         self.takes_deadlines = True
+        # Whether its answers say what each source ran.
+        self.cites = False
         # What its answers say besides, such as when they were made.
         self.headers: dict[str, str] = {}
         # rdflib reads one query at a time.
@@ -177,7 +179,15 @@ class Fabric:
             "status": "grounded",
             "bindings": rows,
             "conceptual_sparql": sparql,
-            "citations": [],
+            "citations": [
+                {
+                    "source_id": source["sourceId"],
+                    "kind": source["sourceId"].partition(":")[0],
+                    "native_query": f"{source['sourceId']} for {sparql}",
+                }
+                for source in self.catalog["sources"]
+                if self.cites and any(f"<{one['iri']}>" in sparql for one in source["concepts"])
+            ],
             "catalog_version": {"generation": 1, "content_hash": self.catalog["contentHash"]},
         }
 
