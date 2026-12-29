@@ -38,6 +38,9 @@ BAD_TEMPLATE = "BAD_TEMPLATE"
 # Names in a template that are not whole are read against this. Without it rdflib takes the folder
 # that the service runs in.
 _BASE = "https://relative.invalid/"
+# What the inputs of a query that is written here are called in RDF: this, and their name.
+_INPUT = "urn:cgv:input#"
+_TOO_MUCH = "The saved query holds more than can be read here."
 
 
 def _said(error: TemplateError, template: QueryTemplate) -> str:
@@ -76,13 +79,15 @@ def _refusal(template: QueryTemplate) -> str | None:
 
 def read_template(turtle: str) -> TemplateReading:
     """One saved query, with what the library has against it."""
+    if len(turtle) > MAX_TEMPLATE_LENGTH:
+        return TemplateReading(problem=_TOO_MUCH)
     try:
         graph, template = _load(turtle)
         saved = _held(turtle, graph, template)
     except BackendError as error:
         return TemplateReading(problem=error.message)
     except ValidationError:
-        return TemplateReading(problem="The saved query holds more than can be read here.")
+        return TemplateReading(problem=_TOO_MUCH)
     return TemplateReading(template=saved, problem=_refusal(template))
 
 
@@ -127,7 +132,7 @@ def write_template(parts: SavedTemplate) -> TemplateReading:
     for each in parts.inputs:
         blank = BNode()
         graph.add((iri, SH.parameter, blank))
-        graph.add((blank, SH.path, URIRef(f"{parts.iri}#{each.name}")))
+        graph.add((blank, SH.path, URIRef(_INPUT + each.name)))
         if each.datatype:
             graph.add((blank, SH.datatype, URIRef(each.datatype)))
         if each.class_iri:

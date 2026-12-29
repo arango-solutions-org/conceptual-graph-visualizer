@@ -123,6 +123,21 @@ def test_one_that_cannot_be_read_does_not_take_the_others_with_it() -> None:
     long = write(**PLAIN | {"description": "short"}).json()["template"]["turtle"]
     texts = [each.get("problem") for each in read(long.replace("short", "x" * 3000), good).json()]
     assert texts == ["The saved query holds more than can be read here.", None]
+    texts = [each.get("problem") for each in read("", "#" * 50_000, good).json()]
+    assert texts == [
+        "A saved query is one query template.",
+        "The saved query holds more than can be read here.",
+        None,
+    ]
+
+
+def test_a_template_of_an_ontology_with_a_hash_in_its_names() -> None:
+    inputs = [{"name": "k", "classIri": "urn:K"}]
+    sparql = "SELECT ?a WHERE { ?a a $k }"
+    parts = PLAIN | {"iri": "https://e.org/o#mine", "sparql": sparql, "inputs": inputs}
+    turtle = write(**parts).json()["template"]["turtle"]
+    assert read(turtle).json()[0]["template"]["iri"] == "https://e.org/o#mine"
+    assert run(turtle, k="urn:B")[1].asked[0][2].count("<urn:B>") == 1
     assert run("no")[0].json()["code"] == "BAD_TEMPLATE"
 
 
@@ -142,7 +157,7 @@ def test_a_query_that_could_not_be_read_again_is_not_written() -> None:
 
 
 def test_what_does_not_fit_the_request() -> None:
-    for wrong in ({"iri": "no iri"}, {"iri": "urn:a#b"}, {"label": ""}, {"sparql": ""}):
+    for wrong in ({"iri": "no iri"}, {"label": ""}, {"sparql": ""}):
         assert write(**PLAIN | wrong).status_code == 422
     unpaired = client(MadeUp([REF])).post(
         "/api/v1/templates/write",

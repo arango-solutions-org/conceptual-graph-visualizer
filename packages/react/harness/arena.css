@@ -88,7 +88,8 @@ h1, h2, h3 { font-weight: 500; }
 .toolbar .rule { width: 1px; height: 20px; margin: 0 4px; background: var(--border); }
 
 .question {
-  flex: none; display: grid; gap: 12px; padding: 12px;
+  /* The graph keeps some room, and the buttons can be reached. */
+  flex: none; max-height: 55%; overflow-y: auto; display: grid; align-content: start; gap: 12px; padding: 12px;
   border-bottom: 1px solid var(--border);
 }
 .question form { display: grid; gap: 8px; }

@@ -39,6 +39,10 @@ describe("inputNames", () => {
 
   it("leaves out the variables of the query itself", () => {
     assert.deepEqual(inputNames("SELECT $a (COUNT($b) AS $n) WHERE { $a <urn:p> $b ; <urn:q> $c . ?c <urn:r> $d }"), ["d"]);
+    assert.deepEqual(inputNames("SELECT * WHERE { $s $p $o }"), [], "it writes all of its variables this way");
+    assert.deepEqual(inputNames("SELECT * WHERE { ?s ?p $o }"), ["o"]);
+    assert.deepEqual(inputNames("select ?a { ?a <urn:p> $b BIND(1 as $one) FILTER(?a > $one) { select $b (max(?x) as $c) { ?x ?y $z } } ?a <urn:q> $c }"), ["z"]);
+    assert.deepEqual(inputNames("SELECT ?a { ?a c:select $b ; c:as $d }"), ["b", "d"], "names that look like keywords");
   });
 
   it("does not look into text, names and comments", () => {

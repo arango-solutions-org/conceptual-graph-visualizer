@@ -352,7 +352,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
   const toggleAsking = () => {
     if (boxOpen) asking.cancel();
     // An empty box under a question had no answer to show. An example would look like one.
-    else if (asking.sparql.trim() === "" ? asking.words.trim() === "" : asking.sparql === given.current) {
+    else if (asking.saved === null && (asking.sparql.trim() === "" ? asking.words.trim() === "" : asking.sparql === given.current)) {
       const node = selected === null ? undefined : source.nodes.get(selected);
       given.current = source.questions!.example(node && (source.classes.has(node.id) ? node.id : node.class ?? node.classes?.[0]));
       asking.write({ sparql: given.current, answers: "" });

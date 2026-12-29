@@ -19,6 +19,8 @@ export interface QueryEntry extends SavedQuery {
 
 export interface SavedQueries {
   loading: boolean;
+  /** A save or a removal is on its way. Another is not taken until it ends. */
+  saving: boolean;
   /** By name. */
   all: QueryEntry[];
   /** Those that are kept and cannot be read, and why. They stay where they are. */
@@ -38,30 +40,29 @@ const NONE: Listed = { all: [], unreadable: [] };
 
 const byName = (a: QueryEntry, b: QueryEntry) => a.label.localeCompare(b.label);
 
+const messageOf = (thrown: unknown): string => (thrown instanceof Error ? thrown.message : String(thrown));
+
 export function useSavedQueries({ ontologyId, store, service }: SavedQueriesInput): SavedQueries {
   const [listed, setListed] = useState<Listed | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  /** Counts what is read from a store, so that an answer about another one is dropped. */
+  const [saving, setSaving] = useState(false);
+  /** What the page is about now. What comes back for another ontology or store is dropped. */
+  const about = useRef<object>({});
+  /** The newest reading of the store. One that a save has overtaken lacks what was saved. */
   const reading = useRef(0);
+  /** The change on its way, for whoever asks before the next render. */
+  const changing = useRef<object | null>(null);
 
-  const attempt = useCallback(async <T>(what: () => Promise<T>): Promise<T | null> => {
-    const mine = reading.current;
-    setProblem(null);
-    try {
-      const done = await what();
-      return reading.current === mine ? done : null;
-    } catch (thrown) {
-      if (reading.current === mine) setProblem(thrown instanceof Error ? thrown.message : String(thrown));
-      return null;
-    }
-  }, []);
+  const now = useRef(listed);
+  now.current = listed;
 
-  useEffect(() => {
-    reading.current += 1;
+  const read = useCallback(async () => {
+    const mine = ++reading.current;
     setListed(null);
-    void attempt(async () => {
+    try {
       const kept = service ? await store.list(ontologyId) : [];
       const found = kept.length > 0 ? await service!.readQueries(kept.map(({ turtle }) => turtle)) : [];
+      if (reading.current !== mine) return;
       const all: Listed = { all: [], unreadable: [] };
       kept.forEach(({ iri }, i) => {
         const { template, problem: why } = found[i] ?? {};
@@ -70,26 +71,59 @@ export function useSavedQueries({ ontologyId, store, service }: SavedQueriesInpu
         else all.unreadable.push({ iri, problem: why ?? "The saved query cannot be read." });
       });
       all.all.sort(byName);
-      return all;
-    }).then((all) => all && setListed(all));
-    return () => { reading.current += 1; };
-  }, [ontologyId, store, service, attempt]);
+      setListed(all);
+    } catch (thrown) {
+      if (reading.current === mine) setProblem(messageOf(thrown));
+    }
+  }, [ontologyId, store, service]);
 
-  const save = useCallback((parts: QueryParts) => attempt(async () => {
+  useEffect(() => {
+    about.current = {};
+    changing.current = null;
+    setSaving(false);
+    setProblem(null);
+    void read();
+    return () => {
+      about.current = {};
+      reading.current += 1;
+    };
+  }, [read]);
+
+  /** Makes one change to the store, then to the list, which is read again if it is not there. */
+  const change = useCallback(async <T>(write: () => Promise<T>, to: (listed: Listed, done: T) => Listed): Promise<T | null> => {
+    if (changing.current) return null;
+    const [mine, here] = [{}, about.current];
+    changing.current = mine;
+    setSaving(true);
+    setProblem(null);
+    try {
+      const done = await write();
+      if (about.current !== here) return null;
+      if (now.current) setListed(to(now.current, done));
+      else void read();
+      return done;
+    } catch (thrown) {
+      if (about.current === here) setProblem(messageOf(thrown));
+      return null;
+    } finally {
+      if (changing.current === mine) {
+        changing.current = null;
+        setSaving(false);
+      }
+    }
+  }, [read]);
+  const save = useCallback((parts: QueryParts) => change(async () => {
     const { template, problem: why } = await service!.writeQuery(parts);
     if (!template || (why !== undefined && template.inputs.length > 0)) throw new Error(why ?? "The query cannot be saved.");
     const entry: QueryEntry = { ...template, plain: why ?? null };
     await store.put(ontologyId, entry);
-    setListed((was) => ({ all: [...(was ?? NONE).all.filter(({ iri }) => iri !== entry.iri), entry].sort(byName), unreadable: (was ?? NONE).unreadable }));
     return entry;
-  }), [ontologyId, store, service, attempt]);
+  }, ({ all, unreadable }, entry) => ({ all: [...all.filter(({ iri }) => iri !== entry.iri), entry].sort(byName), unreadable })), [ontologyId, store, service, change]);
 
-  const remove = useCallback(async (iri: string) => (await attempt(async () => {
+  const remove = useCallback(async (iri: string) => (await change(async () => {
     await store.remove(ontologyId, iri);
-    const others = <T extends { iri: string }>(of: T[]) => of.filter((each) => each.iri !== iri);
-    setListed((was) => was && { all: others(was.all), unreadable: others(was.unreadable) });
     return true;
-  })) ?? false, [ontologyId, store, attempt]);
+  }, ({ all, unreadable }) => ({ all: all.filter((each) => each.iri !== iri), unreadable: unreadable.filter((each) => each.iri !== iri) }))) ?? false, [ontologyId, store, change]);
 
-  return { loading: listed === null && problem === null, ...(listed ?? NONE), problem, save, remove };
+  return { loading: listed === null && problem === null, saving, ...(listed ?? NONE), problem, save, remove };
 }

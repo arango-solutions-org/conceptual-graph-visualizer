@@ -81,14 +81,18 @@ function expanded({ seeds, propertyIris }) {
   return view([1, 2, 4], [transfer(1, 2), transfer(1, 4)], without);
 }
 const nestEgg = (kind) => ({ id: "s2", label: "Second egg", class: kind, attributes: { number: 77, name: "Second egg" }, locator: { classIri: kind, keys: { number: 77 } } });
+let unread = false;
 /** Saved queries, with JSON in the place of Turtle. */
 function reading(text) {
   if (!text.startsWith("{")) return { problem: "The saved query is not Turtle." };
   return { template: { ...JSON.parse(text), turtle: text }, ...(text.includes("MINUS") ? { problem: "MINUS is not allowed in a template." } : {}) };
 }
 const ANSWERS = {
-  "/api/v1/templates/write": (parts) => [200, reading(JSON.stringify(parts))],
-  "/api/v1/templates/read": ({ templates }) => [200, templates.map(reading)],
+  "/api/v1/templates/write": async (parts) => {
+    if (parts.label.includes("Slow")) await new Promise((resolve) => setTimeout(resolve, 1000));
+    return [200, reading(JSON.stringify(parts))];
+  },
+  "/api/v1/templates/read": ({ templates }) => (unread ? [503, { code: "FAILED", message: "The service is starting." }] : [200, templates.map(reading)]),
   "": () => (sources === 200 ? [200, [{ backendKind: "check", sourceId: "bank/1", displayName: "Bank", ontologyRef: { system: "external", ontology_id: "bank", version: "1" }, queryLanguages: ["sparql"], takesQuestions: true }]] : [sources, {}]),
   "/bank%2F1/ontology": () => [200, {
     ref: { system: "external", ontology_id: "bank", version: "1" }, subClassEdges: classes.some(([iri]) => iri === "Savings") ? [{ subClass: "Savings", superClass: "Account", confidence: 1 }] : [], classes: classes.map(([iri]) => ({ iri, label: iri, ...(iri === "Savings" ? { labelProperty: "name" } : {}) })),
@@ -1219,7 +1223,68 @@ for (const which of ["worker", "allowed"]) {
   await button("Delete query").click();
   await box.getByRole("alertdialog", { name: "Delete query" }).getByRole("button", { name: "Delete" }).click();
   check(await lists(["Saved queries", "Accounts (plain)", "By risk"]) && (await kept()).length === 3 && (await sparql.inputValue()) === "SELECT ?asked", "saved queries: one is deleted, and stays in the box");
-  check(errors.length === 0, `saved queries: no page errors ${errors.join("; ")}`);
+
+  // A service that takes its time, and a reader who does not wait.
+  await saved.selectOption({ label: "By risk" });
+  await button("Rename query").click();
+  await box.getByLabel("Name", { exact: true }).fill("Slow by risk");
+  await box.getByLabel("Name", { exact: true }).press("Enter");
+  await saved.selectOption({ label: "Accounts (plain)" });
+  await lists(["New query", "Accounts (plain)", "Slow by risk"]);
+  check((await saved.evaluate((list) => list.selectedOptions[0].textContent)) === "Slow by risk" && (await sparql.inputValue()).includes("$least"), "saved queries: another is not opened while one is being saved");
+  await button("Save as new").click();
+  await box.getByLabel("Name", { exact: true }).fill("Slow twice");
+  await box.getByLabel("Name", { exact: true }).press("Enter");
+  await box.getByLabel("Name", { exact: true }).press("Enter");
+  await page.waitForTimeout(2500);
+  check(await lists(["New query", "Accounts (plain)", "Slow by risk", "Slow twice"]), "saved queries: saving twice makes one query");
+
+  await sparql.fill("SELECT ?a WHERE { ?a <since> ?t FILTER(?t > $since) }");
+  await words.fill("Which accounts?");
+  await words.press("Enter");
+  await leave.waitFor();
+  await leave.getByRole("button", { name: "Cancel" }).click();
+  check((await sparql.inputValue()).includes("$since"), "saved queries: a question in words does not drop changes without asking");
+  await words.fill("Why?");
+  await words.press("Enter");
+  await leave.getByRole("button", { name: "Discard" }).click();
+  await said("This cannot be answered.");
+  check(await button("Save changes").isVisible(), "saved queries: a question without an answer leaves the saved query in the box");
+  const since = box.getByRole("group", { name: "Input since", exact: true });
+  await since.getByLabel("Type of since").selectOption({ label: "Date and time" });
+  await since.getByLabel("since", { exact: true }).fill("2024-01-01T10:30:00");
+  await button("Run query").click();
+  await page.waitForFunction(() => !document.querySelector(".question[aria-busy=true]"));
+  await page.waitForTimeout(300);
+  check(queries().at(-1).body.inputs?.since === "2024-01-01T10:30:00", `saved queries: a time on a whole minute has its seconds: ${JSON.stringify(queries().at(-1).body.inputs)}`);
+
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await button("Save as new").click();
+  await button("Save query").scrollIntoViewIfNeeded();
+  const [end, canvas] = [await button("Save query").boundingBox(), await page.locator(".canvas").boundingBox()];
+  check(end.y + end.height <= canvas.y && canvas.height > 60, `saved queries: on a low screen the box scrolls and the graph keeps some room: ${Math.round(end.y + end.height)}, ${Math.round(canvas.y)}, ${Math.round(canvas.height)}`);
+  await shot(page, "18-query-low");
+  await button("Cancel").click();
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await button("Save changes").click();
+  await page.waitForTimeout(1300);
+  await button("Close").click();
+  await page.evaluate(() => window.__cgvArena.select(window.__cgvArena.ids()[0]));
+  await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  check((await sparql.inputValue()).includes("$since") && (await button("Save changes").count()) === 0, "saved queries: opening the box again keeps the query in it");
+
+  unread = true;
+  await page.reload();
+  await openBox();
+  check(await said("The service is starting."), "saved queries: it is said if they cannot be read");
+  unread = false;
+  await button("Save").click();
+  await box.getByLabel("Name", { exact: true }).fill("Later");
+  await button("Save query").click();
+  check(await lists(["New query", "Accounts (plain)", "Later", "Slow by risk", "Slow twice"]), "saved queries: after that, a save brings the others back");
+  const faults = errors.filter((each) => !/status of (400|503)/.test(each));
+  check(faults.length === 0, `saved queries: no page errors ${faults.join("; ")}`);
   await page.close();
 }
 {

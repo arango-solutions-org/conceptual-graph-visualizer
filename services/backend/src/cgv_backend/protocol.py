@@ -287,10 +287,8 @@ class QueryRequest(BaseModel):
         return self
 
 
-_IRI = r'^[A-Za-z][A-Za-z0-9+.\-]*:[^\x00-\x20<>"{}|\\^`%s]+$'
-IRI = Annotated[str, Field(max_length=500, pattern=_IRI % "")]
-# Each input gets a name of its own with "#", so the query's own has none.
-TemplateIri = Annotated[str, Field(max_length=500, pattern=_IRI % "#")]
+_IRI = r'^[A-Za-z][A-Za-z0-9+.\-]*:[^\x00-\x20<>"{}|\\^`]+$'
+IRI = Annotated[str, Field(max_length=500, pattern=_IRI)]
 
 
 class TemplateInput(BaseModel):
@@ -308,7 +306,7 @@ class TemplateInput(BaseModel):
 class SavedTemplate(BaseModel):
     """A saved query: an ontology query template, and what it holds."""
 
-    iri: TemplateIri
+    iri: IRI
     label: str = Field(min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=2_000)
     sparql: str = Field(min_length=1, max_length=MAX_QUERY_LENGTH)
@@ -332,7 +330,8 @@ class TemplateReading(BaseModel):
 
 
 class ReadTemplatesRequest(BaseModel):
-    templates: list[TemplateText] = Field(max_length=MAX_TEMPLATES)
+    # One that is too long is a problem of its own, and not of the others.
+    templates: list[str] = Field(max_length=MAX_TEMPLATES)
 
     model_config = {"extra": "forbid"}
 

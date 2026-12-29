@@ -83,19 +83,27 @@ export function browserQueries(storage: TextStorage, prefix = "cgv-queries:"): Q
   };
 }
 
-/** Text in which a "$" or a "?" is no variable, then a variable, then where the pattern starts. */
-const TOKENS = /"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|<[^<>"{}|^`\\\s]*>|#.*|([?$])([\p{L}\p{N}_]+)|(\{)/gu;
+/**
+ * Text in which a "$" or a "?" is no variable; then a variable, and the `AS` before it; then where the names
+ * that a query selects begin, and where they end.
+ */
+const TOKENS = /"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|<[^<>"{}|^`\\\s]*>|#.*|((?<![\w:?$-])AS\s+)?([?$])([\p{L}\p{N}_]+)|(?<![\w:?$-])(SELECT)(?![\w:-])|(\{)/giu;
 
 /**
- * The names that a query asks for: each `$name` in its pattern. One that is also written `?name`, or that the
- * query selects, is a variable of the query itself, which SPARQL lets anyone write either way.
+ * The names that a query asks for: each `$name` in its pattern. SPARQL lets anyone write a variable either
+ * way, so one that is also written `?name`, or that the query selects or sets itself, is not asked for. Nor is any
+ * in a query that writes all of its variables with a "$".
  */
 export function inputNames(sparql: string): string[] {
   const [asked, own] = [new Set<string>(), new Set<string>()];
-  let inPattern = false;
-  for (const [, sign, name, brace] of sparql.matchAll(TOKENS)) {
-    if (brace) inPattern = true;
-    else if (name !== undefined) (sign === "$" && inPattern ? asked : own).add(name);
+  let [inSelect, asks] = [false, false];
+  for (const [, as, sign, name, select, brace] of sparql.matchAll(TOKENS)) {
+    if (select) inSelect = true;
+    else if (brace) inSelect = false;
+    else if (name !== undefined) {
+      asks ||= sign === "?";
+      (sign === "$" && !inSelect && !as ? asked : own).add(name);
+    }
   }
-  return [...asked].filter((name) => !own.has(name));
+  return asks ? [...asked].filter((name) => !own.has(name)) : [];
 }
