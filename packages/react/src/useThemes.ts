@@ -2,8 +2,8 @@
 // opened is the core's `openTheme`. Where themes are kept is the host's `ThemeStore`.
 
 import {
-  copyTheme, editRules, hasRules, isEmptyLayer, layerSpecs, nameTheme, openTheme, themeName, validateSpec, withoutTheme, withTheme,
-  type OntologyModel, type OpenedTheme, type SavedThemes, type SpecLayer, type StaticRuleSpec, type Theme, type ThemeDraft, type ThemeDrafts, type ThemeStore,
+  copyTheme, editRules, hasRules, isEmptyLayer, layerSpecs, nameTheme, openTheme, themeName, validateSpec, withoutQuery, withoutTheme, withQueriesOf, withQuery, withTheme,
+  type OntologyModel, type OpenedTheme, type SavedThemes, type SpecLayer, type StoredQuery, type Theme, type ThemeDraft, type ThemeDrafts, type ThemeStore,
 } from "@cgv/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -38,6 +38,16 @@ export interface ThemeName {
   description?: string;
 }
 
+/** The saved queries of a theme, for `useSavedQueries`. */
+export interface ThemeQueries {
+  all: StoredQuery[];
+  /**
+   * Save one in the theme, and take one out of it. They fail with the reason. Null for a theme that comes
+   * with the page or is no longer saved.
+   */
+  change: { put: (query: StoredQuery) => Promise<void>; remove: (iri: string) => Promise<void> } | null;
+}
+
 /** What the page looks like: a theme as it was at one time, and changes to it. JSON, for an undo history. */
 export interface Look {
   theme: string;
@@ -55,6 +65,8 @@ export interface Themes {
   current: ThemeEntry;
   /** The current theme as this ontology takes it. */
   opened: OpenedTheme | null;
+  /** Those of the current theme. They are no part of the look: a change to one is saved at once, and no undo takes it back. */
+  queries: ThemeQueries;
   /** Changes to the current theme that are not saved. An empty layer for none. */
   edits: SpecLayer;
   /** What to lay over your own spec with `layerSpecs`: the current theme, then the changes. */
@@ -98,8 +110,11 @@ const messageOf = (thrown: unknown): string => (thrown instanceof Error ? thrown
 const NONE: SpecLayer = {};
 
 /** The same for the same theme, whatever order a store gives its parts back in. */
-const textOf = (what: Theme | StaticRuleSpec[] | undefined): string => JSON.stringify(what ?? null, (_, part: unknown) =>
+const textOf = (what: unknown): string => JSON.stringify(what ?? null, (_, part: unknown) =>
   (typeof part === "object" && part !== null && !Array.isArray(part) ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1))) : part));
+
+/** The same for two forms of a theme that look the same. Their saved queries may differ. */
+const lookOf = (theme: Theme): string => textOf(withQueriesOf(theme, {}));
 
 /**
  * Changes to a theme as they are saved in it. A rule that was changed here has no label that the
@@ -109,7 +124,7 @@ function toSave(theme: Theme, edits: SpecLayer, ontology: OntologyModel): SpecLa
   const changed = edits.styles?.rules;
   if (!changed) return edits;
   const [all, used] = [theme.spec.styles.rules, openTheme(theme, ontology).spec?.styles.rules];
-  const labelIn = (rules: StaticRuleSpec[] | undefined, id: string) => rules?.find((rule) => rule.id === id)?.apply.labelAttribute;
+  const labelIn = (rules: Theme["spec"]["styles"]["rules"], id: string) => rules?.find((rule) => rule.id === id)?.apply.labelAttribute;
   const rules = changed.map((rule) => {
     const label = labelIn(all, rule.id);
     // On an edge it would not be set aside, and would show.
@@ -150,8 +165,8 @@ class Versions {
   number(theme: Theme): number {
     const all = this.of.get(theme.spec.id) ?? [];
     this.of.set(theme.spec.id, all);
-    const text = textOf(theme);
-    const at = all.findIndex((each) => each === theme || textOf(each) === text);
+    const text = lookOf(theme);
+    const at = all.findIndex((each) => each === theme || lookOf(each) === text);
     return at >= 0 ? at : all.push(theme) - 1;
   }
 
@@ -166,6 +181,16 @@ class Versions {
   /** A new name is no change of look, and undo does not take it back. */
   rename(id: string, name: ThemeName): void {
     this.of.set(id, (this.of.get(id) ?? []).map((theme) => nameTheme(theme, name)));
+  }
+
+  /** All forms of a theme have the queries that are saved in it now. A form that has them already stays the same object. */
+  follow(themes: readonly Theme[]): void {
+    for (const theme of themes) {
+      const all = this.of.get(theme.spec.id);
+      // An empty list and none are the same.
+      const queries = (of: Theme) => textOf(withQueriesOf(of, of).queries);
+      if (all) this.of.set(theme.spec.id, all.map((each) => (queries(each) === queries(theme) ? each : withQueriesOf(each, theme))));
+    }
   }
 
   clear(): void {
@@ -206,12 +231,15 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
     return [...provided.map((theme) => entry(theme, true)), ...own];
   }, [provided, saved]);
   // A rename changes what a version holds, and `listed` with it.
-  const inUse = useMemo(() => (chosen && versions.current.get(chosen)) ?? null, [chosen, listed]);
+  const inUse = useMemo(() => {
+    versions.current.follow(provided);
+    return (chosen && versions.current.get(chosen)) ?? null;
+  }, [chosen, listed, provided]);
   const [all, current, behind] = useMemo<[ThemeEntry[], ThemeEntry, boolean]>(() => {
     if (!inUse) return [listed, listed[0]!, false];
     const kept = listed.find((each) => each.id === inUse.spec.id);
     const here: ThemeEntry = { id: inUse.spec.id, name: themeName(inUse), provided: false, deleted: !kept, ...kept, theme: inUse };
-    return [kept ? listed : [...listed, here], here, kept !== undefined && textOf(kept.theme) !== textOf(inUse)];
+    return [kept ? listed : [...listed, here], here, kept !== undefined && lookOf(kept.theme) !== lookOf(inUse)];
   }, [listed, inUse]);
   const edits = chosen?.edits ?? NONE;
   const modified = behind || !isEmptyLayer(edits);
@@ -267,6 +295,8 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
         setProblem(messageOf(thrown));
       }
       if (failure) setProblem(failure);
+      // A draft may be on an earlier form of its theme.
+      versions.current.follow(themes.themes);
       begun.current = latest.current;
       savedNow.current = themes;
       setRead({ about, store, themes, failed: failure !== null });
@@ -337,21 +367,23 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
   /**
    * Makes a change to the store, and then the same one to what is known of it. One at a time.
    * `write` says what the change is, or throws if it was not made. `use` is what to go on with: null for
-   * the look as it is, and nothing for the same theme as it is saved now.
+   * the look as it is, and nothing for the same theme as it is saved now. `say` hears why it was not made,
+   * or null.
    */
-  const change = useCallback((write: () => Promise<{ to: (themes: SavedThemes) => SavedThemes; use?: { theme: Theme; edits?: SpecLayer } | null }>): Promise<boolean> => {
+  const change = useCallback((write: () => Promise<{ to: (themes: SavedThemes) => SavedThemes; use?: { theme: Theme; edits?: SpecLayer } | null }>, say: (problem: string | null) => void = setProblem): Promise<boolean> => {
     const isWanted = () => now.current.about === about && now.current.store === store;
     /** The theme in use as `themes` have it, and as it is drawn. */
     const both = (themes: SavedThemes) => {
       const at = latest.current;
       const [mine, drawn] = [at && themes.themes.find(({ spec }) => spec.id === at.theme), at && versions.current.get(at)];
-      return at && mine && drawn ? { mine, edits: at.edits, differ: textOf(mine) !== textOf(drawn) } : null;
+      return at && mine && drawn ? { mine, edits: at.edits, differ: lookOf(mine) !== lookOf(drawn) } : null;
     };
     const next = queue.current.then(async () => {
       // One that an undo went back to stays. One that was as it was saved follows what is saved.
       const stays = both(savedNow.current)?.differ === true;
       const told = (themes: SavedThemes) => {
         savedNow.current = themes;
+        versions.current.follow(themes.themes);
         setRead((was) => was && { ...was, themes });
         const now = both(themes);
         return now?.differ && !stays ? { theme: now.mine, edits: now.edits } : null;
@@ -362,14 +394,14 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
           const same = told(to(savedNow.current));
           const then = next === undefined ? same : next;
           if (then) use(then.theme, then.edits);
-          setProblem(null);
+          say(null);
         }
         return true;
       } catch (thrown) {
         if (isWanted()) {
           const same = thrown instanceof ChangedElsewhere && told(thrown.themes);
           if (same) use(same.theme, same.edits);
-          setProblem(messageOf(thrown));
+          say(messageOf(thrown));
         }
         return false;
       }
@@ -387,12 +419,14 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
   const folded = useCallback((theme: Theme): Theme => (isEmptyLayer(edits) ? theme : { ...theme, spec: layerSpecs([theme.spec, toSave(theme, edits, ontology)], ontology) }), [edits, ontology]);
   const whole = useCallback(() => folded(current.theme), [folded, current.theme]);
   const copy = useCallback((name: ThemeName) => change(async () => {
-    const theme = copyTheme(whole(), name);
+    // A query may have been saved in it since this was asked for.
+    const kept = savedNow.current.themes.find(({ spec }) => spec.id === current.id);
+    const theme = copyTheme(kept ? withQueriesOf(whole(), kept) : whole(), name);
     check(theme, name.label);
     await store.put(about, theme);
     // A change that was made in the meantime is not in it, and stays where it is.
     return { to: (themes) => withTheme(themes, theme), use: latest.current === chosen ? { theme } : null };
-  }), [chosen, whole, check, change, store, about]);
+  }), [chosen, whole, current.id, check, change, store, about]);
 
   const isOwn = useCallback((id: string) => saved?.themes.some((theme) => theme.spec.id === id) === true, [saved]);
   /** One of the saved themes as the store has it now: someone else may have saved it since. */
@@ -405,11 +439,11 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
   const save = useCallback(async () => isOwn(current.id) && change(async () => {
     const { there, theme: kept } = await fresh(current.id);
     const known = saved!.themes.find((each) => each.spec.id === current.id)!;
-    if (behind && textOf(kept) !== textOf(known)) {
+    if (behind && lookOf(kept) !== lookOf(known)) {
       throw new ChangedElsewhere("This theme was changed elsewhere. Save again to replace that, or save this as a new one.", there);
     }
     // The changes go on top of what someone else has saved since.
-    const base = behind ? current.theme : kept;
+    const base = behind ? withQueriesOf(current.theme, kept) : kept;
     const theme = folded(base);
     check(theme, themeName(theme));
     await store.put(about, theme);
@@ -419,7 +453,7 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
     if (!at || at.theme !== chosen?.theme || at.version !== chosen.version) return { to, use: null };
     // A change that was made in the meantime is not in it, and lies on top of it from here on. One that
     // was taken back is in it: then the look stays on the theme without it, and differs from the saved one.
-    const drawn = ({ spec }: Theme) => textOf({ ...theme, spec: layerSpecs([spec, at.edits], ontology) });
+    const drawn = ({ spec }: Theme) => lookOf({ ...theme, spec: layerSpecs([spec, at.edits], ontology) });
     return { to, use: { theme: drawn(theme) === drawn(base) ? theme : base, edits: at.edits } };
   }), [isOwn, current, saved, behind, chosen, fresh, folded, check, change, store, about, ontology]);
   const rename = useCallback(async (id: string, name: ThemeName) => isOwn(id) && change(async () => {
@@ -430,6 +464,24 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
     versions.current.rename(id, name);
     return { to: () => withTheme(there, theme) };
   }), [isOwn, fresh, check, change, store, about]);
+  const { id: currentId } = current;
+  const canChange = isOwn(currentId);
+  const queries = useMemo<ThemeQueries>(() => {
+    const put = async (to: (theme: Theme) => Theme) => {
+      let why: string | null = null;
+      const done = await change(async () => {
+        const { there, theme: kept } = await fresh(currentId);
+        const theme = to(kept);
+        await store.put(about, theme);
+        return { to: () => withTheme(there, theme) };
+      }, (problem) => { why = problem; });
+      if (!done) throw new Error(why ?? "The theme was not saved.");
+    };
+    return {
+      all: opened?.queries ?? [],
+      change: canChange ? { put: (query) => put((theme) => withQuery(theme, query)), remove: (iri) => put((theme) => withoutQuery(theme, iri)) } : null,
+    };
+  }, [opened, currentId, canChange, fresh, change, store, about]);
   const remove = useCallback(async (id: string) => isOwn(id) && change(async () => {
     await store.remove(about, id);
     // It may be there under the id that a theme of the page has, too, and the default means that one.
@@ -470,7 +522,7 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
   // The first look has a version too, or an undo could not go back to it.
   const shown = useMemo<Look>(() => chosen ?? { theme: current.id, version: versions.current.number(current.theme), edits: NONE }, [chosen, current]);
   return {
-    loading, all, current, opened, edits, layers, modified, look: shown, defaultId: saved?.defaultId ?? null, problem,
+    loading, all, current, opened, queries, edits, layers, modified, look: shown, defaultId: saved?.defaultId ?? null, problem,
     choose, edit, discard, recall, save, copy, whole, rename, remove, setDefault, add,
   };
 }

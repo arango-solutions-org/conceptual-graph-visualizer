@@ -36,6 +36,7 @@ export function ThemeCard({ themes }: { themes: Themes }) {
   const fixed = current.provided || current.deleted;
   const described = current.theme.spec.description;
   const setAside = opened?.setAside ?? [];
+  const count = themes.queries.all.length;
 
   const naming = open?.task === "copy" || open?.task === "rename" ? open : null;
   const askName = (then?: () => void) => setOpen({ id: current.id, task: "copy", label: `Copy of ${current.name}`, description: described ?? "", ...(then ? { then } : {}) });
@@ -114,7 +115,7 @@ export function ThemeCard({ themes }: { themes: Themes }) {
       )}
       {open?.task === "delete" && !fixed && (
         <div role="alertdialog" aria-label="Delete theme" onKeyDown={(event) => { if (event.key === "Escape") setOpen(null); }}>
-          <p>Delete "{current.name}"? This cannot be undone.</p>
+          <p>Delete "{current.name}"{count > 0 && ` and its ${count === 1 ? "saved query" : `${count.toLocaleString("en-US")} saved queries`}`}? This cannot be undone.</p>
           <div className="tools">
             <button type="button" autoFocus className="button small destructive" onClick={() => { setOpen(null); void themes.remove(current.id); }}><Trash2 />Delete</button>
             <button type="button" className="button small" onClick={() => setOpen(null)}>Cancel</button>

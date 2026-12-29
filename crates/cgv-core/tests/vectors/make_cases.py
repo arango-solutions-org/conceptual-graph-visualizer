@@ -1662,9 +1662,16 @@ opened("parts that do not fit are set aside, by their place in the theme", {
     "/ok/spec/styles/classes/Closed~1Account": None, "/ok/spec/styles/classes/Account/icon": "user",
     "/ok/setAside/0/path": "/spec/layout", "/ok/setAside/1/path": "/spec/styles/classes/Closed~1Account",
     "/ok/setAside/2/path": "/spec/styles/rules/0/class", "/ok/setAside/3/path": "/spec/styles/rules/2/when/property", "/ok/setAside/4": None}, OLD)
+KEPT = [{"iri": "urn:q:1", "turtle": "<urn:q:1> a <urn:T> ."}, {"iri": "urn:q:2", "turtle": "anything"}]
+opened("its saved queries, without those that are none", {
+    "/ok/errors": [], "/ok/queries": KEPT, "/ok/setAside/0/path": "/queries/1", "/ok/setAside/1/path": "/queries/3", "/ok/setAside/2/path": "/queries/4",
+    "/ok/setAside/0/code": "THEME_QUERY", "/ok/setAside/3": None, "/ok/warnings": []},
+    {**THEME, "queries": [KEPT[0], {"iri": "urn:q:3"}, KEPT[1], "text", {"iri": "urn:q:1", "turtle": "again"}]})
+opened("saved queries that are not a list", {"/ok/errors": [], "/ok/queries": None, "/ok/setAside/0/path": "/queries", "/ok/setAside/1": None}, {**THEME, "queries": {}})
+opened("one that cannot be used has no queries either", {"/ok/spec": None, "/ok/queries": None}, {**THEME, "queries": KEPT, "spec": {}})
 opened("one for another ontology, with a part of a later version", {
     "/ok/errors": [], "/ok/warnings/0/code": "UNKNOWN_THEME_PART", "/ok/warnings/1/code": "OTHER_ONTOLOGY"},
-    {**THEME, "queries": [], "spec": {**THEME["spec"], "ontologyRef": {"system": "external", "ontology_id": "bank", "version": "1"}}})
+    {**THEME, "actions": [], "spec": {**THEME["spec"], "ontologyRef": {"system": "external", "ontology_id": "bank", "version": "1"}}})
 opened("an empty border is no error, and nothing to warn of", {"/ok/errors": [], "/ok/warnings": [], "/ok/spec/styles/classes/Account/borderColor": ""},
        {**THEME, "spec": {**THEME["spec"], "styles": {"classes": {"Account": {"color": "#ff0000", "icon": "user", "borderColor": ""}}}}})
 opened("one with an error has no spec", {"/ok/spec": None, "/ok/errors/0/path": "/spec/styles/classes/Account/size"},
