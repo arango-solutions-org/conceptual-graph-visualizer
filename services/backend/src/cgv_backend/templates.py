@@ -1,0 +1,161 @@
+"""Saved queries, as ontology query templates (`CGV-FR-13`).
+
+A saved query is one `tq:QueryTemplate` in Turtle, so that it can move into an ontology as it is.
+What a template may hold, and how values get into it, is decided by the library
+`ontology-query-templates`. This only writes and reads them, and says what the library says.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+
+from ontology_query_templates import (
+    TQ,
+    Plan,
+    PlanNode,
+    QueryTemplate,
+    TemplateCatalog,
+    TemplateError,
+    check_template,
+    compile_plan,
+    load_templates,
+)
+from pydantic import ValidationError
+from rdflib import BNode, Graph, Literal, URIRef
+from rdflib.namespace import RDF, RDFS, SH, SKOS, XSD
+
+from cgv_backend.errors import BackendError
+from cgv_backend.protocol import (
+    MAX_TEMPLATE_LENGTH,
+    InputValue,
+    SavedTemplate,
+    TemplateInput,
+    TemplateReading,
+)
+
+BAD_TEMPLATE = "BAD_TEMPLATE"
+# Names in a template that are not whole are read against this. Without it rdflib takes the folder
+# that the service runs in.
+_BASE = "https://relative.invalid/"
+
+
+def _said(error: TemplateError, template: QueryTemplate) -> str:
+    """What the library says, without the names that a reader never sees."""
+    text = str(error)
+    for name in (str(template.iri), template.local_name):
+        text = text.replace(f"{name}: ", "").replace(f"{name}.", "")
+    text = text.replace(str(XSD), "").replace("sh:select", "the query")
+    # The name of an input stays as its author wrote it.
+    if not any(text.startswith(f"{each.name} ") for each in template.parameters):
+        text = text[:1].upper() + text[1:]
+    return text.rstrip(".") + "."
+
+
+def _load(turtle: str) -> tuple[Graph, QueryTemplate]:
+    try:
+        graph = Graph().parse(data=turtle, format="turtle", publicID=_BASE)
+    except Exception as error:  # rdflib raises many kinds for a text that is not Turtle
+        raise BackendError(BAD_TEMPLATE, "The saved query is not Turtle.") from error
+    try:
+        found = load_templates(graph).templates
+    except TemplateError as error:
+        raise BackendError(BAD_TEMPLATE, "The saved query is not a query template.") from error
+    if len(found) != 1:
+        raise BackendError(BAD_TEMPLATE, "A saved query is one query template.")
+    return graph, found[0]
+
+
+def _refusal(template: QueryTemplate) -> str | None:
+    try:
+        check_template(template)
+    except TemplateError as error:
+        return _said(error, template)
+    return None
+
+
+def read_template(turtle: str) -> TemplateReading:
+    """One saved query, with what the library has against it."""
+    try:
+        graph, template = _load(turtle)
+        saved = _held(turtle, graph, template)
+    except BackendError as error:
+        return TemplateReading(problem=error.message)
+    except ValidationError:
+        return TemplateReading(problem="The saved query holds more than can be read here.")
+    return TemplateReading(template=saved, problem=_refusal(template))
+
+
+def _held(turtle: str, graph: Graph, template: QueryTemplate) -> SavedTemplate:
+
+    def place(name: str) -> int:
+        # The library reads the inputs in no order, so they go as the query has them.
+        found = re.search(rf"\${re.escape(name)}\b", template.select)
+        return found.start() if found else len(template.select)
+
+    label = graph.value(template.iri, RDFS.label)
+    return SavedTemplate(
+        iri=str(template.iri),
+        label=str(label or template.description or template.local_name),
+        description=template.description or None,
+        sparql=template.sparql,
+        inputs=[
+            TemplateInput(
+                name=each.name,
+                datatype=each.datatype and str(each.datatype),
+                classIri=each.class_iri and str(each.class_iri),
+                optional=each.optional,
+            )
+            for each in sorted(template.parameters, key=lambda each: (place(each.name), each.name))
+        ],
+        examples=sorted(template.examples),
+        turtle=turtle,
+    )
+
+
+def write_template(parts: SavedTemplate) -> TemplateReading:
+    """The Turtle of a query, and what the library has against it."""
+    graph, iri = Graph(), URIRef(parts.iri)
+    graph.bind("tq", TQ)
+    graph.add((iri, RDF.type, TQ.QueryTemplate))
+    graph.add((iri, RDFS.label, Literal(parts.label)))
+    graph.add((iri, SH.select, Literal(parts.sparql)))
+    if parts.description:
+        graph.add((iri, SH.description, Literal(parts.description)))
+    for example in parts.examples:
+        graph.add((iri, SKOS.example, Literal(example)))
+    for each in parts.inputs:
+        blank = BNode()
+        graph.add((iri, SH.parameter, blank))
+        graph.add((blank, SH.path, URIRef(f"{parts.iri}#{each.name}")))
+        if each.datatype:
+            graph.add((blank, SH.datatype, URIRef(each.datatype)))
+        if each.class_iri:
+            graph.add((blank, SH["class"], URIRef(each.class_iri)))
+        if each.optional:
+            graph.add((blank, SH.optional, Literal(True)))
+    try:
+        turtle = graph.serialize(format="turtle")
+        turtle.encode()
+    except ValueError as error:  # half of a surrogate pair, which JSON can hold
+        raise BackendError(BAD_TEMPLATE, "The query holds text that is not Unicode.") from error
+    if len(turtle) > MAX_TEMPLATE_LENGTH:
+        raise BackendError(BAD_TEMPLATE, "The query is too long to be saved.")
+    reading = read_template(turtle)
+    written = reading.template
+    if written is None or (written.sparql, written.label) != (parts.sparql, parts.label):
+        raise BackendError(BAD_TEMPLATE, "The query cannot be saved as it is written.")
+    return reading
+
+
+def fill_template(turtle: str, inputs: Mapping[str, InputValue]) -> str:
+    """The query to run. One without inputs runs as it is, also if the library refuses it: whether
+    it can be answered is then for the source to say."""
+    _, template = _load(turtle)
+    if not template.parameters and not inputs:
+        return template.sparql
+    try:
+        plan = Plan(PlanNode(use=str(template.iri), inputs=dict(inputs)))
+        return str(compile_plan(plan, TemplateCatalog((template,))).sparql)
+    except TemplateError as error:
+        raise BackendError("BAD_INPUT", _said(error, template)) from error

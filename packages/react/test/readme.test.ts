@@ -10,9 +10,9 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 
 const IMPORTS = `
 import { useMemo, useState, type ComponentProps } from "react";
-import { browserDrafts, browserThemes, layerSpecs, type Theme } from "@cgv/core";
+import { browserDrafts, browserQueries, browserThemes, freshId, layerSpecs, type GraphService, type QueryInput, type Theme } from "@cgv/core";
 import type { ContextMenuItem, DisplaySpec, GraphEdge, GraphNode, OntologyModel, ThemeMode, GraphView } from "@cgv/core";
-import { GraphCanvas, GraphContextMenu, GraphDetailPanel, GraphLegend, GraphStatusBanner, useGraphArena, useThemes } from "@cgv/react";
+import { GraphCanvas, GraphContextMenu, GraphDetailPanel, GraphLegend, GraphStatusBanner, useGraphArena, useSavedQueries, useThemes } from "@cgv/react";
 import type { ArenaLayout, ContextRequest, GraphArena, Themes } from "@cgv/react";
 `;
 const SURROUNDINGS = `
@@ -24,6 +24,9 @@ declare const Workspace: (props: { spec: DisplaySpec }) => null;
 declare const specs: Record<"risk" | "plain", DisplaySpec>;
 declare const theme: ThemeMode;
 declare const arena: GraphArena;
+declare const service: GraphService;
+declare const sparql: string;
+declare const inputs: QueryInput[];
 declare const themes: Themes;
 declare const setSelected: (ids: ReadonlySet<string>) => void;
 declare const actions: ComponentProps<typeof GraphContextMenu>["actions"];

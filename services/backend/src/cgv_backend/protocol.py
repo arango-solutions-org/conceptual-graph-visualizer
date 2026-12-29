@@ -7,7 +7,7 @@ are allowed in this module or anywhere outside `cgv_backend/adapters/arangodb/`.
 
 from __future__ import annotations
 
-from typing import Any, Literal, Protocol, runtime_checkable
+from typing import Annotated, Any, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -252,11 +252,22 @@ MAX_QUERY_LENGTH = 20_000
 MAX_QUESTION_LENGTH = 2_000
 
 
+# A saved query in Turtle also holds its description and inputs, and escapes.
+MAX_TEMPLATE_LENGTH = 2 * MAX_QUERY_LENGTH
+MAX_TEMPLATES = 100
+
+InputValue = Annotated[str, Field(max_length=MAX_QUESTION_LENGTH)] | bool | int | float
+TemplateText = Annotated[str, Field(min_length=1, max_length=MAX_TEMPLATE_LENGTH)]
+
+
 class QueryRequest(BaseModel):
-    """A query as a caller wrote it. Its answer is drawn."""
+    """A query as a caller wrote it, or a saved one with the values of its inputs. Its answer is
+    drawn."""
 
     language: QueryLanguage = "sparql"
-    query: str = Field(min_length=1, max_length=MAX_QUERY_LENGTH)
+    query: str | None = Field(default=None, min_length=1, max_length=MAX_QUERY_LENGTH)
+    template: TemplateText | None = None
+    inputs: dict[str, InputValue] = Field(default_factory=dict, max_length=50)
     limit: int = Field(default=200, ge=1, le=PERFORMANCE_BUDGETS["admission_refusal_nodes"])
     timeout_ms: int = Field(
         default=PERFORMANCE_BUDGETS["default_query_timeout_ms"],
@@ -266,6 +277,64 @@ class QueryRequest(BaseModel):
     )
 
     model_config = {"populate_by_name": True, "extra": "forbid"}
+
+    @model_validator(mode="after")
+    def _is_one_query(self) -> QueryRequest:
+        if (self.query is None) == (self.template is None):
+            raise ValueError("give either query or template")
+        if self.inputs and self.template is None:
+            raise ValueError("only a template has inputs")
+        return self
+
+
+_IRI = r'^[A-Za-z][A-Za-z0-9+.\-]*:[^\x00-\x20<>"{}|\\^`%s]+$'
+IRI = Annotated[str, Field(max_length=500, pattern=_IRI % "")]
+# Each input gets a name of its own with "#", so the query's own has none.
+TemplateIri = Annotated[str, Field(max_length=500, pattern=_IRI % "#")]
+
+
+class TemplateInput(BaseModel):
+    """What a saved query asks for before it runs: `$name` in its text."""
+
+    name: str = Field(max_length=100, pattern=r"^\w+$")
+    # One of these: a value of a datatype, or an instance of a class by its IRI.
+    datatype: IRI | None = None
+    class_iri: IRI | None = Field(default=None, alias="classIri")
+    optional: bool = False
+
+    model_config = {"populate_by_name": True, "extra": "forbid"}
+
+
+class SavedTemplate(BaseModel):
+    """A saved query: an ontology query template, and what it holds."""
+
+    iri: TemplateIri
+    label: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=2_000)
+    sparql: str = Field(min_length=1, max_length=MAX_QUERY_LENGTH)
+    inputs: list[TemplateInput] = Field(default_factory=list, max_length=50)
+    # Questions in words that it answers.
+    examples: list[Annotated[str, Field(max_length=MAX_QUESTION_LENGTH)]] = Field(
+        default_factory=list, max_length=20
+    )
+    # The form to keep. What a caller gives here is not read: it is written from the rest.
+    turtle: str | None = None
+
+    model_config = {"populate_by_name": True, "extra": "forbid"}
+
+
+class TemplateReading(BaseModel):
+    """A saved query as it was read. With a `problem` and a template, the library refuses it as a
+    template: without inputs it can still run. With no template it cannot be read."""
+
+    template: SavedTemplate | None = None
+    problem: str | None = None
+
+
+class ReadTemplatesRequest(BaseModel):
+    templates: list[TemplateText] = Field(max_length=MAX_TEMPLATES)
+
+    model_config = {"extra": "forbid"}
 
 
 class TranslateRequest(BaseModel):

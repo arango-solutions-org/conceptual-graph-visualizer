@@ -134,21 +134,21 @@ source = { editable = "." }
 dependencies = [
     { name = "cgv-core-rs" },
     { name = "fastapi" },
+    { name = "ontology-query-templates" },
     { name = "pydantic" },
+    { name = "rdflib" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.optional-dependencies]
 arangodb = [
     { name = "httpx" },
-    { name = "rdflib" },
 ]
 dev = [
     { name = "arango-sparql-py" },
     { name = "httpx" },
     { name = "mypy" },
     { name = "pytest" },
-    { name = "rdflib" },
     { name = "ruff" },
 ]
 fabric = [
@@ -164,9 +164,10 @@ requires-dist = [
     { name = "httpx", marker = "extra == 'arangodb'", specifier = ">=0.27.0" },
     { name = "httpx", marker = "extra == 'fabric'", specifier = ">=0.27.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13.0" },
+    { name = "ontology-query-templates", specifier = ">=0.2.6,<0.3" },
     { name = "pydantic", specifier = ">=2.9.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3.0" },
-    { name = "rdflib", marker = "extra == 'arangodb'", specifier = ">=7.0" },
+    { name = "rdflib", specifier = ">=7.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32.0" },
 ]
@@ -650,6 +651,19 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d0/6f/43edf3be2748d0e40974a5ee046a8bb4c9961a4bdd3e7d5c6dcbf32d1af6/mypy_extensions-1.2.0.tar.gz", hash = "sha256:c6e275a07f1c2fc096b62940452d0eaa3f3af7de45d704787866240a7c6d5a51", size = 6566, upload-time = "2026-11-03T16:26:33.692Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b5/99/7b1adac7e97ce7bbda34792dc6e9b2f5cc5cffd1875883f78a818b2a2687/mypy_extensions-1.2.0-py3-none-any.whl", hash = "sha256:993e7a20aa5671eb41a7132cf555af30062da99729601601b9a8382b11cae768", size = 5114, upload-time = "2026-11-03T16:26:32.731Z" },
+]
+
+[[package]]
+name = "ontology-query-templates"
+version = "0.2.6"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pyparsing" },
+    { name = "rdflib" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/4d/40/8e9ef849eb86e0ae4a65ce4d752d9a9f874dffa755231a292d7481f51953/ontology_query_templates-0.2.6.tar.gz", hash = "sha256:69449a2e6feab428b3ac3ad1d9d91c93253652f493a7722eff95df563ac183a5", size = 69646, upload-time = "2026-12-28T20:44:02.967Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/59/ec/a19f8f58bb1133484b2ababcbb539982faf992de9a6febe1f683a5e8389b/ontology_query_templates-0.2.6-py3-none-any.whl", hash = "sha256:c08075676aca844e1cd3273aaf9d968b9b20149fbeba1a33ddefe1d53b3f377a", size = 45432, upload-time = "2026-12-28T20:44:01.67Z" },
 ]
 
 [[package]]

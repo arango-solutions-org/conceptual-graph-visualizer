@@ -79,8 +79,8 @@ Phases 1, 2, and 4 of the roadmap below, and most of Phase 3, followed from
 **Open:**
 
 - Per-leg streaming and the four lenses (`CGV-FR-8`).
-- All of Phase 5 (`CGV-FR-10`), and the rest of Phase 6 (`CGV-FR-13` to
-  `CGV-FR-15`, and what they add to themes).
+- All of Phase 5 (`CGV-FR-10`), and the rest of Phase 6 (`CGV-FR-14`,
+  `CGV-FR-15`, and what saved queries, actions and rules add to themes).
 
 ## 3. Roadmap
 
@@ -95,7 +95,7 @@ not the build order.
 | 3 | `project_cdf_envelope` and `CdfFederationAdapter`: dashed `synthetic: true` edges for CDF value-based `joinKeys` / `manifest.links`, mapping of `cdf:pageRank`, `cdf:component`, and `cdf:shortestPath`, progressive per-leg delta streaming, and the four standard lenses. **Projector and adapter done; streaming and lenses open.** | Old Phase 6, pulled forward. |
 | 4 | `@cgv/react` object-centric workspace: `<GraphContextMenu/>`, `<GraphDetailPanel/>` with SQL/AQL citations, `<GraphStatusBanner/>`, edge picking, drag-to-pin sync, `"arango"` theme. **Done.** | Old Phase 2, plus the federation chrome. |
 | 5 | Standalone BYOC container. **Not started.** | Old Phase 3. The stock theme lifter of old Phase 5 is dropped (§7). |
-| 6 | Themes and what they hold: icons, the editable legend, saved SPARQL queries, and contextual actions and rules attached to the ontology. **Icons, themes of styles, and editing of class and relationship styles done; the rest open. Built before Phase 5.** | New. |
+| 6 | Themes and what they hold: icons, the editable legend, saved SPARQL queries, and contextual actions and rules attached to the ontology. **Icons, themes of styles, the editable legend and saved queries done; the rest open. Built before Phase 5.** | New. |
 | — | `(binding → effect)` execution, expression grammar, client analytics, `describe` verbalization. Schema slots stay in spec 1.0. Execution stays unscheduled. | Old Phase 8. |
 
 Phase 6 is built in this order: icons; then themes that hold styles only, with
@@ -443,9 +443,23 @@ Queries name classes and properties, never collections, so a saved query is
 not tied to one source. It works on each source that maps the terms it uses,
 with the same datatypes, and that supports its SPARQL. AQL is not accepted.
 
-**Open.** Not started. The HTTP API runs a query's text only (`QueryRequest`).
-It needs a request that carries a template with the values of its inputs, since
-a template may be kept in the browser and the library runs in the backend.
+**Done, but not yet in themes.** What is there:
+
+- **Service.** `POST /api/v1/templates/write` and `/read` turn a query into a
+  template in Turtle and back. `/query` takes the template with the values of its
+  inputs. The service keeps no query.
+- **Inputs.** Each `$name` in the pattern of a query is an input, unless the
+  query selects it or also writes it `?name`. The reader gives its datatype, and
+  can make it optional. The name is `rdfs:label`, which the library does not
+  read, and inputs are listed in the order of the query.
+- **Store.** The `QueryStore` interface, and `browserQueries`, which keeps the
+  Turtle in the browser by the id of the ontology. `useSavedQueries` in
+  `@cgv/react` lists, saves and deletes.
+- **Page.** The Ask box on the demo page saves, finds, runs, changes, renames and
+  deletes them.
+
+Still open: queries as a part of a theme (`CGV-FR-16`), and choosing an instance
+for an input with a class, which the page can only take as an IRI.
 
 ### CGV-FR-14 — Phase 6 contextual actions attached to the ontology
 

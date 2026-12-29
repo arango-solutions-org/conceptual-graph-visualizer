@@ -1,12 +1,14 @@
 // Where someone asks the source: in SPARQL, and in words if it takes them. A question in words
-// becomes SPARQL that can be read and changed. The answer takes the place of the graph.
+// becomes SPARQL that can be read and changed. A query can be saved with a name, and one that has
+// inputs asks for their values. The answer takes the place of the graph.
 
-import type { RefusalInfo, ThemeMode } from "@cgv/core";
-import { Play, Sparkles, TriangleAlert, X } from "lucide-react";
+import { freshId, inputNames, type QueryInput, type QueryParts, type RefusalInfo, type ThemeMode } from "@cgv/core";
+import { Pencil, Play, Save, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
-import { GraphStatusBanner } from "../src/index.js";
-import type { Questions } from "./source.js";
+import { GraphStatusBanner, type QueryEntry, type SavedQueries } from "../src/index.js";
+import { IconButton, Select } from "./controls.js";
+import type { Questions, Runnable } from "./source.js";
 
 /** What to say of a query, if there is anything. */
 export interface Remark {
@@ -23,10 +25,39 @@ interface Text {
   sparql: string;
   /** The question that the SPARQL answers: none for an example, and null if the reader wrote or changed it. */
   answers: string | null;
+  /** The question that the query began as, also once it has been changed. It is saved with the query. */
+  question: string;
+  /** The saved query that this is, if it is one. */
+  saved: QueryEntry | null;
+  /** What the reader said of the inputs, by name. */
+  kinds: Record<string, Omit<QueryInput, "name">>;
+  values: Record<string, string>;
 }
+
+const EMPTY: Text = { words: "", sparql: "", answers: "", question: "", saved: null, kinds: {}, values: {} };
+
+const XSD = "http://www.w3.org/2001/XMLSchema#";
+const KINDS = [["string", "Text"], ["decimal", "Number"], ["integer", "Whole number"], ["date", "Date"], ["dateTime", "Date and time"], ["boolean", "Yes or no"]] as const;
+
+/** The inputs of a query as it is written now. */
+const inputsOf = ({ sparql, kinds }: Pick<Text, "sparql" | "kinds">): QueryInput[] =>
+  inputNames(sparql).map((name) => ({ name, ...(kinds[name] ?? { datatype: `${XSD}string` }) }));
+
+const partsOf = (text: Text): Pick<QueryParts, "sparql" | "inputs" | "examples"> =>
+  ({ sparql: text.sparql, inputs: inputsOf(text), examples: text.question ? [text.question] : [] });
+
+const same = (a: QueryInput[], b: QueryInput[]) => {
+  const said = (inputs: QueryInput[]) => JSON.stringify(inputs.map(({ name, datatype = "", classIri = "", optional = false }) => [name, datatype, classIri, optional]).sort());
+  return said(a) === said(b);
+};
 
 export interface Asking extends Text {
   write: (text: Partial<Text>) => void;
+  inputs: QueryInput[];
+  /** It differs from the saved query that it is. */
+  modified: boolean;
+  /** Takes a saved query into the box, or starts a new one with null. */
+  open: (query: QueryEntry | null) => void;
   busy: "words" | "sparql" | null;
   said: Remark;
   run: () => void;
@@ -36,28 +67,29 @@ export interface Asking extends Text {
 }
 
 /** What is being asked. It outlives the box, which can be closed. */
-export function useAsking<T extends Remark>(questions: Questions | undefined, find: (sparql: string) => Promise<T>, show: (found: T) => Promise<void>): Asking {
-  const [text, setText] = useState<Text>({ words: "", sparql: "", answers: "" });
+export function useAsking<T extends Remark>(questions: Questions | undefined, find: (query: Runnable) => Promise<T>, show: (found: T) => Promise<void>): Asking {
+  const [text, setText] = useState<Text>(EMPTY);
   const [busy, setBusy] = useState<Asking["busy"]>(null);
   const [said, setSaid] = useState<Remark>({});
   const latest = useRef(0);
+  const inputs = inputsOf(text);
 
-  const attempt = async (how: "words" | "sparql", translated: () => Promise<{ query: string; unmatched?: string[] }>) => {
+  const attempt = async (how: "words" | "sparql", made: () => Promise<{ query: Runnable; sparql?: string; unmatched?: string[] }>) => {
     if (busy) return;
     const mine = ++latest.current;
     const current = () => latest.current === mine;
     setBusy(how);
     setSaid({});
     // An example, or the query of another question, would look like the answer to this one.
-    if (how === "words") setText((was) => (was.answers === null || was.answers === was.words.trim() ? was : { ...was, sparql: "" }));
+    if (how === "words") setText((was) => ({ ...was, saved: null, ...(was.answers === null || was.answers === was.words.trim() ? {} : { sparql: "", question: "" }) }));
     let missing: string | undefined;
     try {
-      const { query: sparql, unmatched = [] } = await translated();
+      const { query, sparql, unmatched = [] } = await made();
       if (!current()) return;
-      if (how === "words") setText((was) => ({ ...was, sparql, answers: was.words.trim() }));
+      if (sparql !== undefined) setText((was) => ({ ...was, sparql, answers: was.words.trim(), question: was.words.trim() }));
       missing = unmatched.length > 0 ? `The query does not use ${list.format(unmatched.map((word) => `"${word}"`))}.` : undefined;
       if (missing) setSaid({ missing });
-      const found = await find(sparql);
+      const found = await find(query);
       if (!current()) return;
       if (!found.problem) await show(found);
       // The source may not know what it left out.
@@ -69,13 +101,33 @@ export function useAsking<T extends Remark>(questions: Questions | undefined, fi
       if (current()) setBusy(null);
     }
   };
+  /** A query with inputs goes as a template, which the service fills. */
+  const filled = async (): Promise<{ query: Runnable }> => {
+    if (inputs.length === 0) return { query: { query: text.sparql } };
+    const { template, problem } = await questions!.service.writeQuery({ iri: "urn:cgv:query:asked", label: "Asked", ...partsOf(text) });
+    if (!template || problem !== undefined) throw new Error(problem ?? "The query cannot be read.");
+    return { query: { template: template.turtle, inputs: Object.fromEntries(inputs.flatMap(({ name }) => (text.values[name] ? [[name, text.values[name]]] : []))) } };
+  };
+  const { saved } = text;
   return {
     ...text,
+    inputs,
+    modified: saved !== null && (saved.sparql !== text.sparql || (saved.examples[0] ?? "") !== text.question || !same(saved.inputs, inputs)),
     write: (part) => setText((was) => ({ ...was, ...part })),
+    open: (query) => {
+      const question = query?.examples[0] ?? "";
+      setSaid({});
+      setText(query
+        ? { words: question, sparql: query.sparql, answers: question || null, question, saved: query, kinds: Object.fromEntries(query.inputs.map(({ name, ...kind }) => [name, kind])), values: {} }
+        : EMPTY);
+    },
     busy,
     said,
-    run: () => void (text.sparql.trim() && attempt("sparql", async () => ({ query: text.sparql }))),
-    ask: () => void (text.words.trim() && attempt("words", () => questions!.translate(text.words.trim()))),
+    run: () => void (text.sparql.trim() && attempt("sparql", filled)),
+    ask: () => void (text.words.trim() && attempt("words", async () => {
+      const { query: sparql, unmatched = [] } = await questions!.translate(text.words.trim());
+      return { query: { query: sparql }, sparql, unmatched };
+    })),
     cancel: () => {
       latest.current += 1;
       setBusy(null);
@@ -84,21 +136,128 @@ export function useAsking<T extends Remark>(questions: Questions | undefined, fi
   };
 }
 
-export function QuestionBox({ asking, inWords, onClose, theme }: { asking: Asking; inWords: boolean; onClose: () => void; theme: ThemeMode }) {
-  const { words, sparql, write, busy, said, run, ask } = asking;
+/** The value of an input, and what kind of value it is. */
+function InputRow({ input, asking }: { input: QueryInput; asking: Asking }) {
+  const { name, datatype, classIri, optional = false } = input;
+  const { values, kinds, write, busy } = asking;
+  const kind = datatype?.startsWith(XSD) ? datatype.slice(XSD.length) : null;
+  const other = classIri ?? datatype ?? "";
+  const known = KINDS.some(([each]) => each === kind);
+  const id = `input-${name}`;
+  const say = (part: Partial<QueryInput>) => write({ kinds: { ...kinds, [name]: { ...(classIri ? { classIri } : { datatype: datatype! }), optional, ...part } } });
+  const given = { id, required: !optional, value: values[name] ?? "", disabled: busy !== null, onChange: (event: { target: { value: string } }) => write({ values: { ...values, [name]: event.target.value } }) };
+  return (
+    <div className="input" role="group" aria-label={`Input ${name}`}>
+      <label htmlFor={id}>{name}</label>
+      {kind === "boolean" ? (
+        <select className="field" {...given}><option value="">{optional ? "Any" : "Choose"}</option><option value="true">Yes</option><option value="false">No</option></select>
+      ) : (
+        <input className="field" autoComplete="off" step={kind === "dateTime" ? 1 : undefined}
+          type={kind === "date" ? "date" : kind === "dateTime" ? "datetime-local" : "text"} inputMode={kind === "decimal" ? "decimal" : kind === "integer" ? "numeric" : undefined}
+          placeholder={classIri ? "IRI" : optional ? "Any" : undefined} {...given} />
+      )}
+      <Select label={`Type of ${name}`} hideLabel value={known ? kind! : ""} options={[...KINDS, ...(known ? [] : [["", other.split(/[#/]/).at(-1) || other] as const])]}
+        onChange={(next) => { write({ values: { ...values, [name]: "" }, kinds: { ...kinds, [name]: { datatype: XSD + next, optional } } }); }} />
+      <label className="check"><input type="checkbox" checked={optional} onChange={(event) => say({ optional: event.target.checked })} />Optional</label>
+    </div>
+  );
+}
+
+/** What is being done with a saved query and wants an answer first. */
+type Open = { task: "save" | "rename"; label: string; description: string } | { task: "delete" } | { task: "leave"; then: QueryEntry | null };
+
+function SavedQueryRow({ asking, queries, open, setOpen }: { asking: Asking; queries: SavedQueries; open: Open | null; setOpen: (open: Open | null) => void }) {
+  const { saved, modified, busy } = asking;
+  const go = (query: QueryEntry | null) => {
+    setOpen(null);
+    asking.open(query);
+  };
+  const cancelled = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(null); };
+  if (queries.all.length === 0 && queries.unreadable.length === 0 && !queries.problem) return null;
+  return (
+    <div className="saved" role="group" aria-label="Saved queries">
+      {queries.all.length > 0 && (
+        <div className="row">
+          <Select label="Saved queries" hideLabel value={saved?.iri ?? ""} options={[["", saved ? "New query" : "Saved queries"], ...queries.all.map(({ iri, label, plain }) => [iri, `${label}${plain ? " (plain)" : ""}${iri === saved?.iri && modified ? " (edited)" : ""}`] as const)]}
+            onChange={(iri) => {
+              if (busy) return;
+              const next = queries.all.find((each) => each.iri === iri) ?? null;
+              if (modified) setOpen({ task: "leave", then: next });
+              else go(next);
+            }} />
+          {saved && <IconButton small label="Rename query" disabled={busy !== null} onClick={() => setOpen({ task: "rename", label: saved.label, description: saved.description ?? "" })}><Pencil /></IconButton>}
+          {saved && <IconButton small label="Delete query" disabled={busy !== null} onClick={() => setOpen({ task: "delete" })}><Trash2 /></IconButton>}
+        </div>
+      )}
+      {saved?.description && <p className="note">{saved.description}</p>}
+      {saved?.plain && <p className="note">Plain query. {saved.plain}</p>}
+      {open?.task === "leave" && (
+        <div role="alertdialog" aria-label="Changes not saved" onKeyDown={cancelled}>
+          <p>Discard the changes to "{saved?.label}"?</p>
+          <div className="row">
+            <button type="button" autoFocus className="button small destructive" onClick={() => go(open.then)}>Discard</button>
+            <button type="button" className="button small" onClick={() => setOpen(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {open?.task === "delete" && saved && (
+        <div role="alertdialog" aria-label="Delete query" onKeyDown={cancelled}>
+          <p>Delete "{saved.label}"? This cannot be undone.</p>
+          <div className="row">
+            <button type="button" autoFocus className="button small destructive" onClick={() => {
+              setOpen(null);
+              // What it says stays in the box, as a query that is not saved.
+              void queries.remove(saved.iri).then((done) => { if (done) asking.write({ saved: null }); });
+            }}><Trash2 />Delete</button>
+            <button type="button" className="button small" onClick={() => setOpen(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {queries.unreadable.length > 0 && (
+        <details>
+          <summary>{queries.unreadable.length === 1 ? "1 saved query cannot be read" : `${queries.unreadable.length.toLocaleString("en-US")} saved queries cannot be read`}</summary>
+          <ul>{queries.unreadable.map(({ iri, problem }) => <li key={iri}>{problem} <button type="button" className="button small" onClick={() => void queries.remove(iri)}>Delete</button></li>)}</ul>
+        </details>
+      )}
+      {queries.problem && <p className="problem" role="alert">{queries.problem}</p>}
+    </div>
+  );
+}
+
+export function QuestionBox({ asking, queries, inWords, onClose, theme }: { asking: Asking; queries: SavedQueries; inWords: boolean; onClose: () => void; theme: ThemeMode }) {
+  const { words, sparql, write, busy, said, run, ask, saved, modified, inputs, question } = asking;
+  const [asked, setOpen] = useState<Open | null>(null);
+  // What was asked of a saved query that is no longer in the box.
+  const open = asked && asked.task !== "save" && !saved ? null : asked;
+  const naming = open?.task === "save" || open?.task === "rename" ? open : null;
   const submit = (how: () => void) => (event: FormEvent) => {
     event.preventDefault();
     how();
   };
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
-      run();
+      // As the button does, so that an input without a value is asked for.
+      event.currentTarget.form!.requestSubmit();
     }
+  };
+  /** The query in the box is the saved one from here on, also if it was changed while that took place. */
+  const keep = (parts: QueryParts) => queries.save(parts).then((entry) => {
+    if (entry) write({ saved: entry });
+    return entry !== null;
+  });
+  const name = () => {
+    if (!naming) return;
+    const named = { label: naming.label.trim(), description: naming.description.trim() };
+    const { inputs: _, turtle: __, plain: ___, ...was } = saved ?? {} as Partial<QueryEntry>;
+    // A new name does not save what else was changed.
+    void keep(naming.task === "rename" ? { ...was, inputs: saved!.inputs, iri: saved!.iri, sparql: saved!.sparql, ...named } : { iri: `urn:cgv:query:${freshId("query")}`, ...partsOf(asking), ...named })
+      .then((done) => { if (done) setOpen(null); });
   };
 
   return (
     <section className="question" aria-label="Ask" aria-busy={busy !== null}>
+      <SavedQueryRow asking={asking} queries={queries} open={open} setOpen={setOpen} />
       {inWords && (
         <form className="in-words" onSubmit={submit(ask)}>
           <label className="sr-only" htmlFor="words">Question</label>
@@ -109,13 +268,26 @@ export function QuestionBox({ asking, inWords, onClose, theme }: { asking: Askin
       <form onSubmit={submit(run)}>
         <label htmlFor="sparql">SPARQL</label>
         <textarea id="sparql" className="field" rows={8} spellCheck={false} autoCapitalize="off" autoCorrect="off" maxLength={20000} value={sparql} readOnly={busy !== null} onKeyDown={onKeyDown} onChange={(event) => write({ sparql: event.target.value, answers: null })} />
+        {inputs.map((input) => <InputRow key={input.name} input={input} asking={asking} />)}
         <div className="run">
           <button type="submit" className="button secondary" disabled={busy !== null || !sparql.trim()}><Play />{busy === "sparql" ? "Running" : "Run query"}</button>
+          {saved && modified && <button type="button" className="button" disabled={busy !== null || !sparql.trim()} onClick={() => void keep({ iri: saved.iri, label: saved.label, ...(saved.description ? { description: saved.description } : {}), ...partsOf(asking) })}><Save />Save changes</button>}
+          <button type="button" className="button" disabled={busy !== null || !sparql.trim()} onClick={() => setOpen({ task: "save", label: saved ? `Copy of ${saved.label}` : question.slice(0, 200), description: saved?.description ?? "" })}>{saved ? "Save as new" : <><Save />Save</>}</button>
           <button type="button" className="button" onClick={onClose}><X />Close</button>
           {said.missing && <p className="note missing" role="status"><TriangleAlert aria-hidden />{said.missing}</p>}
           {said.note && <p className="note" role="status">{said.note}</p>}
         </div>
       </form>
+      {naming && (
+        <form className="naming" aria-label={naming.task === "rename" ? "Rename query" : "Save query"} onSubmit={submit(name)} onKeyDown={(event) => { if (event.key === "Escape") setOpen(null); }}>
+          <label>Name<input className="field" type="text" autoFocus required maxLength={200} value={naming.label} onChange={(event) => setOpen({ ...naming, label: event.target.value })} /></label>
+          <label>Description<input className="field" type="text" maxLength={2000} value={naming.description} onChange={(event) => setOpen({ ...naming, description: event.target.value })} /></label>
+          <div className="row">
+            <button type="submit" className="button small secondary" disabled={!naming.label.trim()}>{naming.task === "rename" ? "Rename" : "Save query"}</button>
+            <button type="button" className="button small" onClick={() => setOpen(null)}>Cancel</button>
+          </div>
+        </form>
+      )}
       <GraphStatusBanner refused={said.problem ?? null} theme={theme} />
     </section>
   );

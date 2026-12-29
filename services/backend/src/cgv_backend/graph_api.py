@@ -1,4 +1,5 @@
-"""The graph endpoints: the sources of a `ConceptualBackend`, their ontology, loading, expanding and queries.
+"""The graph endpoints: the sources of a `ConceptualBackend`, their ontology, loading, expanding and
+queries, also saved ones.
 
 They only read: a query that would write is for the source to refuse, and the adapters here ask
 services that do. What a caller may see is the host's to decide: it gives a dependency that returns
@@ -22,10 +23,14 @@ from cgv_backend.protocol import (
     LoadRequest,
     QueryRequest,
     QuestionBackend,
+    ReadTemplatesRequest,
+    SavedTemplate,
     SourceRef,
+    TemplateReading,
     TranslatedQuestion,
     TranslateRequest,
 )
+from cgv_backend.templates import fill_template, read_template, write_template
 
 MAX_SAFE_INTEGER = 2**53 - 1
 
@@ -124,8 +129,14 @@ def add_graph_api(app: FastAPI, backend_for: Callable[..., ConceptualBackend]) -
             raise BackendError(
                 "UNSUPPORTED_LANGUAGE", f"This source is not asked in {body.language}."
             )
+        if body.template is None:
+            text = body.query or ""
+        elif body.language == "sparql":
+            text = fill_template(body.template, body.inputs)
+        else:
+            raise BackendError("UNSUPPORTED_LANGUAGE", "A saved query is in SPARQL.")
         limits = {"limit": body.limit, "timeout_ms": body.timeout_ms}
-        return _shown(backend.execute_query(source, body.language, body.query, {}, **limits))
+        return _shown(backend.execute_query(source, body.language, text, {}, **limits))
 
     @router.post("/{source_id:path}/translate")
     def translate(
@@ -137,3 +148,16 @@ def add_graph_api(app: FastAPI, backend_for: Callable[..., ConceptualBackend]) -
         return backend.translate_question(source, body.question, timeout_ms=body.timeout_ms)
 
     app.include_router(router)
+
+    # For whoever reaches the sources, and no one else: `given` is where a host turns others away.
+    saved = APIRouter(prefix="/api/v1/templates", dependencies=[given])
+
+    @saved.post("/read", response_model_exclude_none=True)
+    def read(body: ReadTemplatesRequest) -> list[TemplateReading]:
+        return [read_template(each) for each in body.templates]
+
+    @saved.post("/write", response_model_exclude_none=True)
+    def write(body: SavedTemplate) -> TemplateReading:
+        return write_template(body)
+
+    app.include_router(saved)

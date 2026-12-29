@@ -162,6 +162,25 @@ each one applies to, and can be added, changed, moved, turned off and deleted:
 - For an editor of your own, `styleSettings` in `@cgv/core` says what is set and which rules there are,
   `ruleTerms` what a rule can test, and `editStyle` and `editRules` make the changes.
 
+## Saved queries
+
+`useSavedQueries` lists the SPARQL queries that are saved for an ontology, saves and deletes them:
+
+```tsx
+const queryStore = browserQueries(localStorage);
+
+const queries = useSavedQueries({ ontologyId: ontology.ref.ontology_id, store: queryStore, service });
+const save = () => queries.save({ iri: `urn:cgv:query:${freshId("query")}`, label: "Risky accounts", sparql, inputs });
+```
+
+- Each is kept as an ontology query template in Turtle. `service` is the `graphService` of
+  `@cgv/core`: the backend writes and reads the templates, and fills in their values.
+- `inputNames` gives the inputs of a query, each `$name` in its pattern. Ask the reader for their
+  values, then run the query with `service.query(sourceId, { template: turtle, inputs })`.
+- A query that is no template, such as one with `MINUS`, can be saved if it has no inputs. Its `plain`
+  says why.
+- `browserQueries` keeps them on the device. To share them in a team, give your own `QueryStore`.
+
 ## The context menu
 
 `onContextMenu` hears a right-click, or a long press on a touch screen, and says whether it was on a

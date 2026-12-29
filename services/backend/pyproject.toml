@@ -9,13 +9,15 @@ dependencies = [
     "pydantic>=2.9.0",
     "uvicorn[standard]>=0.32.0",
     "cgv-core-rs",
+    # Saved queries. It is an alpha: a later 0.x can refuse what this one takes.
+    "ontology-query-templates>=0.2.6,<0.3",
+    "rdflib>=7.0",
 ]
 
 [project.optional-dependencies]
 # For adapters.arangodb. It calls the arango-sparql-py service over HTTP.
 arangodb = [
     "httpx>=0.27.0",
-    "rdflib>=7.0",
 ]
 # For adapters.fabric. It calls the fabric's service over HTTP.
 fabric = [

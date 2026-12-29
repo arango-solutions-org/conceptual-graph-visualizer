@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { describeEdge, describeNode, type Fetch, graphService, GraphServiceError, type OntologyModel, withCitations } from "../src/node.js";
+import { describeEdge, describeNode, type Fetch, graphService, GraphServiceError, type OntologyModel, type SavedQuery, withCitations } from "../src/node.js";
 
 type Call = Parameters<Fetch>;
 
@@ -27,6 +27,10 @@ describe("graphService", () => {
     await service.query("bank", { query: "SELECT ?a", limit: 5 });
     await service.translate("bank", "Which accounts?");
     await service.translate("bank", "Which accounts?", { timeoutMs: 900 });
+    await service.query("bank", { template: "T", inputs: { least: "0.5" } });
+    const query = { iri: "urn:q", label: "Q", sparql: "SELECT", inputs: [], examples: [] };
+    await service.writeQuery({ ...query, turtle: "T" } as SavedQuery);
+    await service.readQueries(Array.from({ length: 101 }, (_, i) => `T${i}`));
     assert.deepEqual(calls.map(([url, init]) => [init.method, url]), [
       ["GET", "/api/v1/sources"],
       ["GET", "/api/v1/sources/a%20b%2Fc/ontology"],
@@ -35,12 +39,19 @@ describe("graphService", () => {
       ["POST", "/api/v1/sources/bank/query"],
       ["POST", "/api/v1/sources/bank/translate"],
       ["POST", "/api/v1/sources/bank/translate"],
+      ["POST", "/api/v1/sources/bank/query"],
+      ["POST", "/api/v1/templates/write"],
+      ["POST", "/api/v1/templates/read"],
+      ["POST", "/api/v1/templates/read"],
     ]);
     assert.equal(calls[2]![1].body, "{}");
     assert.deepEqual(JSON.parse(calls[3]![1].body!), { seeds: [{ classIri: "A", keys: { k: 1 } }], hops: 2 });
     assert.deepEqual(JSON.parse(calls[4]![1].body!), { query: "SELECT ?a", limit: 5 });
     assert.deepEqual(JSON.parse(calls[5]![1].body!), { question: "Which accounts?" });
     assert.deepEqual(JSON.parse(calls[6]![1].body!), { question: "Which accounts?", timeoutMs: 900 });
+    assert.deepEqual(JSON.parse(calls[7]![1].body!), { template: "T", inputs: { least: "0.5" } });
+    assert.deepEqual(JSON.parse(calls[8]![1].body!), query, "the backend writes the Turtle itself");
+    assert.deepEqual(JSON.parse(calls[10]![1].body!), { templates: ["T100"] });
   });
 
   it("puts its citations on each node and edge, where their details are read", async () => {

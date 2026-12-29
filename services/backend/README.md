@@ -131,8 +131,10 @@ the backend for a request, so it is where a host checks who is asking.
 | `GET /api/v1/sources/{sourceId}/ontology` | `OntologyModel` |
 | `POST /api/v1/sources/{sourceId}/load` | `GraphView`, from a `LoadRequest` |
 | `POST /api/v1/sources/{sourceId}/expand` | `GraphView`, from an `ExpandRequest` |
-| `POST /api/v1/sources/{sourceId}/query` | `GraphView`, from a `QueryRequest`: `language`, `query`, `limit` |
+| `POST /api/v1/sources/{sourceId}/query` | `GraphView`, from a `QueryRequest`: `language`, `limit`, and a `query`, or the `template` of a saved one with its `inputs` |
 | `POST /api/v1/sources/{sourceId}/translate` | The query that a `question` in words comes to. It is not run, and `unmatched` has the words that it does not use |
+| `POST /api/v1/templates/write` | A saved query as a template in Turtle, from its `iri`, `label`, `description`, `sparql`, `inputs` and `examples` |
+| `POST /api/v1/templates/read` | What each of up to 100 `templates` holds |
 
 The first three are there without a `backend_for` too. Set `ROOT_PATH` when the service is behind a
 proxy that serves it under a path.
@@ -142,6 +144,12 @@ SPARQL queries and no updates. With a backend of your own, give it a login that 
 query that is wrong is `BAD_QUERY`, with what to change. `/translate` needs a backend that has
 `translate_question`, as the fabric's has. Each source says how it is asked in `queryLanguages` and
 `takesQuestions`.
+
+A saved query is one template of
+[ontology-query-templates](https://github.com/arango-solutions-org/ontology-query-templates). That
+library checks it, and writes the values of its inputs into it. The service keeps none: the caller
+has the Turtle and sends it back to run it. If the library refuses a query, `problem` says why. One
+without inputs then still runs, as it is written. One with inputs does not (`BAD_INPUT`).
 
 ArangoDB's service reads at most 10,000 rows for a graph. For a query with a LIMIT, the rows that
 this leaves out are asked for again by one of their values.
@@ -191,7 +199,7 @@ uv run --extra dev python demo/run.py
 This needs Docker, `cargo`, and `npm ci` done at the repository's root. It starts a throwaway ArangoDB with
 a made-up bank, the services, and the page at http://localhost:5190/arena.html. The page
 opens on the classes; showing the instances of one puts them in its place. Ask opens a box for a
-query in SPARQL, and its answer takes the place of the graph. `CGV_DEMO_PORT` gives the page another
+query in SPARQL, and its answer takes the place of the graph. Queries can be saved there. `CGV_DEMO_PORT` gives the page another
 port. Ctrl+C stops everything and removes the database.
 
 ## Setting up

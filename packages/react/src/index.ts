@@ -6,6 +6,8 @@ export type { ConceptualGraph, ConceptualGraphInput } from "./useConceptualGraph
 export { useGraphArena } from "./useGraphArena.js";
 export { isForceLayout } from "./useGraphArena.js";
 export type { GraphArena, GraphArenaInput, ArenaLayout, ForceLayout } from "./useGraphArena.js";
+export { useSavedQueries } from "./useSavedQueries.js";
+export type { QueryEntry, SavedQueries, SavedQueriesInput } from "./useSavedQueries.js";
 export { useThemes } from "./useThemes.js";
 export type { Look, ThemeEntry, ThemeName, Themes, ThemesInput } from "./useThemes.js";
 export { createPositionStream } from "./positions.js";

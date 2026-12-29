@@ -10,6 +10,7 @@ export * from "./actions.js";
 export * from "./arena.js";
 export * from "./detail.js";
 export * from "./project.js";
+export * from "./queries.js";
 export * from "./service.js";
 export * from "./settings.js";
 export * from "./theme.js";
