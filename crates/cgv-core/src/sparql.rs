@@ -55,26 +55,57 @@ pub struct Query {
     columns_end: usize,
     /// From where to where in the text it asks for distinct rows.
     distinct: Option<(usize, usize)>,
-    /// Where each statement starts, how many OPTIONALs it is within, and the variables in it.
-    statements: Vec<(usize, usize, BTreeSet<String>)>,
+    /// Whether it asks for a part of its rows only.
+    limited: bool,
+    statements: Vec<Statement>,
+}
+
+/// What a query says of one subject.
+#[derive(Debug, PartialEq)]
+struct Statement {
+    /// Where in the text it starts, and where the group that it is in ends.
+    start: usize,
+    end: usize,
+    /// How many OPTIONALs it is within.
+    within: usize,
+    names: BTreeSet<String>,
+}
+
+/// How a query gets more columns.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum More {
+    /// With more columns other rows are distinct, and a source may be unable to compare the new ones, so
+    /// all rows are asked for. A triple stands beside what the query says of its variable.
+    AllRows,
+    /// The rows stay the ones of the query. A triple is in an OPTIONAL of its own.
+    SameRows,
 }
 
 impl Query {
-    /// The query with these columns, and with these triples of a variable beside what it says of it,
-    /// where possible outside an OPTIONAL. With more columns other rows are distinct, and a source may
-    /// be unable to compare the new ones, so all rows are asked for.
-    pub fn with(&self, text: &str, columns: &[String], triples: &[(String, String)]) -> String {
+    /// Whether a column that tells its rows apart would make it give others.
+    pub fn counts_rows(&self) -> bool {
+        self.limited && self.distinct.is_some()
+    }
+
+    /// The query with these columns, and with these triples of a variable in the group that speaks of
+    /// it, where possible outside an OPTIONAL.
+    pub fn with(&self, text: &str, columns: &[String], triples: &[(String, String)], how: More) -> String {
         let mut added: BTreeMap<usize, String> = BTreeMap::new();
         if self.selected.is_some() {
             added.insert(self.columns_end, columns.iter().map(|name| format!("?{name} ")).collect());
         }
         for (variable, triple) in triples {
-            let about = self.statements.iter().filter(|(.., names)| names.contains(variable));
-            if let Some((at, ..)) = about.min_by_key(|(_, within, _)| within) {
-                added.entry(*at).or_default().push_str(triple);
+            let about = self.statements.iter().filter(|statement| statement.names.contains(variable));
+            if let Some(statement) = about.min_by_key(|statement| statement.within) {
+                let (at, triple) = match how {
+                    More::AllRows => (statement.start, triple.clone()),
+                    // Once the variable has its value, or it would give it one.
+                    More::SameRows => (statement.end, format!("OPTIONAL {{ {triple}}} ")),
+                };
+                added.entry(at).or_default().push_str(&triple);
             }
         }
-        let more = !columns.is_empty() || !triples.is_empty();
+        let more = how == More::AllRows && (!columns.is_empty() || !triples.is_empty());
         let distinct = self.distinct.filter(|_| more).unwrap_or_default();
         let mut out = String::new();
         for (i, c) in text.chars().enumerate() {
@@ -97,7 +128,8 @@ impl Query {
             _ => None,
         });
         let equal = self.equal.iter().flat_map(|e| [e.left.as_str(), e.right.as_str()]);
-        let within = self.statements.iter().flat_map(|(.., names)| names).chain(self.selected.iter().flatten());
+        let within =
+            self.statements.iter().flat_map(|statement| &statement.names).chain(self.selected.iter().flatten());
         named.chain(equal).chain(within.map(String::as_str)).collect()
     }
 }
@@ -389,6 +421,8 @@ impl Parser {
         self.group()?;
         let grouped = |token: &Token| matches!(token, Token::Word(w) if w.eq_ignore_ascii_case("GROUP") || w.eq_ignore_ascii_case("HAVING"));
         self.query.grouped |= self.tokens[self.at..].iter().any(grouped);
+        let limited = |token: &Token| matches!(token, Token::Word(w) if w.eq_ignore_ascii_case("LIMIT") || w.eq_ignore_ascii_case("OFFSET"));
+        self.query.limited = self.tokens[self.at..].iter().any(limited);
         self.conditions();
         Ok(self.query)
     }
@@ -464,6 +498,7 @@ impl Parser {
     fn group(&mut self) -> Result<(), String> {
         self.deeper()?;
         self.expect('{')?;
+        let from = self.query.statements.len();
         loop {
             if self.mark('}') {
                 break;
@@ -506,6 +541,13 @@ impl Parser {
                 return Err("a value as a subject".to_string());
             } else {
                 self.triples()?;
+            }
+        }
+        let end = self.starts[self.at - 1];
+        for statement in &mut self.query.statements[from..] {
+            // The group closest to it closes first.
+            if statement.end == 0 {
+                statement.end = end;
             }
         }
         self.depth -= 1;
@@ -556,7 +598,7 @@ impl Parser {
         let uses = self.uses.len();
         self.note(from);
         let names = self.uses[uses..].iter().cloned().collect();
-        self.query.statements.push((self.starts[from], self.optionals, names));
+        self.query.statements.push(Statement { start: self.starts[from], end: 0, within: self.optionals, names });
         Ok(())
     }
 

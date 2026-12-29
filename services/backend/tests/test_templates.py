@@ -11,7 +11,9 @@ from rdflib import Graph
 from test_graph_api import REF, MadeUp, client
 
 from cgv_backend import templates
-from cgv_backend.protocol import OntologyModel, SourceRef
+from cgv_backend.adapters.arangodb.queries import one_node
+from cgv_backend.projector import widen_fabric_query
+from cgv_backend.protocol import EntityLocator, OntologyModel, SourceRef
 
 XSD = "http://www.w3.org/2001/XMLSchema#"
 RISKY = """PREFIX c: <https://example.org/bank#>
@@ -233,10 +235,22 @@ class Banked(MadeUp):
         made = {"ref": source.ontology_ref, "classes": classes, "properties": properties}
         return OntologyModel.model_validate(made)
 
+    def node_pattern(self, source: SourceRef, locator: EntityLocator, class_iri: str) -> str:
+        ranges = {p.iri: p.range[0] for p in self.get_ontology(source).properties}
+        return one_node(class_iri, locator.keys, ranges)
 
-def act(keys: dict[str, Any], inputs: dict[str, Any] | None = None, **more: Any) -> tuple[Any, str]:
+    def with_keys(self, source: SourceRef, query: str, nodes: list[str]) -> str:
+        return widen_fabric_query(self.get_ontology(source), query, nodes=nodes).sparql
+
+
+def act(
+    keys: dict[str, Any],
+    inputs: dict[str, Any] | None = None,
+    sparql: str = str(ACTION["sparql"]),
+    **more: Any,
+) -> tuple[Any, str]:
     backend = Banked([REF])
-    turtle = write(**ACTION).json()["template"]["turtle"]
+    turtle = write(**ACTION | {"sparql": sparql}).json()["template"]["turtle"]
     locator = {"classIri": BANK + "Account", "keys": {BANK + k: v for k, v in keys.items()}} | more
     body = {"template": turtle, "inputs": inputs or {"since": 1990}, "nodes": {"account": locator}}
     answer = client(backend).post("/api/v1/sources/bank/query", json=body)
@@ -263,15 +277,57 @@ def test_a_key_that_is_not_of_its_kind_is_compared_as_text() -> None:
 @pytest.mark.parametrize(
     ("keys", "more", "message"),
     [
-        ({"accountId": "a"}, {}, "The node for account has no key to find it by."),
+        ({}, {}, "The node for account has no key to find it by."),
         ({"accountId": "a", "branch": None}, {}, "The node for account has no key to find it by."),
-        ({"accountId": "a", "branch": 1}, {"sourceId": "other"}, "of another source"),
         ({"accountId": "a", "branch": 1}, {"inputs": {"since": "long ago"}}, "since wants"),
     ],
 )
 def test_a_node_that_cannot_be_found(keys: Any, more: Any, message: str) -> None:
     answer, text = act(keys, **more)
     assert answer.status_code == 400 and message in answer.json()["message"] and text == ""
+
+
+ONE = {"accountId": "a", "branch": 1}
+
+
+def test_what_has_no_key_is_still_found_from_a_node() -> None:
+    text = act(ONE)[1]
+    assert f"OPTIONAL {{ ?bank <{BANK}partyId> ?bank_partyId . }}" in text
+
+
+def test_so_many_distinct_things_are_not_told_apart_by_what_led_to_them() -> None:
+    asked = f"""PREFIX c: <{BANK}> SELECT DISTINCT ?bank WHERE {{
+  $account c:near ?other . ?other a c:Account ; c:heldAt ?bank . ?bank c:since ?y FILTER(?y > $since)
+}} LIMIT 5"""
+    head = act(ONE, sparql=asked)[1].split("WHERE")[0]
+    assert "DISTINCT ?bank ?bank_partyId" in head and "other" not in head
+
+
+def test_every_column_can_be_asked_for_from_a_node() -> None:
+    asked = f"PREFIX c: <{BANK}> SELECT * {{ $account c:heldAt ?bank ; c:since ?y FILTER(?y > $since) }}"
+    answer, text = act(ONE, sparql=asked)
+    assert answer.status_code == 200, answer.json()
+    head = text[text.index("SELECT") : text.index("{")]
+    assert "?bank" in head and "?y" in head and "*" not in head and "account " not in head
+
+
+def test_a_query_that_gets_no_keys_still_runs_from_a_node() -> None:
+    either = f"{{ $account <{BANK}heldAt> ?bank }} UNION {{ $account <{BANK}since> $since ; <{BANK}by> ?bank }}"
+    answer, text = act(ONE, sparql=f"SELECT ?bank {{ {either} }}")
+    assert answer.status_code == 200 and "UNION" in text
+
+
+def test_a_backend_can_be_without_nodes() -> None:
+    turtle = write(**ACTION).json()["template"]["turtle"]
+    locator = {"classIri": BANK + "Account", "keys": {BANK + "accountId": "a"}}
+    body = {"template": turtle, "inputs": {"since": 1}, "nodes": {"account": locator}}
+    answer = client(MadeUp([REF])).post("/api/v1/sources/bank/query", json=body)
+    assert answer.status_code == 400 and answer.json()["code"] == "NO_NODES"
+
+
+def test_a_query_on_many_classes_can_be_read() -> None:
+    many = write(**ACTION | {"offeredOn": [f"{BANK}C{i}" for i in range(60)]}).json()["template"]
+    assert len(read(many["turtle"]).json()[0]["template"]["offeredOn"]) == 60
 
 
 def test_a_node_only_goes_into_an_input_for_a_class() -> None:

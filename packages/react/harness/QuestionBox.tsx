@@ -2,7 +2,7 @@
 // becomes SPARQL that can be read and changed. A query can be saved with a name, and one that has
 // inputs asks for their values. The answer takes the place of the graph.
 
-import { freshId, getNodeClasses, inputNames, isSubclassOf, type GraphNode, type OntologyModel, type QueryInput, type QueryParts, type RefusalInfo, type ThemeMode } from "@cgv/core";
+import { freshId, getNodeClasses, inputNames, isSubclassOf, queryAction, type GraphNode, type OntologyModel, type QueryInput, type QueryParts, type RefusalInfo, type ThemeMode } from "@cgv/core";
 import { Crosshair, Pencil, Play, Save, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
@@ -72,10 +72,10 @@ const menuClass = (inputs: QueryInput[]): string | undefined => {
   return (taking.find(({ optional }) => !optional) ?? taking[0])?.classIri;
 };
 
-/** What a changed query is offered on. If it takes another class than before, that is the one. */
-const offeredNow = ({ offeredOn = [], inputs: before }: QueryEntry, inputs: QueryInput[]): string[] => {
+/** What a changed query is offered on: if it takes another class than before, that one. Otherwise that is not said, so it stays. */
+const offeredNow = ({ offeredOn = [], inputs: before }: QueryEntry, inputs: QueryInput[]): Pick<QueryParts, "offeredOn"> => {
   const now = menuClass(inputs);
-  return offeredOn.length === 0 || !now ? [] : now === menuClass(before) ? offeredOn : [now];
+  return offeredOn.length === 0 || !now || now === menuClass(before) ? { offeredOn: undefined } : { offeredOn: [now] };
 };
 
 export interface Asking extends Text {
@@ -275,7 +275,7 @@ function SavedQueryRow({ asking, queries, ontology, themeName, open, setOpen }: 
         </div>
       )}
       {saved?.description && <p className="note">{saved.description}</p>}
-      {saved && (saved.offeredOn ?? []).length > 0 && <p className="note">In the menu of {list.format(saved.offeredOn!.map((iri) => nameOfClass(ontology, iri)))} nodes.</p>}
+      {saved && queryAction(saved) && <p className="note">In the menu of {list.format(saved.offeredOn!.map((iri) => nameOfClass(ontology, iri)))} nodes.</p>}
       {saved?.plain && <p className="note">Plain query. {saved.plain}</p>}
       {open?.task === "leave" && (
         <div role="alertdialog" aria-label="Changes not saved" onKeyDown={cancelled}>
@@ -342,8 +342,10 @@ export function QuestionBox({ asking, queries, ontology, selected, themeName, in
     if (!naming) return;
     const inputsThen = naming.task === "rename" && saved ? saved.inputs : inputs;
     const on = menuClass(inputsThen);
-    const before = naming.task === "rename" ? saved?.offeredOn ?? [] : [];
-    const named = { label: naming.label.trim(), description: naming.description.trim(), offeredOn: !on || !naming.offered ? [] : before.length > 0 ? before : [on] };
+    const before = naming.task === "rename" && (saved?.offeredOn ?? []).length > 0;
+    // Classes that this page cannot show, or that the reader left as they were, are not said, so they stay.
+    const offeredOn = !on || before === naming.offered ? undefined : naming.offered ? [on] : [];
+    const named = { label: naming.label.trim(), description: naming.description.trim(), offeredOn };
     // A new name does not save what else was changed.
     void (naming.task === "rename" && saved ? keep({ ...saved, ...named }) : keep({ iri: `urn:cgv:query:${freshId("query")}`, ...partsOf(asking), ...named }, naming.inTheme && queries.themeTakes))
       .then((done) => { if (done) setOpen(null); });
@@ -365,7 +367,7 @@ export function QuestionBox({ asking, queries, ontology, selected, themeName, in
         {inputs.map((input) => <InputRow key={input.name} input={input} asking={asking} ontology={ontology} selected={selected} />)}
         <div className="run">
           <button type="submit" className="button secondary" disabled={busy !== null || !sparql.trim()}><Play />{busy === "sparql" ? "Running" : "Run query"}</button>
-          {saved && !saved.fixed && modified && <button type="button" className="button" disabled={waiting || !sparql.trim()} onClick={() => void keep({ iri: saved.iri, label: saved.label, ...(saved.description ? { description: saved.description } : {}), turtle: saved.turtle, ...partsOf(asking), offeredOn: offeredNow(saved, inputs) })}><Save />Save changes</button>}
+          {saved && !saved.fixed && modified && <button type="button" className="button" disabled={waiting || !sparql.trim()} onClick={() => void keep({ iri: saved.iri, label: saved.label, ...(saved.description ? { description: saved.description } : {}), turtle: saved.turtle, ...partsOf(asking), ...offeredNow(saved, inputs) })}><Save />Save changes</button>}
           <button type="button" className="button" disabled={waiting || !sparql.trim()} onClick={() => setOpen({ task: "save", label: saved ? `Copy of ${saved.label}` : question.slice(0, 200), description: saved?.description ?? "", inTheme: saved?.inTheme ?? true, offered: true })}>{saved ? "Save as new" : <><Save />Save</>}</button>
           <button type="button" className="button" onClick={onClose}><X />Close</button>
           {said.missing && <p className="note missing" role="status"><TriangleAlert aria-hidden />{said.missing}</p>}

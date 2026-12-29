@@ -23,6 +23,22 @@ def _compared(value: Any, datatype: str | None) -> str:
     return literal(literal(value))
 
 
+def _same(name: str, value: Any, datatype: str | None) -> str:
+    held = f"?{name}" if fits(value, datatype) else f"STR(?{name})"
+    test = f"{held} = {_compared(value, datatype)}"
+    number = large_number(value, datatype)
+    return test if number is None else f"({test} || ?{name} = {literal(number)})"
+
+
+def one_node(class_iri: str, keys: Keys, ranges: Mapping[str, str]) -> str:
+    """What only the entity with these keys fits, as `?node`."""
+    lines = [f"?node a {iri(class_iri)} ."]
+    for i, (key, value) in enumerate(sorted(keys.items())):
+        lines.append(f"?node {iri(key)} ?part{i} .")
+        lines.append(f"FILTER({_same(f'part{i}', value, ranges.get(key))})")
+    return " ".join(lines)
+
+
 class Query:
     """One SELECT in the making. `mark` keeps its variables apart from those of other queries."""
 
@@ -93,15 +109,8 @@ class Query:
                     some = (_compared(v, ranges.get(key)) for v in group)
                     tests.append(f"{test} IN ({', '.join(some)})")
         else:
-
-            def same(name: str, value: Any, datatype: str | None) -> str:
-                held = f"?{name}" if fits(value, datatype) else f"STR(?{name})"
-                test = f"{held} = {_compared(value, datatype)}"
-                number = large_number(value, datatype)
-                return test if number is None else f"({test} || ?{name} = {literal(number)})"
-
             tests = [
-                "(" + " && ".join(same(name, keys[k], ranges.get(k)) for k, name in names) + ")"
+                "(" + " && ".join(_same(name, keys[k], ranges.get(k)) for k, name in names) + ")"
                 for keys in wanted
             ]
         self._where.append(f"FILTER({' || '.join(tests)})")

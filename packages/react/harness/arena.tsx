@@ -391,6 +391,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     if (!found) return false;
     if (found.ids.length > 0) await add([...new Set([...ids, ...found.ids])], ids, found.meta);
     if (found.problem) setProblem(found.problem);
+    else if (found.note) setProblem({ code: "NOTE", message: found.note });
     return true;
   };
   const expand = useCallback(async (...all: string[]) => {

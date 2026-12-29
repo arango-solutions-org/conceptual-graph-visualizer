@@ -100,7 +100,10 @@ def test_find_root_class(given: dict[str, Any], want: str) -> None:
 @pytest.mark.parametrize(("given", "want"), _recorded("canonicalOrder"))
 def test_canonicalize_graph_view(given: dict[str, Any], want: dict[str, Any]) -> None:
     view = GraphView(
-        nodes=[GraphNode(id=node_id, label=str(position)) for position, node_id in enumerate(given["nodes"])],
+        nodes=[
+            GraphNode(id=node_id, label=str(position))
+            for position, node_id in enumerate(given["nodes"])
+        ],
         edges=[
             GraphEdge(id=edge_id, source=source, target=target, label=str(position))
             for position, (edge_id, source, target) in enumerate(given["edges"])
@@ -140,7 +143,8 @@ def test_project_cdf_envelope(given: dict[str, Any], want: dict[str, Any]) -> No
 @pytest.mark.parametrize(("given", "want"), _recorded("widenFabricQuery"))
 def test_widen_fabric_query(given: dict[str, Any], want: dict[str, Any]) -> None:
     ontology = OntologyModel.model_validate(given["ontology"])
-    wide = widen_fabric_query(ontology, given["sparql"], catalog=given.get("catalog"))
+    more = {name: given.get(name) for name in ("catalog", "nodes")}
+    wide = widen_fabric_query(ontology, given["sparql"], **more)
     assert wide.model_dump(by_alias=True) == want
 
 
@@ -158,9 +162,7 @@ def test_identity_keys(given: dict[str, Any], want: dict[str, Any]) -> None:
 
 @pytest.mark.parametrize(("given", "want"), _recorded("classSummary"))
 def test_class_summary(given: dict[str, Any], want: dict[str, Any]) -> None:
-    summary = class_summary(
-        OntologyModel.model_validate(given["ontology"]), given.get("classIris")
-    )
+    summary = class_summary(OntologyModel.model_validate(given["ontology"]), given.get("classIris"))
     assert summary.model_dump(by_alias=True, exclude_unset=True) == want
 
 

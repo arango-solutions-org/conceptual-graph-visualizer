@@ -135,7 +135,11 @@ def test_what_is_sent() -> None:
     [
         ("", "bank", "1"),
         ("<http://x.org/bank#> a owl:Ontology .", "http://x.org/bank", "1"),
-        ('<http://x.org/bank> a owl:Ontology ; owl:versionInfo "2.0" .', "http://x.org/bank", "2.0"),
+        (
+            '<http://x.org/bank> a owl:Ontology ; owl:versionInfo "2.0" .',
+            "http://x.org/bank",
+            "2.0",
+        ),
         ("<> a owl:Ontology .", "bank", "1"),
         ("not turtle", "bank", "1"),
         ("<http://x.org/a> a owl:Ontology . <http://x.org/b> a owl:Ontology .", "bank", "1"),
@@ -846,6 +850,46 @@ def test_two_hops_through_a_parent_that_is_not_stored() -> None:
     along = ExpandRequest(seeds=[start], propertyIris=[NS + "branch"])
     asked = backend(Source(chain), GAPS)
     assert refusal(lambda: asked.expand_nodes(REF, along)).code == "UNSUPPORTED_PROPERTY"
+
+
+def pattern(turtle: str, class_iri: str, wanted: str, key: Any = "A-0", **more: Any) -> str:
+    locator = EntityLocator(classIri=NS + class_iri, keys={NS + "accountId": key}, **more)
+    return backend(nothing, turtle).node_pattern(REF, locator, NS + wanted)
+
+
+def test_a_node_is_asked_for_by_a_class_that_can_be_named() -> None:
+    assert a("Checking") in pattern(GAPS, "Checking", "Checking")
+    # The parent is stored as its subclasses only.
+    assert a("Checking") in pattern(GAPS, "Checking", "Account")
+    assert a("Checking") in pattern(GAPS, "Account", "Account")
+    several = GAPS + ':Savings a owl:Class ; rdfs:subClassOf :Account ; phys:collectionName "S" .'
+    assert "several classes" in refusal(lambda: pattern(several, "Account", "Account")).message
+    assert a("Savings") in pattern(several, "Savings", "Account")
+    assert a("SavingsAccount") in pattern(TURTLE["lpg"], "Account", "SavingsAccount")
+    # A class that the query alone knows is for the query to say.
+    assert a("Account") in pattern(TURTLE["lpg"], "Account", "Elsewhere")
+
+
+def test_a_node_whose_class_has_a_key_that_the_wanted_one_lacks() -> None:
+    has_key = " ; owl:hasKey ( :accountId )"
+    keyless = GAPS.replace(has_key, "").replace(
+        ":Checking a owl:Class", f":Checking a owl:Class{has_key}"
+    )
+    assert a("Checking") in pattern(keyless, "Checking", "Account")
+
+
+def test_a_node_that_is_not_there_to_start_from() -> None:
+    for ask in (
+        lambda: pattern(TURTLE["lpg"], "Account", "Customer"),
+        lambda: pattern(TURTLE["lpg"], "Account", "Account", sourceId="other"),
+    ):
+        assert refusal(ask).code == "BAD_LOCATOR"
+
+
+def test_a_long_number_that_may_be_a_text_is_looked_for_as_both() -> None:
+    anything = TURTLE["lpg"].replace("rdfs:range xsd:string", "rdfs:comment ''")
+    text = pattern(anything, "Account", "Account", "90071992547409931")
+    assert '?part0 = "90071992547409931" || ?part0 = 90071992547409931' in text
 
 
 def test_what_the_mapping_says_can_be_asked() -> None:

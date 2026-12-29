@@ -6,7 +6,7 @@ from the same rows. These are the typed calls.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -149,16 +149,22 @@ class WidenedQuery(BaseModel):
 
 
 def widen_fabric_query(
-    ontology: OntologyModel, sparql: str, *, catalog: Mapping[str, Any] | None = None
+    ontology: OntologyModel,
+    sparql: str,
+    *,
+    catalog: Mapping[str, Any] | None = None,
+    nodes: Collection[str] | None = None,
 ) -> WidenedQuery:
     """Adds the keys of the entities that a question is about to what it selects. One whose rows are
-    groups or counts stays as it is."""
+    groups or counts stays as it is. With `nodes`, the variables of the nodes that it starts from,
+    its rows stay the same, also those of an entity without a key."""
     out = call(
         "widenFabricQuery",
         {
             "ontology": ontology.model_dump(by_alias=True, exclude_none=True),
             "catalog": None if catalog is None else dict(catalog),
             "sparql": sparql,
+            "nodes": None if nodes is None else list(nodes),
         },
     )
     return WidenedQuery.model_validate(out)

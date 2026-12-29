@@ -1212,6 +1212,22 @@
     "name": "widen: a count stays as it is"
   },
   {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT ?t ?d_documentId ?p { ?n a c:Account ; c:accountId ?p . FILTER(?p = 'A-1') ?d c:about ?n . ?d a c:Document ; c:title ?t OPTIONAL { ?d <urn:arango-sparql:concept#documentId> ?d_documentId . } } LIMIT 5\",\"added\":[\"d_documentId\",\"p\"],\"refusal\":null}}",
+    "name": "widen: from a node, what has no key is still found"
+  },
+  {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT DISTINCT ?t ?d_documentId ?p { ?n a c:Account ; c:accountId ?p . FILTER(?p = 'A-1') ?d a c:Document ; c:title ?t OPTIONAL { ?d <urn:arango-sparql:concept#documentId> ?d_documentId . } }\",\"added\":[\"d_documentId\",\"p\"],\"refusal\":null}}",
+    "name": "widen: from a node, the rows stay distinct"
+  },
+  {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT DISTINCT ?d ?d_documentId ?p { ?n a c:Account ; c:accountId ?p . FILTER(?p = 'A-1') ?m a c:Account ; c:region ?r . ?d a c:Document ; c:about ?m OPTIONAL { ?d <urn:arango-sparql:concept#documentId> ?d_documentId . } } LIMIT 5\",\"added\":[\"d_documentId\",\"p\"],\"refusal\":null}}",
+    "name": "widen: from a node, so many distinct rows are not told apart by what is not selected"
+  },
+  {
+    "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT ?t ?d_documentId ?p { ?n a c:Account ; c:accountId ?p . FILTER(?p = 'A-1') OPTIONAL { ?d a c:Document ; c:title ?t OPTIONAL { ?d <urn:arango-sparql:concept#documentId> ?d_documentId . } } }\",\"added\":[\"d_documentId\",\"p\"],\"refusal\":null}}",
+    "name": "widen: from a node, a key in an optional part is asked for there, after the rest"
+  },
+  {
     "answer": "{\"ok\":{\"sparql\":\"PREFIX c: <urn:arango-sparql:concept#> SELECT ?k { { ?a c:accountId ?k } UNION { ?b c:region ?k } }\",\"added\":[],\"refusal\":{\"code\":\"NO_GRAPH\",\"message\":\"This question has UNION, which cannot be drawn.\"}}}",
     "name": "widen: a question that cannot be drawn says so"
   },

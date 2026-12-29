@@ -1481,6 +1481,27 @@ widen("a key that only an optional part has is asked for outside it", f"SELECT ?
       f"SELECT ?n ?i ?a_accountId {PARTLY.replace('{ ?a a', '{ ?a ' + IRI('accountId') + ' ?a_accountId . ?a a', 1)}", ["a_accountId"])
 COUNTED = "SELECT ?region (COUNT(?d) AS ?n) WHERE { ?a a c:Account ; c:region ?region ; c:accountId ?k . ?d a c:Document ; c:accountId ?k } GROUP BY ?region"
 widen("a count stays as it is", COUNTED, COUNTED, [])
+
+
+def widen_from(name, question, wanted, added):
+    widen(f"from a node, {name}", question, wanted, added)
+    cases[-1]["input"]["nodes"] = ["n"]
+
+
+NODE = "?n a c:Account ; c:accountId ?p . FILTER(?p = 'A-1')"
+widen_from("what has no key is still found", f"SELECT ?t {{ {NODE} ?d c:about ?n . ?d a c:Document ; c:title ?t }} LIMIT 5",
+           f"SELECT ?t ?d_documentId ?p {{ {NODE} ?d c:about ?n . ?d a c:Document ; c:title ?t OPTIONAL {{ ?d {IRI('documentId')} ?d_documentId . }} }} LIMIT 5",
+           ["d_documentId", "p"])
+widen_from("the rows stay distinct", f"SELECT DISTINCT ?t {{ {NODE} ?d a c:Document ; c:title ?t }}",
+           f"SELECT DISTINCT ?t ?d_documentId ?p {{ {NODE} ?d a c:Document ; c:title ?t OPTIONAL {{ ?d {IRI('documentId')} ?d_documentId . }} }}",
+           ["d_documentId", "p"])
+widen_from("so many distinct rows are not told apart by what is not selected",
+           f"SELECT DISTINCT ?d {{ {NODE} ?m a c:Account ; c:region ?r . ?d a c:Document ; c:about ?m }} LIMIT 5",
+           f"SELECT DISTINCT ?d ?d_documentId ?p {{ {NODE} ?m a c:Account ; c:region ?r . ?d a c:Document ; c:about ?m OPTIONAL {{ ?d {IRI('documentId')} ?d_documentId . }} }} LIMIT 5",
+           ["d_documentId", "p"])
+widen_from("a key in an optional part is asked for there, after the rest", f"SELECT ?t {{ {NODE} OPTIONAL {{ ?d a c:Document ; c:title ?t }} }}",
+           f"SELECT ?t ?d_documentId ?p {{ {NODE} OPTIONAL {{ ?d a c:Document ; c:title ?t OPTIONAL {{ ?d {IRI('documentId')} ?d_documentId . }} }} }}",
+           ["d_documentId", "p"])
 UNIONED = "SELECT ?k { { ?a c:accountId ?k } UNION { ?b c:region ?k } }"
 widen("a question that cannot be drawn says so", UNIONED, UNIONED, [],
       **{"/ok/refusal": {"code": "NO_GRAPH", "message": "This question has UNION, which cannot be drawn."}})

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI
@@ -21,6 +22,7 @@ from cgv_backend.protocol import (
     ExpandRequest,
     GraphView,
     LoadRequest,
+    NodeBackend,
     QueryRequest,
     QuestionBackend,
     ReadTemplatesRequest,
@@ -30,7 +32,7 @@ from cgv_backend.protocol import (
     TranslatedQuestion,
     TranslateRequest,
 )
-from cgv_backend.templates import fill_template, read_templates, write_template
+from cgv_backend.templates import fill_from_nodes, fill_template, read_templates, write_template
 
 MAX_SAFE_INTEGER = 2**53 - 1
 
@@ -131,13 +133,16 @@ def add_graph_api(app: FastAPI, backend_for: Callable[..., ConceptualBackend]) -
             )
         if body.template is None:
             text = body.query or ""
-        elif body.language == "sparql":
-            if any(each.source_id not in (None, source.source_id) for each in body.nodes.values()):
-                raise BackendError("BAD_LOCATOR", "One of the nodes is of another source.")
-            ontology = backend.get_ontology(source) if body.nodes else None
-            text = fill_template(body.template, body.inputs, body.nodes, ontology)
-        else:
+        elif body.language != "sparql":
             raise BackendError("UNSUPPORTED_LANGUAGE", "A saved query is in SPARQL.")
+        elif not body.nodes:
+            text = fill_template(body.template, body.inputs)
+        elif isinstance(backend, NodeBackend):
+            find = partial(backend.node_pattern, source)
+            text, nodes = fill_from_nodes(body.template, body.inputs, body.nodes, find)
+            text = backend.with_keys(source, text, nodes)
+        else:
+            raise BackendError("NO_NODES", "The queries of this source do not start from a node.")
         limits = {"limit": body.limit, "timeout_ms": body.timeout_ms}
         return _shown(backend.execute_query(source, body.language, text, {}, **limits))
 

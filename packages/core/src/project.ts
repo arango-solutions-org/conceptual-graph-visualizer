@@ -180,9 +180,12 @@ export interface WidenedQuery {
   refusal: { code: string; message: string } | null;
 }
 
-/** Selects the keys that a question for a fabric lacks, so that its answer can be drawn. */
-export function widenFabricQuery(ontology: OntologyModel, sparql: string, catalog?: FabricCatalog | null): WidenedQuery {
-  return call("widenFabricQuery", { ontology, sparql, catalog });
+/**
+ * Selects the keys that a question for a fabric lacks, so that its answer can be drawn. With `nodes`, the variables
+ * of the nodes that a query starts from, its rows stay the same, also those of an entity without a key.
+ */
+export function widenFabricQuery(ontology: OntologyModel, sparql: string, catalog?: FabricCatalog | null, nodes?: string[] | null): WidenedQuery {
+  return call("widenFabricQuery", { ontology, sparql, catalog, nodes });
 }
 
 /** A relationship between two classes that holds where two properties have the same value. */

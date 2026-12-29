@@ -82,13 +82,17 @@ function expanded({ seeds, propertyIris }) {
 }
 const nestEgg = (kind) => ({ id: "s2", label: "Second egg", class: kind, attributes: { number: 77, name: "Second egg" }, locator: { classIri: kind, keys: { number: 77 } } });
 let unread = false;
+/** Whether a source has no answer about one of the accounts. */
+let down = false;
 /** Saved queries, with JSON in the place of Turtle. */
 function reading(text) {
   if (!text.startsWith("{")) return { problem: "The saved query is not Turtle." };
   return { template: { ...JSON.parse(text), turtle: text }, ...(text.includes("MINUS") ? { problem: "MINUS is not allowed in a template." } : {}) };
 }
 const ANSWERS = {
-  "/api/v1/templates/write": async ({ turtle: _, ...parts }) => {
+  "/api/v1/templates/write": async ({ turtle, ...parts }) => {
+    // What a change does not say stays.
+    if (turtle?.startsWith("{") && !parts.offeredOn) parts.offeredOn = JSON.parse(turtle).offeredOn;
     if (parts.label.includes("Slow")) await new Promise((resolve) => setTimeout(resolve, 1000));
     return [200, reading(JSON.stringify(parts))];
   },
@@ -112,6 +116,7 @@ const ANSWERS = {
     query ??= JSON.parse(template).sparql;
     if (nodes?.account) {
       const { number } = nodes.account.keys;
+      if (down && number === 22) return view([], [], { partial: true, failedSources: ["crm"] });
       return view([number, number + 20], [transfer(number, number + 20)]);
     }
     if (query.includes("?slow")) return new Promise((resolve) => setTimeout(resolve, 1500, view([7, 8], [])));
@@ -1624,6 +1629,15 @@ for (const which of ["worker", "allowed"]) {
   check(await reach("a2,a22,a42,a62") && same(queries().slice(earlier).map(({ nodes }) => nodes.account.keys.number).sort((a, b) => a - b), [2, 22, 42]), "node actions: with several nodes selected it runs for each of them");
   await step("Undo");
   check(await reach("a2,a22,a42"), "node actions: and that is one step of undo too");
+  down = true;
+  await page.locator(".canvas").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("ControlOrMeta+a");
+  await openMenu("a42");
+  await menu.getByRole("menuitem", { name: "Near", exact: true }).click();
+  check(await reach("a2,a22,a42,a62") && (await page.getByText("No answer from crm").count()) === 1, "node actions: a source that failed for one of several nodes is named");
+  down = false;
+  await step("Undo");
+  await reach("a2,a22,a42");
 
   await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
   await saved.selectOption({ label: "Near" });
@@ -1639,6 +1653,27 @@ for (const which of ["worker", "allowed"]) {
   await openMenu("a3");
   check((await menu.getByRole("menuitem", { name: "Near", exact: true }).count()) === 0 && await menu.getByRole("menuitem", { name: "Near since", exact: true }).evaluate((item) => item.getAttribute("aria-disabled") === "true"), "node actions: a node that the source cannot find has it switched off");
   await page.keyboard.press("Escape");
+
+  // One that someone else wrote: on a class, and with no input for a node.
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((each) => each.startsWith("cgv-queries:"));
+    const turtle = JSON.stringify({ iri: "urn:theirs", label: "Theirs", sparql: "SELECT ?a WHERE { ?a <since> $since }", inputs: [{ name: "since", datatype: "http://www.w3.org/2001/XMLSchema#date" }], examples: [], offeredOn: ["Account"] });
+    localStorage.setItem(key, JSON.stringify([...JSON.parse(localStorage.getItem(key)), { iri: "urn:theirs", turtle }]));
+  });
+  await page.reload();
+  await openAccounts(page);
+  await reach("a1,a2,a3");
+  await openMenu("a1");
+  check((await menu.getByRole("menuitem", { name: "Near since", exact: true }).count()) === 1 && (await menu.getByRole("menuitem", { name: "Theirs", exact: true }).count()) === 0, "node actions: a query that takes no node is not in the menu");
+  await page.keyboard.press("Escape");
+  await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  await saved.selectOption({ label: "Theirs" });
+  check((await box.getByText("In the menu of").count()) === 0, "node actions: and the Ask box does not say that it is");
+  await button("Rename query").click();
+  await box.getByLabel("Name", { exact: true }).fill("Theirs, renamed");
+  await button("Rename").click();
+  await holds(() => document.querySelector(".question .saved select").selectedOptions[0].textContent === "Theirs, renamed");
+  check(same((await kept()).find(({ iri }) => iri === "urn:theirs").offeredOn, ["Account"]), "node actions: a new name leaves the classes that it is on");
   check(errors.length === 0, `node actions: no page errors ${errors.join("; ")}`);
   await page.close();
 }

@@ -6,10 +6,12 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from cgv_backend.adapters.sparql import SEVERAL_CLASSES
 from cgv_backend.errors import BackendError
 from cgv_backend.projector import FabricRelation, fabric_relations
 from cgv_backend.protocol import (
     ClassDef,
+    EntityLocator,
     OntologyModel,
     OntologyRef,
     PropertyDef,
@@ -164,6 +166,18 @@ class Schema:
         rule = self.rule(class_iri)
         held = sorted(self.held.keys() & self.classes.keys())
         return [c for c in held if self.rule(c) == rule]
+
+    def named(self, locator: EntityLocator, wanted: str) -> str:
+        """The one class to ask for to find an entity that is to be of the wanted one."""
+        near = {c for c in self.alike(locator.class_iri) if wanted in self.above(c)}
+        near = near or {c for c in self.alike(locator.class_iri) if c in self.above(wanted)}
+        if not near:
+            raise BackendError("BAD_LOCATOR", f"A locator does not name one {wanted} here.")
+        there = {c for c in near if self.held[c] == locator.source_id}
+        for found in ({wanted} & near, {locator.class_iri} & near, there, near):
+            if len(found) == 1:
+                return found.pop()
+        raise BackendError("BAD_LOCATOR", SEVERAL_CLASSES)
 
     def attributes(self, class_iri: str) -> list[str]:
         """What the catalog lists for the class. The fabric refuses a question about any other."""

@@ -537,10 +537,13 @@ too, without repeating the menu's own expand entries.
 - **Offering.** `queryAction` turns a saved query into a `ConceptualActionDef`.
   `cgv-core` decides which input takes the nodes, and says why an action is
   switched off: no input fits, or more than ten nodes are selected.
+  A query on a class that has no input for a node is not offered.
 - **Running.** `/query` takes `nodes`, the `locator` of a node for an input. The
-  backend joins a flat lookup by the declared keys into the query, and also
-  selects the keys of what the query is about, so that the answer is linked to
-  the node. An action that asks for more has a form on the demo page.
+  source's `NodeBackend` says how the node is found by its keys, and that is
+  joined into the query. The query also selects the keys of what it is about, so
+  that the answer is linked to the node. On ArangoDB that changes none of its
+  rows. A data fabric takes no optional keys, so there an entity without a key is
+  left out, as in every query. An action that asks for more has a form on the demo page.
 
 Still open, in this repository:
 
@@ -553,6 +556,9 @@ Still open, in this repository:
   answer, not for a node. The resolver, the arena and the detail panel have to
   know the state too, or a withheld value would read as one that is not set. No
   rule judges a masked value: the node is not evaluated;
+- a query with `UNION` or a query within it gets no keys, so its answer may not
+  be linked to the node. With `DISTINCT` and `LIMIT`, neither is what the query
+  only passes through. The page then says which keys to select;
 - a try against a running data fabric.
 
 And in the library, or around it: a display name (`rdfs:label` until then,

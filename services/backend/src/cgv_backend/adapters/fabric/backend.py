@@ -17,7 +17,7 @@ from itertools import zip_longest
 from typing import Any
 
 from cgv_backend.adapters.fabric.catalog import Relationship, Schema, read_catalog
-from cgv_backend.adapters.fabric.questions import Question, count, sort_key
+from cgv_backend.adapters.fabric.questions import Question, count, one_node, sort_key
 from cgv_backend.adapters.fabric.service import FabricService
 from cgv_backend.adapters.sparql import large_number
 from cgv_backend.errors import BackendError
@@ -499,23 +499,26 @@ class CdfFederationAdapter:
         in_order = [edges[key] for key in sorted(edges)]
         return view.model_copy(update={"edges": in_order, "meta": meta})
 
+    @staticmethod
+    def _checked(ref: SourceRef, schema: Schema, locator: EntityLocator) -> str:
+        """The id of an entity that a question can name."""
+        schema.check_class(locator.class_iri)
+        rule = schema.rule(locator.class_iri)
+        minted, kind = mint_conceptual_id(
+            rule.root_class, rule.keys, locator.keys, tenant_id=ref.tenant_id
+        )
+        # A node's locator names the source within the fabric that it is from.
+        here = locator.source_id in {None, ref.source_id, *schema.sources}
+        if not here or kind != "canonical" or set(locator.keys) != set(rule.keys):
+            raise BackendError(
+                "BAD_LOCATOR", f"A locator does not name one {locator.class_iri} here."
+            )
+        return minted
+
     def _seeds(self, gathering: _Gathering, request: ExpandRequest) -> dict[str, EntityLocator]:
         """The seeds by their ids. They must be ones that a question can name."""
         schema, ref = gathering.schema, gathering.source.ref
-        seeds = {}
-        for locator in request.seeds:
-            schema.check_class(locator.class_iri)
-            rule = schema.rule(locator.class_iri)
-            minted, kind = mint_conceptual_id(
-                rule.root_class, rule.keys, locator.keys, tenant_id=ref.tenant_id
-            )
-            # A node's locator names the source within the fabric that it is from.
-            here = locator.source_id in {None, ref.source_id, *schema.sources}
-            if not here or kind != "canonical" or set(locator.keys) != set(rule.keys):
-                raise BackendError(
-                    "BAD_LOCATOR", f"A locator does not name one {locator.class_iri} here."
-                )
-            seeds[minted] = locator
+        seeds = {self._checked(ref, schema, locator): locator for locator in request.seeds}
         if set(request.seed_ids) - seeds.keys():
             raise BackendError(
                 "SEED_WITHOUT_LOCATOR",
@@ -670,6 +673,24 @@ class CdfFederationAdapter:
         if not gathering.cut:
             return view
         return _only(view, {node.id for node in view.nodes[:limit]}, gathering)
+
+    def node_pattern(self, source: SourceRef, locator: EntityLocator, class_iri: str) -> str:
+        with self._gather(source, PERFORMANCE_BUDGETS["default_query_timeout_ms"]) as gathering:
+            schema = gathering.schema
+        self._checked(gathering.source.ref, schema, locator)
+        named = schema.named(locator, class_iri)
+        if len(self._readings(schema, named, locator)) > 1:
+            # The fabric takes no "either", and what does not match would look like nothing found.
+            raise BackendError(
+                "BAD_LOCATOR",
+                "The source does not say whether this node's key is a number or a text, "
+                "so a query cannot start from it.",
+            )
+        return one_node(schema, named, locator.keys)
+
+    def with_keys(self, source: SourceRef, query: str, nodes: list[str]) -> str:
+        # `execute_query` adds them to every query.
+        return query
 
     def list_actions(self, source: SourceRef) -> list[ConceptualActionDef]:
         self._source(source)

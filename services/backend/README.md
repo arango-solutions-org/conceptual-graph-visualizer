@@ -153,8 +153,9 @@ without inputs then still runs, as it is written. One with inputs does not (`BAD
 a saved query, send its `turtle` to `/write` too: what else that holds, such as `tq:returns`, is kept.
 
 An input with a `classIri` takes an instance: its IRI in `inputs`, or in `nodes` the `locator` of a node
-of the graph. The node is then found by the keys that the input's class declares, and the query also
-selects the keys of what it is about, so that its answer can be drawn around the node. A query that is
+of the graph. The node is then found by its keys, and the query also selects the keys of what it is
+about, so that its answer can be drawn around the node. How is for the backend to say: one that
+implements `NodeBackend` takes nodes. A query that is
 `offeredOn` some classes is an action on their instances. In the Turtle that is `tq:template` on the
 class.
 

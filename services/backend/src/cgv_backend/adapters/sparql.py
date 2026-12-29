@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from typing import Any
 
 from cgv_backend.errors import BackendError
@@ -17,6 +18,8 @@ NUMBERS = {
         "unsignedLong", "unsignedInt", "unsignedShort", "unsignedByte",
     )
 }  # fmt: skip
+# Without a class, or with a wrong one, a query can find nothing and not say why.
+SEVERAL_CLASSES = "This node can be of several classes here, so a query cannot start from it."
 _PLAIN = {XSD + "string", *NUMBERS}
 
 
@@ -73,9 +76,24 @@ _PROLOGUE = re.compile(
 )
 
 
-def selects(query: str) -> bool:
-    """Whether this is a SELECT, or something that cannot be read: that is for the service to say."""
+def _start(query: str) -> int:
     at = 0
     while found := _PROLOGUE.match(query, at):
         at = found.end()
-    return re.match(r"(?:ASK|CONSTRUCT|DESCRIBE)\b", query[at:], re.IGNORECASE) is None
+    return at
+
+
+def selects(query: str) -> bool:
+    """Whether this is a SELECT, or something that cannot be read: that is for the service to say."""
+    found = re.match(r"(?:ASK|CONSTRUCT|DESCRIBE)\b", query[_start(query) :], re.IGNORECASE)
+    return found is None
+
+
+def naming(query: str, names: Iterable[str]) -> str:
+    """The query with these variables in the place of `SELECT *`. Any other stays as it is."""
+    at = _start(query)
+    star = re.match(r"(SELECT\s*(?:(?:DISTINCT|REDUCED)\s*)?)\*", query[at:], re.IGNORECASE)
+    if star is None:
+        return query
+    columns = " ".join(f"?{name}" for name in names)
+    return f"{query[:at]}{star[1].rstrip()} {columns}{query[at + star.end() :]}"

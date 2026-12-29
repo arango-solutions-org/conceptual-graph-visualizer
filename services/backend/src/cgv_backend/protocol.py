@@ -320,8 +320,10 @@ class SavedTemplate(BaseModel):
         default_factory=list, max_length=20
     )
     # The classes on whose instances it is offered as an action (`tq:template`). Without it a change
-    # leaves them as they are.
-    offered_on: list[IRI] | None = Field(default=None, alias="offeredOn", max_length=50)
+    # leaves them as they are. The length of the Turtle is what limits them.
+    offered_on: list[IRI] | None = Field(
+        default=None, alias="offeredOn", max_length=MAX_TEMPLATE_LENGTH
+    )
     # The form to keep. A caller that changes a saved query gives it as it was, and what else it
     # holds stays.
     turtle: str | None = None
@@ -446,6 +448,21 @@ class ConceptualBackend(Protocol):
         selection: list[str],
         params: dict[str, Any] | None = None,
     ) -> GraphView: ...
+
+
+@runtime_checkable
+class NodeBackend(Protocol):
+    """A `ConceptualBackend` whose queries can start from a node, as an action does. The source has
+    no IRI for a node, so what finds it is part of the query."""
+
+    def node_pattern(self, source: SourceRef, locator: EntityLocator, class_iri: str) -> str:
+        """The triples and filters that only this node fits, as `?node`. It is to stand where a
+        query wants an instance of the class."""
+        ...
+
+    def with_keys(self, source: SourceRef, query: str, nodes: list[str]) -> str:
+        """The query, and what its answer needs to be drawn around the nodes in these variables."""
+        ...
 
 
 @runtime_checkable

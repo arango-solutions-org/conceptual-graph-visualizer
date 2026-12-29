@@ -60,7 +60,7 @@ export interface Questions {
   /** Everything that a query finds. `problem` says why that is nothing, and `note` what the query lacks. */
   run: (query: Runnable) => Promise<Found & { problem?: RefusalInfo; note?: string }>;
   /** What an action finds from some nodes. It runs once for each of them, in the place of its input `takes`. */
-  act: (action: { template: string; inputs: Record<string, string>; nodes: Record<string, string>; takes: string }, ids: readonly string[]) => Promise<Found & { problem?: RefusalInfo }>;
+  act: (action: { template: string; inputs: Record<string, string>; nodes: Record<string, string>; takes: string }, ids: readonly string[]) => Promise<Found & { problem?: RefusalInfo; note?: string }>;
 }
 
 export interface GraphSource {
@@ -356,7 +356,11 @@ export function live(service: GraphService, listed: ListedSource, ontology: Onto
     });
     const view = await service.query(sourceId, { ...("template" in query ? { template: query.template, inputs: query.inputs, ...(located.length > 0 ? { nodes: Object.fromEntries(located) } : {}) } : query), limit: ANSWERED, timeoutMs: PATIENCE });
     const report: { unidentified?: SparqlProjection["report"]["unidentified"]; emptyReason?: string } = (view as Partial<SparqlProjection>).report ?? {};
-    if (view.nodes.length === 0) return { ids: [], problem: nothingFound(view.meta, report.emptyReason) };
+    if (view.nodes.length === 0) {
+      // Beside the answers to other nodes, which sources gave none still counts. A refusal is the problem itself.
+      const { refusal: _, admissionRefusal: __, seedless: ___, ...meta } = view.meta ?? { abstractionLevel: "instance" as const };
+      return { ids: [], meta, problem: nothingFound(view.meta, report.emptyReason) };
+    }
     known.addSelected(view, ontology);
     const name = (iri: string) => ontology.classes.find((each) => each.iri === iri)?.label ?? iri;
     const property = (iri: string) => ontology.properties.find((each) => each.iri === iri)?.label ?? iri;
@@ -376,7 +380,8 @@ export function live(service: GraphService, listed: ListedSource, ontology: Onto
     const problems = answers.flatMap(({ problem }) => problem ?? []);
     // That one of several nodes has nothing is no problem.
     const problem = problems.find(({ code }) => code !== "NO_RESULTS") ?? (problems.length === answers.length ? problems[0] : undefined);
-    return { ids: [...new Set(answers.flatMap((each) => each.ids))], ...(said.length > 0 ? { meta: said.reduce(merged) } : {}), ...(problem ? { problem } : {}) };
+    const notes = [...new Set(answers.flatMap(({ note }) => note ?? []))];
+    return { ids: [...new Set(answers.flatMap((each) => each.ids))], ...(said.length > 0 ? { meta: said.reduce(merged) } : {}), ...(problem ? { problem } : {}), ...(notes.length > 0 ? { note: notes.join(" ") } : {}) };
   };
   return {
     ontology,

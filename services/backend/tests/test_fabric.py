@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from email.utils import format_datetime
+from functools import partial
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
@@ -607,6 +608,34 @@ def test_keys_of_each_kind(datatype: str | None) -> None:
         seed = {"seeds": [node["locator"]], "seedIds": [node["id"]]}
         answer = client.post("/api/v1/sources/fabric/expand", json=seed)
         assert answer.status_code == 200 and answer.json()["edges"], answer.text
+
+
+def test_a_node_of_a_source_within_the_fabric_is_found_by_its_key() -> None:
+    fabric = adapter(two_sources())
+
+    def pattern(class_iri: str, wanted: str, key: str = "C-7") -> str:
+        source = "a:one" if class_iri == "Buyer" else "b:two"
+        locator = EntityLocator(classIri=NS + class_iri, keys={NS + "id": key}, sourceId=source)
+        return fabric.node_pattern(REF, locator, NS + wanted)
+
+    text = pattern("Buyer", "Buyer")
+    assert text == f'?node a <{NS}Buyer> . ?node <{NS}id> ?part0 . FILTER(?part0 = "C-7")'
+    # No source has the parent itself.
+    assert pattern("Caller", "Customer") == text.replace("Buyer", "Caller")
+    assert refusal(lambda: pattern("Buyer", "Order")).code == "BAD_LOCATOR"
+    # It adds the keys to every query itself.
+    assert fabric.with_keys(REF, "SELECT ?a", ["b"]) == "SELECT ?a"
+
+
+def test_a_key_that_can_be_two_things_is_not_guessed() -> None:
+    for datatype, kept in (("integer", "2"), ("string", '"2'), (None, None)):
+        fabric, _ = made_up([("a:one", {"Day": {"key": datatype}}, {"Day": "key"})])
+        locator = EntityLocator(classIri=NS + "Day", keys={NS + "key": "2" * 17})
+        pattern = partial(adapter(fabric).node_pattern, REF, locator, NS + "Day")
+        if kept is None:
+            assert "a number or a text" in refusal(pattern).message
+        else:
+            assert f"= {kept}" in pattern()
 
 
 def test_an_instance_without_what_its_class_is_sorted_by_keeps_its_relationships() -> None:

@@ -40,10 +40,10 @@ export interface SavedQuery extends QueryParts {
 
 /**
  * A saved query as an action for `buildContextMenu`, with its IRI as the id. Null for one that is attached
- * to no class. Do not offer one that is no template: it has no inputs, so it cannot take a node.
+ * to no class, or that has no input for a node. Do not offer one that is no template: it cannot be filled.
  */
 export function queryAction({ iri, label, description, inputs, offeredOn = [], turtle }: SavedQuery): ConceptualActionDef | null {
-  if (offeredOn.length === 0) return null;
+  if (offeredOn.length === 0 || !inputs.some(({ classIri }) => classIri)) return null;
   return {
     id: iri, label, ...(description ? { description } : {}), target: "node", applicableTypes: offeredOn, readOnly: true,
     query: { language: "sparql", template: turtle },
