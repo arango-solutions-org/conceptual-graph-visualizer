@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { editStyle, hasStyle, isEmptyLayer, type SpecLayer } from "../src/node.js";
+import { editRules, editStyle, hasRules, hasStyle, isEmptyLayer, layerSpecs, styleSettings, type DisplaySpec, type OntologyModel, type SpecLayer, type StaticRuleSpec } from "../src/node.js";
 
 test("a change to one setting keeps the others, and taking out the last change leaves an empty layer", () => {
   const first = editStyle({}, "classes", "Account", { color: "#ff0000" });
@@ -21,4 +21,32 @@ test("a layer with rules or a palette is not empty", () => {
   const layers: SpecLayer[] = [{ styles: { rules: [rule] } }, { palette: { theme: "light" } }];
   assert.deepEqual(layers.map(isEmptyLayer), [false, false]);
   assert.ok(isEmptyLayer({ styles: { classes: {}, rules: [] } }));
+});
+
+test("rules can be changed, moved, added and taken out, and the rules below follow", () => {
+  const ontology: OntologyModel = { ref: { ontology_id: "o" }, classes: [], properties: [] } as unknown as OntologyModel;
+  const rule = (id: string, size = 1): StaticRuleSpec => ({ id, label: id, scope: "node", when: { property: "p", op: "notNull" }, apply: { size } });
+  const below = { specVersion: "1.0", id: "s", ontologyRef: ontology.ref, styles: { rules: [rule("a"), rule("b"), rule("c")] } } as DisplaySpec;
+  let layer: SpecLayer = {};
+  const now = () => styleSettings(layerSpecs([below, layer], ontology), ontology, {}).rules.map((each) => each.rule);
+  const make = (change: (rules: StaticRuleSpec[]) => StaticRuleSpec[]) => {
+    const was = now();
+    const next = change(was);
+    layer = editRules(layer, was, next);
+    assert.deepEqual(now().map(({ priority: _, ...each }) => each), next.map(({ priority: _, ...each }) => each));
+  };
+  make(([a, b, c]) => [a!, { ...b!, enabled: false }, c!]);
+  // What comes before the first change stays with the layers below.
+  assert.deepEqual(layer.styles?.rules?.map(({ id }) => id), ["b", "c"]);
+  make(([a, b, c]) => [a!, c!, b!]);
+  make((all) => [...all, rule("new", 4)]);
+  make(([a, ...others]) => [...others, a!]);
+  make((all) => all.filter(({ id }) => id !== "b"));
+  assert.deepEqual(layer.withoutRules, ["b"]);
+  assert.ok(hasRules(layer) && !isEmptyLayer(layer));
+  const styled = editStyle(layer, "classes", "A", { size: 2 });
+  assert.deepEqual(editRules(styled, now(), null), { styles: { classes: { A: { size: 2 } } } });
+  assert.deepEqual(editRules(layer, now(), null), {});
+  assert.deepEqual(editRules({}, now(), now().slice(0, 0)).withoutRules?.length, 3);
+  assert.ok(isEmptyLayer({ withoutRules: [], styles: {} }) && !hasRules({ withoutRules: [] }));
 });

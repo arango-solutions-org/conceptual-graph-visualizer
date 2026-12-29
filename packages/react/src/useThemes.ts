@@ -295,12 +295,20 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
   const edit = useCallback((change: (edits: SpecLayer) => SpecLayer): boolean => {
     if (!opened?.spec) return false;
     const was = latest.current?.edits ?? NONE;
-    const next = change(was);
-    if (next === was) return true;
+    const made = change(was);
+    if (made === was) return true;
+    // A rule that was made and deleted again leaves nothing behind.
+    const there = new Set(opened.spec.styles.rules?.map(({ id }) => id));
+    const next = made.withoutRules ? { ...made, withoutRules: made.withoutRules.filter((id) => there.has(id)) } : made;
     // Changes that wait since an earlier version of the ontology may not fit it. They do not count here.
-    const errors = (layer: SpecLayer) => validateSpec(layerSpecs([opened.spec!, layer], ontology), ontology).errors;
-    const known = new Set(errors(was).map(({ path, code }) => `${path} ${code}`));
-    const wrong = errors(next).find(({ path, code }) => !known.has(`${path} ${code}`));
+    const errors = (layer: SpecLayer) => {
+      const spec = layerSpecs([opened.spec!, layer], ontology);
+      // A rule may have moved since, and is the same one still.
+      const ruleAt = (_: string, at: string) => `/rule ${spec.styles.rules?.[Number(at)]?.id}`;
+      return validateSpec(spec, ontology).errors.map(({ path, code, message }) => ({ what: `${path.replace(/^\/styles\/rules\/(\d+)/, ruleAt)} ${code}`, message }));
+    };
+    const known = new Set(errors(was).map(({ what }) => what));
+    const wrong = errors(next).find(({ what }) => !known.has(what));
     setProblem(wrong ? wrong.message : null);
     if (!wrong) use(current.theme, next);
     return !wrong;

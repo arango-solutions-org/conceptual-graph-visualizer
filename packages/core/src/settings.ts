@@ -6,7 +6,7 @@
 import { type OntologyModel } from "./ontology.js";
 import { type NodeShape, type ThemeMode } from "./palette.js";
 import { type ResolvedColumns } from "./resolve.js";
-import { type ClassStyleSpec, type DisplaySpec, type LineStyle, type RelationshipStyleSpec } from "./spec.js";
+import { type ClassStyleSpec, type ComparisonOp, type DisplaySpec, type LineStyle, type RelationshipStyleSpec, type StaticRuleSpec } from "./spec.js";
 import { type SpecLayer } from "./theme.js";
 import { call } from "./wasm.js";
 
@@ -41,6 +41,15 @@ export interface StyleSettings {
   /** By IRI. A class that the ontology lacks is not in here. */
   classes: Record<string, ClassSettings>;
   relationships: Record<string, RelationshipSettings>;
+  /** Every rule in the order they run, with those that are off. */
+  rules: RuleSettings[];
+}
+
+export interface RuleSettings {
+  /** As it is in the spec. */
+  rule: StaticRuleSpec;
+  /** The color that it sets or mixes in. A color is `#rrggbb` if it can be read. */
+  color?: string;
 }
 
 /**
@@ -55,6 +64,26 @@ export function styleSettings(
   return call("styleSettings", { spec, ontology, ...asked });
 }
 
+/** A property that a rule can test. */
+export interface RuleTerm {
+  property: string;
+  label: string;
+  /** `any` if the ontology does not say. */
+  kind: "number" | "boolean" | "text" | "any";
+  /** A rule has to say what happens without a value, in `when.missing`. */
+  nullable: boolean;
+  /** The comparisons that its values allow. */
+  ops: ComparisonOp[];
+}
+
+/**
+ * What a rule for the nodes of a class can test, or, without one, a rule for any node or edge. No
+ * ontology says which properties the edges of a relationship have.
+ */
+export function ruleTerms(ontology: OntologyModel, classIri?: string): RuleTerm[] {
+  return call("ruleTerms", { ontology, ...(classIri === undefined ? {} : { classIri }) });
+}
+
 interface Styles {
   classes: ClassStyleSpec;
   relationships: RelationshipStyleSpec;
@@ -65,7 +94,8 @@ export const hasStyle = (layer: SpecLayer, kind: keyof Styles, iri: string): boo
 
 /** Whether a layer changes nothing. */
 export const isEmptyLayer = (layer: SpecLayer): boolean =>
-  Object.entries(layer).every(([name, value]) => name === "styles" && Object.values(value ?? {}).every((part: object | null) => Object.keys(part ?? {}).length === 0));
+  Object.entries(layer).every(([name, value]) =>
+    (name === "styles" && Object.values(value ?? {}).every((part: object | null) => Object.keys(part ?? {}).length === 0)) || (name === "withoutRules" && (value as string[]).length === 0));
 
 /**
  * A layer with some settings of a class or relationship changed, and the rest as they were. Null
@@ -76,4 +106,30 @@ export function editStyle<K extends keyof Styles>(layer: SpecLayer, kind: K, iri
   const styles = { ...layer.styles, [kind]: settings === null ? others : { ...others, [iri]: { ...was, ...settings } } };
   const next = { ...layer, styles };
   return isEmptyLayer(next) ? {} : next;
+}
+
+/** Whether a layer changes, adds or takes out rules. */
+export const hasRules = (layer: SpecLayer): boolean => (layer.styles?.rules?.length ?? 0) > 0 || (layer.withoutRules?.length ?? 0) > 0;
+
+/**
+ * A layer with other rules. `was` is every rule as they run now, from `styleSettings` of a spec with
+ * the layer in it, and `next` is every rule as they are to run. Null takes out what the layer says of
+ * rules, which goes back to those of the layers below.
+ */
+export function editRules(layer: SpecLayer, was: readonly StaticRuleSpec[], next: readonly StaticRuleSpec[] | null): SpecLayer {
+  const { withoutRules = [], ...others } = layer;
+  const { rules = [], ...styles } = layer.styles ?? {};
+  const here = new Set(rules.map(({ id }) => id));
+  // The rules of a layer run after those below it. So it has every rule from the first that changed.
+  let same = 0;
+  while (next && same < next.length && next[same] === was[same] && !here.has(next[same]!.id)) same++;
+  const kept = new Set(next?.map(({ id }) => id));
+  const changed = next?.slice(same).map((rule, i) => ({ ...rule, priority: i + 1 })) ?? [];
+  const gone = next ? [...new Set([...withoutRules, ...was.map(({ id }) => id)])].filter((id) => !kept.has(id)) : [];
+  const after: SpecLayer = {
+    ...others,
+    styles: { ...styles, ...(changed.length > 0 ? { rules: changed } : {}) },
+    ...(gone.length > 0 ? { withoutRules: gone } : {}),
+  };
+  return isEmptyLayer(after) ? {} : after;
 }

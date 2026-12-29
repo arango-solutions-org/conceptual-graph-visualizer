@@ -389,12 +389,23 @@ its turn in the arena's undo history and does not move nodes. A style set on a
 class applies to its subclasses, and the legend says when a class inherits the
 style it shows. Unsaved edits are marked, and survive a reload of the page.
 
-**Done for classes and relationships; rules, hover and arrows open.** What is
+**Done for classes, relationships and rules; hover and arrows open.** What is
 there:
 
 - **Editing.** `GraphLegend` with `editing`: color, icon, shape, size and label
   of a class; color, width, line style and label of a relationship. Select all
   that are drawn, and revert one.
+- **Rules.** The legend lists every rule of the spec in the order they run, with
+  how many elements each one applies to. A rule can be added, changed, moved,
+  turned off and deleted, and all of them set back to the saved theme. The
+  rules of the host's own spec are listed, and not to be changed.
+  `ruleTerms` in `cgv-core` says which properties a rule for a class can test,
+  and which comparisons the ontology's datatype allows. A rule for edges is
+  offered every property, those on screen first: the ontology does not say
+  which ones a relationship has.
+- **Off, and unfinished.** `enabled: false` in spec 1.0 turns a rule off and
+  leaves it in the spec. A condition that needs a value and has none does
+  nothing, and the validator warns of it.
 - **Where a setting comes from.** `styleSettings` in `cgv-core` reads each
   setting off the resolver and names the class that has it.
 - **Unsaved edits.** `useThemes` keeps them as the last layer of `CGV-FR-16`,
@@ -405,9 +416,9 @@ there:
 - **Borders.** A class with a color of its own and no border color gets a border
   of that color's shade. It had the one of the automatic color.
 
-Open: the rules of `CGV-FR-15`; the properties shown on hover, which are resolved
-but not drawn; and arrows. Spec 1.0 has no setting for arrows, and none that
-turns a rule off without deleting it. Both are additive schema changes.
+Open: the rules attached in the ontology (`CGV-FR-15`); the properties shown on
+hover, which are resolved but not drawn; and arrows, for which spec 1.0 has no
+setting. That is an additive schema change.
 
 ### CGV-FR-13 — Phase 6 saved SPARQL queries
 
@@ -606,7 +617,9 @@ a certain way:
   display spec that draws the same picture. The resolver and the validator go on
   with an ordinary spec, and saving edits is the same operation. The result can
   hold a setting that no layer has: under a class with several parents, the
-  winning style is written on the class itself.
+  winning style is written on the class itself. A layer turns an earlier rule
+  off by having it with `enabled: false`, and takes one out by its id in
+  `withoutRules`, which is no part of a spec.
 - **Opening.** `openTheme` checks a theme against an ontology and sets parts
   aside.
 - **Store.** The `ThemeStore` interface, and `browserThemes`, which keeps themes
@@ -623,8 +636,7 @@ a certain way:
   apart.
 
 Still open: a layer from
-the ontology, which nothing fills yet; hiding a rule of an earlier layer; and a
-store on a server. On the demo page the choice of light or dark wins over the
+the ontology, which nothing fills yet, and a store on a server. On the demo page the choice of light or dark wins over the
 color set that a theme names.
 
 ## 6. Performance budgets

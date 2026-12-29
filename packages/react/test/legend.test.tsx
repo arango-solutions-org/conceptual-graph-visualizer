@@ -3,11 +3,12 @@ import { test } from "node:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { layerSpecs, styleSettings } from "@cgv/core";
+import { layerSpecs, ruleTerms, styleSettings, type StaticRuleSpec } from "@cgv/core";
 
 import { GraphLegend, ShapeSwatch } from "../src/GraphLegend.js";
 import { ICONS } from "../src/icons.js";
 import { ClassEditor, RelationshipEditor } from "../src/LegendEditor.js";
+import { RuleEditor } from "../src/LegendRules.js";
 import { countText, edgesDrawnAs, legendRows, nodesDrawnAs } from "../src/legend.js";
 import { conformance, resolve, withHidden } from "./fixtures.js";
 
@@ -97,8 +98,8 @@ test("a row can be opened only where the legend can be changed", () => {
   const drawn = (editing: boolean) => renderToStaticMarkup(
     <GraphLegend graph={resolved} ontology={conformance.ontology} {...(editing ? { editing: { spec: conformance.spec, edits: { styles: { classes: { VendorAccount: { size: 9 } } } }, onEdit: () => {} } } : {})} />);
   assert.equal(drawn(false).match(/aria-expanded/g), null);
-  // Three classes and a relationship. What has no class of the ontology has no style to change.
-  assert.equal(drawn(true).match(/aria-expanded/g)?.length, 4);
+  // Three classes, a relationship and a rule. What has no class of the ontology has no style to change.
+  assert.equal(drawn(true).match(/aria-expanded/g)?.length, 5);
   assert.equal(drawn(true).match(/\(edited\)/g)?.length, 1);
 });
 
@@ -117,4 +118,40 @@ test("the editor shows what is set, and names the class that it is from", () => 
   const { lineStyle: _, ...others } = all.relationships.transfersTo!;
   const automatic = renderToStaticMarkup(<RelationshipEditor settings={{ ...others, lineStyle: { value: "solid" } }} names={[]} theme="light" from={() => null} onChange={() => {}} />);
   assert.ok(!automatic.includes('aria-pressed="true"'));
+});
+
+test("with editing, the legend has the rules that did nothing and those that are off too", () => {
+  const { resolved, session } = resolve(conformance);
+  session.close();
+  const off: StaticRuleSpec = { id: "off", label: "Not now", scope: "node", enabled: false, when: { property: "riskScore", op: "notNull" }, apply: { icon: "star" } };
+  const idle: StaticRuleSpec = { ...off, id: "idle", label: "Idle", enabled: true, class: "Party" };
+  const edits = { styles: { rules: [off, idle] } };
+  const html = renderToStaticMarkup(<GraphLegend graph={resolved} ontology={conformance.ontology} editing={{ spec: layerSpecs([conformance.spec, edits], conformance.ontology), edits, onEdit: () => {} }} />);
+  const said = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.match(said, /Rules If several apply, the last one wins\. High Risk Modulation 1 Idle 0 Not now Off Add rule Revert rules/);
+  // The page's own rules are there, and do not open.
+  const fixed = (ids: string[]) => renderToStaticMarkup(<GraphLegend graph={resolved} ontology={conformance.ontology} editing={{ spec: conformance.spec, edits: {}, onEdit: () => {}, fixedRules: ids }} />);
+  assert.equal(fixed([]).match(/aria-expanded/g)?.length, 5);
+  assert.equal(fixed(["high-risk-modulate"]).match(/aria-expanded/g)?.length, 4);
+  assert.ok(fixed(["high-risk-modulate"]).includes("High Risk Modulation"));
+});
+
+test("the editor of a rule offers what can be compared, and shows what the rule has", () => {
+  const editor = (rule: StaticRuleSpec, terms = ruleTerms(conformance.ontology)) => renderToStaticMarkup(
+    <RuleEditor rule={rule} color="#ff0000" theme="light" places={{ classes: [["Account", "Account"]], relationships: [] }} termsFor={() => terms} seen={() => ["b", "a", "a", null, ["x"]]} named={false} onChange={() => {}} />);
+  const score: StaticRuleSpec = { id: "r", label: "Risky", scope: "node", class: "Account", when: { property: "riskScore", op: ">=", value: 0.8, missing: { policy: "treatAs", value: 0 } }, apply: { size: 30, mode: "modulate", modulate: { mix: "semantic.bad", amount: 0.5 } } };
+  const html = editor(score);
+  assert.match(html, /<option value="node Account" selected="">Account/);
+  assert.match(html, /<option value="&gt;=" selected="">is at least/);
+  assert.match(html, /type="number"[^>]*value="0.8"/);
+  // A policy that is not offered to a new rule is shown for one that has it.
+  assert.match(html, /<option value="treatAs" selected="">As 0/);
+  // A rule that mixes a color in has a color to show.
+  assert.match(html, /aria-label="Remove color"/);
+  assert.match(html, /aria-label="Remove size"/);
+  // A property that the ontology lacks stays what the rule tests, and its values on screen are offered.
+  const elsewhere = editor({ ...score, when: { property: "gone", op: "=" }, apply: {} });
+  assert.match(elsewhere, /<option value="gone" selected="">gone/);
+  assert.match(elsewhere, /<datalist[^>]*><option value="a"><\/option><option value="b"><\/option><\/datalist>/);
+  assert.ok(!elsewhere.includes("Remove "));
 });

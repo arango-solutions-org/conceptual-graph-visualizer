@@ -17,7 +17,11 @@ export interface Theme {
 }
 
 /** One layer of a look: a display spec, or any part of one. */
-export type SpecLayer = Partial<Omit<DisplaySpec, "styles">> & { styles?: DisplaySpec["styles"] };
+export type SpecLayer = Partial<Omit<DisplaySpec, "styles">> & {
+  styles?: DisplaySpec["styles"];
+  /** The ids of rules in the layers below that are to go. It is no part of the result. */
+  withoutRules?: string[];
+};
 
 export interface OpenedTheme {
   /** What to draw with. Null if there are errors. */
@@ -39,7 +43,8 @@ export function openTheme(theme: unknown, ontology: OntologyModel): OpenedTheme 
 /**
  * One spec that looks as the layers do. The first lies at the bottom: what the host sets, then
  * what the ontology carries, the theme, and unsaved edits. For each setting of a class the last
- * layer that has it wins, on the class or on one above it. Rules run layer by layer.
+ * layer that has it wins, on the class or on one above it. Rules run layer by layer, and one with the
+ * id of an earlier rule replaces it.
  *
  * The first layer has what a spec must have. Folding edits into a theme's spec saves them.
  */

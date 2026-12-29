@@ -16,6 +16,7 @@ use crate::fabric::FUNCTIONS;
 use crate::icons;
 use crate::ontology::{Ontology, OntologyIndex, PropertyDef};
 use crate::palette::{self, default_semantic, Theme};
+use crate::resolve::needs_value;
 use crate::schema::{Path, Schema};
 use crate::summary::SUB_CLASS_OF;
 
@@ -749,6 +750,11 @@ fn without_effect(spec: &Value, warnings: &mut Report) {
                 ignored(format!("/styles/rules/{i}/apply/color"), message.into(), None);
             }
             _ => {}
+        }
+        if text("/when/op").is_some_and(needs_value) && rule.pointer("/when/value").is_none_or(Value::is_null) {
+            let message = "The condition has no value to compare with. The rule does nothing.";
+            let hint = "Give a \"value\", or use \"isNull\" or \"notNull\".";
+            ignored(format!("/styles/rules/{i}/when/value"), message.into(), Some(hint));
         }
         let missing = format!("/styles/rules/{i}/when/missing");
         match text("/when/missing/policy") {

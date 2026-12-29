@@ -146,6 +146,9 @@ pub struct Rule {
     pub class: Option<String>,
     #[serde(default)]
     pub priority: Option<f64>,
+    /// `false` turns the rule off, and leaves it in the spec.
+    #[serde(default)]
+    pub enabled: Option<bool>,
     pub when: Condition,
     pub apply: Apply,
 }
@@ -194,10 +197,30 @@ pub struct Apply {
     pub modulate: Option<Modulate>,
 }
 
+impl Rule {
+    /// It is on, and its condition is whole. One without a value to compare with is still being written.
+    fn runs(&self) -> bool {
+        self.enabled != Some(false) && (self.when.value.is_some() || !needs_value(&self.when.op))
+    }
+}
+
+/// Whether a condition with this operator compares with a value.
+pub(crate) fn needs_value(op: &str) -> bool {
+    !matches!(op, "isNull" | "notNull")
+}
+
 impl Apply {
     /// The colour to mix in, if the rule mixes colours and does not set one.
     fn mixes(&self) -> Option<&Modulate> {
         self.modulate.as_ref().filter(|_| self.mode.as_deref() == Some("modulate"))
+    }
+
+    /// The colour that the rule sets or mixes in, to show for it.
+    pub(crate) fn shown_color(&self, colors: &Colors) -> Option<String> {
+        match self.mixes() {
+            Some(m) => Some(colors.resolve(&m.mix)),
+            None => filled(&self.color).map(|c| colors.resolve(c)),
+        }
     }
 }
 
@@ -595,16 +618,30 @@ pub(crate) fn run_order(a: (f64, &str), b: (f64, &str)) -> std::cmp::Ordering {
     a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.1.cmp(b.1))
 }
 
+/// The rules of a spec in the order they run, with those that are off.
+pub(crate) fn rules_in_order(spec: &Spec) -> Vec<&Rule> {
+    let mut rules: Vec<&Rule> = spec.styles.rules.iter().flatten().collect();
+    rules.sort_by(|a, b| {
+        run_order((a.priority.unwrap_or(DEFAULT_PRIORITY), &a.id), (b.priority.unwrap_or(DEFAULT_PRIORITY), &b.id))
+    });
+    rules
+}
+
+pub(crate) fn theme_of(spec: &Spec, theme_override: Option<&str>) -> Result<Theme, String> {
+    let name = theme_override.or_else(|| spec.palette.as_ref().and_then(|p| p.theme.as_deref())).unwrap_or("dark");
+    Theme::parse(name).ok_or_else(|| format!("unknown theme \"{name}\""))
+}
+
 fn filled(text: &Option<String>) -> Option<&str> {
     text.as_deref().filter(|t| !t.is_empty())
 }
 
-struct Colors {
+pub(crate) struct Colors {
     semantic: BTreeMap<String, String>,
 }
 
 impl Colors {
-    fn new(theme: Theme, spec: &Spec) -> Self {
+    pub(crate) fn new(theme: Theme, spec: &Spec) -> Self {
         let mut semantic: BTreeMap<String, String> =
             palette::default_semantic(theme).iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect();
         if let Some(overrides) = spec.palette.as_ref().and_then(|p| p.semantic.as_ref()) {
@@ -860,9 +897,7 @@ pub fn resolve_rows(
     positions: &[Point],
     theme_override: Option<&str>,
 ) -> Result<Rows, String> {
-    let theme_name =
-        theme_override.or_else(|| spec.palette.as_ref().and_then(|p| p.theme.as_deref())).unwrap_or("dark");
-    let theme = Theme::parse(theme_name).ok_or_else(|| format!("unknown theme \"{theme_name}\""))?;
+    let theme = theme_of(spec, theme_override)?;
     let colors = Colors::new(theme, spec);
     let index = OntologyIndex::new(ontology);
     let mut strings = Strings::default();
@@ -889,10 +924,8 @@ pub fn resolve_rows(
     let solid = strings.id("solid");
     let dashed = strings.id("dashed");
 
-    let mut rules: Vec<&Rule> = spec.styles.rules.iter().flatten().collect();
-    rules.sort_by(|a, b| {
-        run_order((a.priority.unwrap_or(DEFAULT_PRIORITY), &a.id), (b.priority.unwrap_or(DEFAULT_PRIORITY), &b.id))
-    });
+    let mut rules = rules_in_order(spec);
+    rules.retain(|rule| rule.runs());
     let node_rules: Vec<&Rule> = rules.iter().copied().filter(|r| r.scope == "node").collect();
     let edge_rules: Vec<&Rule> = rules.iter().copied().filter(|r| r.scope == "edge").collect();
 
@@ -1285,12 +1318,8 @@ pub fn resolve_rows(
     legend.no_class.color = legend.unknown_class.color.clone();
     legend.relationships = relationships.into_values().collect();
     let applied = |rule: &Rule, hits: u32| {
-        let apply = &rule.apply;
-        let color = match apply.mixes() {
-            Some(m) => Some(colors.resolve(&m.mix)),
-            None => filled(&apply.color).map(|c| colors.resolve(c)),
-        };
-        let icon = filled(&apply.icon).filter(|i| *i != icons::NONE && rule.scope == "node").map(str::to_string);
+        let color = rule.apply.shown_color(&colors);
+        let icon = filled(&rule.apply.icon).filter(|i| *i != icons::NONE && rule.scope == "node").map(str::to_string);
         LegendRule {
             id: rule.id.clone(),
             label: rule.label.clone(),

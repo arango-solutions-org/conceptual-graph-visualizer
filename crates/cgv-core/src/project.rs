@@ -421,8 +421,7 @@ impl<'a> Reader<'a> {
     /// The value a constant stands for, if the property's range says how to read its text.
     fn constant(&self, property: &str, text: &str) -> Option<Value> {
         let [range] = &self.properties.get(property)?.range[..] else { return None };
-        let datatype = range.strip_prefix("http://www.w3.org/2001/XMLSchema#").or(range.strip_prefix("xsd:"));
-        match datatype.unwrap_or(range) {
+        match crate::ontology::datatype(range) {
             "string" => Some(Value::String(text.to_string())),
             "boolean" => text.parse().ok().map(Value::Bool),
             "integer" | "int" | "long" => text.parse::<i64>().ok().map(Value::from),

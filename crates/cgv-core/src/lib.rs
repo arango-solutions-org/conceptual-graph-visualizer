@@ -17,6 +17,7 @@ pub mod order;
 pub mod palette;
 pub mod project;
 pub mod resolve;
+pub mod rules;
 pub mod schema;
 pub mod session;
 pub mod settings;
@@ -124,6 +125,14 @@ struct ResolveIn {
     theme: Option<String>,
     #[serde(default)]
     frozen_positions: Option<std::collections::BTreeMap<String, resolve::Point>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TermsIn {
+    ontology: ontology::Ontology,
+    #[serde(default)]
+    class_iri: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -419,6 +428,11 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
             text(&palette::tree_colors_palette(&index, theme))
         }
         "iconNames" => text(&icons::names().collect::<Vec<_>>()),
+        "ruleTerms" => {
+            let t: TermsIn = parse(input)?;
+            let index = ontology::OntologyIndex::new(&t.ontology);
+            text(&rules::rule_terms(&index, t.class_iri.as_deref()))
+        }
         "styleSettings" => text(&settings::style_settings(&parse(input)?)?),
         "resolveEffectiveClass" => {
             let c: EffectiveClassIn = parse(input)?;

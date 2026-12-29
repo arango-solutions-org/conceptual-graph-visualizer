@@ -467,6 +467,8 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
       setChosenEdges(new Set("edges" in found ? found.edges : []));
     },
     edgeOf: (id) => source.edges.get(id),
+    nodeOf: (id) => source.nodes.get(id),
+    fixedRules: source.base("circular").styles.rules?.map(({ id }) => id) ?? [],
   };
   const result = !meta ? "whole" : meta.refusal ? "refused" : meta.partial ? "partial" : meta.withheldSources ? "withheld" : meta.staleSources ? "stale" : "whole";
 
