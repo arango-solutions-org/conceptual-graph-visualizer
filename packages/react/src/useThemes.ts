@@ -381,14 +381,19 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
       throw new ChangedElsewhere("This theme was changed elsewhere. Save again to replace that, or save this as a new one.", there);
     }
     // The changes go on top of what someone else has saved since.
-    const theme = folded(behind ? current.theme : kept);
+    const base = behind ? current.theme : kept;
+    const theme = folded(base);
     check(theme, themeName(theme));
     await store.put(about, theme);
-    // A change that was made in the meantime is not in it, and lies on top of it from here on.
+    const to = () => withTheme(there, theme);
     const at = latest.current;
-    const onIt = at?.theme === chosen?.theme && at?.version === chosen?.version;
-    return { to: () => withTheme(there, theme), use: at === chosen ? { theme } : onIt && at ? { theme, edits: at.edits } : null };
-  }), [isOwn, current, saved, behind, chosen, fresh, folded, check, change, store, about]);
+    if (at === chosen) return { to, use: { theme } };
+    if (!at || at.theme !== chosen?.theme || at.version !== chosen.version) return { to, use: null };
+    // A change that was made in the meantime is not in it, and lies on top of it from here on. One that
+    // was taken back is in it: then the look stays on the theme without it, and differs from the saved one.
+    const drawn = ({ spec }: Theme) => textOf({ ...theme, spec: layerSpecs([spec, at.edits], ontology) });
+    return { to, use: { theme: drawn(theme) === drawn(base) ? theme : base, edits: at.edits } };
+  }), [isOwn, current, saved, behind, chosen, fresh, folded, check, change, store, about, ontology]);
   const rename = useCallback(async (id: string, name: ThemeName) => isOwn(id) && change(async () => {
     const { there, theme: kept } = await fresh(id);
     const theme = nameTheme(kept, name);

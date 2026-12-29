@@ -8,7 +8,7 @@
 import "@fontsource-variable/inter";
 import "@fontsource-variable/geist-mono";
 
-import { browserDrafts, browserThemes, getNodeClasses, graphService, identityKeys, layerSpecs, resolveEffectiveClass, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type RefusalInfo, type ListedSource, type ThemeMode } from "@cgv/core";
+import { browserDrafts, browserThemes, getNodeClasses, graphService, identityKeys, layerSpecs, resolveEffectiveClass, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type RefusalInfo, type ListedSource, type ThemeMode, type ThemeStore } from "@cgv/core";
 import wasmUrl from "@cgv/core/cgv_core.wasm?url";
 import { CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, MessageCircleQuestion, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, Shapes, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -185,7 +185,16 @@ const storage = {
   setItem: (key: string, value: string) => localStorage.setItem(key, value),
   removeItem: (key: string) => localStorage.removeItem(key),
 };
-const themeStore = browserThemes(storage);
+const saved = browserThemes(storage);
+/** How long a save takes, in milliseconds, as on a server far away. For the checks. */
+const saveTime = Number(new URLSearchParams(location.search).get("saveTime"));
+const themeStore: ThemeStore = !saveTime ? saved : {
+  ...saved,
+  put: async (about, theme) => {
+    await new Promise((done) => setTimeout(done, saveTime));
+    await saved.put(about, theme);
+  },
+};
 const themeDrafts = browserDrafts(storage);
 
 interface DemoProps {
