@@ -307,7 +307,7 @@ graph or its `layout` changes.
 
 | From the resolver | Drawn as |
 |---|---|
-| `color`, `borderColor`, `opacity` | Fill and border, premultiplied for sigma's blending. A class with a color of its own and no `borderColor` gets a border of a darker shade, or a lighter one in `dark` |
+| `color`, `borderColor`, `opacity` | Fill and border, premultiplied for sigma's blending. A class with a color of its own and no `borderColor` gets a border of a darker shade, or a lighter one in `dark`. An empty `borderColor` asks for that shade where a class above sets a border |
 | `shape` | Circle, square, diamond, hexagon or triangle ([shapeProgram.ts](src/shapeProgram.ts)) |
 | `icon` | Inside the shape, dark or light, whichever stands out more. Not on a node too small to read it on |
 | `size`, `x`, `y`, `label`, `hidden` | As given |

@@ -1615,6 +1615,10 @@ layered("of everything else the last one wins", {
      **styled(defaults={"nodeSize": 8, "edgeWidth": 1}, relationships={"transfersTo": {"width": 1, "lineStyle": "dotted"}})},
     {"id": "theme", "palette": {"theme": "arango", "semantic": {"bad": "#aa0000"}},
      **styled(defaults={"edgeWidth": 2}, relationships={"transfersTo": {"width": 3}})})
+layered("an empty border of a later layer wins", {
+    "/ok/styles/classes": {"Account": {"color": "#ff0000", "borderColor": ""}, "CustomerAccount": {"size": 9}}},
+    styled(classes={"Account": {"color": "#0000ff", "borderColor": "#0000ff"}, "CustomerAccount": {"borderColor": "#00ff00", "size": 9}}),
+    styled(classes={"Account": {"color": "#ff0000", "borderColor": ""}}))
 layered("one that is no spec is refused", {"/error": "layer 1: /styles is not an object"}, {}, {"styles": []})
 
 
@@ -1640,6 +1644,8 @@ opened("parts that do not fit are set aside, by their place in the theme", {
 opened("one for another ontology, with a part of a later version", {
     "/ok/errors": [], "/ok/warnings/0/code": "UNKNOWN_THEME_PART", "/ok/warnings/1/code": "OTHER_ONTOLOGY"},
     {**THEME, "queries": [], "spec": {**THEME["spec"], "ontologyRef": {"system": "external", "ontology_id": "bank", "version": "1"}}})
+opened("an empty border is no error, and nothing to warn of", {"/ok/errors": [], "/ok/warnings": [], "/ok/spec/styles/classes/Account/borderColor": ""},
+       {**THEME, "spec": {**THEME["spec"], "styles": {"classes": {"Account": {"color": "#ff0000", "icon": "user", "borderColor": ""}}}}})
 opened("one with an error has no spec", {"/ok/spec": None, "/ok/errors/0/path": "/spec/styles/classes/Account/size"},
        {**THEME, "spec": {**THEME["spec"], "styles": {"classes": {"Account": {"size": 0}}}}})
 WRONG = copy.deepcopy(OLD)
@@ -1688,6 +1694,10 @@ settings("a label that is turned off, no icon, and a size that grows with the ed
     "/ok/classes/Account/size": {"value": 7.0}},
     spec={**BASE, "styles": {"defaults": {"nodeSize": 7, "nodeSizeByDegree": {}}, "classes": {"Account": {"labelAttribute": "", "icon": "none"}}}},
     theme="arango", classes=["Account"], relationships=["transfersTo"])
+settings("an empty border is a shade of the color, whatever is set above", {
+    "/ok/classes/CustomerAccount/borderColor": {"value": "#ff4d4d"}, "/ok/classes/Account/borderColor/from": "Account"},
+    spec={**BASE, "styles": {"classes": {"Account": {"color": "#0000ff", "borderColor": "#0000ff"}, "CustomerAccount": {"color": "#ff0000", "borderColor": ""}}}},
+    classes=["Account", "CustomerAccount"])
 settings("a class in a class summary has the size that it has there", {"/ok/classes/Account/size": {"value": 18.0}},
          abstractionLevel="classSummary", classes=["Account"])
 

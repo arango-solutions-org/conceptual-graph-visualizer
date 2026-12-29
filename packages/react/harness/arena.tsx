@@ -436,7 +436,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       // A text has its own undo, and its own select all.
-      if (event.target instanceof HTMLElement && event.target.matches("input, textarea")) return;
+      if (event.target instanceof HTMLElement && event.target.matches("input:not([type=range], [type=color]), textarea")) return;
       if (event.key === "Escape") return setSelected(null);
       if (!(event.ctrlKey || event.metaKey)) return;
       const key = event.key.toLowerCase();

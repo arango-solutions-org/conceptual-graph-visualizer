@@ -65,7 +65,7 @@ export const hasStyle = (layer: SpecLayer, kind: keyof Styles, iri: string): boo
 
 /** Whether a layer changes nothing. */
 export const isEmptyLayer = (layer: SpecLayer): boolean =>
-  Object.entries(layer).every(([name, value]) => name === "styles" && Object.values(value as object).every((part: object) => Object.keys(part).length === 0));
+  Object.entries(layer).every(([name, value]) => name === "styles" && Object.values(value ?? {}).every((part: object | null) => Object.keys(part ?? {}).length === 0));
 
 /**
  * A layer with some settings of a class or relationship changed, and the rest as they were. Null

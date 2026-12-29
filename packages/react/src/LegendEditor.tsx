@@ -78,7 +78,8 @@ const button = (theme: ThemeMode): CSSProperties => ({
 /** One of a few, drawn as buttons. */
 function Choice<T extends string>({ label, value, options, draw, onChoose, theme }: {
   label: string;
-  value: T;
+  /** Null for none of them. */
+  value: T | null;
   options: ReadonlyArray<readonly [T, string]>;
   draw: (value: T) => ReactNode;
   onChoose: (value: T) => void;
@@ -141,7 +142,9 @@ export function ClassEditor({ settings, names, onChange, theme, from, children }
   return (
     <div style={frame}>
       <Line label="Color" setting={color} htmlFor={`${id}color`} {...about}>
-        <Settled id={`${id}color`} type="color" value={asHex(color.value)} onSettle={(value) => onChange({ color: value })} style={colorInput} />
+        <Settled id={`${id}color`} type="color" value={asHex(color.value)} style={colorInput}
+          // An empty border is a shade of the color. One that the theme sets was made for another color.
+          onSettle={(value) => onChange({ color: value, borderColor: "" })} />
       </Line>
       <Line label="Icon" setting={icon} {...about}>
         <button type="button" aria-label={`Icon: ${icon.value ?? NO_ICON}`} aria-expanded={choosing} onClick={() => setChoosing(!choosing)} style={button(theme)}>
@@ -188,7 +191,8 @@ export function RelationshipEditor({ settings, names, onChange, theme, from, chi
         <Settled id={`${id}width`} type="range" min={0.5} max={Math.max(10, width.value)} step={0.5} value={String(width.value)} show={(value) => value} onSettle={(value) => onChange({ width: Number(value) })} style={slider(theme)} />
       </Line>
       <Line label="Line" setting={lineStyle} {...about}>
-        <Choice label="Line" value={lineStyle.value} options={LINES} draw={(value) => <LineSwatch color={color.value} width={2} lineStyle={value} opacity={1} />} onChoose={(value) => onChange({ lineStyle: value })} theme={theme} />
+        {/* Until it is set, edges can differ: a synthetic one is dashed. */}
+        <Choice label="Line" value={lineStyle.from === undefined ? null : lineStyle.value} options={LINES} draw={(value) => <LineSwatch color={color.value} width={2} lineStyle={value} opacity={1} />} onChoose={(value) => onChange({ lineStyle: value })} theme={theme} />
       </Line>
       <Line label="Label" setting={labelAttribute} htmlFor={`${id}label`} {...about}>
         <Names id={`${id}label`} value={labelAttribute.value} options={names} automatic="Name of the relationship" onChoose={(value) => onChange({ labelAttribute: value })} theme={theme} />

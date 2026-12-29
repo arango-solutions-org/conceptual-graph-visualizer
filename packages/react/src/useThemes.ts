@@ -224,15 +224,21 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
       const byId = (id: string | null) => there.find((theme) => theme.spec.id === id);
       const from = draft && ((!draft.behind && byId(draft.theme.spec.id)) || draft.theme);
       // A draft whose theme cannot be used stays where it is: the theme may be mended.
-      for (const [theme, edits] of [[from, draft?.edits], [byId(defaultId), NONE]] as const) {
+      for (const [theme, edits] of [[from, draft?.edits], [byId(defaultId), null]] as const) {
         if (!theme) continue;
-        const as = openTheme(theme, to);
-        if (as.spec) {
-          use(theme, edits);
-          drafted.current = theme === from;
-          return;
+        try {
+          let as = openTheme(theme, to);
+          // The changes are from a place that anyone can write to, so they are looked at like a theme.
+          if (as.spec && edits) as = openTheme({ ...theme, spec: layerSpecs([theme.spec, edits], to) }, to);
+          if (as.spec) {
+            use(theme, edits ?? NONE);
+            drafted.current = Boolean(edits);
+            return;
+          }
+          setProblem(whyNot(themeName(theme), as));
+        } catch (thrown) {
+          setProblem(messageOf(thrown));
         }
-        setProblem(whyNot(themeName(theme), as));
       }
     };
     const begin = (themes: SavedThemes, failure: string | null) => {
@@ -266,13 +272,14 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
   }, [loading, drafts, about, modified, current, edits, behind, unknown, chosen]);
 
   const choose = useCallback((id: string): boolean => {
-    const theme = listed.find((each) => each.id === id)?.theme;
+    // As it is known now, also to a caller that waited for a save.
+    const theme = [...now.current.provided, ...savedNow.current.themes].find(({ spec }) => spec.id === id);
     if (!theme) return false;
     const as = openTheme(theme, ontology);
     setProblem(as.spec ? null : whyNot(themeName(theme), as));
     if (as.spec) use(theme);
     return as.spec !== null;
-  }, [listed, ontology, use]);
+  }, [ontology, use]);
   const recall = useCallback((back: Look): boolean => {
     if (!versions.current.get(back)) return false;
     setProblem(null);
@@ -377,8 +384,10 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
     const theme = folded(behind ? current.theme : kept);
     check(theme, themeName(theme));
     await store.put(about, theme);
-    // A change that was made in the meantime is not in it.
-    return { to: () => withTheme(there, theme), use: latest.current === chosen ? { theme } : null };
+    // A change that was made in the meantime is not in it, and lies on top of it from here on.
+    const at = latest.current;
+    const onIt = at?.theme === chosen?.theme && at?.version === chosen?.version;
+    return { to: () => withTheme(there, theme), use: at === chosen ? { theme } : onIt && at ? { theme, edits: at.edits } : null };
   }), [isOwn, current, saved, behind, chosen, fresh, folded, check, change, store, about]);
   const rename = useCallback(async (id: string, name: ThemeName) => isOwn(id) && change(async () => {
     const { there, theme: kept } = await fresh(id);

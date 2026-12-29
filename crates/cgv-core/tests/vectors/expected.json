@@ -1316,6 +1316,10 @@
     "name": "layers: of everything else the last one wins"
   },
   {
+    "answer": "{\"ok\":{\"styles\":{\"classes\":{\"Account\":{\"borderColor\":\"\",\"color\":\"#ff0000\"},\"CustomerAccount\":{\"size\":9}}}}}",
+    "name": "layers: an empty border of a later layer wins"
+  },
+  {
     "answer": "{\"error\":\"layer 1: /styles is not an object\"}",
     "name": "layers: one that is no spec is refused"
   },
@@ -1330,6 +1334,10 @@
   {
     "answer": "{\"ok\":{\"spec\":{\"id\":\"spec-account-risk\",\"label\":\"Account Risk View\",\"ontologyRef\":{\"ontology_id\":\"bank\",\"system\":\"external\",\"version\":\"1\"},\"palette\":{\"mode\":\"treeColors\",\"seed\":42,\"theme\":\"dark\"},\"specVersion\":\"1.0\",\"styles\":{\"classes\":{\"Account\":{\"color\":\"#4e79a7\",\"icon\":\"user\",\"shape\":\"circle\"},\"CustomerAccount\":{\"labelAttribute\":\"name\",\"shape\":\"square\"}},\"relationships\":{\"transfersTo\":{\"color\":\"#9aa0a6\",\"lineStyle\":\"solid\",\"width\":2}},\"rules\":[{\"apply\":{\"borderColor\":\"semantic.bad\",\"mode\":\"modulate\",\"modulate\":{\"amount\":0.5,\"mix\":\"semantic.bad\"}},\"class\":\"Account\",\"id\":\"high-risk\",\"label\":\"High Risk Account\",\"scope\":\"node\",\"when\":{\"missing\":{\"policy\":\"notEvaluated\"},\"op\":\">=\",\"property\":\"riskScore\",\"value\":0.8}}]}},\"setAside\":[],\"errors\":[],\"warnings\":[{\"path\":\"/queries\",\"code\":\"UNKNOWN_THEME_PART\",\"message\":\"\\\"queries\\\" is not known to this version. Nothing in it acts on it.\"},{\"path\":\"/spec/ontologyRef\",\"code\":\"OTHER_ONTOLOGY\",\"message\":\"This theme was made for the ontology \\\"bank\\\".\"}]}}",
     "name": "theme: one for another ontology, with a part of a later version"
+  },
+  {
+    "answer": "{\"ok\":{\"spec\":{\"id\":\"spec-account-risk\",\"label\":\"Account Risk View\",\"ontologyRef\":{\"ontology_id\":\"account-taxonomy\",\"system\":\"aoe\",\"version\":\"v1.0.0\"},\"palette\":{\"mode\":\"treeColors\",\"seed\":42,\"theme\":\"dark\"},\"specVersion\":\"1.0\",\"styles\":{\"classes\":{\"Account\":{\"borderColor\":\"\",\"color\":\"#ff0000\",\"icon\":\"user\"}}}},\"setAside\":[],\"errors\":[],\"warnings\":[]}}",
+    "name": "theme: an empty border is no error, and nothing to warn of"
   },
   {
     "answer": "{\"ok\":{\"spec\":null,\"setAside\":[],\"errors\":[{\"path\":\"/spec/styles/classes/Account/size\",\"code\":\"SCHEMA_EXCLUSIVE_MINIMUM\",\"message\":\"0 must be greater than 0.\"}],\"warnings\":[]}}",
@@ -1362,6 +1370,10 @@
   {
     "answer": "{\"ok\":{\"classes\":{\"Account\":{\"borderColor\":{\"value\":\"#007a98\"},\"color\":{\"value\":\"#00a3bd\"},\"hoverInfoAttributes\":{\"value\":[]},\"icon\":{\"value\":null,\"from\":\"Account\"},\"labelAttribute\":{\"value\":null,\"from\":\"Account\"},\"opacity\":{\"value\":1.0},\"shape\":{\"value\":\"circle\"},\"size\":{\"value\":7.0}}},\"relationships\":{\"transfersTo\":{\"color\":{\"value\":\"#90a1b9\"},\"labelAttribute\":{\"value\":null},\"lineStyle\":{\"value\":\"solid\"},\"opacity\":{\"value\":1.0},\"width\":{\"value\":1.5}}}}}",
     "name": "settings: a label that is turned off, no icon, and a size that grows with the edges"
+  },
+  {
+    "answer": "{\"ok\":{\"classes\":{\"Account\":{\"borderColor\":{\"value\":\"#0000ff\",\"from\":\"Account\"},\"color\":{\"value\":\"#0000ff\",\"from\":\"Account\"},\"hoverInfoAttributes\":{\"value\":[]},\"icon\":{\"value\":\"account\"},\"labelAttribute\":{\"value\":\"name\"},\"opacity\":{\"value\":1.0},\"shape\":{\"value\":\"circle\"},\"size\":{\"value\":10.0}},\"CustomerAccount\":{\"borderColor\":{\"value\":\"#ff4d4d\"},\"color\":{\"value\":\"#ff0000\",\"from\":\"CustomerAccount\"},\"hoverInfoAttributes\":{\"value\":[]},\"icon\":{\"value\":\"account\"},\"labelAttribute\":{\"value\":\"name\"},\"opacity\":{\"value\":1.0},\"shape\":{\"value\":\"square\"},\"size\":{\"value\":10.0}}},\"relationships\":{}}}",
+    "name": "settings: an empty border is a shade of the color, whatever is set above"
   },
   {
     "answer": "{\"ok\":{\"classes\":{\"Account\":{\"borderColor\":{\"value\":\"#83a1c1\"},\"color\":{\"value\":\"#4e79a7\",\"from\":\"Account\"},\"hoverInfoAttributes\":{\"value\":[]},\"icon\":{\"value\":\"user\",\"from\":\"Account\"},\"labelAttribute\":{\"value\":\"name\"},\"opacity\":{\"value\":1.0},\"shape\":{\"value\":\"circle\",\"from\":\"Account\"},\"size\":{\"value\":18.0}}},\"relationships\":{}}}",

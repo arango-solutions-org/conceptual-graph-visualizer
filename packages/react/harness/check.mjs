@@ -1380,6 +1380,13 @@ for (const which of ["worker", "allowed"]) {
   await shows("Customer account", "#0000ff");
   await button("Undo").click();
   check(await shows("Customer account", "#ff0000"), "legend: a change of color is one step of undo");
+  await settle("Size", "33");
+  await legend.getByLabel("Size", { exact: true }).focus();
+  const sized = (size) => holds((n) => document.querySelector("[aria-label='Graph legend'] input[type=range]")?.value === n, size);
+  const big = await sized("33");
+  await page.keyboard.press("Control+z");
+  const back = await holds(() => document.querySelector("[aria-label='Graph legend'] input[type=range]").value !== "33");
+  check(big && back, "legend: the undo key works while a slider has the focus");
 
   await card.getByRole("combobox").selectOption("Restyled by hand");
   check((await card.getByRole("alertdialog", { name: "Changes not saved" }).count()) === 1 && (await becomes(`${first} (default, edited)`)), "legend: another theme is not chosen before the changes are saved or dropped");
@@ -1433,6 +1440,11 @@ for (const which of ["worker", "allowed"]) {
   check((await card.getByRole("combobox").locator("option", { hasText: "odd" }).count()) === 1, "legend: a saved theme whose name is no text does not stop the page");
   await card.getByRole("combobox").selectOption("Twin");
   check((await becomes("Twin")) && (await shows("Vendor account", "#0000aa")), "legend: a saved theme with the id of one of the page's own can be chosen");
+  await row("Vendor account").click();
+  await settle("Color", "#ff0000");
+  check(await holds(() => [...document.querySelectorAll("[aria-label='Graph legend'] path[fill='#ff0000']")].some((at) => at.getAttribute("stroke") === "#b30000")), "legend: a new color has a border of its shade, and not the one that the theme sets");
+  await button("Discard").click();
+  await becomes("Twin");
   await theme("Delete theme").click();
   await theme("Delete").click();
   await becomes(first + " (default)");
@@ -1458,6 +1470,9 @@ for (const which of ["worker", "allowed"]) {
   const broken = JSON.stringify({ theme: made("Broken", { classes: { Account: { size: 0 } } }), edits, behind: false });
   await reopen(saved, broken);
   check((await says("cannot be used")) && (await becomes("Kept (default)")) && (await waits()) === broken, "legend: changes to a theme that cannot be used now are kept for later");
+  const shapeless = JSON.stringify({ theme: made("Kept", {}), edits: { styles: { classes: { Account: { color: 5 } } } }, behind: false });
+  await reopen(saved, shapeless);
+  check((await becomes("Kept (default)")) && (await waits()) === shapeless, "legend: changes in a wrong shape do not stop the page");
   await reopen(saved, "{");
   check((await says("cannot be read")) && (await becomes("Kept (default)")), "legend: with changes that cannot be read the page starts in the default theme");
   const earlier = JSON.stringify({ theme: made("Kept", { classes: { Account: { color: "#0000ff" } } }), edits: {}, behind: true });

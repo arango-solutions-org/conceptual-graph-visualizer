@@ -113,4 +113,8 @@ test("the editor shows what is set, and names the class that it is from", () => 
   const line = renderToStaticMarkup(<RelationshipEditor settings={all.relationships.transfersTo!} names={[]} theme="light" from={() => null} onChange={() => {}} />);
   assert.ok(!line.includes("From "));
   assert.match(line, />2\.5</);
+  // Its edges can be dashed all the same, if they are synthetic.
+  const { lineStyle: _, ...others } = all.relationships.transfersTo!;
+  const automatic = renderToStaticMarkup(<RelationshipEditor settings={{ ...others, lineStyle: { value: "solid" } }} names={[]} theme="light" from={() => null} onChange={() => {}} />);
+  assert.ok(!automatic.includes('aria-pressed="true"'));
 });
