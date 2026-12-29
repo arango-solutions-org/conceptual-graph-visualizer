@@ -1705,6 +1705,7 @@ for (const which of ["worker", "allowed"]) {
     await legend.getByRole("button", { name: "On hover: name only", exact: true }).click();
     for (const property of ["Risk score", "Name"]) await legend.getByLabel(property, { exact: true }).check();
   }
+  check(await legend.getByRole("button", { name: "On hover: Risk score, Name", exact: true }).isVisible(), "hover: the legend has the properties in the order that they were chosen");
   await shot(page, "17-hover-chosen");
   const more = await box(id);
   await shot(page, "17-hover");

@@ -72,7 +72,7 @@ test("a label without room goes to the next of its other places that has some", 
 });
 
 /** Where the labels of these nodes are drawn, by their text, on a canvas of 600 by 400. */
-function nodeLabels(nodes: Record<string, [x: number, y: number]>, hovered: string | null = null): Record<string, [x: number, y: number]> {
+function nodeLabels(nodes: Record<string, [x: number, y: number]>, hovered: string | null = null, tag: Box | null = null): Record<string, [x: number, y: number]> {
   const drawn: Record<string, [number, number]> = {};
   const context = {
     measureText: (text: string) => ({ width: text.length * 7 }), strokeText() {},
@@ -84,7 +84,7 @@ function nodeLabels(nodes: Record<string, [x: number, y: number]>, hovered: stri
     graphToViewport: ({ x, y }: { x: number; y: number }) => ({ x, y }), scaleSize: (size: number) => size, getCanvases: () => ({}),
   };
   const layer = createLabelLayer(() => sigma as never, () => ({
-    chrome: CHROME.light, focus: hovered, hovered: hovered !== null, priority: (id) => (id === hovered ? 2 : 0),
+    chrome: CHROME.light, focus: hovered, hovered: hovered !== null, priority: (id) => (id === hovered ? 2 : 0), tag: () => tag,
   }));
   for (const [key, [x, y]] of Object.entries(nodes)) graph.addNode(key, { x, y, size: 10 });
   for (const [key, [x, y]] of Object.entries(nodes)) layer.collect(context, { key, label: key, x, y, size: 10 });
@@ -104,6 +104,12 @@ test("a node's label is on its right, or on another side if something is in the 
 
 test("the label of the node under the pointer is left to its tag, which can be on either side", () => {
   assert.equal(nodeLabels({ "Ten chars1": [200, 200], "Ten chars2": [260, 200] }, "Ten chars1")["Ten chars1"], undefined);
+});
+
+test("labels keep clear of the tag of the node under the pointer", () => {
+  const nodes: Record<string, [number, number]> = { "Ten chars1": [200, 200], "Ten chars2": [180, 250] };
+  assert.deepEqual(nodeLabels(nodes, "Ten chars1")["Ten chars2"], [197, 250]);
+  assert.deepEqual(nodeLabels(nodes, "Ten chars1", { x: 217, y: 187, width: 200, height: 100 })["Ten chars2"], [93, 250]);
 });
 
 /** Draws a frame with an edge for each of `labels`, all with room; gives what was drawn. */
@@ -128,7 +134,7 @@ function edgeLabelFrames() {
     graphToViewport: ({ x, y }: { x: number; y: number }) => ({ x, y }), scaleSize: (size: number) => size,
     getCanvases: () => ({ edgeLabels: { getContext: () => edges } }),
   };
-  const layer = createLabelLayer(() => sigma as never, () => ({ chrome: CHROME.light, focus: null, hovered: false, priority: () => 0 }));
+  const layer = createLabelLayer(() => sigma as never, () => ({ chrome: CHROME.light, focus: null, hovered: false, priority: () => 0, tag: () => null }));
   const frame = (labels: readonly string[]): string[] => {
     graph = new MultiDirectedGraph();
     labels.forEach((label, i) => {

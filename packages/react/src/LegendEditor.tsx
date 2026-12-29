@@ -181,7 +181,7 @@ function HoverLine({ value, source, options, onChange, theme }: FrameProps & {
 }) {
   const [choosing, setChoosing] = useState(false);
   const all = [...options, ...value.filter((each) => !options.some(([iri]) => iri === each)).map((each) => [each, each] as const)];
-  const chosen = all.filter(([each]) => value.includes(each));
+  const chosen = value.map((each) => all.find(([iri]) => iri === each)!);
   return (
     <>
       <Line label="Hover" source={source} theme={theme}>
@@ -195,7 +195,7 @@ function HoverLine({ value, source, options, onChange, theme }: FrameProps & {
           {all.map(([each, name]) => (
             <label key={each} style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 28, overflowWrap: "anywhere" }}>
               <input type="checkbox" checked={value.includes(each)} style={{ accentColor: CHROME[theme].selected }}
-                onChange={(event) => onChange(all.map(([iri]) => iri).filter((iri) => (iri === each ? event.target.checked : value.includes(iri))))} />
+                onChange={(event) => onChange([...value.filter((iri) => iri !== each), ...(event.target.checked ? [each] : [])])} />
               {name}
             </label>
           ))}

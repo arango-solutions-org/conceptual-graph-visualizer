@@ -19,7 +19,7 @@ import { fadeColor } from "./color.js";
 import { FADED_EDGE, FADED_NODE, focusOn, type Focus } from "./focus.js";
 import { edgeAt } from "./edgeAt.js";
 import { GraphEmpty } from "./GraphEmpty.js";
-import { drawNodeHover } from "./hover.js";
+import { drawNodeHover, hoverTag } from "./hover.js";
 import { bindBoxSelect, bindContextMenu, bindInteractions, bindNodeDrag, type ContextRequest, type InteractionCallbacks, type NodeDrag } from "./interaction.js";
 import { createLabelLayer } from "./labels.js";
 import type { PositionFrame, PositionStream } from "./positions.js";
@@ -259,6 +259,13 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       priority: (id) => {
         const focus = hoverRef.current ?? chosenRef.current.focus;
         return id === focus?.node ? 2 : focus?.near.has(id) || chosenRef.current.ids.has(id) ? 1 : 0;
+      },
+      tag: () => {
+        const [node, context] = [hoverRef.current?.node, renderer.getCanvases()["hovers"]?.getContext("2d")];
+        if (node === undefined || !context || !graph.hasNode(node)) return null;
+        const a = graph.getNodeAttributes(node);
+        if (a.hidden) return null;
+        return hoverTag(context, { ...a, ...renderer.graphToViewport(a), size: renderer.scaleSize(a.size) }, renderer.getSettings(), nameOf)?.box ?? null;
       },
     }));
     /** The scale that the selected edge's width was last worked out for. */

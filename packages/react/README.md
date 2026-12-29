@@ -320,7 +320,7 @@ graph or its `layout` changes.
 | `size`, `x`, `y`, `label`, `hidden` | As given |
 | Edge `color`, `width`, `opacity`, `label`, `hidden` | As given |
 | Edge `lineStyle`, `arrow` | Solid, dashed or dotted, with a head at the target, the source, both or neither ([edgeProgram.ts](src/edgeProgram.ts)) |
-| `hoverInfo` | Under the whole label of the node that the pointer is on. Give the canvas the `ontology` for the names of the properties |
+| `hoverInfo` | Under the whole label of the node that the pointer is on, in the order of `hoverInfoAttributes`. Give the canvas the `ontology` for the names of the properties |
 | `legend` | [GraphLegend](src/GraphLegend.tsx): classes, unknown and unclassed counts, relationships, rules. With `editing`, a reader changes them |
 
 Not built yet: dragging several selected nodes together, and a ready-built browser file for hosts

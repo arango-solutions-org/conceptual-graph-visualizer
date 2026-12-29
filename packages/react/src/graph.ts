@@ -4,7 +4,7 @@
 // Every visual attribute here is copied from the column answer of @cgv/core. Nothing about
 // how a node should look is decided in this file.
 
-import { type Arrow, type CanonicalOrder, type GraphView, type LineStyle, type ResolvedColumns } from "@cgv/core";
+import { type Arrow, type CanonicalOrder, type GraphView, type HoverRow, type LineStyle, type ResolvedColumns } from "@cgv/core";
 import { MultiDirectedGraph } from "graphology";
 
 import { inkOn, paintColor } from "./color.js";
@@ -37,7 +37,7 @@ export interface NodeAttributes {
   resolvedClass: string | null;
   status: string;
   /** The properties that its class shows on hover, for a node that has any of them. */
-  hoverInfo?: Record<string, unknown>;
+  hoverInfo?: HoverRow[];
 }
 
 export interface EdgeAttributes {
@@ -82,7 +82,7 @@ function nodeAttributes(columns: ResolvedColumns, i: number, highlighted: boolea
     ...(highlighted ? { highlighted } : {}),
     resolvedClass: resolvedClass >= 0 ? strings[resolvedClass]! : null,
     status: strings[n.status[i]!]!,
-    ...(n.hoverInfo && Object.keys(n.hoverInfo[i]!).length > 0 ? { hoverInfo: n.hoverInfo[i]! } : {}),
+    ...(n.hoverInfo && n.hoverInfo[i]!.length > 0 ? { hoverInfo: n.hoverInfo[i]! } : {}),
   };
 }
 

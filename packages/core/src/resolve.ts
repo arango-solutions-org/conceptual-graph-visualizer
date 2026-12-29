@@ -21,6 +21,7 @@ import {
   type Arrow,
   type DisplaySpec,
   type ResolvedEdgeVisual,
+  type HoverRow,
   type ResolvedNodeVisual,
   type ResolvedVisualState,
 } from "./spec.js";
@@ -74,7 +75,7 @@ export interface ResolvedColumns {
     hidden: number[];
     label: number[];
     /** Left out when no node has hover information. */
-    hoverInfo?: Record<string, unknown>[];
+    hoverInfo?: HoverRow[][];
     resolvedClass: number[];
     status: number[];
     isProposed: number[];
@@ -150,7 +151,7 @@ export function expandColumns(
       opacity: n.opacity[i]!,
       hidden: n.hidden[i] === 1,
       label: strings[n.label[i]!]!,
-      hoverInfo: n.hoverInfo ? n.hoverInfo[i]! : {},
+      hoverInfo: n.hoverInfo ? n.hoverInfo[i]! : [],
       resolvedClass: resolvedClass >= 0 ? strings[resolvedClass]! : null,
       status: strings[n.status[i]!] as ResolvedNodeVisual["status"],
       isProposed: n.isProposed[i] === 1,

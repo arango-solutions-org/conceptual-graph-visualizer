@@ -332,13 +332,24 @@ pub struct ResolvedNode {
     pub opacity: f64,
     pub hidden: bool,
     pub label: String,
-    pub hover_info: Map<String, Value>,
+    /// In the order of the setting.
+    pub hover_info: Vec<HoverRow>,
     pub resolved_class: Option<String>,
     pub status: String,
     pub is_proposed: bool,
     pub confidence: f64,
     pub x: f64,
     pub y: f64,
+}
+
+/// A property that the node's class shows on hover, and its value there.
+#[derive(Debug, Serialize)]
+pub struct HoverRow {
+    pub property: String,
+    pub value: Value,
+    /// "partial" for a value that was not read in full.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<&'static str>,
 }
 
 #[derive(Debug, Serialize)]
@@ -848,7 +859,7 @@ pub struct NodeRow {
     opacity: f64,
     hidden: bool,
     label: u32,
-    hover_info: Map<String, Value>,
+    hover_info: Vec<HoverRow>,
     resolved_class: Option<u32>,
     status: u32,
     is_proposed: bool,
@@ -1145,11 +1156,14 @@ pub fn resolve_rows(
             &node.id,
         );
 
-        let mut hover_info = Map::new();
-        if let (Some(keys), Some(attributes)) = (&base.hover_attributes, &node.attributes) {
-            for key in keys {
-                if let Some(value) = attributes.get(key) {
-                    hover_info.insert(key.clone(), value.clone());
+        let mut hover_info: Vec<HoverRow> = Vec::new();
+        for property in base.hover_attributes.iter().flatten() {
+            let value = node.attributes.as_ref().and_then(|a| a.get(property)).filter(|value| !value.is_null());
+            let state = attribute_state(node.attributes.as_ref(), node.attribute_state.as_ref(), property);
+            if let (Some(value), true) = (value, state != State::Null) {
+                if hover_info.iter().all(|row| row.property != *property) {
+                    let state = (state == State::Partial).then_some("partial");
+                    hover_info.push(HoverRow { property: property.clone(), value: value.clone(), state });
                 }
             }
         }
@@ -1402,7 +1416,7 @@ pub struct NodeColumns {
     pub label: Vec<u32>,
     /// Left out when no node has any hover information.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub hover_info: Option<Vec<Map<String, Value>>>,
+    pub hover_info: Option<Vec<Vec<HoverRow>>>,
     pub resolved_class: Vec<i64>,
     pub status: Vec<u32>,
     pub is_proposed: Vec<u8>,

@@ -131,6 +131,13 @@ export interface DisplaySpec {
   describe?: { generated?: boolean; grammar?: string };
 }
 
+/** A property shown on hover, and its value. `state` is there for a value that was not read in full. */
+export interface HoverRow {
+  property: string;
+  value: unknown;
+  state?: "partial";
+}
+
 export interface ResolvedNodeVisual {
   id: string;
   color: string;
@@ -141,7 +148,8 @@ export interface ResolvedNodeVisual {
   opacity: number;
   hidden: boolean;
   label: string;
-  hoverInfo: Record<string, unknown>;
+  /** The properties that its class shows on hover, in the order of the setting. */
+  hoverInfo: HoverRow[];
   resolvedClass: string | null;
   status: "evaluated" | "not-evaluated" | "partial";
   isProposed: boolean;

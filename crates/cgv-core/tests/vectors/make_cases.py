@@ -681,8 +681,17 @@ cases.append({"name": "columns: frozen positions and hover information", "op": "
                         "view": GOLDEN_VIEW, "ontology": TAXONOMY, "theme": "light",
                         "frozenPositions": {A + "A1": {"x": 12.5, "y": -3}}},
               "expect": {"/ok/theme": "light", "/ok/nodes/x": [12.5, 0, 0, 0, 0], "/ok/nodes/y": [-3, 0, 0, 0, 0],
-                         "/ok/nodes/hoverInfo/0": {"name": "Acme Corp", "riskScore": 0.92},
-                         "/ok/nodes/hoverInfo/2": {}, "/ok/nodes/hoverInfo/4": {}}})
+                         "/ok/nodes/hoverInfo/0": [{"property": "name", "value": "Acme Corp"}, {"property": "riskScore", "value": 0.92}],
+                         "/ok/nodes/hoverInfo/2": [], "/ok/nodes/hoverInfo/4": []}})
+cases.append({"name": "hover information: in the order of the setting, each once, with what was not read in full marked", "op": "resolveColumns",
+              "input": {"spec": {"specVersion": "1.0", "id": "hover", "label": "Hover", "ontologyRef": TAXONOMY["ref"], "styles": {"classes": {
+                            "Account": {"hoverInfoAttributes": ["z", "tags", "a", "z", "empty", "said", "unread", "missing"]}}}},
+                        "view": {"nodes": [{"id": "n", "label": "N", "class": "Account",
+                                            "attributes": {"a": 1, "z": False, "tags": ["x"], "empty": None, "said": "old"},
+                                            "attributeState": {"tags": "partial", "said": "null", "unread": "partial"}}], "edges": []},
+                        "ontology": TAXONOMY},
+              "expect": {"/ok/nodes/hoverInfo/0": [{"property": "z", "value": False}, {"property": "tags", "value": ["x"], "state": "partial"},
+                                                   {"property": "a", "value": 1}]}})
 cases.append({"name": "session: repaint on a handle that is not open is an error", "op": "resolveGraph",
               "input": {"handle": 4000000000, "spec": GOLDEN_SPEC},
               "expect": {"/error": "no open graph with handle 4000000000"}})
