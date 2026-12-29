@@ -13,13 +13,13 @@ from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from cgv_backend.adapters.arangodb.queries import Query, only_rows, union
+from cgv_backend.adapters.arangodb.queries import Query, one_node, only_rows, union
 from cgv_backend.adapters.arangodb.service import SparqlService
 from cgv_backend.adapters.arangodb.turtle import Storage, read_turtle
-from cgv_backend.adapters.sparql import fits, iri, selects
+from cgv_backend.adapters.sparql import SEVERAL_CLASSES, fits, iri, selects
 from cgv_backend.errors import BackendError
 from cgv_backend.identity import mint_conceptual_id
-from cgv_backend.projector import SparqlProjection, project_sparql_result
+from cgv_backend.projector import SparqlProjection, project_sparql_result, widen_fabric_query
 from cgv_backend.protocol import (
     PERFORMANCE_BUDGETS,
     ClassDef,
@@ -209,6 +209,15 @@ class _Schema:
             return [own]
         ends = self.ends([locator.class_iri])
         return [c for c in ends if set(self.keys(c)) == set(locator.keys)]
+
+    def named(self, locator: EntityLocator, wanted: str) -> str:
+        """The one class to ask for to find an entity that is to be of the wanted one."""
+        for class_iri in (wanted, locator.class_iri):
+            ends = self.ends([class_iri]) if class_iri in self.classes else []
+            found = [c for c in ends if set(self.keys(c)) == set(locator.keys)]
+            if len(found) == 1:
+                return found[0]
+        raise BackendError("BAD_LOCATOR", SEVERAL_CLASSES)
 
     def check_class(self, class_iri: str) -> None:
         if class_iri not in self.classes:
@@ -792,19 +801,21 @@ class ArangoSparqlBackend:
         root, keys = schema.identity(locator.class_iri)
         return mint_conceptual_id(root, keys, locator.keys, tenant_id=tenant_id)
 
+    def _checked(self, ref: SourceRef, schema: _Schema, locator: EntityLocator) -> str:
+        """The id of an entity that a query can name."""
+        schema.check_class(locator.class_iri)
+        minted, kind = self._mint(schema, locator, ref.tenant_id)
+        elsewhere = locator.source_id not in (None, ref.source_id)
+        keys = schema.keys(locator.class_iri)
+        if elsewhere or kind != "canonical" or set(locator.keys) != set(keys):
+            raise BackendError(
+                "BAD_LOCATOR", f"A locator does not name one {locator.class_iri} here."
+            )
+        return minted
+
     def _seeds(self, ref: SourceRef, schema: _Schema, request: ExpandRequest) -> set[str]:
         """The ids of the seeds, which must be ones that a query can name."""
-        ids = set()
-        for locator in request.seeds:
-            schema.check_class(locator.class_iri)
-            minted, kind = self._mint(schema, locator, ref.tenant_id)
-            elsewhere = locator.source_id not in (None, ref.source_id)
-            keys = schema.keys(locator.class_iri)
-            if elsewhere or kind != "canonical" or set(locator.keys) != set(keys):
-                raise BackendError(
-                    "BAD_LOCATOR", f"A locator does not name one {locator.class_iri} here."
-                )
-            ids.add(minted)
+        ids = {self._checked(ref, schema, locator) for locator in request.seeds}
         if set(request.seed_ids) - ids:
             raise BackendError(
                 "SEED_WITHOUT_LOCATOR",
@@ -949,6 +960,20 @@ class ArangoSparqlBackend:
             gathering.more = True
             view = _only(view, {node.id for node in view.nodes[:limit]}, gathering)
         return _cited(view, ran)
+
+    def node_pattern(
+        self, source: SourceRef, locator: EntityLocator, class_iri: str, *, timeout_ms: int = 15_000
+    ) -> str:
+        asked = self._source(source)
+        schema = self._schema(asked, timeout_ms)
+        self._checked(asked.ref, schema, locator)
+        if class_iri in schema.classes and not schema.related(locator.class_iri, class_iri):
+            raise BackendError("BAD_LOCATOR", f"A locator does not name one {class_iri} here.")
+        return one_node(schema.named(locator, class_iri), locator.keys, schema.storage.ranges)
+
+    def with_keys(self, source: SourceRef, query: str, nodes: list[str]) -> str:
+        # One that cannot be read runs as it is. What it lacks is told with its answer.
+        return widen_fabric_query(self.get_ontology(source), query, nodes=nodes).sparql
 
     def list_actions(self, source: SourceRef) -> list[ConceptualActionDef]:
         self._source(source)

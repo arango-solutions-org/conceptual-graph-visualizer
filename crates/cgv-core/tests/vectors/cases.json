@@ -53457,6 +53457,874 @@
   }
  },
  {
+  "name": "widen: from a node, what has no key is still found",
+  "op": "widenFabricQuery",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   },
+   "sparql": "PREFIX c: <urn:arango-sparql:concept#> SELECT ?t { ?n a c:Account ; c:accountId ?p . FILTER(?p = 'A-1') ?d c:about ?n . ?d a c:Document ; c:title ?t } LIMIT 5",
+   "nodes": [
+    "n"
+   ]
+  },
+  "expect": {
+   "/ok/sparql": "PREFIX c: <urn:arango-sparql:concept#> SELECT ?t ?d_documentId ?p { ?n a c:Account ; c:accountId ?p . FILTER(?p = 'A-1') ?d c:about ?n . ?d a c:Document ; c:title ?t OPTIONAL { ?d <urn:arango-sparql:concept#documentId> ?d_documentId . } } LIMIT 5",
+   "/ok/added": [
+    "d_documentId",
+    "p"
+   ],
+   "/ok/refusal": null
+  }
+ },
+ {
+  "name": "widen: from a node, the rows stay distinct",
+  "op": "widenFabricQuery",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   },
+   "sparql": "PREFIX c: <urn:arango-sparql:concept#> SELECT DISTINCT ?t { ?n a c:Account ; c:accountId ?p . FILTER(?p = 'A-1') ?d a c:Document ; c:title ?t }",
+   "nodes": [
+    "n"
+   ]
+  },
+  "expect": {
+   "/ok/sparql": "PREFIX c: <urn:arango-sparql:concept#> SELECT DISTINCT ?t ?d_documentId ?p { ?n a c:Account ; c:accountId ?p . FILTER(?p = 'A-1') ?d a c:Document ; c:title ?t OPTIONAL { ?d <urn:arango-sparql:concept#documentId> ?d_documentId . } }",
+   "/ok/added": [
+    "d_documentId",
+    "p"
+   ],
+   "/ok/refusal": null
+  }
+ },
+ {
+  "name": "widen: from a node, so many distinct rows are not told apart by what is not selected",
+  "op": "widenFabricQuery",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   },
+   "sparql": "PREFIX c: <urn:arango-sparql:concept#> SELECT DISTINCT ?d { ?n a c:Account ; c:accountId ?p . FILTER(?p = 'A-1') ?m a c:Account ; c:region ?r . ?d a c:Document ; c:about ?m } LIMIT 5",
+   "nodes": [
+    "n"
+   ]
+  },
+  "expect": {
+   "/ok/sparql": "PREFIX c: <urn:arango-sparql:concept#> SELECT DISTINCT ?d ?d_documentId ?p { ?n a c:Account ; c:accountId ?p . FILTER(?p = 'A-1') ?m a c:Account ; c:region ?r . ?d a c:Document ; c:about ?m OPTIONAL { ?d <urn:arango-sparql:concept#documentId> ?d_documentId . } } LIMIT 5",
+   "/ok/added": [
+    "d_documentId",
+    "p"
+   ],
+   "/ok/refusal": null
+  }
+ },
+ {
+  "name": "widen: from a node, a key in an optional part is asked for there, after the rest",
+  "op": "widenFabricQuery",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   },
+   "sparql": "PREFIX c: <urn:arango-sparql:concept#> SELECT ?t { ?n a c:Account ; c:accountId ?p . FILTER(?p = 'A-1') OPTIONAL { ?d a c:Document ; c:title ?t } }",
+   "nodes": [
+    "n"
+   ]
+  },
+  "expect": {
+   "/ok/sparql": "PREFIX c: <urn:arango-sparql:concept#> SELECT ?t ?d_documentId ?p { ?n a c:Account ; c:accountId ?p . FILTER(?p = 'A-1') OPTIONAL { ?d a c:Document ; c:title ?t OPTIONAL { ?d <urn:arango-sparql:concept#documentId> ?d_documentId . } } }",
+   "/ok/added": [
+    "d_documentId",
+    "p"
+   ],
+   "/ok/refusal": null
+  }
+ },
+ {
   "name": "widen: a question that cannot be drawn says so",
   "op": "widenFabricQuery",
   "input": {
@@ -58699,6 +59567,1056 @@
   },
   "expect": {
    "/ok": []
+  }
+ },
+ {
+  "name": "menu: an action takes the node into an input for its class",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "one",
+     "label": "one",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "since",
+       "type": "string",
+       "required": true
+      },
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "first that must be filled",
+     "label": "first that must be filled",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "other",
+       "classIri": "Account",
+       "required": false
+      },
+      {
+       "name": "vendor",
+       "classIri": "VendorAccount",
+       "required": true
+      },
+      {
+       "name": "customer",
+       "classIri": "CustomerAccount",
+       "required": true
+      },
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "only optional",
+     "label": "only optional",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "other",
+       "classIri": "Account",
+       "required": false
+      },
+      {
+       "name": "another",
+       "classIri": "Account",
+       "required": false
+      }
+     ]
+    },
+    {
+     "id": "another class",
+     "label": "another class",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "vendor",
+       "classIri": "VendorAccount",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "no instance",
+     "label": "no instance",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "since",
+       "type": "string",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "TierOneCustomer"
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "expand",
+     "id": "expand:Zone",
+     "label": "Expand Zone",
+     "propertyIri": "Zone",
+     "disabled": false
+    },
+    {
+     "kind": "expand",
+     "id": "expand:groupedWith",
+     "label": "Expand Grouped With",
+     "propertyIri": "groupedWith",
+     "disabled": true,
+     "disabledReason": "Traversal of relationships that are not stored as edges is not supported yet."
+    },
+    {
+     "kind": "expand",
+     "id": "expand:ownedBy",
+     "label": "Expand Owned By",
+     "propertyIri": "ownedBy",
+     "disabled": true,
+     "disabledReason": "It is a foreign key."
+    },
+    {
+     "kind": "expand",
+     "id": "expand:transfersTo",
+     "label": "Expand Transfers To",
+     "propertyIri": "transfersTo",
+     "disabled": false
+    },
+    {
+     "kind": "action",
+     "id": "one",
+     "label": "one",
+     "nodeInput": "account"
+    },
+    {
+     "kind": "action",
+     "id": "first that must be filled",
+     "label": "first that must be filled",
+     "nodeInput": "customer"
+    },
+    {
+     "kind": "action",
+     "id": "only optional",
+     "label": "only optional",
+     "nodeInput": "other"
+    },
+    {
+     "kind": "action",
+     "id": "another class",
+     "label": "another class",
+     "disabled": true,
+     "disabledReason": "Its query has no input that takes this selection."
+    },
+    {
+     "kind": "action",
+     "id": "no instance",
+     "label": "no instance"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: several nodes go into an input that takes all of them",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "one",
+     "label": "one",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "since",
+       "type": "string",
+       "required": true
+      },
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "first that must be filled",
+     "label": "first that must be filled",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "other",
+       "classIri": "Account",
+       "required": false
+      },
+      {
+       "name": "vendor",
+       "classIri": "VendorAccount",
+       "required": true
+      },
+      {
+       "name": "customer",
+       "classIri": "CustomerAccount",
+       "required": true
+      },
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "only optional",
+     "label": "only optional",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "other",
+       "classIri": "Account",
+       "required": false
+      },
+      {
+       "name": "another",
+       "classIri": "Account",
+       "required": false
+      }
+     ]
+    },
+    {
+     "id": "another class",
+     "label": "another class",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "vendor",
+       "classIri": "VendorAccount",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "no instance",
+     "label": "no instance",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "since",
+       "type": "string",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "TierOneCustomer"
+     },
+     {
+      "class": "VendorAccount"
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "expand",
+     "id": "expand:Zone",
+     "label": "Expand Zone",
+     "propertyIri": "Zone",
+     "disabled": false
+    },
+    {
+     "kind": "expand",
+     "id": "expand:transfersTo",
+     "label": "Expand Transfers To",
+     "propertyIri": "transfersTo",
+     "disabled": false
+    },
+    {
+     "kind": "action",
+     "id": "one",
+     "label": "one",
+     "nodeInput": "account"
+    },
+    {
+     "kind": "action",
+     "id": "first that must be filled",
+     "label": "first that must be filled",
+     "nodeInput": "account"
+    },
+    {
+     "kind": "action",
+     "id": "only optional",
+     "label": "only optional",
+     "nodeInput": "other"
+    },
+    {
+     "kind": "action",
+     "id": "another class",
+     "label": "another class",
+     "disabled": true,
+     "disabledReason": "Its query has no input that takes this selection."
+    },
+    {
+     "kind": "action",
+     "id": "no instance",
+     "label": "no instance"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: an action that takes a node runs for ten and no more",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "one",
+     "label": "one",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "since",
+       "type": "string",
+       "required": true
+      },
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "no instance",
+     "label": "no instance",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "since",
+       "type": "string",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "expand",
+     "id": "expand:Zone",
+     "label": "Expand Zone",
+     "propertyIri": "Zone",
+     "disabled": false
+    },
+    {
+     "kind": "expand",
+     "id": "expand:transfersTo",
+     "label": "Expand Transfers To",
+     "propertyIri": "transfersTo",
+     "disabled": false
+    },
+    {
+     "kind": "action",
+     "id": "one",
+     "label": "one",
+     "nodeInput": "account",
+     "disabled": true,
+     "disabledReason": "It runs for at most 10 nodes at once."
+    },
+    {
+     "kind": "action",
+     "id": "no instance",
+     "label": "no instance"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: and for ten",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "one",
+     "label": "one",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "since",
+       "type": "string",
+       "required": true
+      },
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "expand",
+     "id": "expand:Zone",
+     "label": "Expand Zone",
+     "propertyIri": "Zone",
+     "disabled": false
+    },
+    {
+     "kind": "expand",
+     "id": "expand:transfersTo",
+     "label": "Expand Transfers To",
+     "propertyIri": "transfersTo",
+     "disabled": false
+    },
+    {
+     "kind": "action",
+     "id": "one",
+     "label": "one",
+     "nodeInput": "account"
+    }
+   ]
   }
  },
  {

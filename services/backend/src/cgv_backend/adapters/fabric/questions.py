@@ -7,13 +7,29 @@ UNION, no VALUES, no IN. So each question is about one class, or one relationshi
 from __future__ import annotations
 
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from typing import Any
 
 from cgv_backend.adapters.fabric.catalog import Relationship, Schema
 from cgv_backend.adapters.sparql import NUMBERS, XSD, iri, literal
 
 _NUMBER = re.compile(r"[-+]?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?")
+
+
+def _value(value: Any, datatype: str | None) -> str:
+    if isinstance(value, str) and datatype in NUMBERS and _NUMBER.fullmatch(value):
+        # A large number comes as text, since a browser would change it.
+        return value
+    return literal(value, datatype)
+
+
+def one_node(schema: Schema, class_iri: str, keys: Mapping[str, Any]) -> str:
+    """What only the entity with these keys fits, as `?node`."""
+    lines = [f"?node a {iri(class_iri)} ."]
+    for i, (key, value) in enumerate(sorted(keys.items())):
+        lines.append(f"?node {iri(key)} ?part{i} .")
+        lines.append(f"FILTER(?part{i} = {_value(value, schema.datatype(class_iri, key))})")
+    return " ".join(lines)
 
 
 class Question:
@@ -81,11 +97,7 @@ class Question:
     def compare(self, entity: str, property_iri: str, sign: str, value: Any) -> None:
         name = self.value(entity, property_iri)
         datatype = self._schema.datatype(self._classes[entity], property_iri)
-        text = literal(value, datatype)
-        if isinstance(value, str) and datatype in NUMBERS:
-            # A large number comes as text, since a browser would change it.
-            text = value if _NUMBER.fullmatch(value) else text
-        self._filters.append(f"?{name} {sign} {text}")
+        self._filters.append(f"?{name} {sign} {_value(value, datatype)}")
 
     def ordered(self, entity: str, property_iri: str) -> str:
         # Optional, so that an instance without a value is still listed.

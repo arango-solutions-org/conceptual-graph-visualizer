@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from functools import partial
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -26,8 +27,11 @@ from cgv_backend.protocol import (
     GraphView,
     LoadRequest,
     OntologyRef,
+    SavedTemplate,
     SourceRef,
+    TemplateInput,
 )
+from cgv_backend.templates import fill_from_nodes, write_template
 
 URL = os.environ.get("CGV_TEST_ARANGO_URL", "")
 PASSWORD = os.environ.get("CGV_TEST_ARANGO_PASSWORD", "")
@@ -332,6 +336,90 @@ def test_a_query_finds_the_nodes_that_loading_finds(backends: Backends) -> None:
     view = same(backends, lambda backend: backend.execute_query(REF, "sparql", query, {}))
     assert {n.id for n in view.nodes} <= {n.id for n in same(backends, load()).nodes}
     assert links(view) == [("A-0", "hasCustomer", "DE, 7"), ("A-2", "hasCustomer", "FR, 7")]
+
+
+def acting(
+    node: GraphNode, input_class: str, text: str
+) -> Callable[[ArangoSparqlBackend], GraphView]:
+    """Runs a saved query from a node, in the place of its input `$it`."""
+    saved = SavedTemplate(
+        iri="urn:cgv:query:1",
+        label="Linked",
+        sparql=f"PREFIX : <{NS}>\n{text}",
+        inputs=[TemplateInput(name="it", classIri=NS + input_class)],
+    )
+    reading = write_template(saved)
+    assert reading.template is not None and reading.template.turtle and reading.problem is None
+    assert node.locator is not None
+    turtle, nodes = reading.template.turtle, {"it": node.locator}
+
+    def run(backend: ArangoSparqlBackend) -> GraphView:
+        query, names = fill_from_nodes(turtle, {}, nodes, partial(backend.node_pattern, REF))
+        return backend.execute_query(REF, "sparql", backend.with_keys(REF, query, names), {})
+
+    return run
+
+
+@pytest.mark.parametrize(
+    ("label", "input_class", "where", "found"),
+    [
+        # A key of two parts.
+        ("DE, 7", "Customer", "?a a :Account ; :hasCustomer $it .", {"A-0", "A-1"}),
+        ("A-1", "Account", "?a a :Account ; :transfersTo $it .", {"A-0"}),
+        # An input for the subclass that the node is of.
+        ("A-1", "SavingsAccount", "?a a :Account ; :transfersTo $it .", {"A-0"}),
+    ],
+)
+def test_an_action_finds_what_is_linked_to_its_node(
+    backends: Backends, label: str, input_class: str, where: str, found: set[str]
+) -> None:
+    node = next(n for n in same(backends, load()).nodes if n.label == label)
+    text = f"SELECT ?a WHERE {{ $it a :{input_class} . {where} }}"
+    view = same(backends, acting(node, input_class, text))
+    whole = same(backends, load())
+    # The node itself, and an edge between it and all that was found, as loading has them.
+    assert {n.id for n in view.nodes} <= {n.id for n in whole.nodes}
+    ends = {link[0] if link[2] == label else link[2] for link in links(view)}
+    assert ends == found and all(label in link for link in links(view))
+    assert {n.label for n in view.nodes} == {label, *found}
+
+
+@pytest.mark.parametrize(
+    ("label", "input_class", "text", "found"),
+    [
+        (
+            "A-1",
+            "Account",
+            "SELECT * WHERE { $it :transfersTo ?a . ?a a :Account }",
+            {"A-1", "A-2"},
+        ),
+        (
+            "A-0",
+            "Account",
+            (
+                "SELECT ?a ?c WHERE { ?a a :Account ; :transfersTo ?b . ?b :transfersTo ?d "
+                "OPTIONAL { $it :hasCustomer ?c . ?c a :Customer } } ORDER BY ?a LIMIT 1"
+            ),
+            {"A-0", "A-1", "A-2", "DE, 7"},
+        ),
+    ],
+)
+def test_an_action_of_any_form(
+    backends: Backends, label: str, input_class: str, text: str, found: set[str]
+) -> None:
+    node = next(n for n in same(backends, load()).nodes if n.label == label)
+    view = same(backends, acting(node, input_class, text))
+    assert {n.label for n in view.nodes} == found
+
+
+def test_an_action_that_wants_so_many_things_gets_them(backends: Backends) -> None:
+    text = "SELECT DISTINCT ?c WHERE { ?x :hasCustomer $it ; :transfersTo ?y . ?y :hasCustomer ?c } LIMIT 2"
+    node = next(n for n in same(backends, load()).nodes if n.label == "DE, 7")
+    for backend in backends.values():
+        # What the query passes through is drawn without a key, so the layouts differ in it.
+        view = acting(node, "Customer", text)(backend)
+        found = {n.label for n in view.nodes if n.primary_class == NS + "Customer"}
+        assert found == {"DE, 7", "FR, 7"}
 
 
 @pytest.mark.parametrize("cite_aql", [False, True])

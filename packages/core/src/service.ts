@@ -50,8 +50,11 @@ export interface QueryOptions {
   timeoutMs?: number;
 }
 
-/** A query that someone wrote, or the `turtle` of a saved one with the values that it asks for. */
-export type QueryRequest = QueryOptions & ({ query: string } | { template: string; inputs?: Record<string, string | number | boolean> });
+/**
+ * A query that someone wrote, or the `turtle` of a saved one with the values that it asks for. `nodes` are
+ * for inputs that take an instance of a class: the `locator` of a node of the graph.
+ */
+export type QueryRequest = QueryOptions & ({ query: string } | { template: string; inputs?: Record<string, string | number | boolean>; nodes?: Record<string, EntityLocator> });
 
 /** What a question in words comes to. */
 export interface TranslatedQuestion {
@@ -126,7 +129,7 @@ export function graphService(base: string, fetch: Fetch): GraphService {
       const parts = Array.from({ length: Math.ceil(turtle.length / READ_AT_ONCE) }, (_, i) => turtle.slice(i * READ_AT_ONCE, (i + 1) * READ_AT_ONCE));
       return (await Promise.all(parts.map((templates) => ask<QueryReading[]>("/templates/read", { templates })))).flat();
     },
-    writeQuery: ({ iri, label, description, sparql, inputs = [], examples = [], turtle }) =>
-      ask("/templates/write", { iri, label, ...(description ? { description } : {}), sparql, inputs, examples, ...(turtle ? { turtle } : {}) }),
+    writeQuery: ({ iri, label, description, sparql, inputs = [], examples = [], offeredOn, turtle }) =>
+      ask("/templates/write", { iri, label, ...(description ? { description } : {}), sparql, inputs, examples, ...(offeredOn ? { offeredOn } : {}), ...(turtle ? { turtle } : {}) }),
   };
 }

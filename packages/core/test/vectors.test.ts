@@ -75,7 +75,7 @@ const typed: Record<string, (input: Case["input"]) => unknown> = {
   identityKeys: (i) => identityKeys(i.ontology, i.classIri),
   classSummary: (i) => classSummary(i.ontology, i.classIris),
   projectCdfEnvelope: ({ ontology, envelope, envelopes, ...options }) => projectCdfEnvelope(ontology, envelopes ?? envelope, options),
-  widenFabricQuery: (i) => widenFabricQuery(i.ontology, i.sparql, i.catalog),
+  widenFabricQuery: (i) => widenFabricQuery(i.ontology, i.sparql, i.catalog, i.nodes),
   fabricRelations: (i) => fabricRelations(i.ontology, i.catalog),
   projectSparqlResult: ({ ontology, result, ...options }) => projectSparqlResult(ontology, result, options),
   iconNames: () => iconNames(),

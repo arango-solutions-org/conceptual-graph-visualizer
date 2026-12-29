@@ -11,6 +11,22 @@ use crate::resolve::asserted_classes;
 /// Shown for a relationship that cannot be followed when the ontology does not say why.
 const NOT_STORED_AS_EDGES: &str = "Traversal of relationships that are not stored as edges is not supported yet.";
 
+/// An action that takes a node runs once for each one that is selected, so for no more than these.
+const MOST_NODES: usize = 10;
+const TOO_MANY_NODES: &str = "It runs for at most 10 nodes at once.";
+const NO_INPUT: &str = "Its query has no input that takes this selection.";
+
+/// What an action asks for. One with a class takes an instance of it.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Parameter {
+    name: String,
+    #[serde(default)]
+    class_iri: Option<String>,
+    #[serde(default)]
+    required: bool,
+}
+
 /// The parts of an action that decide where it is offered. Its query stays with the caller.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,6 +39,8 @@ pub struct Action {
     applicable_types: Vec<String>,
     #[serde(default)]
     database_local: Option<bool>,
+    #[serde(default)]
+    parameters: Vec<Parameter>,
 }
 
 /// The classes of a selected node, as a graph gives them.
@@ -69,6 +87,9 @@ pub struct Item<'a> {
     database_local: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     property_iri: Option<&'a str>,
+    /// The parameter of the action that takes the selected node.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    node_input: Option<String>,
 }
 
 /// The properties that an instance of a class can have, as places in the ontology's list, in the
@@ -106,6 +127,7 @@ fn expand(property: &PropertyDef) -> Item<'_> {
         disabled_reason: property.unsupported_in_mvp.then(reason),
         database_local: None,
         property_iri: Some(&property.iri),
+        node_input: None,
     }
 }
 
@@ -118,6 +140,7 @@ fn offer<'a>(action: &Action) -> Item<'a> {
         disabled_reason: None,
         database_local: action.database_local,
         property_iri: None,
+        node_input: None,
     }
 }
 
@@ -149,7 +172,29 @@ fn for_nodes<'a>(index: &OntologyIndex<'a>, actions: &[Action], nodes: &[Selecte
         (a.target == "node" || a.target == "selection")
             && (a.applicable_types.is_empty() || kinds.iter().all(|asserted| is_a(asserted, &a.applicable_types)))
     };
-    shared.into_values().map(expand).chain(actions.iter().filter(allowed).map(offer)).collect()
+    // An instance of a class goes into an input for that class: into the first that must be filled, or
+    // else the first. An action that takes no instance at all is offered as it is.
+    let taking = |action: &Action| {
+        let takes = |p: &&Parameter| {
+            p.class_iri.as_ref().is_some_and(|c| kinds.iter().all(|asserted| is_a(asserted, std::slice::from_ref(c))))
+        };
+        let fit = || action.parameters.iter().filter(takes);
+        fit().find(|p| p.required).or_else(|| fit().next()).map(|p| p.name.clone())
+    };
+    let for_action = |action: &Action| {
+        let mut item = offer(action);
+        if action.parameters.iter().any(|p| p.class_iri.is_some()) {
+            item.node_input = taking(action);
+            let reason = match item.node_input {
+                None => Some(NO_INPUT),
+                Some(_) => (nodes.len() > MOST_NODES).then_some(TOO_MANY_NODES),
+            };
+            item.disabled = reason.map(|_| true);
+            item.disabled_reason = reason;
+        }
+        item
+    };
+    shared.into_values().map(expand).chain(actions.iter().filter(allowed).map(for_action)).collect()
 }
 
 /// Relationships first, by IRI, then the actions as given. An edge and the canvas have actions

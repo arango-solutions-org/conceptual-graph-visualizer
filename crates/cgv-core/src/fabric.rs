@@ -23,7 +23,7 @@ use crate::ontology::{Ontology, OntologyIndex};
 use crate::project::{
     self, bound, holds, key_rule, Held, KeyRule, Pattern, ProjectIn, Projection, Row, Term, RDF_TYPE,
 };
-use crate::sparql::{self, Equal, Group, Node};
+use crate::sparql::{self, Equal, Group, More, Node};
 
 pub(crate) const FUNCTIONS: &str = "urn:cdf:fn#";
 /// The name that a fabric gives every source it keeps from the reader.
@@ -1308,6 +1308,10 @@ pub struct WidenIn {
     #[serde(default, deserialize_with = "or_default")]
     catalog: Catalog,
     sparql: String,
+    /// For a question that starts from nodes: their variables. Each of its rows then stays one, also
+    /// where an entity has no value for its key.
+    #[serde(default)]
+    nodes: Option<Vec<String>>,
 }
 
 /// A question that asks for everything its graph needs.
@@ -1324,7 +1328,7 @@ pub struct Widened {
 /// where no key is declared. A question whose rows are groups or counts stays as it is: with one more
 /// column they would be others.
 pub fn widen(input: WidenIn) -> Widened {
-    let WidenIn { ontology, catalog, sparql: text } = input;
+    let WidenIn { ontology, catalog, sparql: text, nodes } = input;
     let mut query = match sparql::read(&text) {
         Ok(query) => query,
         Err(what) => {
@@ -1350,7 +1354,13 @@ pub fn widen(input: WidenIn) -> Widened {
     let mut columns: Vec<String> = Vec::new();
     let mut triples: Vec<(String, String)> = Vec::new();
     let mut taken: BTreeSet<String> = query.names().into_iter().map(str::to_string).collect();
-    for entity in reader.entities().into_iter().filter(|entity| !entity.contains(' ')) {
+    // What the question does not select can differ in rows that are the same without it.
+    let counted = nodes.as_ref().filter(|_| query.counts_rows());
+    let counts = |entity: &String| {
+        counted.is_none_or(|nodes| nodes.contains(entity))
+            || reader.selected.as_ref().is_none_or(|all| all.contains(entity))
+    };
+    for entity in reader.entities().into_iter().filter(|entity| !entity.contains(' ') && counts(entity)) {
         let (keyed, keys) =
             reader.asked(&entity).map_or((false, Vec::new()), |(class, keyed, _)| (keyed, reader.rule(&class).keys));
         if !keyed {
@@ -1380,7 +1390,8 @@ pub fn widen(input: WidenIn) -> Widened {
     let mut seen = BTreeSet::new();
     columns.retain(|column| seen.insert(column.clone()));
     query.triples.clear();
-    Widened { sparql: query.with(&text, &columns, &triples), added: columns, refusal: None }
+    let how = if nodes.is_some() { More::SameRows } else { More::AllRows };
+    Widened { sparql: query.with(&text, &columns, &triples, how), added: columns, refusal: None }
 }
 
 #[derive(Debug, Deserialize)]

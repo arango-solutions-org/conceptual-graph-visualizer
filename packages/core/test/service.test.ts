@@ -28,8 +28,10 @@ describe("graphService", () => {
     await service.translate("bank", "Which accounts?");
     await service.translate("bank", "Which accounts?", { timeoutMs: 900 });
     await service.query("bank", { template: "T", inputs: { least: "0.5" } });
+    await service.query("bank", { template: "T", nodes: { account: { classIri: "A", keys: { k: 1 } } } });
     const query = { iri: "urn:q", label: "Q", sparql: "SELECT", inputs: [], examples: [] };
     await service.writeQuery({ ...query, turtle: "T", plain: null } as SavedQuery);
+    await service.writeQuery({ ...query, offeredOn: [] });
     await service.readQueries(Array.from({ length: 101 }, (_, i) => `T${i}`));
     assert.deepEqual(calls.map(([url, init]) => [init.method, url]), [
       ["GET", "/api/v1/sources"],
@@ -40,6 +42,8 @@ describe("graphService", () => {
       ["POST", "/api/v1/sources/bank/translate"],
       ["POST", "/api/v1/sources/bank/translate"],
       ["POST", "/api/v1/sources/bank/query"],
+      ["POST", "/api/v1/sources/bank/query"],
+      ["POST", "/api/v1/templates/write"],
       ["POST", "/api/v1/templates/write"],
       ["POST", "/api/v1/templates/read"],
       ["POST", "/api/v1/templates/read"],
@@ -50,8 +54,10 @@ describe("graphService", () => {
     assert.deepEqual(JSON.parse(calls[5]![1].body!), { question: "Which accounts?" });
     assert.deepEqual(JSON.parse(calls[6]![1].body!), { question: "Which accounts?", timeoutMs: 900 });
     assert.deepEqual(JSON.parse(calls[7]![1].body!), { template: "T", inputs: { least: "0.5" } });
-    assert.deepEqual(JSON.parse(calls[8]![1].body!), { ...query, turtle: "T" }, "and nothing that a host added");
-    assert.deepEqual(JSON.parse(calls[10]![1].body!), { templates: ["T100"] });
+    assert.deepEqual(JSON.parse(calls[8]![1].body!), { template: "T", nodes: { account: { classIri: "A", keys: { k: 1 } } } });
+    assert.deepEqual(JSON.parse(calls[10]![1].body!), { ...query, offeredOn: [] });
+    assert.deepEqual(JSON.parse(calls[9]![1].body!), { ...query, turtle: "T" }, "and nothing that a host added");
+    assert.deepEqual(JSON.parse(calls[12]![1].body!), { templates: ["T100"] });
   });
 
   it("puts its citations on each node and edge, where their details are read", async () => {

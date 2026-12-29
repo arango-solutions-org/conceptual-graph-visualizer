@@ -9,7 +9,9 @@ the backend for a request, and a caller reaches only the sources that this backe
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI
@@ -21,6 +23,7 @@ from cgv_backend.protocol import (
     ExpandRequest,
     GraphView,
     LoadRequest,
+    NodeBackend,
     QueryRequest,
     QuestionBackend,
     ReadTemplatesRequest,
@@ -30,7 +33,7 @@ from cgv_backend.protocol import (
     TranslatedQuestion,
     TranslateRequest,
 )
-from cgv_backend.templates import fill_template, read_templates, write_template
+from cgv_backend.templates import fill_from_nodes, fill_template, read_templates, write_template
 
 MAX_SAFE_INTEGER = 2**53 - 1
 
@@ -129,13 +132,23 @@ def add_graph_api(app: FastAPI, backend_for: Callable[..., ConceptualBackend]) -
             raise BackendError(
                 "UNSUPPORTED_LANGUAGE", f"This source is not asked in {body.language}."
             )
+        timeout_ms = body.timeout_ms
         if body.template is None:
             text = body.query or ""
-        elif body.language == "sparql":
-            text = fill_template(body.template, body.inputs)
-        else:
+        elif body.language != "sparql":
             raise BackendError("UNSUPPORTED_LANGUAGE", "A saved query is in SPARQL.")
-        limits = {"limit": body.limit, "timeout_ms": body.timeout_ms}
+        elif not body.nodes:
+            text = fill_template(body.template, body.inputs)
+        elif isinstance(backend, NodeBackend):
+            started = time.monotonic()
+            find = partial(backend.node_pattern, source, timeout_ms=timeout_ms)
+            text, nodes = fill_from_nodes(body.template, body.inputs, body.nodes, find)
+            text = backend.with_keys(source, text, nodes)
+            # Finding a node can mean to read the ontology first.
+            timeout_ms = max(timeout_ms - int((time.monotonic() - started) * 1000), 1)
+        else:
+            raise BackendError("NO_NODES", "The queries of this source do not start from a node.")
+        limits = {"limit": body.limit, "timeout_ms": timeout_ms}
         return _shown(backend.execute_query(source, body.language, text, {}, **limits))
 
     @router.post("/{source_id:path}/translate")

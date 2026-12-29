@@ -139,7 +139,9 @@ the banner of `@cgv/react` are drawn from these.
 [services/backend](../../services/backend/README.md#over-http). `expand` takes each node's
 `locator`. `query` draws the answer to a query in SPARQL, and `translate` turns a question in words
 into one without running it. `writeQuery` gives the form in which a query is saved, `readQueries` reads
-it, and `query` runs it as a `template` with its `inputs`. A call that fails throws a `GraphServiceError` with a `code` and a message to show.
+it, and `query` runs it as a `template` with its `inputs`, and in `nodes` the locators of nodes for inputs
+that take one. `queryAction` makes a saved query that is `offeredOn` some classes an action for
+`buildContextMenu`, whose answer says in `nodeInput` which input takes the node. A call that fails throws a `GraphServiceError` with a `code` and a message to show.
 
 ```ts
 const service = graphService("/api/v1", (url, init) => fetch(url, init));
