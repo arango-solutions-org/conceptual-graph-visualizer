@@ -18,6 +18,7 @@ import { type Point2D } from "./layout.js";
 import { type OntologyModel } from "./ontology.js";
 import { type ThemeMode } from "./palette.js";
 import {
+  type Arrow,
   type DisplaySpec,
   type ResolvedEdgeVisual,
   type ResolvedNodeVisual,
@@ -85,6 +86,8 @@ export interface ResolvedColumns {
     color: number[];
     width: number[];
     lineStyle: number[];
+    /** -1 for a head at the target. Left out when every edge has that. */
+    arrow?: number[];
     opacity: number[];
     hidden: number[];
     label: number[];
@@ -166,6 +169,7 @@ export function expandColumns(
       color: strings[e.color[i]!]!,
       width: e.width[i]!,
       lineStyle: strings[e.lineStyle[i]!] as ResolvedEdgeVisual["lineStyle"],
+      ...(e.arrow && e.arrow[i]! >= 0 ? { arrow: strings[e.arrow[i]!] as Arrow } : {}),
       opacity: e.opacity[i]!,
       hidden: e.hidden[i] === 1,
       label: strings[e.label[i]!]!,

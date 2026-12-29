@@ -7,6 +7,7 @@ import { inkOn, paintColor } from "../src/color.js";
 import { buildGraph, paintGraph, SHAPES, syncGraph, type CanvasGraph } from "../src/graph.js";
 import { ICONS, ICON_NAMES } from "../src/icons.js";
 import { conformance, ID, resolve, withHidden } from "./fixtures.js";
+import { hoverRows } from "../src/hover.js";
 
 const positions = (graph: CanvasGraph) => graph.mapNodes((id, a) => [id, a.x, a.y]);
 
@@ -228,4 +229,25 @@ test("edges that change ends are dropped in one batch and come back", () => {
   assert.deepEqual([batches, graph.size, graph.source("e7")], [1, 30, "b"]);
   there.session.close();
   back.session.close();
+});
+
+test("an edge has a head at its target, or where its relationship says", () => {
+  const { resolved, session } = resolve(conformance);
+  const graph = buildGraph(resolved);
+  const arrows = () => [...new Set(graph.mapEdges((_id, edge) => edge.arrow))];
+  assert.deepEqual(arrows(), ["target"]);
+  const both: DisplaySpec = { ...conformance.spec, styles: { ...conformance.spec.styles, relationships: { transfersTo: { arrow: "both" } } } };
+  paintGraph(graph, { ...resolved, columns: session.resolveColumns(both) });
+  assert.ok(arrows().includes("both"));
+  session.close();
+});
+
+test("the rows under a hovered node's label have names, and there are not too many", () => {
+  const names = (property: string) => (property === "riskScore" ? "Risk score" : property);
+  assert.deepEqual(hoverRows(undefined, names), []);
+  assert.deepEqual(hoverRows({ riskScore: 0.9, gone: null, active: true, list: [1, 2] }, names), [["Risk score", "0.9"], ["active", "Yes"], ["list", "[1,2]"]]);
+  const many = hoverRows(Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`p${i}`, "x".repeat(60)])), names);
+  assert.equal(many.length, 8);
+  assert.deepEqual(many[7], ["4 more", ""]);
+  assert.ok(many[0]![1].length <= 32);
 });

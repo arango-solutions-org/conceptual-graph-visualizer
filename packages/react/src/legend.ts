@@ -1,7 +1,7 @@
 // The legend's rows. What is on screen and how each class and relationship looks comes from
 // the core's legend; the only thing added here is the label the ontology gives an IRI.
 
-import type { GraphEdge, LineStyle, NodeShape, OntologyModel, ResolvedLegend } from "@cgv/core";
+import type { Arrow, GraphEdge, LineStyle, NodeShape, OntologyModel, ResolvedLegend } from "@cgv/core";
 
 import type { ResolvedGraph } from "./graph.js";
 
@@ -28,6 +28,7 @@ export interface LegendRelationshipRow {
   color: string;
   width: number;
   lineStyle: LineStyle;
+  arrow: Arrow;
   opacity: number;
   count: number;
   hiddenCount: number;
@@ -83,6 +84,7 @@ export function legendRows(legend: ResolvedLegend, ontology?: OntologyModel | nu
       color: r.color,
       width: r.width,
       lineStyle: r.lineStyle,
+      arrow: r.arrow ?? "target",
       opacity: r.opacity,
       count: r.count,
       hiddenCount: r.hiddenCount,

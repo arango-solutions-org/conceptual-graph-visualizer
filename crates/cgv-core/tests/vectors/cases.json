@@ -63252,6 +63252,446 @@
   }
  },
  {
+  "name": "resolve: the ends of an edge that have a head",
+  "op": "resolveVisualState",
+  "expect": {
+   "/ok/edges/e0/arrow": "both",
+   "/ok/edges/e1/arrow": null,
+   "/ok/edges/e2/arrow": "none"
+  },
+  "input": {
+   "spec": {
+    "specVersion": "1.0",
+    "id": "spec-account-risk",
+    "label": "Account Risk View",
+    "ontologyRef": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "palette": {
+     "mode": "treeColors",
+     "theme": "dark",
+     "seed": 42
+    },
+    "styles": {
+     "relationships": {
+      "transfersTo": {
+       "arrow": "both"
+      },
+      "ownedBy": {
+       "arrow": "target"
+      },
+      "heldAt": {
+       "arrow": "none"
+      }
+     }
+    },
+    "layout": {
+     "algorithm": "forceAtlas2",
+     "seed": 42
+    }
+   },
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "tier",
+      "label": "Customer Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "string"
+      ],
+      "nullable": false
+     },
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "view": {
+    "nodes": [
+     {
+      "id": "a",
+      "label": "A",
+      "class": "Account"
+     },
+     {
+      "id": "b",
+      "label": "B",
+      "class": "Account"
+     }
+    ],
+    "edges": [
+     {
+      "id": "e0",
+      "source": "a",
+      "target": "b",
+      "property": "transfersTo"
+     },
+     {
+      "id": "e1",
+      "source": "a",
+      "target": "b",
+      "property": "ownedBy"
+     },
+     {
+      "id": "e2",
+      "source": "a",
+      "target": "b",
+      "property": "heldAt"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "columns: the ends of an edge that have a head",
+  "op": "resolveColumns",
+  "input": {
+   "spec": {
+    "specVersion": "1.0",
+    "id": "spec-account-risk",
+    "label": "Account Risk View",
+    "ontologyRef": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "palette": {
+     "mode": "treeColors",
+     "theme": "dark",
+     "seed": 42
+    },
+    "styles": {
+     "relationships": {
+      "transfersTo": {
+       "arrow": "both"
+      },
+      "ownedBy": {
+       "arrow": "target"
+      },
+      "heldAt": {
+       "arrow": "none"
+      }
+     }
+    },
+    "layout": {
+     "algorithm": "forceAtlas2",
+     "seed": 42
+    }
+   },
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "tier",
+      "label": "Customer Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "string"
+      ],
+      "nullable": false
+     },
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "view": {
+    "nodes": [
+     {
+      "id": "a",
+      "label": "A",
+      "class": "Account"
+     },
+     {
+      "id": "b",
+      "label": "B",
+      "class": "Account"
+     }
+    ],
+    "edges": [
+     {
+      "id": "e0",
+      "source": "a",
+      "target": "b",
+      "property": "transfersTo"
+     },
+     {
+      "id": "e1",
+      "source": "a",
+      "target": "b",
+      "property": "ownedBy"
+     },
+     {
+      "id": "e2",
+      "source": "a",
+      "target": "b",
+      "property": "heldAt"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "settings: an arrow at both ends, and the one that an edge has by itself",
+  "op": "styleSettings",
+  "expect": {
+   "/ok/relationships/transfersTo/arrow": {
+    "value": "both",
+    "from": "transfersTo"
+   },
+   "/ok/relationships/heldBy/arrow": {
+    "value": "target"
+   }
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "tier",
+      "label": "Customer Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "string"
+      ],
+      "nullable": false
+     },
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "spec": {
+    "specVersion": "1.0",
+    "id": "spec-account-risk",
+    "label": "Account Risk View",
+    "ontologyRef": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "palette": {
+     "mode": "treeColors",
+     "theme": "dark",
+     "seed": 42
+    },
+    "styles": {
+     "relationships": {
+      "transfersTo": {
+       "arrow": "both"
+      },
+      "ownedBy": {
+       "arrow": "target"
+      },
+      "heldAt": {
+       "arrow": "none"
+      }
+     }
+    },
+    "layout": {
+     "algorithm": "forceAtlas2",
+     "seed": 42
+    }
+   },
+   "relationships": [
+    "transfersTo",
+    "heldBy"
+   ]
+  }
+ },
+ {
   "name": "settings: an empty border is a shade of the color, whatever is set above",
   "op": "styleSettings",
   "expect": {

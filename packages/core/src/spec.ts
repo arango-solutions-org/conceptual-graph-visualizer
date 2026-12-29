@@ -35,10 +35,15 @@ export interface ClassStyleSpec {
   opacity?: number;
 }
 
+/** The ends of an edge that have a head. */
+export type Arrow = "target" | "source" | "both" | "none";
+
 export interface RelationshipStyleSpec {
   color?: string;
   width?: number;
   lineStyle?: LineStyle;
+  /** Default `target`. */
+  arrow?: Arrow;
   labelAttribute?: string;
   hoverInfoAttributes?: string[];
   opacity?: number;
@@ -152,6 +157,8 @@ export interface ResolvedEdgeVisual {
   color: string;
   width: number;
   lineStyle: LineStyle;
+  /** Left out for a head at the target. */
+  arrow?: Arrow;
   opacity: number;
   hidden: boolean;
   label: string;
@@ -188,6 +195,8 @@ export interface ResolvedLegend {
     color: string;
     width: number;
     lineStyle: LineStyle;
+    /** Left out for a head at the target. */
+    arrow?: Arrow;
     opacity: number;
     count: number;
     hiddenCount: number;

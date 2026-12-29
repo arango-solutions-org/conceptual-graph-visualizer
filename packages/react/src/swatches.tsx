@@ -1,6 +1,6 @@
 // How a class and a relationship look, drawn small: in the legend, and in its editor.
 
-import type { LineStyle, NodeShape } from "@cgv/core";
+import type { Arrow, LineStyle, NodeShape } from "@cgv/core";
 
 import { inkOn } from "./color.js";
 import { ICONS } from "./icons.js";
@@ -30,12 +30,17 @@ export function ShapeSwatch({ shape, color, borderColor, opacity, icon }: { shap
 
 const DASHES: Record<LineStyle, string | undefined> = { solid: undefined, dashed: "5 3", dotted: "1.5 3" };
 
-/** A relationship's line, as the canvas draws it. */
-export function LineSwatch({ color, width, lineStyle, opacity }: { color: string; width: number; lineStyle: LineStyle; opacity: number }) {
+/** A relationship's line, as the canvas draws it: from the source on the left. Without `arrow`, only the line. */
+export function LineSwatch({ color, width, lineStyle, opacity, arrow = "none" }: { color: string; width: number; lineStyle: LineStyle; opacity: number; arrow?: Arrow }) {
+  const [source, target] = [arrow === "source" || arrow === "both", arrow === "target" || arrow === "both"];
   return (
     <svg width="24" height="16" viewBox="0 0 24 16" aria-hidden style={{ flex: "none" }}>
-      <line x1="1" y1="8" x2="23" y2="8" stroke={color} strokeWidth={Math.min(Math.max(width, 1), 6)}
-        strokeDasharray={DASHES[lineStyle]} strokeLinecap="round" opacity={opacity} />
+      <g opacity={opacity}>
+        <line x1={source ? 6 : 1} y1="8" x2={target ? 18 : 23} y2="8" stroke={color} strokeWidth={Math.min(Math.max(width, 1), 6)}
+          strokeDasharray={DASHES[lineStyle]} strokeLinecap={arrow === "none" ? "round" : "butt"} />
+        {target && <path d="M17 4l7 4l-7 4Z" fill={color} />}
+        {source && <path d="M7 4l-7 4l7 4Z" fill={color} />}
+      </g>
     </svg>
   );
 }

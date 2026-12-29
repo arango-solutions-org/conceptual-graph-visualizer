@@ -96,6 +96,8 @@ pub struct RelationshipStyle {
     #[serde(default)]
     pub line_style: Option<String>,
     #[serde(default)]
+    pub arrow: Option<String>,
+    #[serde(default)]
     pub label_attribute: Option<String>,
     #[serde(default)]
     pub opacity: Option<f64>,
@@ -348,6 +350,9 @@ pub struct ResolvedEdge {
     pub color: String,
     pub width: f64,
     pub line_style: String,
+    /// The ends that have a head: "source", "both" or "none". Left out for the target, as an edge has it by itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arrow: Option<String>,
     pub opacity: f64,
     pub hidden: bool,
     pub label: String,
@@ -423,6 +428,9 @@ pub struct LegendRelationship {
     pub color: String,
     pub width: f64,
     pub line_style: String,
+    /// As for an edge.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arrow: Option<String>,
     pub opacity: f64,
     pub count: u32,
     pub hidden_count: u32,
@@ -853,6 +861,7 @@ pub struct EdgeRow {
     color: u32,
     width: f64,
     line_style: u32,
+    arrow: Option<u32>,
     opacity: f64,
     hidden: bool,
     label: u32,
@@ -1195,6 +1204,7 @@ pub fn resolve_rows(
         let property = filled(&edge.property);
 
         let relationship = property.and_then(|p| spec.styles.relationships.as_ref().and_then(|r| r.get(p)));
+        let arrow = relationship.and_then(|style| filled(&style.arrow)).filter(|arrow| *arrow != "target");
         if let Some(style) = relationship {
             if let Some(c) = filled(&style.color) {
                 color = strings.id(&colors.resolve(c));
@@ -1216,6 +1226,7 @@ pub fn resolve_rows(
             color: strings.table[color as usize].clone(),
             width,
             line_style: relationship.and_then(|s| filled(&s.line_style)).unwrap_or("solid").to_string(),
+            arrow: arrow.map(str::to_string),
             opacity,
             count: 0,
             hidden_count: 0,
@@ -1285,7 +1296,8 @@ pub fn resolve_rows(
             &edge.id,
         );
         *(if hidden { &mut in_legend.hidden_count } else { &mut in_legend.count }) += 1;
-        edges.push(EdgeRow { color, width, line_style, opacity, hidden, label: strings.id(&label), status });
+        let arrow = arrow.map(|arrow| strings.id(arrow));
+        edges.push(EdgeRow { color, width, line_style, arrow, opacity, hidden, label: strings.id(&label), status });
     }
 
     // Several class sets can share a primary class; they share its look too, so add them up.
@@ -1405,6 +1417,9 @@ pub struct EdgeColumns {
     pub color: Vec<u32>,
     pub width: Vec<f64>,
     pub line_style: Vec<u32>,
+    /// -1 for a head at the target. Left out when every edge has that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arrow: Option<Vec<i64>>,
     pub opacity: Vec<f64>,
     pub hidden: Vec<u8>,
     pub label: Vec<u32>,
@@ -1452,6 +1467,7 @@ impl Rows {
                     color: text(row.color),
                     width: row.width,
                     line_style: text(row.line_style),
+                    arrow: row.arrow.map(text),
                     opacity: row.opacity,
                     hidden: row.hidden,
                     label: text(row.label),
@@ -1498,6 +1514,8 @@ impl Rows {
         nodes.hover_info = any_hover.then_some(hover);
 
         let mut edges = EdgeColumns::default();
+        edges.arrow =
+            self.edges.iter().any(|e| e.arrow.is_some()).then(|| self.edges.iter().map(|e| none(e.arrow)).collect());
         for e in self.edges {
             edges.color.push(e.color);
             edges.width.push(e.width);

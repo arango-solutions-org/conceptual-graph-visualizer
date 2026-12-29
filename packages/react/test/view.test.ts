@@ -102,8 +102,8 @@ test("a node's label is on its right, or on another side if something is in the 
   assert.equal(edge["Ten chars1"], undefined, "it would be cut off on the left, below and above");
 });
 
-test("the label of the node under the pointer stays on the right, where its tag covers it", () => {
-  assert.deepEqual(nodeLabels({ "Ten chars1": [200, 200], "Ten chars2": [260, 200] }, "Ten chars1")["Ten chars1"], [217, 200]);
+test("the label of the node under the pointer is left to its tag, which can be on either side", () => {
+  assert.equal(nodeLabels({ "Ten chars1": [200, 200], "Ten chars2": [260, 200] }, "Ten chars1")["Ten chars1"], undefined);
 });
 
 /** Draws a frame with an edge for each of `labels`, all with room; gives what was drawn. */

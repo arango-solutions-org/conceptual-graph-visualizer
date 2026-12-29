@@ -79,7 +79,7 @@ Phases 1, 2, and 4 of the roadmap below, and most of Phase 3, followed from
 **Open:**
 
 - Per-leg streaming and the four lenses (`CGV-FR-8`).
-- All of Phase 5 (`CGV-FR-10`), and the rest of Phase 6 (`CGV-FR-12` to
+- All of Phase 5 (`CGV-FR-10`), and the rest of Phase 6 (`CGV-FR-13` to
   `CGV-FR-15`, and what they add to themes).
 
 ## 3. Roadmap
@@ -389,12 +389,15 @@ its turn in the arena's undo history and does not move nodes. A style set on a
 class applies to its subclasses, and the legend says when a class inherits the
 style it shows. Unsaved edits are marked, and survive a reload of the page.
 
-**Done for classes, relationships and rules; hover and arrows open.** What is
-there:
+**Done.** What is there:
 
-- **Editing.** `GraphLegend` with `editing`: color, icon, shape, size and label
-  of a class; color, width, line style and label of a relationship. Select all
-  that are drawn, and revert one.
+- **Editing.** `GraphLegend` with `editing`: color, icon, shape, size, label and
+  the properties shown on hover, of a class; color, width, line style, arrows
+  and label of a relationship. Select all that are drawn, and revert one.
+- **Hover.** The canvas draws the properties under the label of the node that
+  the pointer is on, by their names in the ontology.
+- **Arrows.** `arrow` of a relationship in spec 1.0: a head at the `target`,
+  which is the default, at the `source`, at `both` ends or at `none`.
 - **Rules.** The legend lists every rule of the spec in the order they run, with
   how many elements each one applies to. A rule can be added, changed, moved,
   turned off and deleted, and all of them set back to the saved theme. The
@@ -416,9 +419,7 @@ there:
 - **Borders.** A class with a color of its own and no border color gets a border
   of that color's shade. It had the one of the automatic color.
 
-Open: the rules attached in the ontology (`CGV-FR-15`); the properties shown on
-hover, which are resolved but not drawn; and arrows, for which spec 1.0 has no
-setting. That is an additive schema change.
+The rules attached in the ontology are `CGV-FR-15`.
 
 ### CGV-FR-13 — Phase 6 saved SPARQL queries
 

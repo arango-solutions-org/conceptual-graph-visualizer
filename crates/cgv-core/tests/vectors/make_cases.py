@@ -1748,6 +1748,18 @@ terms("what a rule for a class can test, by the kind of its values", {
     "/ok/6/property": "score", "/ok/6/kind": "number", "/ok/7": None}, classIri="VendorAccount")
 terms("what a rule for any node or edge can test", {"/ok/7/property": "tier", "/ok/7/ops": ["=", "!=", "in", "isNull", "notNull"], "/ok/8": None})
 
+ARROWS = {**BASE, "styles": {"relationships": {"transfersTo": {"arrow": "both"}, "ownedBy": {"arrow": "target"}, "heldAt": {"arrow": "none"}}}}
+ENDS = {"nodes": [{"id": "a", "label": "A", "class": "Account"}, {"id": "b", "label": "B", "class": "Account"}],
+        "edges": [{"id": f"e{i}", "source": "a", "target": "b", "property": of} for i, of in enumerate(["transfersTo", "ownedBy", "heldAt"])]}
+cases.append({"name": "resolve: the ends of an edge that have a head", "op": "resolveVisualState",
+              "expect": {"/ok/edges/e0/arrow": "both", "/ok/edges/e1/arrow": None, "/ok/edges/e2/arrow": "none"},
+              "input": {"spec": ARROWS, "ontology": ONTOLOGY, "view": ENDS}})
+cases.append({"name": "columns: the ends of an edge that have a head", "op": "resolveColumns",
+              "input": {"spec": ARROWS, "ontology": ONTOLOGY, "view": ENDS}})
+settings("an arrow at both ends, and the one that an edge has by itself", {
+    "/ok/relationships/transfersTo/arrow": {"value": "both", "from": "transfersTo"}, "/ok/relationships/heldBy/arrow": {"value": "target"}},
+    spec=ARROWS, relationships=["transfersTo", "heldBy"])
+
 settings("an empty border is a shade of the color, whatever is set above", {
     "/ok/classes/CustomerAccount/borderColor": {"value": "#ff4d4d"}, "/ok/classes/Account/borderColor/from": "Account"},
     spec={**BASE, "styles": {"classes": {"Account": {"color": "#0000ff", "borderColor": "#0000ff"}, "CustomerAccount": {"color": "#ff0000", "borderColor": ""}}}},

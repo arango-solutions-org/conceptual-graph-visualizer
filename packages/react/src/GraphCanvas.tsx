@@ -6,9 +6,9 @@
 // visibility and position all come from the columns. What it adds is the state of the view:
 // what the pointer is on, what is selected, what is pinned, and which labels have room.
 
-import type { RefusalInfo, ThemeMode } from "@cgv/core";
+import type { OntologyModel, RefusalInfo, ThemeMode } from "@cgv/core";
 import { MultiDirectedGraph } from "graphology";
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, type CSSProperties } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, type CSSProperties } from "react";
 import Sigma from "sigma";
 
 import { fitState, focusState } from "./camera.js";
@@ -29,6 +29,8 @@ import { approach, atLeast, extentOf, reducedMotion, type ViewBox } from "./view
 export interface GraphCanvasProps extends InteractionCallbacks {
   /** From `useConceptualGraph`. Null draws nothing yet. */
   graph: ResolvedGraph | null;
+  /** Gives the properties that are shown on hover their labels; without it their IRIs are shown. */
+  ontology?: OntologyModel | null;
   /** The selected node's id, or the ids of several; drawn with a ring. */
   selected?: string | ReadonlySet<string> | null;
   /**
@@ -152,14 +154,15 @@ function dropUnseen(renderer: Renderer, graph: CanvasGraph, drop: () => void): v
   renderer.setGraph(graph);
 }
 
-function applyTheme(renderer: Renderer, theme: ThemeMode): void {
+function applyTheme(renderer: Renderer, theme: ThemeMode, nameOf: (property: string) => string): void {
   // In one call: sigma indexes the whole graph again for each.
-  renderer.setSettings({ labelColor: { color: CHROME[theme].label }, defaultDrawNodeHover: drawNodeHover(theme) });
+  renderer.setSettings({ labelColor: { color: CHROME[theme].label }, defaultDrawNodeHover: drawNodeHover(theme, nameOf) });
 }
 
 export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function GraphCanvas(
   {
     graph: resolved,
+    ontology = null,
     selected = null,
     pinned = NO_PINS,
     nodeScale = "screen",
@@ -188,6 +191,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   /** Nodes let go but not yet settled by the host: where each was dropped. */
   const droppedRef = useRef(new Map<string, { x: number; y: number }>());
   const hoveredRef = useRef<string | null>(null);
+  const labels = useMemo(() => new Map(ontology?.properties.map(({ iri, label }) => [iri, label])), [ontology]);
+  const labelsRef = useRef(labels);
+  labelsRef.current = labels;
+  const nameOf = useCallback((property: string) => labelsRef.current.get(property) || property, []);
   const positionsRef = useRef(positions);
   positionsRef.current = positions;
   /** The nodes under the pointer or just dropped, and where they are to stay. */
@@ -318,7 +325,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       if (Math.abs(renderer.scaleSize(1) / edgeScale - 1) < SCALE_SLACK) return;
       renderer.refresh({ partialGraph: { edges }, skipIndexation: true, schedule: true });
     });
-    applyTheme(renderer, current.columns.theme);
+    applyTheme(renderer, current.columns.theme, nameOf);
     sigmaRef.current = renderer;
     // Registered before the interactions, which redraw: the focus has to be set by then.
     renderer.on("enterNode", ({ node }) => {
@@ -551,7 +558,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       if (graph.hasNode(hovered)) graph.setNodeAttribute(hovered, "highlighted", false);
       callbacksRef.current.onHover?.(null);
     }
-    if (themeChanged) applyTheme(renderer, resolved.columns.theme);
+    if (themeChanged) applyTheme(renderer, resolved.columns.theme, nameOf);
     // The neighbours may have changed, and the node itself may be gone.
     hoverRef.current = focusOn(graph, hoverRef.current?.node ?? null);
     chosenRef.current = chosenIn(graph, selectedRef.current);
