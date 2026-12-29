@@ -57,6 +57,55 @@ test("a label finds what is in its way however large, far off or long the boxes 
   assert.equal(free(wide, wide), false, "both that far off");
 });
 
+test("a label without room goes to the next of its other places that has some", () => {
+  const at = (x: number): Box => ({ x, y: 0, width: 50, height: 15 });
+  const inTheWay = at(0);
+  const label = (priority: number, ...others: Box[]) => ({ key: "a", priority, size: 5, box: at(10), others });
+  const placed = (candidate: ReturnType<typeof label>, taken: Box[]) => placeLabels([candidate], taken).map((l) => l.box.x);
+  assert.deepEqual(placed(label(0, at(100)), []), [10], "the first place, if it is clear");
+  const taken = [inTheWay];
+  assert.deepEqual(placed(label(0, at(-20), at(100), at(200)), taken), [100]);
+  assert.deepEqual(taken, [inTheWay, at(100)], "the place it got is taken");
+  assert.deepEqual(placed(label(0, at(-20)), [inTheWay]), [], "none has room");
+  assert.deepEqual(placed(label(2, at(100)), [inTheWay]), [100], "the node in focus too");
+  assert.deepEqual(placed(label(2, at(-20)), [inTheWay]), [10], "which is labelled even without room");
+});
+
+/** Where the labels of these nodes are drawn, by their text, on a canvas of 600 by 400. */
+function nodeLabels(nodes: Record<string, [x: number, y: number]>, hovered: string | null = null): Record<string, [x: number, y: number]> {
+  const drawn: Record<string, [number, number]> = {};
+  const context = {
+    measureText: (text: string) => ({ width: text.length * 7 }), strokeText() {},
+    fillText: (text: string, x: number, y: number) => (drawn[text] = [x, y]),
+  } as unknown as CanvasRenderingContext2D;
+  const graph = new MultiDirectedGraph();
+  const sigma = {
+    getGraph: () => graph, getDimensions: () => ({ width: 600, height: 400 }), getCamera: () => ({ ratio: 1 }),
+    graphToViewport: ({ x, y }: { x: number; y: number }) => ({ x, y }), scaleSize: (size: number) => size, getCanvases: () => ({}),
+  };
+  const layer = createLabelLayer(() => sigma as never, () => ({
+    chrome: CHROME.light, focus: hovered, hovered: hovered !== null, priority: (id) => (id === hovered ? 2 : 0),
+  }));
+  for (const [key, [x, y]] of Object.entries(nodes)) graph.addNode(key, { x, y, size: 10 });
+  for (const [key, [x, y]] of Object.entries(nodes)) layer.collect(context, { key, label: key, x, y, size: 10 });
+  layer.draw();
+  return drawn;
+}
+
+test("a node's label is on its right, or on another side if something is in the way there", () => {
+  const right = nodeLabels({ "Ten chars.": [300, 200] });
+  assert.deepEqual(right, { "Ten chars.": [317, 200] });
+  // Each has a node to its right but the last; the first has room on its left, the second only below.
+  const row = nodeLabels({ "Ten chars1": [200, 200], "Ten chars2": [260, 200], "Ten chars3": [320, 200] });
+  assert.deepEqual(row, { "Ten chars1": [113, 200], "Ten chars2": [225, 224.5], "Ten chars3": [337, 200] });
+  const edge = nodeLabels({ "Ten chars1": [20, 200], "Ten chars2": [80, 200] });
+  assert.equal(edge["Ten chars1"], undefined, "it would be cut off on the left, below and above");
+});
+
+test("the label of the node under the pointer stays on the right, where its tag covers it", () => {
+  assert.deepEqual(nodeLabels({ "Ten chars1": [200, 200], "Ten chars2": [260, 200] }, "Ten chars1")["Ten chars1"], [217, 200]);
+});
+
 /** Draws a frame with an edge for each of `labels`, all with room; gives what was drawn. */
 function edgeLabelFrames() {
   const drawn: string[] = [];

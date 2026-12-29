@@ -1,6 +1,7 @@
 // Which labels are drawn, and the drawing. Sigma picks labels by a grid over the nodes and lets
-// their text overlap. Here a label is drawn only where no more important label already is, and
-// an edge's label only when its node has the focus or when zoomed in far enough to read it.
+// their text overlap. Here a label is drawn only where no more important label already is: a
+// node's on its right, or else on its left, below it or above it. An edge's label is drawn only
+// when its node has the focus or when zoomed in far enough to read it.
 
 import type Sigma from "sigma";
 
@@ -22,6 +23,8 @@ export interface Box {
 export interface LabelCandidate {
   key: string;
   box: Box;
+  /** Where else the label may go if `box` is not clear, best first. */
+  others?: readonly Box[];
   /** Compared first: 2 for the node in focus, which is always labelled, 1 for its neighbours, 0 for the rest. */
   priority: number;
   /** Compared second: a larger node wins. */
@@ -76,8 +79,9 @@ function cellsOf({ x, y, width, height }: Box): string[] | null {
 }
 
 /**
- * The candidates to draw: the most important first, each only if it is clear of those before it
- * and of `taken`. Adds the boxes it uses to `taken`.
+ * The candidates to draw: the most important first, each in the first of its boxes that is clear
+ * of those before it and of `taken`, and only if one is. `box` of a candidate returned is the box
+ * it got. Adds the boxes it uses to `taken`.
  */
 export function placeLabels<T extends LabelCandidate>(candidates: readonly T[], taken: Box[]): T[] {
   const ranked = [...candidates].sort(
@@ -85,12 +89,14 @@ export function placeLabels<T extends LabelCandidate>(candidates: readonly T[], 
   );
   const index = new BoxIndex();
   for (const box of taken) index.add(box);
-  return ranked.filter(({ key, box, size, priority }) => {
+  return ranked.flatMap((candidate) => {
+    const { key, box: first, others = [], size, priority } = candidate;
     const blocks = ({ node }: Box) => !node || (node.id !== key && node.size > size * 0.6);
-    if (priority < 2 && index.some(box, blocks)) return false;
+    const box = [first, ...others].find((at) => !index.some(at, blocks)) ?? (priority < 2 ? null : first);
+    if (!box) return [];
     taken.push(box);
     index.add(box);
-    return true;
+    return [box === first ? candidate : { ...candidate, box }];
   });
 }
 
@@ -224,6 +230,12 @@ export function createLabelLayer(
   let nodeContext: CanvasRenderingContext2D | null = null;
   const stamps = createStamps();
 
+  /** Moving a label to another side is no help if it is cut off there. */
+  const onCanvas = ({ x, y, width, height }: Box): boolean => {
+    const canvas = renderer()?.getDimensions();
+    return !canvas || (x >= 0 && y >= 0 && x + width <= canvas.width && y + height <= canvas.height);
+  };
+
   const edgeLabels = (sigma: Sigma<NodeAttributes, EdgeAttributes>, context: CanvasRenderingContext2D): EdgeLabel[] => {
     const { focus, hovered } = state();
     const graph = sigma.getGraph();
@@ -286,11 +298,18 @@ export function createLabelLayer(
       nodeContext = context;
       context.font = `500 ${NODE_SIZE}px ${FONT}`;
       const text = shorten(data.label);
+      const { focus, hovered, priority } = state();
       // The ring around the selected node takes some room.
-      const x = data.x + data.size * (data.ringColor ? 1.6 : REACH) + 4;
+      const gap = data.size * (data.ringColor ? 1.6 : REACH) + 4;
+      const [width, height] = [context.measureText(text).width, NODE_SIZE + 2];
+      const at = (x: number, y: number): Box => ({ x, y, width, height });
+      const [middle, centre] = [data.y - height / 2, data.x - width / 2];
+      const others = [at(data.x - gap - width, middle), at(centre, data.y + gap), at(centre, data.y - gap - height)];
       waiting.push({
-        key: data.key, text, size: data.size, priority: state().priority(data.key),
-        box: { x, y: data.y - NODE_SIZE / 2 - 1, width: context.measureText(text).width, height: NODE_SIZE + 2 },
+        key: data.key, text, size: data.size, priority: priority(data.key),
+        box: at(data.x + gap, middle),
+        // The tag of the node under the pointer is drawn on its right, over the label there.
+        others: hovered && data.key === focus ? [] : others.filter(onCanvas),
       });
     },
     draw() {
