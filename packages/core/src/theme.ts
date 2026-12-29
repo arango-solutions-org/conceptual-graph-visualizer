@@ -17,7 +17,16 @@ export interface Theme {
 }
 
 /** One layer of a look: a display spec, or any part of one. */
-export type SpecLayer = Partial<Omit<DisplaySpec, "styles">> & { styles?: DisplaySpec["styles"] };
+export type SpecLayer = Partial<Omit<DisplaySpec, "styles">> & {
+  styles?: DisplaySpec["styles"];
+  /** The ids of rules in the layers below that are to go. It is no part of the result. */
+  withoutRules?: string[];
+  /**
+   * The ids of rules, of this layer and those below, in the order they are to run. With it, a changed
+   * rule keeps its place, and one that is not named runs after the one before it. No part of the result.
+   */
+  ruleOrder?: string[];
+};
 
 export interface OpenedTheme {
   /** What to draw with. Null if there are errors. */
@@ -39,7 +48,8 @@ export function openTheme(theme: unknown, ontology: OntologyModel): OpenedTheme 
 /**
  * One spec that looks as the layers do. The first lies at the bottom: what the host sets, then
  * what the ontology carries, the theme, and unsaved edits. For each setting of a class the last
- * layer that has it wins, on the class or on one above it. Rules run layer by layer.
+ * layer that has it wins, on the class or on one above it. Rules run layer by layer, and one with the
+ * id of an earlier rule replaces it.
  *
  * The first layer has what a spec must have. Folding edits into a theme's spec saves them.
  */
@@ -87,11 +97,12 @@ const isTheme = (value: unknown): value is Theme => isObject(value) && isObject(
 /** The name to show for a theme, which need not have been checked yet. */
 export const themeName = ({ spec: { label, id } }: Theme): string => (typeof label === "string" && label ? label : id);
 
-const freshId = (): string => `theme-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+/** An id that no other theme or rule has. */
+export const freshId = (of: "theme" | "rule"): string => `${of}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** The same theme as a new one: with an id of its own, and a name if one is given. */
 export function copyTheme(theme: Theme, named?: { label: string; description?: string }): Theme {
-  return nameTheme({ ...theme, spec: { ...theme.spec, id: freshId() } }, named);
+  return nameTheme({ ...theme, spec: { ...theme.spec, id: freshId("theme") } }, named);
 }
 
 /** The theme with another name and description. An empty description is none. */

@@ -1497,6 +1497,125 @@ for (const which of ["worker", "allowed"]) {
 }
 
 {
+  const { page, errors } = await open("worker", "arena.html");
+  const settled = () => page.waitForFunction(() => window.__cgvArena?.settled && window.__cgvArena.nodes > 1, null, { timeout: 30000 });
+  const holds = (what, given) => page.waitForFunction(what, given, { timeout: 5000 }).then(() => true, () => false);
+  const legend = page.getByLabel("Graph legend");
+  const card = page.getByRole("region", { name: "Theme" });
+  const rules = legend.locator("section").filter({ has: page.getByRole("heading", { name: "Rules", exact: true }) });
+  const press = (name) => rules.getByRole("button", { name, exact: true }).click();
+  const field = (name) => rules.getByLabel(name, { exact: true });
+  /** The rows as they stand: name and count. */
+  const rows = () => rules.locator("button[aria-expanded][title]").evaluateAll((all) => all.map((at) => [at.children[1].textContent, at.children[2].textContent]));
+  const become = (want) => holds((w) => {
+    const box = [...document.querySelectorAll("[aria-label='Graph legend'] section")].find((at) => at.querySelector("h3").textContent === "Rules");
+    return box && JSON.stringify([...box.querySelectorAll("button[aria-expanded][title]")].map((at) => [at.children[1].textContent, at.children[2].textContent])) === w;
+  }, JSON.stringify(want));
+  const open1 = (name) => rules.getByRole("button", { name: new RegExp(`^${name.replace(/[()]/g, "\\$&")}`) }).click();
+  const tool = (name) => page.getByRole("button", { name, exact: true }).click();
+  const fill = async (name, value) => { await field(name).fill(value); await field(name).press("Enter"); };
+  await settled();
+  page.setDefaultTimeout(8000);
+  const places = () => page.evaluate(() => JSON.stringify(window.__cgvArena.positions()));
+  const [before, plain] = [await places(), await rows()];
+  const [risk, large] = plain;
+  check(plain.length === 2 && Number(risk[1]) > 0 && Number(large[1]) > 0, `rules: all are listed with what each one did: ${JSON.stringify(plain)}`);
+
+  await open1(risk[0]);
+  await shot(page, "16-rule-open");
+  await press("Turn off");
+  check(await become([[risk[0], "Off"], large]), "rules: one is turned off");
+  await press("Turn on");
+  check(await become(plain), "rules: and on again");
+  await press("Move down");
+  check(await become([large, risk]), "rules: one is moved");
+  await fill("Value", "0.5");
+  check(await holds((n) => [...document.querySelectorAll("[aria-label='Graph legend'] button[aria-expanded='true']")].some((at) => Number(at.children[2].textContent) > n), Number(risk[1])), "rules: a lower limit takes in more nodes");
+
+  await press("Add rule");
+  check(await holds(() => document.activeElement?.value === "New rule"), "rules: the name of a new rule is asked for first");
+  check((await rows()).at(-1).join() === "New rule,0", "rules: a new rule does nothing until it has a value");
+  await fill("Name", "Banks in one place");
+  await field("For").selectOption({ label: "Bank" });
+  await shot(page, "16-rule-new");
+  const [property] = await field("If").locator("option").allTextContents();
+  await field("Comparison").selectOption({ label: "has a value" });
+  check(await holds(() => { const at = document.querySelector("[aria-label='Graph legend'] button[aria-expanded='true']"); return at.children[1].textContent === "Banks in one place" && Number(at.children[2].textContent) > 0; }), `rules: a new rule applies to the nodes of its class (${property})`);
+  await field("Add a change").selectOption({ label: "Shape" });
+  await press("Hexagon");
+  await field("Add a change").selectOption({ label: "Icon" });
+  await rules.getByRole("button", { name: "Remove color", exact: true }).click();
+  check(await holds(() => !document.querySelector("[aria-label='Graph legend'] button[aria-label='Remove color']")), "rules: what a rule changes can be added and removed");
+  await shot(page, "16-rule-made");
+  await tool("Switch to dark mode");
+  await shot(page, "16-rule-dark");
+  await tool("Switch to light mode");
+  await page.setViewportSize({ width: 360, height: 800 });
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "rules: the open editor fits a page of 360 pixels");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const made = await rows();
+  await page.reload();
+  check(await become(made), "rules: changes that are not saved are there after a reload");
+  await settled();
+  await open1("Banks in one place");
+  await press("Delete");
+  check(await become(made.slice(0, 2)), "rules: one is deleted");
+  await tool("Undo");
+  check(await become(made), "rules: undo brings it back");
+  await open1(large[0]);
+  await press("Delete");
+  check(await become(made.slice(1)), "rules: a rule of the theme is deleted");
+  await card.getByRole("button", { name: "Save as new theme", exact: true }).click();
+  await card.getByLabel("Name", { exact: true }).fill("Own rules");
+  await card.getByRole("button", { name: "Save copy", exact: true }).click();
+  check(await holds(() => document.querySelector(".theme select").selectedOptions[0].textContent === "Own rules") && (await become(made.slice(1))), "rules: they are saved with the theme, in their order");
+  const stored = (change) => page.evaluate((how) => {
+    const key = Object.keys(localStorage).find((each) => each.startsWith("cgv-themes:"));
+    const kept = JSON.parse(localStorage.getItem(key));
+    const rules = kept.themes.find((theme) => theme.spec.label === "Own rules").spec.styles.rules;
+    if (how) { new Function("rules", how)(rules); localStorage.setItem(key, JSON.stringify(kept)); }
+    return rules;
+  }, change);
+  await open1("Banks in one place");
+  await press("Turn off");
+  // Someone else changes the other rule and adds one. A label that this ontology lacks is set aside.
+  await stored("rules[0].apply.size = 31; rules[0].apply.labelAttribute = 'gone'; rules[1].apply.labelAttribute = 'gone'; rules.push({ ...rules[0], id: 'theirs', label: 'Theirs', priority: 50 })");
+  await card.getByRole("button", { name: "Save changes", exact: true }).click();
+  await holds(() => document.querySelector(".theme select").selectedOptions[0].textContent === "Own rules");
+  const merged = (await stored()).map(({ label, enabled, apply }) => [label, enabled ?? true, apply.size ?? null, apply.labelAttribute ?? null]);
+  check(JSON.stringify(merged) === JSON.stringify([[risk[0], true, 31, "gone"], ["Banks in one place", false, null, "gone"], ["Theirs", true, 31, "gone"]]), `rules: a change to one is saved, and the others stay as someone else saved them: ${JSON.stringify(merged)}`);
+  await press("Turn on");
+  await stored("rules.pop()");
+  await card.getByRole("button", { name: "Save changes", exact: true }).click();
+  await holds(() => document.querySelector(".theme select").selectedOptions[0].textContent === "Own rules");
+  check(await become(made.slice(1)), "rules: one that someone else deleted does not come back");
+  await press("Turn off");
+  await press("Turn on");
+  check(await holds(() => document.querySelector(".theme select").selectedOptions[0].textContent === "Own rules"), "rules: one that is turned off and on again is no change");
+  await press("Turn off");
+  await press("Revert rules");
+  check((await become(made.slice(1))) && (await rules.getByRole("button", { name: "Revert rules", exact: true }).count()) === 0, "rules: all of them go back to the saved theme");
+  await press("Add rule");
+  await press("Delete");
+  check(await holds(() => document.querySelector(".theme select").selectedOptions[0].textContent === "Own rules"), "rules: a rule that is made and deleted leaves no change");
+  const bare = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((each) => each.startsWith("cgv-themes:"));
+    const [{ spec, ...theme }] = JSON.parse(localStorage.getItem(key)).themes;
+    return JSON.stringify({ ...theme, spec: { ...spec, id: "bare", label: "Bare", styles: {} } });
+  });
+  await card.getByLabel("Theme file").setInputFiles({ name: "bare.theme.json", mimeType: "application/json", buffer: Buffer.from(bare) });
+  const named = (name) => holds((want) => document.querySelector(".theme select").selectedOptions[0].textContent === want, name);
+  const imported = await named("Bare");
+  await press("Add rule");
+  const edited = await named("Bare (edited)");
+  await press("Delete");
+  check(imported && edited && (await named("Bare")) && (await become([])), "rules: nor does one in a theme that has no rules");
+  check((await places()) === before, "rules: no change moves a node");
+  check(errors.length === 0, `rules: no page errors ${errors.join("; ")}`);
+  await page.close();
+}
+
+{
   const { page, errors } = await open("worker", "arena.html?saveTime=1500");
   const holds = (what, given) => page.waitForFunction(what, given, { timeout: 5000 }).then(() => true, () => false);
   const legend = page.getByLabel("Graph legend");
@@ -1536,6 +1655,23 @@ for (const which of ["worker", "allowed"]) {
   check((await holds(isSaved, "#00aaaa")) && (await becomes("Slow (edited)")) && (await fill()) === "#00aaaa", "slow save: a change made meanwhile is not saved, and lies on top");
   await button("Save changes").click();
   check(await becomes("Slow"), "slow save: it is saved with the next save");
+
+  const rules = legend.locator("section").filter({ has: page.getByRole("heading", { name: "Rules", exact: true }) });
+  const states = (list) => holds((want) => {
+    const box = [...document.querySelectorAll("[aria-label='Graph legend'] section")].find((at) => at.querySelector("h3").textContent === "Rules");
+    return JSON.stringify([...box.querySelectorAll("button[aria-expanded][title]")].map((at) => [at.children[1].textContent, at.children[2].textContent === "Off"])) === want;
+  }, JSON.stringify(list));
+  const [one, two] = await rules.locator("button[aria-expanded][title]").evaluateAll((all) => all.map((at) => at.children[1].textContent));
+  await rules.locator("button[aria-expanded][title]").first().click();
+  await rules.getByRole("button", { name: "Turn off", exact: true }).click();
+  await button("Save changes").click();
+  await rules.getByLabel("Name", { exact: true }).fill("Renamed");
+  await rules.getByLabel("Name", { exact: true }).press("Enter");
+  await holds(() => Object.entries(localStorage).some(([key, text]) => key.startsWith("cgv-themes:") && text.includes('"enabled":false')));
+  await page.waitForTimeout(300);
+  const later = (await becomes("Slow (edited)")) && (await states([["Renamed", true], [two, false]]));
+  await rules.getByRole("button", { name: "Revert rules", exact: true }).click();
+  check(later && (await states([[one, true], [two, false]])) && (await becomes("Slow")), "slow save: a rule that is changed meanwhile lies on top of the theme as it was saved");
   check(errors.length === 0, `slow save: no page errors ${errors.join("; ")}`);
   await page.close();
 }

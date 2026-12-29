@@ -127,7 +127,8 @@ before would start in one theme and change to the default one.
 ### Changing how the graph looks
 
 With `editing`, a class or relationship in the legend opens. A reader sets its color, icon, shape, size
-or label there, or the width and style of its line:
+or label there, or the width and style of its line. All rules are listed, with how many nodes or edges
+each one applies to, and can be added, changed, moved, turned off and deleted:
 
 ```tsx
 <GraphLegend
@@ -139,6 +140,8 @@ or label there, or the width and style of its line:
     onEdit: themes.edit,
     onSelect: (ids) => setSelected(new Set("nodes" in ids ? ids.nodes : [])),
     edgeOf: (id) => edgesById.get(id),
+    nodeOf: (id) => nodesById.get(id), // its values are offered in a rule
+    fixedRules: ["class"], // the rules of your own spec, which a reader cannot change
   }}
 />
 ```
@@ -153,8 +156,11 @@ or label there, or the width and style of its line:
   `onView`. That goes back over a save too: the graph looks as it did, and `modified` says that the
   saved theme differs.
 - A change on a class is on its subclasses too, and wins over what the theme sets on them. Only a
-  change made on the subclass itself wins over it. The legend says which class a setting is from. `styleSettings` in `@cgv/core` gives the same to an editor of
-  your own, and `editStyle` makes the changes.
+  change made on the subclass itself wins over it. The legend says which class a setting is from.
+- Rules run from top to bottom, and the last one that sets something wins. A rule without a value to
+  compare with does nothing, and the validator warns of it.
+- For an editor of your own, `styleSettings` in `@cgv/core` says what is set and which rules there are,
+  `ruleTerms` what a rule can test, and `editStyle` and `editRules` make the changes.
 
 ## The context menu
 
@@ -314,7 +320,7 @@ graph or its `layout` changes.
 | `size`, `x`, `y`, `label`, `hidden` | As given |
 | Edge `color`, `width`, `opacity`, `label`, `hidden` | As given, with an arrow head |
 | Edge `lineStyle` | Solid, dashed or dotted ([edgeProgram.ts](src/edgeProgram.ts)) |
-| `legend` | [GraphLegend](src/GraphLegend.tsx): classes, unknown and unclassed counts, relationships, rules that applied |
+| `legend` | [GraphLegend](src/GraphLegend.tsx): classes, unknown and unclassed counts, relationships, rules. With `editing`, a reader changes them |
 
 Not drawn yet: hover information (`hoverInfo`): the pointer on a node shows its whole label only.
 

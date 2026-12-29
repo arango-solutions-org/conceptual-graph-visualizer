@@ -2,8 +2,8 @@
 // opened is the core's `openTheme`. Where themes are kept is the host's `ThemeStore`.
 
 import {
-  copyTheme, isEmptyLayer, layerSpecs, nameTheme, openTheme, themeName, validateSpec, withoutTheme, withTheme,
-  type OntologyModel, type OpenedTheme, type SavedThemes, type SpecLayer, type Theme, type ThemeDraft, type ThemeDrafts, type ThemeStore,
+  copyTheme, editRules, hasRules, isEmptyLayer, layerSpecs, nameTheme, openTheme, themeName, validateSpec, withoutTheme, withTheme,
+  type OntologyModel, type OpenedTheme, type SavedThemes, type SpecLayer, type StaticRuleSpec, type Theme, type ThemeDraft, type ThemeDrafts, type ThemeStore,
 } from "@cgv/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -98,8 +98,26 @@ const messageOf = (thrown: unknown): string => (thrown instanceof Error ? thrown
 const NONE: SpecLayer = {};
 
 /** The same for the same theme, whatever order a store gives its parts back in. */
-const textOf = (theme: Theme): string => JSON.stringify(theme, (_, part: unknown) =>
+const textOf = (what: Theme | StaticRuleSpec[] | undefined): string => JSON.stringify(what ?? null, (_, part: unknown) =>
   (typeof part === "object" && part !== null && !Array.isArray(part) ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1))) : part));
+
+/**
+ * Changes to a theme as they are saved in it. A rule that was changed here has no label that the
+ * ontology lacks, since `openTheme` sets that aside. The theme keeps it.
+ */
+function toSave(theme: Theme, edits: SpecLayer, ontology: OntologyModel): SpecLayer {
+  const changed = edits.styles?.rules;
+  if (!changed) return edits;
+  const [all, used] = [theme.spec.styles.rules, openTheme(theme, ontology).spec?.styles.rules];
+  const labelIn = (rules: StaticRuleSpec[] | undefined, id: string) => rules?.find((rule) => rule.id === id)?.apply.labelAttribute;
+  const rules = changed.map((rule) => {
+    const label = labelIn(all, rule.id);
+    // On an edge it would not be set aside, and would show.
+    const isAside = rule.scope === "node" && label !== undefined && labelIn(used, rule.id) === undefined && rule.apply.labelAttribute === undefined;
+    return isAside ? { ...rule, apply: { ...rule.apply, labelAttribute: label } } : rule;
+  });
+  return { ...edits, styles: { ...edits.styles, rules } };
+}
 
 /** Where a saved theme is listed that has the id of one of the page's own, which it would hide behind. */
 const apart = (id: string): string => `${id}-saved`;
@@ -295,12 +313,22 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
   const edit = useCallback((change: (edits: SpecLayer) => SpecLayer): boolean => {
     if (!opened?.spec) return false;
     const was = latest.current?.edits ?? NONE;
-    const next = change(was);
-    if (next === was) return true;
+    const made = change(was);
+    if (made === was) return true;
+    // Rules that ended up as the theme has them are no change, such as one that was made and deleted.
+    const { withoutRules = [], ruleOrder = [] } = made;
+    const rules = (layer: SpecLayer) => textOf(layerSpecs([opened.spec!, { ruleOrder: [], ...layer }], ontology).styles.rules ?? []);
+    const same = hasRules(made) && rules({ styles: { rules: made.styles?.rules ?? [] }, withoutRules, ruleOrder }) === rules({});
+    const next = same ? editRules(made, [], null) : made;
     // Changes that wait since an earlier version of the ontology may not fit it. They do not count here.
-    const errors = (layer: SpecLayer) => validateSpec(layerSpecs([opened.spec!, layer], ontology), ontology).errors;
-    const known = new Set(errors(was).map(({ path, code }) => `${path} ${code}`));
-    const wrong = errors(next).find(({ path, code }) => !known.has(`${path} ${code}`));
+    const errors = (layer: SpecLayer) => {
+      const spec = layerSpecs([opened.spec!, layer], ontology);
+      // A rule may have moved since, and is the same one still.
+      const ruleAt = (_: string, at: string) => `/rule ${spec.styles.rules?.[Number(at)]?.id}`;
+      return validateSpec(spec, ontology).errors.map(({ path, code, message }) => ({ what: `${path.replace(/^\/styles\/rules\/(\d+)/, ruleAt)} ${code}`, message }));
+    };
+    const known = new Set(errors(was).map(({ what }) => what));
+    const wrong = errors(next).find(({ what }) => !known.has(what));
     setProblem(wrong ? wrong.message : null);
     if (!wrong) use(current.theme, next);
     return !wrong;
@@ -356,7 +384,7 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
     if (!as.spec) throw new Error(whyNot(name, as));
   }, [ontology]);
 
-  const folded = useCallback((theme: Theme): Theme => (isEmptyLayer(edits) ? theme : { ...theme, spec: layerSpecs([theme.spec, edits], ontology) }), [edits, ontology]);
+  const folded = useCallback((theme: Theme): Theme => (isEmptyLayer(edits) ? theme : { ...theme, spec: layerSpecs([theme.spec, toSave(theme, edits, ontology)], ontology) }), [edits, ontology]);
   const whole = useCallback(() => folded(current.theme), [folded, current.theme]);
   const copy = useCallback((name: ThemeName) => change(async () => {
     const theme = copyTheme(whole(), name);

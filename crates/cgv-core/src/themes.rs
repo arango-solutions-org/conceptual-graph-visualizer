@@ -6,7 +6,7 @@
 //! the same way.
 
 use std::cmp::Ordering;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -16,6 +16,11 @@ use crate::resolve::run_order;
 use crate::validate::{diag, join, validate_spec, Diagnostic};
 
 const THEME_VERSION: &str = "1.0";
+
+/// What a layer calls the ids of the earlier rules that it takes out.
+const WITHOUT_RULES: &str = "withoutRules";
+/// What a layer calls the ids of rules, its own and earlier ones, in the order they are to run.
+const RULE_ORDER: &str = "ruleOrder";
 
 type Object = Map<String, Value>;
 
@@ -27,7 +32,10 @@ type Object = Map<String, Value>;
 ///
 /// For each setting of a class the last layer that has it wins, on the class or on one above it. How
 /// specific the class is decides only within a layer. Rules run layer by layer, and one with the id
-/// of an earlier rule replaces it. Of anything else, the last layer that has it wins.
+/// of an earlier rule replaces it. A layer can take earlier rules out, whose ids `withoutRules` lists. With
+/// `ruleOrder`, a list of ids, its rules can run among the earlier ones: a changed rule stays in its place,
+/// a new one comes last, those listed run in that order, and any other after the one that it came after.
+/// Neither is part of the result. Of anything else, the last layer that has it wins.
 pub fn layer_specs(layers: &[Value], ontology: &Ontology) -> Result<Value, String> {
     let index = OntologyIndex::new(ontology);
     let mut specs = layers.iter().enumerate().map(|(i, layer)| {
@@ -38,13 +46,18 @@ pub fn layer_specs(layers: &[Value], ontology: &Ontology) -> Result<Value, Strin
             for (iri, style) in object_at(layer, "/styles/classes")?.into_iter().flatten() {
                 style.as_object().ok_or_else(|| format!("layer {i}: the style of class \"{iri}\" is not an object"))?;
             }
-            match layer.pointer("/styles/rules") {
-                None | Some(Value::Null | Value::Array(_)) => Ok(spec),
-                Some(_) => Err(format!("layer {i}: /styles/rules is not a list")),
+            for path in ["/styles/rules", "/withoutRules", "/ruleOrder"] {
+                if !matches!(layer.pointer(path), None | Some(Value::Null | Value::Array(_))) {
+                    return Err(format!("layer {i}: {path} is not a list"));
+                }
             }
+            Ok(spec)
         })
     });
     let mut spec = specs.next().ok_or("there are no layers")??.clone();
+    for name in [WITHOUT_RULES, RULE_ORDER] {
+        spec.remove(name);
+    }
     for later in specs {
         spec = fold(&spec, later?, &index);
     }
@@ -66,7 +79,7 @@ fn part(of: &Object, name: &str) -> Object {
 fn fold(earlier: &Object, later: &Object, index: &OntologyIndex) -> Object {
     let mut spec = earlier.clone();
     let (under, over) = (part(earlier, "styles"), part(later, "styles"));
-    lay(&mut spec, later, &|name| name != "palette" && name != "styles", false);
+    lay(&mut spec, later, &|name| !["palette", "styles", WITHOUT_RULES, RULE_ORDER].contains(&name), false);
     let mut palette = part(earlier, "palette");
     lay(&mut palette, &part(later, "palette"), &|_| true, true);
     let mut styles = under.clone();
@@ -83,7 +96,7 @@ fn fold(earlier: &Object, later: &Object, index: &OntologyIndex) -> Object {
     }
     let classes = fold_classes(&part(&under, "classes"), &part(&over, "classes"), index);
     put(&mut styles, "classes", classes.into(), said("classes"));
-    put(&mut styles, "rules", fold_rules(under.get("rules"), over.get("rules")), said("rules"));
+    put(&mut styles, "rules", fold_rules(under.get("rules"), later), said("rules"));
     let had = |name: &str| earlier.contains_key(name) || later.contains_key(name);
     put(&mut spec, "palette", palette.into(), had("palette"));
     put(&mut spec, "styles", styles.into(), had("styles"));
@@ -182,17 +195,55 @@ fn below_several_parents<'a>(index: &OntologyIndex<'a>) -> Vec<&'a str> {
     all
 }
 
-fn fold_rules(earlier: Option<&Value>, later: Option<&Value>) -> Value {
+fn fold_rules(earlier: Option<&Value>, layer: &Object) -> Value {
+    fn id(rule: &Value) -> &str {
+        rule.get("id").and_then(Value::as_str).unwrap_or("")
+    }
     fn key(rule: &Value) -> (f64, &str) {
-        let id = rule.get("id").and_then(Value::as_str).unwrap_or("");
-        (rule.get("priority").and_then(Value::as_f64).unwrap_or(crate::resolve::DEFAULT_PRIORITY), id)
+        (rule.get("priority").and_then(Value::as_f64).unwrap_or(crate::resolve::DEFAULT_PRIORITY), id(rule))
+    }
+    fn number(mut rules: Vec<Value>) -> Value {
+        for (i, rule) in rules.iter_mut().enumerate() {
+            if let Some(rule) = rule.as_object_mut() {
+                rule.insert("priority".into(), (i + 1).into());
+            }
+        }
+        rules.into()
     }
     let list = |rules: Option<&Value>| rules.and_then(Value::as_array).cloned().unwrap_or_default();
-    let (mut earlier, mut later) = (list(earlier), list(later));
-    let ids: BTreeSet<&str> = later.iter().filter_map(|rule| rule.get("id")?.as_str()).collect();
-    earlier.retain(|rule| !rule.get("id").and_then(Value::as_str).is_some_and(|id| ids.contains(id)));
-
+    let ids = |name: &str| layer.get(name).and_then(Value::as_array).map(|ids| ids.iter().filter_map(Value::as_str));
     let order = |a: &Value, b: &Value| run_order(key(a), key(b));
+    let (mut earlier, mut later) = (list(earlier), list(layer.get("styles").and_then(|styles| styles.get("rules"))));
+    let gone: BTreeSet<&str> = ids(WITHOUT_RULES).into_iter().flatten().collect();
+    earlier.retain(|rule| id(rule).is_empty() || !gone.contains(id(rule)));
+
+    if let Some(wanted) = ids(RULE_ORDER) {
+        earlier.sort_by(order);
+        later.sort_by(order);
+        // A changed rule stays where it was, and a new one comes last, unless the order says otherwise.
+        for rule in later {
+            match earlier.iter_mut().find(|each| !id(&rule).is_empty() && id(each) == id(&rule)) {
+                Some(place) => *place = rule,
+                None => earlier.push(rule),
+            }
+        }
+        let mut places: BTreeMap<&str, usize> = BTreeMap::new();
+        for (i, id) in wanted.enumerate() {
+            places.entry(id).or_insert(i + 1);
+        }
+        // One that the order does not name goes with the rule before it.
+        let mut place = 0;
+        let mut placed: Vec<(usize, Value)> = Vec::new();
+        for rule in earlier {
+            place = places.get(id(&rule)).copied().unwrap_or(place);
+            placed.push((place, rule));
+        }
+        placed.sort_by_key(|(place, _)| *place);
+        return number(placed.into_iter().map(|(_, rule)| rule).collect());
+    }
+
+    let again: BTreeSet<String> = later.iter().map(|rule| id(rule).to_string()).filter(|id| !id.is_empty()).collect();
+    earlier.retain(|rule| !again.contains(id(rule)));
     let last = earlier.iter().max_by(|a, b| order(a, b));
     let first = later.iter().min_by(|a, b| order(a, b));
     let in_turn = match (last, first) {
@@ -207,12 +258,7 @@ fn fold_rules(earlier: Option<&Value>, later: Option<&Value>) -> Value {
     earlier.sort_by(order);
     later.sort_by(order);
     earlier.append(&mut later);
-    for (i, rule) in earlier.iter_mut().enumerate() {
-        if let Some(rule) = rule.as_object_mut() {
-            rule.insert("priority".into(), (i + 1).into());
-        }
-    }
-    earlier.into()
+    number(earlier)
 }
 
 // ---------------------------------------------------------------------------------------

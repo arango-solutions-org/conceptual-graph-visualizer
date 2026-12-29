@@ -1,15 +1,18 @@
 // The legend beside the canvas: each class on screen with its colour and shape, then the
 // unknown and unclassed counts so grey is always explained, then the relationships and the
-// rules that changed something. With `editing`, a class or relationship opens to be changed.
+// rules that changed something. With `editing`, a class or relationship opens to be changed, and all
+// rules are there.
 
-import { editStyle, getLegalPropertiesForClass, hasStyle, styleSettings, type DisplaySpec, type GraphEdge, type OntologyModel, type SpecLayer, type StyleSetting, type ThemeMode } from "@cgv/core";
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { editStyle, getLegalPropertiesForClass, hasStyle, styleSettings, type DisplaySpec, type GraphEdge, type OntologyModel, type SpecLayer, type StyleSetting, type ThemeMode, type GraphNode } from "@cgv/core";
+import { useMemo, useState, type CSSProperties } from "react";
 
 import type { ResolvedGraph } from "./graph.js";
 import { CHROME } from "./chrome.js";
 import { useCoreReady } from "./core.js";
 import { countText, edgesDrawnAs, legendRows, nodesDrawnAs } from "./legend.js";
 import { ClassEditor, EditorButtons, RelationshipEditor } from "./LegendEditor.js";
+import { Row, Section } from "./LegendRow.js";
+import { RuleSection } from "./LegendRules.js";
 import { LineSwatch, ShapeSwatch } from "./swatches.js";
 
 export { ShapeSwatch } from "./swatches.js";
@@ -19,12 +22,16 @@ export interface LegendEditing {
   spec: DisplaySpec;
   /** The changes so far, such as `useThemes` keeps: the last layer of `spec`. */
   edits: SpecLayer;
-  /** A class or relationship was changed, or set back. */
+  /** A class, a relationship or the rules were changed, or set back. */
   onEdit: (change: (edits: SpecLayer) => SpecLayer) => void;
   /** Someone asked for all nodes of a class, or all edges of a relationship, that are drawn. */
   onSelect?: (ids: { nodes: string[] } | { edges: string[] }) => void;
   /** An edge as you hold it. The graph of `useGraphArena` has the ids of its edges only. */
   edgeOf?: (id: string) => GraphEdge | undefined;
+  /** The same for a node. Its values are offered to compare with in a rule. */
+  nodeOf?: (id: string) => GraphNode | undefined;
+  /** The ids of all rules in your own spec, below the theme. They are listed, and not to be changed. Empty for none. */
+  fixedRules: readonly string[];
 }
 
 export interface GraphLegendProps {
@@ -32,60 +39,13 @@ export interface GraphLegendProps {
   graph: ResolvedGraph | null;
   /** Gives classes and properties their labels; without it their IRIs are shown. */
   ontology?: OntologyModel | null;
-  /** Lets the reader change how classes and relationships look. Needs `ontology`. */
+  /** Lets the reader change how classes and relationships look, and the rules. Needs `ontology`. */
   editing?: LegendEditing;
   className?: string;
   style?: CSSProperties;
 }
 
-function Row({ swatch, title, count, open, onToggle, edited = false, theme, editor, children }: {
-  swatch: ReactNode;
-  title?: string;
-  count: string;
-  /** With `onToggle`, the row is a button that opens `editor`. */
-  open?: boolean;
-  onToggle?: () => void;
-  edited?: boolean;
-  theme: ThemeMode;
-  editor?: ReactNode;
-  children: ReactNode;
-}) {
-  const line: CSSProperties = { display: "flex", alignItems: "center", gap: 8, padding: "4px 0" };
-  const parts = (
-    <>
-      <span style={{ display: "flex", justifyContent: "center", width: 24, flex: "none" }}>{swatch}</span>
-      <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
-        {children}
-        {edited && <span style={{ color: CHROME[theme].quiet, fontSize: 13 }}> (edited)</span>}
-      </span>
-      <span style={{ flex: "none", fontVariantNumeric: "tabular-nums" }}>{count}</span>
-    </>
-  );
-  if (!onToggle) return <li title={title} style={line}>{parts}</li>;
-  return (
-    <li>
-      <button type="button" title={title} aria-expanded={open} onClick={onToggle}
-        style={{ ...line, width: "100%", border: 0, borderRadius: 8, background: "transparent", color: "inherit", font: "inherit", textAlign: "left", cursor: "pointer" }}>
-        {parts}
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ flex: "none", transform: open ? "rotate(180deg)" : undefined }}>
-          <path d="M4 6l4 4l4-4" />
-        </svg>
-      </button>
-      {open && editor}
-    </li>
-  );
-}
-
-function Section({ heading, children }: { heading: string; children: ReactNode }) {
-  return (
-    <section style={{ marginBottom: 12 }}>
-      <h3 style={{ margin: "0 0 4px", fontSize: 13, lineHeight: "18px", fontWeight: 500 }}>{heading}</h3>
-      <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{children}</ul>
-    </section>
-  );
-}
-
-type Opened = { kind: "classes" | "relationships"; iri: string };
+type Opened = { kind: "classes" | "relationships" | "rules"; iri: string };
 
 export function GraphLegend({ graph, ontology = null, editing, className, style }: GraphLegendProps) {
   const ready = useCoreReady();
@@ -95,8 +55,16 @@ export function GraphLegend({ graph, ontology = null, editing, className, style 
   const edgeOf = editing?.edgeOf;
   const isOpen = (kind: Opened["kind"], iri: string) => opened?.kind === kind && opened.iri === iri;
   const settings = useMemo(
-    () => (ready && editing && ontology && opened ? styleSettings(editing.spec, ontology, { theme, ...(level ? { abstractionLevel: level } : {}), [opened.kind]: [opened.iri] }) : null),
-    [ready, editing?.spec, ontology, theme, level, opened],
+    () => {
+      if (!ready || !editing || !ontology || !graph) return null;
+      try {
+        return styleSettings(editing.spec, ontology, { theme, ...(level ? { abstractionLevel: level } : {}), ...(opened && opened.kind !== "rules" ? { [opened.kind]: [opened.iri] } : {}) });
+      } catch {
+        // A spec that the core refuses. The hook that draws it says why, and may still have the graph from before.
+        return null;
+      }
+    },
+    [graph !== null, ready, editing?.spec, ontology, theme, level, opened],
   );
   /** What the edges of the open relationship have, by any of which they can be labelled. */
   const carried = useMemo(() => {
@@ -110,7 +78,7 @@ export function GraphLegend({ graph, ontology = null, editing, className, style 
   );
   const nameOf = (iri: string) => ontology?.classes.find((each) => each.iri === iri)?.label || iri;
   const labelOf = (iri: string) => ontology?.properties.find((each) => each.iri === iri)?.label || iri;
-  const row = (kind: Opened["kind"], iri: string, count: number) => {
+  const row = (kind: "classes" | "relationships", iri: string, count: number) => {
     if (!editing || !ontology || !ready) return {};
     const { edits, onEdit, onSelect } = editing;
     const edited = hasStyle(edits, kind, iri);
@@ -165,7 +133,10 @@ export function GraphLegend({ graph, ontology = null, editing, className, style 
           ))}
         </Section>
       )}
-      {rows.rules.length > 0 && (
+      {editing && ontology && settings ? (
+        <RuleSection graph={graph} ontology={ontology} editing={editing} rules={settings.rules} drawn={rows.relationships} theme={theme}
+          opened={opened?.kind === "rules" ? opened.iri : null} onOpen={(id) => setOpened(id === null ? null : { kind: "rules", iri: id })} />
+      ) : rows.rules.length > 0 && (
         <Section heading="Rules applied">
           {rows.rules.map((r) => (
             <Row key={`${r.scope}:${r.id}`} theme={theme} title={r.id} count={String(r.count)}

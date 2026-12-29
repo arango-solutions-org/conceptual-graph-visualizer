@@ -104,11 +104,43 @@ pub struct PropertyDef {
     pub inverse_of: Option<String>,
     #[serde(default)]
     pub nullable: Option<bool>,
+    /// What the values are, where that is known better than from the range: `number`, `boolean`.
+    #[serde(default, rename = "semanticType", deserialize_with = "text_or_none")]
+    pub semantic_type: Option<String>,
     /// A relationship that is not stored as an edge, which cannot be followed yet, and why.
     #[serde(default, rename = "unsupportedInMvp", deserialize_with = "set")]
     pub unsupported_in_mvp: bool,
     #[serde(default, rename = "unsupportedReason", deserialize_with = "text_or_none")]
     pub unsupported_reason: Option<String>,
+}
+
+/// The name of a datatype property's range: `decimal` for `xsd:decimal`, however that is written.
+pub fn datatype(range: &str) -> &str {
+    range.strip_prefix("http://www.w3.org/2001/XMLSchema#").or(range.strip_prefix("xsd:")).unwrap_or(range)
+}
+
+/// Whether a datatype by this name, as `datatype` gives it, is one of numbers.
+pub(crate) fn is_number(name: &str) -> bool {
+    matches!(
+        name,
+        "number"
+            | "decimal"
+            | "double"
+            | "float"
+            | "integer"
+            | "long"
+            | "int"
+            | "short"
+            | "byte"
+            | "nonNegativeInteger"
+            | "positiveInteger"
+            | "nonPositiveInteger"
+            | "negativeInteger"
+            | "unsignedLong"
+            | "unsignedInt"
+            | "unsignedShort"
+            | "unsignedByte"
+    )
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]

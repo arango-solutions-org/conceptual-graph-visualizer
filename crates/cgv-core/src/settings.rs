@@ -9,12 +9,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::ontology::{Ontology, OntologyIndex};
-use crate::resolve::{label_property, resolve_visual_state, Options, Point, Spec, View};
+use crate::resolve::{
+    label_property, resolve_visual_state, rules_in_order, theme_of, Colors, Options, Point, Spec, View,
+};
 use crate::themes::inherited;
 
 #[derive(Debug, Deserialize)]
 pub struct SettingsIn {
-    /// Its rules are left out: they are for single nodes and edges.
     pub spec: Value,
     pub ontology: Ontology,
     #[serde(default)]
@@ -44,13 +45,45 @@ pub struct AllSettings {
     /// By IRI. A class that the ontology lacks is not in here.
     pub classes: BTreeMap<String, Settings>,
     pub relationships: BTreeMap<String, Settings>,
+    /// All of the spec's, in the order they run, with those that are off.
+    pub rules: Vec<RuleSettings>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleSettings {
+    /// As it is in the spec.
+    pub rule: Value,
+    /// The color that it sets or mixes in, as `#rrggbb` if it can be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// The color that it gives the border of a node.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub border_color: Option<String>,
 }
 
 const OF_CLASSES: [&str; 8] =
     ["color", "borderColor", "icon", "shape", "size", "opacity", "labelAttribute", "hoverInfoAttributes"];
 const OF_RELATIONSHIPS: [&str; 5] = ["color", "width", "lineStyle", "opacity", "labelAttribute"];
 
+fn rule_settings(asked: &SettingsIn) -> Result<Vec<RuleSettings>, String> {
+    let spec = Spec::deserialize(&asked.spec).map_err(|e| format!("spec: {e}"))?;
+    let colors = Colors::new(theme_of(&spec, asked.theme.as_deref())?, &spec);
+    let given = asked.spec.pointer("/styles/rules").and_then(Value::as_array);
+    let given = |id: &str| given.into_iter().flatten().find(|rule| rule["id"] == id).cloned().unwrap_or_default();
+    Ok(rules_in_order(&spec)
+        .into_iter()
+        .map(|rule| RuleSettings {
+            rule: given(&rule.id),
+            color: rule.apply.shown_color(&colors),
+            border_color: rule.apply.border_color.as_ref().filter(|c| !c.is_empty()).map(|c| colors.resolve(c)),
+        })
+        .collect())
+}
+
 pub fn style_settings(asked: &SettingsIn) -> Result<AllSettings, String> {
+    let rules = rule_settings(asked)?;
+    // They are for single nodes and edges, and not for what a class looks like.
     let mut plain = asked.spec.clone();
     if let Some(styles) = plain.pointer_mut("/styles").and_then(Value::as_object_mut) {
         styles.remove("rules");
@@ -76,7 +109,7 @@ pub fn style_settings(asked: &SettingsIn) -> Result<AllSettings, String> {
     let drawn = resolve_visual_state(&spec, &view, &asked.ontology, &options)?;
 
     let styles = |name: &str| asked.spec.pointer(&format!("/styles/{name}")).and_then(Value::as_object);
-    let mut all = AllSettings { classes: BTreeMap::new(), relationships: BTreeMap::new() };
+    let mut all = AllSettings { classes: BTreeMap::new(), relationships: BTreeMap::new(), rules };
     for iri in &asked.classes {
         let Some(node) = drawn.nodes.get(&format!("class:{iri}")).filter(|node| node.resolved_class.is_some()) else {
             continue;

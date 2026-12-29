@@ -220,6 +220,7 @@
         "scope": { "type": "string", "enum": ["node", "edge"] },
         "class": { "type": "string", "description": "For a node: optional conceptual class IRI/name; Fresnel subclass matching applies. For an edge: the relationship it stands for, matched exactly." },
         "priority": { "type": "integer", "default": 10 },
+        "enabled": { "type": "boolean", "default": true, "description": "False turns the rule off, and leaves it in the spec." },
         "when": {
           "type": "object",
           "additionalProperties": false,

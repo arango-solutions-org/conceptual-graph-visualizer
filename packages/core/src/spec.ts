@@ -71,7 +71,11 @@ export interface StaticRuleSpec {
   scope: "node" | "edge";
   /** For a node, a class, with those below it. For an edge, the relationship it stands for. */
   class?: string;
+  /** Rules run from low to high, and the last that sets something wins. Default 10. */
   priority?: number;
+  /** False turns the rule off, and leaves it in the spec. */
+  enabled?: boolean;
+  /** Without a `value`, where the comparison needs one, the rule does nothing. */
   when: StaticRuleCondition;
   apply: StaticRuleApply;
 }
