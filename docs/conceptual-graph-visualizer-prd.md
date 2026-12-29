@@ -618,8 +618,10 @@ a certain way:
   with an ordinary spec, and saving edits is the same operation. The result can
   hold a setting that no layer has: under a class with several parents, the
   winning style is written on the class itself. A layer turns an earlier rule
-  off by having it with `enabled: false`, and takes one out by its id in
-  `withoutRules`, which is no part of a spec.
+  off by having it with `enabled: false`, takes one out by its id in
+  `withoutRules`, and moves rules with a list of ids in `ruleOrder`. These two
+  are no part of a spec. An edit holds only the rules that were changed, so
+  saving it leaves the others as someone else may have saved them since.
 - **Opening.** `openTheme` checks a theme against an ontology and sets parts
   aside.
 - **Store.** The `ThemeStore` interface, and `browserThemes`, which keeps themes

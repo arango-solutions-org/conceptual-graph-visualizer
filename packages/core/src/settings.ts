@@ -50,6 +50,8 @@ export interface RuleSettings {
   rule: StaticRuleSpec;
   /** The color that it sets or mixes in. A color is `#rrggbb` if it can be read. */
   color?: string;
+  /** The color that it gives the border of a node. */
+  borderColor?: string;
 }
 
 /**
@@ -95,7 +97,7 @@ export const hasStyle = (layer: SpecLayer, kind: keyof Styles, iri: string): boo
 /** Whether a layer changes nothing. */
 export const isEmptyLayer = (layer: SpecLayer): boolean =>
   Object.entries(layer).every(([name, value]) =>
-    (name === "styles" && Object.values(value ?? {}).every((part: object | null) => Object.keys(part ?? {}).length === 0)) || (name === "withoutRules" && (value as string[]).length === 0));
+    (name === "styles" && Object.values(value ?? {}).every((part: object | null) => Object.keys(part ?? {}).length === 0)) || ((name === "withoutRules" || name === "ruleOrder") && (value as string[]).length === 0));
 
 /**
  * A layer with some settings of a class or relationship changed, and the rest as they were. Null
@@ -108,28 +110,25 @@ export function editStyle<K extends keyof Styles>(layer: SpecLayer, kind: K, iri
   return isEmptyLayer(next) ? {} : next;
 }
 
-/** Whether a layer changes, adds or takes out rules. */
-export const hasRules = (layer: SpecLayer): boolean => (layer.styles?.rules?.length ?? 0) > 0 || (layer.withoutRules?.length ?? 0) > 0;
+/** Whether a layer changes, adds, moves or takes out rules. */
+export const hasRules = ({ styles, withoutRules, ruleOrder }: SpecLayer): boolean => [styles?.rules, withoutRules, ruleOrder].some((list) => (list?.length ?? 0) > 0);
 
 /**
  * A layer with other rules. `was` is every rule as they run now, from `styleSettings` of a spec with
- * the layer in it, and `next` is every rule as they are to run. Null takes out what the layer says of
- * rules, which goes back to those of the layers below.
+ * the layer in it, and `next` is every rule as they are to run, the unchanged ones as the same objects.
+ * The layer has those that changed, and the order. Null takes out what the layer says of rules, which
+ * goes back to those of the layers below.
  */
 export function editRules(layer: SpecLayer, was: readonly StaticRuleSpec[], next: readonly StaticRuleSpec[] | null): SpecLayer {
-  const { withoutRules = [], ...others } = layer;
+  const { withoutRules = [], ruleOrder: _, ...others } = layer;
   const { rules = [], ...styles } = layer.styles ?? {};
-  const here = new Set(rules.map(({ id }) => id));
-  // The rules of a layer run after those below it. So it has every rule from the first that changed.
-  let same = 0;
-  while (next && same < next.length && next[same] === was[same] && !here.has(next[same]!.id)) same++;
-  const kept = new Set(next?.map(({ id }) => id));
-  const changed = next?.slice(same).map((rule, i) => ({ ...rule, priority: i + 1 })) ?? [];
-  const gone = next ? [...new Set([...withoutRules, ...was.map(({ id }) => id)])].filter((id) => !kept.has(id)) : [];
-  const after: SpecLayer = {
-    ...others,
-    styles: { ...styles, ...(changed.length > 0 ? { rules: changed } : {}) },
-    ...(gone.length > 0 ? { withoutRules: gone } : {}),
-  };
-  return isEmptyLayer(after) ? {} : after;
+  if (!next) {
+    const after = { ...others, styles };
+    return isEmptyLayer(after) ? {} : after;
+  }
+  if (next.length === was.length && next.every((rule, i) => rule === was[i])) return layer;
+  const [here, before, kept] = [new Set(rules.map(({ id }) => id)), new Set(was), new Set(next.map(({ id }) => id))];
+  const changed = next.filter((rule) => here.has(rule.id) || !before.has(rule)).map(({ priority: _, ...rule }) => rule);
+  const gone = [...new Set([...withoutRules, ...was.map(({ id }) => id)])].filter((id) => !kept.has(id));
+  return { ...others, styles: { ...styles, ...(changed.length > 0 ? { rules: changed } : {}) }, ...(gone.length > 0 ? { withoutRules: gone } : {}), ruleOrder: [...kept] };
 }

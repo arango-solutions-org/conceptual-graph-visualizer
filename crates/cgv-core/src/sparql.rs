@@ -722,9 +722,7 @@ fn typed(text: String, datatype: &str) -> Value {
     match datatype.strip_prefix(XSD) {
         Some("boolean") if matches!(text.as_str(), "true" | "1") => Value::Bool(true),
         Some("boolean") if matches!(text.as_str(), "false" | "0") => Value::Bool(false),
-        Some("integer" | "int" | "long" | "short" | "decimal" | "double" | "float" | "nonNegativeInteger") => {
-            number(&text)
-        }
+        Some(name) if crate::ontology::is_number(name) => number(&text),
         _ => Value::String(text),
     }
 }

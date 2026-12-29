@@ -30,8 +30,8 @@ export interface LegendEditing {
   edgeOf?: (id: string) => GraphEdge | undefined;
   /** The same for a node. Its values are offered to compare with in a rule. */
   nodeOf?: (id: string) => GraphNode | undefined;
-  /** The ids of rules in your own spec, below the theme. They are listed, and not to be changed. */
-  fixedRules?: readonly string[];
+  /** The ids of all rules in your own spec, below the theme. They are listed, and not to be changed. Empty for none. */
+  fixedRules: readonly string[];
 }
 
 export interface GraphLegendProps {

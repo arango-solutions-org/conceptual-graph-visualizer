@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use crate::menu::legal_properties;
-use crate::ontology::{datatype, OntologyIndex, PropertyDef};
+use crate::ontology::{datatype, is_number, OntologyIndex, PropertyDef};
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -35,9 +35,7 @@ fn kind_of(property: &PropertyDef) -> TermKind {
     }
     let mut kinds = property.range.iter().map(|range| match datatype(range) {
         "boolean" => TermKind::Boolean,
-        "number" | "decimal" | "double" | "float" | "integer" | "int" | "long" | "nonNegativeInteger" | "short" => {
-            TermKind::Number
-        }
+        name if is_number(name) => TermKind::Number,
         "anySimpleType" | "rdfs:Literal" | "http://www.w3.org/2000/01/rdf-schema#Literal" => TermKind::Any,
         _ => TermKind::Text,
     });

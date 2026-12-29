@@ -2,7 +2,7 @@
 // it did, and an editor for the one that is open. What a rule can test is said by the Rust core.
 
 import {
-  editRules, hasRules, ruleTerms,
+  editRules, freshId, hasRules, isSubclassOf, ruleTerms,
   type ComparisonOp, type MissingPolicy, type OntologyModel, type RuleSettings, type RuleTerm, type StaticRuleApply, type StaticRuleCondition, type StaticRuleSpec, type ThemeMode,
 } from "@cgv/core";
 import { useId, useMemo, useState, type ReactNode } from "react";
@@ -26,20 +26,29 @@ const MISSING: ReadonlyArray<readonly [MissingPolicy["policy"], string]> = [["no
 
 /** What a rule can change, with what it starts from. */
 const STYLES = {
-  node: [["color", "Color", "semantic.warn"], ["icon", "Icon", "star"], ["shape", "Shape", "diamond"], ["size", "Size", 20], ["opacity", "Opacity", 0.5]],
+  node: [["color", "Color", "semantic.warn"], ["borderColor", "Border", "semantic.bad"], ["icon", "Icon", "star"], ["shape", "Shape", "diamond"], ["size", "Size", 20], ["opacity", "Opacity", 0.5]],
   edge: [["color", "Color", "semantic.warn"], ["width", "Width", 4], ["lineStyle", "Line", "dashed"], ["opacity", "Opacity", 0.5]],
 } as const satisfies Record<StaticRuleSpec["scope"], ReadonlyArray<readonly [keyof StaticRuleApply, string, string | number]>>;
 type Style = (typeof STYLES)["node" | "edge"][number][0];
 
-const has = (apply: StaticRuleApply, style: Style): boolean =>
-  (style === "color" ? Boolean(apply.color || apply.borderColor || (apply.mode === "modulate" && apply.modulate)) : apply[style] !== undefined);
+/** The color that a rule sets or mixes in. */
+const mainColor = ({ color, mode, modulate }: StaticRuleApply): string | undefined => (mode === "modulate" && modulate ? modulate.mix : color) || undefined;
 
-/** With one style changed, or without it for undefined. A color also takes the place of the ways to say one. */
-function styled({ scope, apply }: StaticRuleSpec, style: Style, value: string | number | undefined): StaticRuleApply {
+/** Whether a rule has a style to show. A border of the same color as the node goes with that. */
+const has = (apply: StaticRuleApply, style: Style): boolean => {
+  if (style === "color") return mainColor(apply) !== undefined;
+  if (style === "borderColor") return Boolean(apply.borderColor) && apply.borderColor !== mainColor(apply);
+  return apply[style] !== undefined;
+};
+
+/** With one style changed, or without it for undefined. */
+function styled({ scope, apply }: Pick<StaticRuleSpec, "scope" | "apply">, style: Style, value: string | number | undefined): StaticRuleApply {
   const { [style]: _, ...others } = apply;
   if (style !== "color") return value === undefined ? others : { ...others, [style]: value };
-  const { borderColor: _border, mode: _mode, modulate: _mix, ...plain } = others as StaticRuleApply;
-  return value === undefined ? plain : { ...plain, color: value as string, ...(scope === "node" ? { borderColor: value as string } : {}) };
+  // A color also takes the place of one that is mixed in.
+  const { borderColor, mode: _mode, modulate: _mix, ...plain } = others as StaticRuleApply;
+  const own = has(apply, "borderColor") ? borderColor : scope === "node" ? (value as string | undefined) : undefined;
+  return { ...plain, ...(value === undefined ? {} : { color: value as string }), ...(own ? { borderColor: own } : {}) };
 }
 
 /** A condition on another property or with another comparison, with as much of the value as still fits. */
@@ -53,21 +62,32 @@ function conditionOn(term: RuleTerm, was: StaticRuleCondition | null, wanted: Co
 }
 
 /** What was typed as a value of the property. Undefined if it is none. */
-function valueOf(text: string, term: RuleTerm, op: ComparisonOp, seen: readonly unknown[]): unknown {
-  const one = (part: string): unknown => {
-    const typed = part.trim();
+export function valueOf(text: string, term: RuleTerm, op: ComparisonOp, seen: readonly unknown[]): unknown {
+  const one = (given: string): unknown => {
+    const typed = given.trim();
     if (typed === "") return undefined;
     if (term.kind === "number" || comparesOrder(op)) return Number.isFinite(Number(typed)) ? Number(typed) : undefined;
     if (term.kind === "boolean") return typed === "true";
-    // An ontology that does not say what the values are leaves it to those on screen.
-    return seen.find((value) => String(value) === typed) ?? typed;
+    // As it is on screen, with its spaces and its type.
+    const there = seen.find((value) => String(value) === given) ?? seen.find((value) => String(value).trim() === typed);
+    if (there !== undefined || term.kind === "text") return there ?? typed;
+    // The ontology does not say what the values are, so one that is not on screen is taken to be like those that are.
+    const like = (type: string) => seen.every((value) => typeof value === type);
+    if (like("number") && String(Number(typed)) === typed) return Number(typed);
+    return like("boolean") && (typed === "true" || typed === "false") ? typed === "true" : typed;
   };
   if (op !== "in") return one(text);
-  const all = text.split(",").map(one).filter((value) => value !== undefined);
+  const all = partsOf(text).map(one).filter((value) => value !== undefined);
   return all.length > 0 ? all : undefined;
 }
 
-const textOf = (value: unknown): string => (value === undefined || value === null ? "" : Array.isArray(value) ? value.map(String).join(", ") : String(value));
+/** The parts between commas. One in quotes can have commas, and quotes that are doubled. */
+const partsOf = (text: string): string[] =>
+  [...text.matchAll(/\s*"((?:[^"]|"")*)"\s*(?:,|$)|([^,]*)(?:,|$)/g)].map(([, quoted, plain]) => quoted?.replaceAll('""', '"') ?? plain!.trim());
+
+const quoted = (value: string): string => (/[",]|^\s|\s$/.test(value) ? `"${value.replaceAll('"', '""')}"` : value);
+
+const textOf = (value: unknown): string => (value === undefined || value === null ? "" : Array.isArray(value) ? value.map((each) => quoted(String(each))).join(", ") : String(value));
 
 /** As many values are offered to compare with. */
 const MAX_OFFERED = 100;
@@ -92,7 +112,7 @@ export interface RuleSectionProps {
 }
 
 export function RuleSection({ graph, ontology, editing, rules, drawn, theme, opened, onOpen }: RuleSectionProps) {
-  const { edits, onEdit, edgeOf, nodeOf, fixedRules = [] } = editing;
+  const { edits, onEdit, edgeOf, nodeOf, fixedRules } = editing;
   /** The rule that was made last, whose name is to be given. */
   const [made, setMade] = useState<string | null>(null);
   const was = useMemo(() => rules.map(({ rule }) => rule), [rules]);
@@ -122,11 +142,22 @@ export function RuleSection({ graph, ontology, editing, rules, drawn, theme, ope
     return [...here, ...others];
   };
   const add = () => {
-    let id = "";
-    for (let n = was.length + 1; !id || was.some((rule) => rule.id === id) || edits.withoutRules?.includes(id); n++) id = `rule-${n}`;
-    write([...was, { id, label: "New rule", scope: "node", when: conditionOn(termsFor({ scope: "node" })[0]!, null, "="), apply: styled({ scope: "node", apply: {} } as StaticRuleSpec, "color", "semantic.warn") }]);
+    // Not a number that is free here: the theme can have rules that this ontology has no place for.
+    const id = freshId("rule");
+    write([...was, { id, label: "New rule", scope: "node", when: conditionOn(termsFor({ scope: "node" })[0]!, null, "="), apply: styled({ scope: "node", apply: {} }, "color", "semantic.warn") }]);
     setMade(id);
     onOpen(id);
+  };
+  /** The values of a property on the nodes or edges that a rule is for. */
+  const seenBy = ({ scope, class: of }: StaticRuleSpec) => (property: string): unknown[] => {
+    if (scope === "edge") return edges.flatMap((edge) => (!of || edge.property === of ? [edge.attributes?.[property]] : []));
+    const { columns, order } = graph;
+    const covered = new Map<number, boolean>();
+    return order.nodeOrder.flatMap((at, i) => {
+      const drawnAs = columns.nodes.resolvedClass[i]!;
+      if (of && !covered.has(drawnAs)) covered.set(drawnAs, columns.strings[drawnAs] !== undefined && isSubclassOf(ontology, columns.strings[drawnAs], of));
+      return !of || covered.get(drawnAs) ? [nodes[at]!.attributes?.[property]] : [];
+    });
   };
   const buttons = (
     <EditorButtons theme={theme}>
@@ -136,7 +167,7 @@ export function RuleSection({ graph, ontology, editing, rules, drawn, theme, ope
   return (
     <Section heading="Rules" buttons={buttons}
       note={was.length > 1 && <p style={{ margin: 0, color: CHROME[theme].quiet, fontSize: 13, lineHeight: "18px" }}>If several apply, the last one wins.</p>}>
-      {rules.map(({ rule, color }, at) => {
+      {rules.map(({ rule, color, borderColor }, at) => {
         const off = rule.enabled === false;
         const isFixed = (one: StaticRuleSpec | undefined) => one !== undefined && fixedRules.includes(one.id);
         const fixed = isFixed(rule);
@@ -144,10 +175,10 @@ export function RuleSection({ graph, ontology, editing, rules, drawn, theme, ope
         return (
           <Row key={rule.id} theme={theme} title={rule.id} {...(fixed ? {} : { open, onToggle: () => onOpen(open ? null : rule.id) })}
             count={off ? "Off" : (counts.get(rule.id) ?? 0).toLocaleString("en-US")}
-            swatch={<RuleSwatch rule={rule} color={color} />}
+            swatch={<RuleSwatch rule={rule} color={color} borderColor={borderColor} />}
             editor={open && (
-              <RuleEditor key={rule.id} rule={rule} color={color} theme={theme} places={places} termsFor={termsFor} named={rule.id === made} onChange={put}
-                seen={(property) => (rule.scope === "edge" ? edges : nodes).map(({ attributes }) => attributes?.[property])}>
+              <RuleEditor key={rule.id} rule={rule} color={color} borderColor={borderColor} theme={theme} places={places} termsFor={termsFor} named={rule.id === made} onChange={put}
+                seen={seenBy(rule)}>
                 <EditorButtons theme={theme}>
                   {[
                     { label: "Move up", disabled: at === 0 || isFixed(was[at - 1]), run: () => move(at, at - 1) },
@@ -166,18 +197,22 @@ export function RuleSection({ graph, ontology, editing, rules, drawn, theme, ope
   );
 }
 
-function RuleSwatch({ rule: { scope, apply }, color }: { rule: StaticRuleSpec; color: string | undefined }) {
-  if (scope === "edge") return <LineSwatch color={color ?? "currentColor"} width={apply.width ?? 2} lineStyle={apply.lineStyle ?? "solid"} opacity={color ? 1 : 0.4} />;
-  return <ShapeSwatch shape={apply.shape ?? "circle"} color={color ?? "transparent"} borderColor={color ?? "currentColor"} opacity={1} icon={apply.icon ?? null} />;
+interface RuleColors {
+  color: string | undefined;
+  borderColor: string | undefined;
 }
 
-export interface RuleEditorProps {
+function RuleSwatch({ rule: { scope, apply }, color, borderColor }: { rule: StaticRuleSpec } & RuleColors) {
+  if (scope === "edge") return <LineSwatch color={color ?? "currentColor"} width={apply.width ?? 2} lineStyle={apply.lineStyle ?? "solid"} opacity={color ? 1 : 0.4} />;
+  return <ShapeSwatch shape={apply.shape ?? "circle"} color={color ?? "transparent"} borderColor={borderColor ?? color ?? "currentColor"} opacity={1} icon={apply.icon ?? null} />;
+}
+
+export interface RuleEditorProps extends RuleColors {
   rule: StaticRuleSpec;
-  color: string | undefined;
   theme: ThemeMode;
   places: { classes: Named; relationships: Named };
   termsFor: (place: Pick<StaticRuleSpec, "scope" | "class">) => RuleTerm[];
-  /** The values of a property on screen. */
+  /** The values of a property on what the rule is for. */
   seen: (property: string) => unknown[];
   /** Its name is to be given first. */
   named: boolean;
@@ -185,13 +220,15 @@ export interface RuleEditorProps {
   children?: ReactNode;
 }
 
-export function RuleEditor({ rule, color, theme, places, termsFor, seen, named, onChange, children }: RuleEditorProps) {
+export function RuleEditor({ rule, color, borderColor, theme, places, termsFor, seen, named, onChange, children }: RuleEditorProps) {
   const id = useId();
   const { scope, when, apply } = rule;
   const terms = useMemo(() => termsFor(rule), [rule, termsFor]);
   // A rule from elsewhere can test what is not offered here.
   const term = terms.find(({ property }) => property === when.property) ?? { property: when.property, label: when.property, kind: "any", nullable: false, ops: Object.keys(OPS) as ComparisonOp[] };
   const values = useMemo(() => [...new Set(seen(when.property).filter((value) => ["string", "number", "boolean"].includes(typeof value)))], [seen, when.property]);
+  // Those that the rule has count too, or a change to a list would make text of its numbers.
+  const known = [...(Array.isArray(when.value) ? when.value : [when.value]).filter((value) => value !== undefined && value !== null), ...values];
   const offered = term.kind === "number" || term.kind === "boolean" || when.op === "in" ? [] : values.map(String).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).slice(0, MAX_OFFERED);
   const [nowhere, setNowhere] = useState(false);
 
@@ -203,12 +240,12 @@ export function RuleEditor({ rule, color, theme, places, termsFor, seen, named, 
     if (there.length === 0) return;
     const same = there.find(({ property }) => property === when.property);
     const { class: _, ...others } = rule;
-    const fits = new Set<string>(["labelAttribute", "mode", "modulate", ...STYLES[to.scope].map(([style]) => style), ...(to.scope === "node" ? ["borderColor"] : [])]);
+    const fits = new Set<string>(["labelAttribute", "mode", "modulate", ...STYLES[to.scope].map(([style]) => style)]);
     onChange({ ...others, ...to, when: same ? when : conditionOn(there[0]!, null, "="), apply: Object.fromEntries(Object.entries(apply).filter(([style]) => fits.has(style))) });
   };
   const settle = (typed: string) => {
     const { value: _, ...others } = when;
-    const value = valueOf(typed, term, when.op, values);
+    const value = valueOf(typed, term, when.op, known);
     onChange({ ...rule, when: value === undefined ? others : { ...others, value } });
   };
   const set = (style: Style, value: string | number | undefined) => onChange({ ...rule, apply: styled(rule, style, value) });
@@ -217,7 +254,7 @@ export function RuleEditor({ rule, color, theme, places, termsFor, seen, named, 
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg>
     </button>
   );
-  const drawn = (as: StaticRuleApply) => <RuleSwatch rule={{ ...rule, apply: { ...apply, ...as } }} color={color} />;
+  const drawn = (as: StaticRuleApply) => <RuleSwatch rule={{ ...rule, apply: { ...apply, ...as } }} color={color} borderColor={borderColor} />;
   const number = (style: "size" | "width" | "opacity", min: number, max: number, step: number) => (
     <Settled id={`${id}${style}`} type="range" min={min} max={Math.max(max, apply[style]!)} step={step} value={String(apply[style])} show={(value) => value} onSettle={(value) => set(style, Number(value))} style={slider(theme)} />
   );
@@ -229,6 +266,7 @@ export function RuleEditor({ rule, color, theme, places, termsFor, seen, named, 
     return (
       <Line key={style} label={label} theme={theme} {...(grouped ? {} : { htmlFor: `${id}${style}` })}>
         {style === "color" && <Settled id={`${id}color`} type="color" value={asHex(color ?? "")} onSettle={(value) => set("color", value)} style={colorInput} />}
+        {style === "borderColor" && <Settled id={`${id}borderColor`} type="color" value={asHex(borderColor ?? "")} onSettle={(value) => set("borderColor", value)} style={colorInput} />}
         {style === "shape" && <Choice label={label} value={apply.shape!} options={SHAPES} draw={(shape) => drawn({ shape, icon: NO_ICON })} onChoose={(value) => set("shape", value)} theme={theme} />}
         {style === "lineStyle" && <Choice label={label} value={apply.lineStyle!} options={LINES} draw={(lineStyle) => drawn({ lineStyle, width: 2 })} onChoose={(value) => set("lineStyle", value)} theme={theme} />}
         {style === "size" && number("size", 4, 40, 1)}
@@ -293,7 +331,11 @@ export function RuleEditor({ rule, color, theme, places, termsFor, seen, named, 
       {STYLES[scope].filter(([style]) => has(apply, style)).map(([style, label]) => control(style, label))}
       {rest.length > 0 && (
         <Line label="" theme={theme}>
-          <select aria-label="Add a change" value="" onChange={(event) => { const [style, , start] = rest.find(([each]) => each === event.target.value)!; set(style, start); }} style={field(theme)}>
+          <select aria-label="Add a change" value="" onChange={(event) => {
+            const [style, , start] = rest.find(([each]) => each === event.target.value)!;
+            // A border of the color that the rule has would not be seen as one of its own.
+            set(style, style === "borderColor" && start === mainColor(apply) ? "semantic.neutral" : start);
+          }} style={field(theme)}>
             <option value="" disabled>Add a change</option>
             {rest.map(([style, label]) => <option key={style} value={style}>{label}</option>)}
           </select>

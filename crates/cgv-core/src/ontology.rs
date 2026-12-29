@@ -119,6 +119,30 @@ pub fn datatype(range: &str) -> &str {
     range.strip_prefix("http://www.w3.org/2001/XMLSchema#").or(range.strip_prefix("xsd:")).unwrap_or(range)
 }
 
+/// Whether a datatype by this name, as `datatype` gives it, is one of numbers.
+pub(crate) fn is_number(name: &str) -> bool {
+    matches!(
+        name,
+        "number"
+            | "decimal"
+            | "double"
+            | "float"
+            | "integer"
+            | "long"
+            | "int"
+            | "short"
+            | "byte"
+            | "nonNegativeInteger"
+            | "positiveInteger"
+            | "nonPositiveInteger"
+            | "negativeInteger"
+            | "unsignedLong"
+            | "unsignedInt"
+            | "unsignedShort"
+            | "unsignedByte"
+    )
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ClassResolution {

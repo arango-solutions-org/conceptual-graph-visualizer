@@ -8,7 +8,7 @@ import { layerSpecs, ruleTerms, styleSettings, type StaticRuleSpec } from "@cgv/
 import { GraphLegend, ShapeSwatch } from "../src/GraphLegend.js";
 import { ICONS } from "../src/icons.js";
 import { ClassEditor, RelationshipEditor } from "../src/LegendEditor.js";
-import { RuleEditor } from "../src/LegendRules.js";
+import { RuleEditor, valueOf } from "../src/LegendRules.js";
 import { countText, edgesDrawnAs, legendRows, nodesDrawnAs } from "../src/legend.js";
 import { conformance, resolve, withHidden } from "./fixtures.js";
 
@@ -96,7 +96,7 @@ test("a row can be opened only where the legend can be changed", () => {
   const { resolved, session } = resolve(conformance);
   session.close();
   const drawn = (editing: boolean) => renderToStaticMarkup(
-    <GraphLegend graph={resolved} ontology={conformance.ontology} {...(editing ? { editing: { spec: conformance.spec, edits: { styles: { classes: { VendorAccount: { size: 9 } } } }, onEdit: () => {} } } : {})} />);
+    <GraphLegend graph={resolved} ontology={conformance.ontology} {...(editing ? { editing: { spec: conformance.spec, edits: { styles: { classes: { VendorAccount: { size: 9 } } } }, onEdit: () => {}, fixedRules: [] } } : {})} />);
   assert.equal(drawn(false).match(/aria-expanded/g), null);
   // Three classes, a relationship and a rule. What has no class of the ontology has no style to change.
   assert.equal(drawn(true).match(/aria-expanded/g)?.length, 5);
@@ -126,7 +126,7 @@ test("with editing, the legend has the rules that did nothing and those that are
   const off: StaticRuleSpec = { id: "off", label: "Not now", scope: "node", enabled: false, when: { property: "riskScore", op: "notNull" }, apply: { icon: "star" } };
   const idle: StaticRuleSpec = { ...off, id: "idle", label: "Idle", enabled: true, class: "Party" };
   const edits = { styles: { rules: [off, idle] } };
-  const html = renderToStaticMarkup(<GraphLegend graph={resolved} ontology={conformance.ontology} editing={{ spec: layerSpecs([conformance.spec, edits], conformance.ontology), edits, onEdit: () => {} }} />);
+  const html = renderToStaticMarkup(<GraphLegend graph={resolved} ontology={conformance.ontology} editing={{ spec: layerSpecs([conformance.spec, edits], conformance.ontology), edits, onEdit: () => {}, fixedRules: [] }} />);
   const said = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   assert.match(said, /Rules If several apply, the last one wins\. High Risk Modulation 1 Idle 0 Not now Off Add rule Revert rules/);
   // The page's own rules are there, and do not open.
@@ -138,7 +138,7 @@ test("with editing, the legend has the rules that did nothing and those that are
 
 test("the editor of a rule offers what can be compared, and shows what the rule has", () => {
   const editor = (rule: StaticRuleSpec, terms = ruleTerms(conformance.ontology)) => renderToStaticMarkup(
-    <RuleEditor rule={rule} color="#ff0000" theme="light" places={{ classes: [["Account", "Account"]], relationships: [] }} termsFor={() => terms} seen={() => ["b", "a", "a", null, ["x"]]} named={false} onChange={() => {}} />);
+    <RuleEditor rule={rule} color="#ff0000" borderColor="#00ff00" theme="light" places={{ classes: [["Account", "Account"]], relationships: [] }} termsFor={() => terms} seen={() => ["b", "a", "a", null, ["x"]]} named={false} onChange={() => {}} />);
   const score: StaticRuleSpec = { id: "r", label: "Risky", scope: "node", class: "Account", when: { property: "riskScore", op: ">=", value: 0.8, missing: { policy: "treatAs", value: 0 } }, apply: { size: 30, mode: "modulate", modulate: { mix: "semantic.bad", amount: 0.5 } } };
   const html = editor(score);
   assert.match(html, /<option value="node Account" selected="">Account/);
@@ -154,4 +154,31 @@ test("the editor of a rule offers what can be compared, and shows what the rule 
   assert.match(elsewhere, /<option value="gone" selected="">gone/);
   assert.match(elsewhere, /<datalist[^>]*><option value="a"><\/option><option value="b"><\/option><\/datalist>/);
   assert.ok(!elsewhere.includes("Remove "));
+  // A border of its own is no color of the node.
+  const bordered = editor({ ...score, apply: { borderColor: "semantic.good" } });
+  assert.ok(bordered.includes('aria-label="Remove border"') && !bordered.includes('aria-label="Remove color"'));
+  assert.ok(!editor({ ...score, apply: { color: "#ff0000", borderColor: "#ff0000" } }).includes("Remove border"));
+  // Values with a comma are in quotes.
+  assert.match(editor({ ...score, when: { property: "gone", op: "in", value: ["Smith, John", "Lee"] } }), /value="&quot;Smith, John&quot;, Lee"/);
+});
+
+test("what is typed becomes a value of the type that the property has", () => {
+  const term = (kind: "number" | "boolean" | "text" | "any") => ({ property: "p", label: "P", kind, nullable: false, ops: [] });
+  assert.equal(valueOf("0.5", term("number"), "=", []), 0.5);
+  assert.equal(valueOf("x", term("number"), "=", []), undefined);
+  assert.equal(valueOf(" ", term("text"), "=", []), undefined);
+  assert.equal(valueOf("5", term("text"), "=", []), "5");
+  // Without a type in the ontology, a value is like those on screen.
+  assert.equal(valueOf("5", term("any"), "=", [3, 4]), 5);
+  assert.equal(valueOf("5", term("any"), "=", []), 5);
+  assert.equal(valueOf("5", term("any"), "=", ["3", 4]), "5");
+  assert.equal(valueOf("4", term("any"), "=", ["3", 4]), 4);
+  assert.equal(valueOf("007", term("any"), "=", [3]), "007");
+  assert.equal(valueOf("true", term("any"), "=", [false]), true);
+  assert.equal(valueOf("5", term("any"), ">", ["3"]), 5);
+  // One from the list keeps its spaces.
+  assert.equal(valueOf("Acme ", term("text"), "=", ["Acme", "Acme "]), "Acme ");
+  assert.equal(valueOf("Acme", term("text"), "=", ["Acme "]), "Acme ");
+  assert.deepEqual(valueOf('"Smith, John", Lee, "a ""b"" ", , 4', term("any"), "in", ["Lee", 4]), ["Smith, John", "Lee", 'a "b"', 4]);
+  assert.equal(valueOf(" , ", term("text"), "in", []), undefined);
 });

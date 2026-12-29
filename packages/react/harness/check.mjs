@@ -1569,7 +1569,29 @@ for (const which of ["worker", "allowed"]) {
   await card.getByLabel("Name", { exact: true }).fill("Own rules");
   await card.getByRole("button", { name: "Save copy", exact: true }).click();
   check(await holds(() => document.querySelector(".theme select").selectedOptions[0].textContent === "Own rules") && (await become(made.slice(1))), "rules: they are saved with the theme, in their order");
+  const stored = (change) => page.evaluate((how) => {
+    const key = Object.keys(localStorage).find((each) => each.startsWith("cgv-themes:"));
+    const kept = JSON.parse(localStorage.getItem(key));
+    const rules = kept.themes.find((theme) => theme.spec.label === "Own rules").spec.styles.rules;
+    if (how) { new Function("rules", how)(rules); localStorage.setItem(key, JSON.stringify(kept)); }
+    return rules;
+  }, change);
   await open1("Banks in one place");
+  await press("Turn off");
+  // Someone else changes the other rule and adds one. A label that this ontology lacks is set aside.
+  await stored("rules[0].apply.size = 31; rules[0].apply.labelAttribute = 'gone'; rules[1].apply.labelAttribute = 'gone'; rules.push({ ...rules[0], id: 'theirs', label: 'Theirs', priority: 50 })");
+  await card.getByRole("button", { name: "Save changes", exact: true }).click();
+  await holds(() => document.querySelector(".theme select").selectedOptions[0].textContent === "Own rules");
+  const merged = (await stored()).map(({ label, enabled, apply }) => [label, enabled ?? true, apply.size ?? null, apply.labelAttribute ?? null]);
+  check(JSON.stringify(merged) === JSON.stringify([[risk[0], true, 31, "gone"], ["Banks in one place", false, null, "gone"], ["Theirs", true, 31, "gone"]]), `rules: a change to one is saved, and the others stay as someone else saved them: ${JSON.stringify(merged)}`);
+  await press("Turn on");
+  await stored("rules.pop()");
+  await card.getByRole("button", { name: "Save changes", exact: true }).click();
+  await holds(() => document.querySelector(".theme select").selectedOptions[0].textContent === "Own rules");
+  check(await become(made.slice(1)), "rules: one that someone else deleted does not come back");
+  await press("Turn off");
+  await press("Turn on");
+  check(await holds(() => document.querySelector(".theme select").selectedOptions[0].textContent === "Own rules"), "rules: one that is turned off and on again is no change");
   await press("Turn off");
   await press("Revert rules");
   check((await become(made.slice(1))) && (await rules.getByRole("button", { name: "Revert rules", exact: true }).count()) === 0, "rules: all of them go back to the saved theme");
@@ -1621,6 +1643,23 @@ for (const which of ["worker", "allowed"]) {
   check((await holds(isSaved, "#00aaaa")) && (await becomes("Slow (edited)")) && (await fill()) === "#00aaaa", "slow save: a change made meanwhile is not saved, and lies on top");
   await button("Save changes").click();
   check(await becomes("Slow"), "slow save: it is saved with the next save");
+
+  const rules = legend.locator("section").filter({ has: page.getByRole("heading", { name: "Rules", exact: true }) });
+  const states = (list) => holds((want) => {
+    const box = [...document.querySelectorAll("[aria-label='Graph legend'] section")].find((at) => at.querySelector("h3").textContent === "Rules");
+    return JSON.stringify([...box.querySelectorAll("button[aria-expanded][title]")].map((at) => [at.children[1].textContent, at.children[2].textContent === "Off"])) === want;
+  }, JSON.stringify(list));
+  const [one, two] = await rules.locator("button[aria-expanded][title]").evaluateAll((all) => all.map((at) => at.children[1].textContent));
+  await rules.locator("button[aria-expanded][title]").first().click();
+  await rules.getByRole("button", { name: "Turn off", exact: true }).click();
+  await button("Save changes").click();
+  await rules.getByLabel("Name", { exact: true }).fill("Renamed");
+  await rules.getByLabel("Name", { exact: true }).press("Enter");
+  await holds(() => Object.entries(localStorage).some(([key, text]) => key.startsWith("cgv-themes:") && text.includes('"enabled":false')));
+  await page.waitForTimeout(300);
+  const later = (await becomes("Slow (edited)")) && (await states([["Renamed", true], [two, false]]));
+  await rules.getByRole("button", { name: "Revert rules", exact: true }).click();
+  check(later && (await states([[one, true], [two, false]])) && (await becomes("Slow")), "slow save: a rule that is changed meanwhile lies on top of the theme as it was saved");
   check(errors.length === 0, `slow save: no page errors ${errors.join("; ")}`);
   await page.close();
 }

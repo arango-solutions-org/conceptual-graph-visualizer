@@ -200,7 +200,8 @@ pub struct Apply {
 impl Rule {
     /// It is on, and its condition is whole. One without a value to compare with is still being written.
     fn runs(&self) -> bool {
-        self.enabled != Some(false) && (self.when.value.is_some() || !needs_value(&self.when.op))
+        self.enabled != Some(false)
+            && (self.when.value.as_ref().is_some_and(|value| !value.is_null()) || !needs_value(&self.when.op))
     }
 }
 
@@ -656,7 +657,7 @@ impl Colors {
 
     /// `semantic.<role>` becomes that role's colour; anything else is taken as a colour. One that is not
     /// readable stays as it is, and the validator says so.
-    fn resolve(&self, color_or_role: &str) -> String {
+    pub(crate) fn resolve(&self, color_or_role: &str) -> String {
         let color = color_or_role.strip_prefix("semantic.").map_or(color_or_role, |role| self.role(role));
         palette::readable(color).unwrap_or_else(|| color.to_string())
     }

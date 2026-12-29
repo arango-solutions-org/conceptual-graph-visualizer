@@ -141,7 +141,7 @@ each one applies to, and can be added, changed, moved, turned off and deleted:
     onSelect: (ids) => setSelected(new Set("nodes" in ids ? ids.nodes : [])),
     edgeOf: (id) => edgesById.get(id),
     nodeOf: (id) => nodesById.get(id), // its values are offered in a rule
-    fixedRules: ["class"], // rules of your own spec, which a reader cannot change
+    fixedRules: ["class"], // the rules of your own spec, which a reader cannot change
   }}
 />
 ```

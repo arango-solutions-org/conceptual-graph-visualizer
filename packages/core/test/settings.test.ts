@@ -36,8 +36,10 @@ test("rules can be changed, moved, added and taken out, and the rules below foll
     assert.deepEqual(now().map(({ priority: _, ...each }) => each), next.map(({ priority: _, ...each }) => each));
   };
   make(([a, b, c]) => [a!, { ...b!, enabled: false }, c!]);
-  // What comes before the first change stays with the layers below.
-  assert.deepEqual(layer.styles?.rules?.map(({ id }) => id), ["b", "c"]);
+  // What did not change stays with the layers below, and follows a change there.
+  assert.deepEqual(layer.styles?.rules?.map(({ id }) => id), ["b"]);
+  const changed = { ...below, styles: { rules: [rule("a"), rule("b"), rule("bb"), rule("c", 99)] } };
+  assert.deepEqual(layerSpecs([changed, layer], ontology).styles.rules?.map(({ id, enabled, apply }) => [id, enabled, apply.size]), [["a", undefined, 1], ["b", false, 1], ["bb", undefined, 1], ["c", undefined, 99]]);
   make(([a, b, c]) => [a!, c!, b!]);
   make((all) => [...all, rule("new", 4)]);
   make(([a, ...others]) => [...others, a!]);
@@ -47,6 +49,6 @@ test("rules can be changed, moved, added and taken out, and the rules below foll
   const styled = editStyle(layer, "classes", "A", { size: 2 });
   assert.deepEqual(editRules(styled, now(), null), { styles: { classes: { A: { size: 2 } } } });
   assert.deepEqual(editRules(layer, now(), null), {});
-  assert.deepEqual(editRules({}, now(), now().slice(0, 0)).withoutRules?.length, 3);
-  assert.ok(isEmptyLayer({ withoutRules: [], styles: {} }) && !hasRules({ withoutRules: [] }));
+  assert.equal(editRules({}, now(), []).withoutRules?.length, 3);
+  assert.ok(isEmptyLayer({ withoutRules: [], styles: {} }) && !hasRules({ withoutRules: [], ruleOrder: [] }));
 });

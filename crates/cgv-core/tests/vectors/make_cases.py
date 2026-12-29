@@ -1622,6 +1622,14 @@ layered("an empty border of a later layer wins", {
 layered("a layer can take out a rule, and the result does not say so", {
     "/ok": {"styles": {"rules": [{"id": "a"}, {"id": "c"}]}}},
     {"withoutRules": ["x"], **styled(rules=[{"id": "a"}, {"id": "b"}])}, {"withoutRules": ["b", "gone"], **styled(rules=[{"id": "c"}])})
+ABC = [{"id": "a", "priority": 5}, {"id": "b", "priority": 5}, {"id": "c", "priority": 9}]
+layered("with an order of rules, a changed one keeps its place and the others are as they were", {
+    "/ok": {"styles": {"rules": [{"id": "a", "priority": 1}, {"id": "b", "label": "new", "priority": 2}, {"id": "c", "priority": 3}, {"id": "d", "priority": 4}]}}},
+    styled(rules=ABC), {"ruleOrder": [], **styled(rules=[{"id": "d", "priority": 1}, {"id": "b", "label": "new", "priority": 30}])})
+layered("rules run in the order that is asked for, and one that is not in it after the one before it", {
+    "/ok": {"styles": {"rules": [{"id": "first", "priority": 1}, {"id": "d", "priority": 2}, {"id": "b", "priority": 3}, {"id": "bb", "priority": 4}, {"id": "a", "priority": 5}]}}},
+    styled(rules=[{"id": "first", "priority": 1}, *ABC, {"id": "bb", "priority": 6}]), {"ruleOrder": ["d", "gone", "b", "a", "b"], "withoutRules": ["c"], **styled(rules=[{"id": "d"}])})
+layered("an order of rules is a list", {"/error": "layer 1: /ruleOrder is not a list"}, {}, {"ruleOrder": "b"})
 layered("rules to take out are a list", {"/error": "layer 1: /withoutRules is not a list"}, {}, {"withoutRules": "b"})
 layered("one that is no spec is refused", {"/error": "layer 1: /styles is not an object"}, {}, {"styles": []})
 
@@ -1702,7 +1710,7 @@ OFF = {**BASE, "styles": {**BASE["styles"], "rules": [
     {"id": "late", "label": "Late", "scope": "node", "priority": 20, "when": {"property": "tier", "op": "=", "value": "1"}, "apply": {"size": 3}},
     {**BASE["styles"]["rules"][0], "enabled": False}]}}
 settings("the rules in the order they run, with one that is off", {
-    "/ok/rules/0/rule/id": "high-risk", "/ok/rules/0/rule/enabled": False, "/ok/rules/0/color": "#f87171",
+    "/ok/rules/0/rule/id": "high-risk", "/ok/rules/0/rule/enabled": False, "/ok/rules/0/color": "#f87171", "/ok/rules/0/borderColor": "#f87171",
     "/ok/rules/1/rule/id": "late", "/ok/rules/1/color": None, "/ok/rules/2": None}, spec=OFF)
 cases.append({"name": "resolve: a rule that is off does nothing", "op": "resolveVisualState",
               "expect": {"/ok/legend/rules": [], "/ok/diagnostics/missingPolicyAffectedCount": 0, "/ok/nodes/a/color": "#4e79a7"},
@@ -1717,6 +1725,11 @@ cases.append({"name": "resolve: a rule without a value to compare with does noth
               "expect": {"/ok/legend/rules": [], "/ok/nodes/a/hidden": False, "/ok/nodes/b/hidden": False, "/ok/nodes/a/size": 10},
               "input": {"spec": UNFINISHED, "ontology": ONTOLOGY, "view": {"edges": [], "nodes": [
                   {"id": "a", "label": "A", "class": "Account", "attributes": {"tier": "1"}}, {"id": "b", "label": "B", "class": "Account", "attributes": {}}]}}})
+NULL = {**UNFINISHED, "styles": {**UNFINISHED["styles"], "rules": [{**rule, "when": {**rule["when"], "value": None}} for rule in UNFINISHED["styles"]["rules"]]}}
+cases.append({"name": "resolve: a value of null is no value to compare with", "op": "resolveVisualState",
+              "expect": {"/ok/legend/rules": [], "/ok/nodes/a/hidden": False, "/ok/nodes/b/hidden": False, "/ok/nodes/a/size": 10},
+              "input": {"spec": NULL, "ontology": ONTOLOGY, "view": {"edges": [], "nodes": [
+                  {"id": "a", "label": "A", "class": "Account", "attributes": {"tier": "1"}}, {"id": "b", "label": "B", "class": "Account", "attributes": {}}]}}})
 cases.append({"name": "validate: a condition without a value to compare with is said to do nothing", "op": "validateSpec",
               "expect": {"/ok/errors": [], "/ok/warnings/0/path": "/styles/rules/0/when/value", "/ok/warnings/1": None}, "input": {"ontology": ONTOLOGY, "spec": UNFINISHED}})
 
@@ -1725,7 +1738,7 @@ def terms(name, expect, **asked):
     cases.append({"name": f"terms: {name}", "op": "ruleTerms", "expect": expect, "input": {"ontology": TERMS, **asked}})
 
 
-XSD_NAMES = {"opened": ["http://www.w3.org/2001/XMLSchema#date"], "active": ["xsd:boolean"], "score": ["xsd:decimal", "http://www.w3.org/2001/XMLSchema#int"], "either": ["xsd:int", "xsd:string"], "bare": []}
+XSD_NAMES = {"opened": ["http://www.w3.org/2001/XMLSchema#date"], "active": ["xsd:boolean"], "score": ["xsd:positiveInteger", "http://www.w3.org/2001/XMLSchema#unsignedByte"], "either": ["xsd:int", "xsd:string"], "bare": []}
 TERMS = {**ONTOLOGY, "properties": ONTOLOGY["properties"] + [
     {"iri": iri, "label": "", "kind": "datatype", "domain": ["Account"], "range": given} for iri, given in XSD_NAMES.items()] + [
     {"iri": "counted", "label": "Counted", "kind": "datatype", "domain": [], "range": ["xsd:string"], "semanticType": "number"}]}

@@ -59423,6 +59423,463 @@
   }
  },
  {
+  "name": "layers: with an order of rules, a changed one keeps its place and the others are as they were",
+  "op": "layerSpecs",
+  "expect": {
+   "/ok": {
+    "styles": {
+     "rules": [
+      {
+       "id": "a",
+       "priority": 1
+      },
+      {
+       "id": "b",
+       "label": "new",
+       "priority": 2
+      },
+      {
+       "id": "c",
+       "priority": 3
+      },
+      {
+       "id": "d",
+       "priority": 4
+      }
+     ]
+    }
+   }
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "Sanctioned",
+      "label": "Sanctioned"
+     },
+     {
+      "iri": "SanctionedVendor",
+      "label": "Sanctioned Vendor"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "SanctionedVendor",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "SanctionedVendor",
+      "superClass": "Sanctioned",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "tier",
+      "label": "Customer Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "string"
+      ],
+      "nullable": false
+     },
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "layers": [
+    {
+     "styles": {
+      "rules": [
+       {
+        "id": "a",
+        "priority": 5
+       },
+       {
+        "id": "b",
+        "priority": 5
+       },
+       {
+        "id": "c",
+        "priority": 9
+       }
+      ]
+     }
+    },
+    {
+     "ruleOrder": [],
+     "styles": {
+      "rules": [
+       {
+        "id": "d",
+        "priority": 1
+       },
+       {
+        "id": "b",
+        "label": "new",
+        "priority": 30
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "layers: rules run in the order that is asked for, and one that is not in it after the one before it",
+  "op": "layerSpecs",
+  "expect": {
+   "/ok": {
+    "styles": {
+     "rules": [
+      {
+       "id": "first",
+       "priority": 1
+      },
+      {
+       "id": "d",
+       "priority": 2
+      },
+      {
+       "id": "b",
+       "priority": 3
+      },
+      {
+       "id": "bb",
+       "priority": 4
+      },
+      {
+       "id": "a",
+       "priority": 5
+      }
+     ]
+    }
+   }
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "Sanctioned",
+      "label": "Sanctioned"
+     },
+     {
+      "iri": "SanctionedVendor",
+      "label": "Sanctioned Vendor"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "SanctionedVendor",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "SanctionedVendor",
+      "superClass": "Sanctioned",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "tier",
+      "label": "Customer Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "string"
+      ],
+      "nullable": false
+     },
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "layers": [
+    {
+     "styles": {
+      "rules": [
+       {
+        "id": "first",
+        "priority": 1
+       },
+       {
+        "id": "a",
+        "priority": 5
+       },
+       {
+        "id": "b",
+        "priority": 5
+       },
+       {
+        "id": "c",
+        "priority": 9
+       },
+       {
+        "id": "bb",
+        "priority": 6
+       }
+      ]
+     }
+    },
+    {
+     "ruleOrder": [
+      "d",
+      "gone",
+      "b",
+      "a",
+      "b"
+     ],
+     "withoutRules": [
+      "c"
+     ],
+     "styles": {
+      "rules": [
+       {
+        "id": "d"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "layers: an order of rules is a list",
+  "op": "layerSpecs",
+  "expect": {
+   "/error": "layer 1: /ruleOrder is not a list"
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "Sanctioned",
+      "label": "Sanctioned"
+     },
+     {
+      "iri": "SanctionedVendor",
+      "label": "Sanctioned Vendor"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "SanctionedVendor",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "SanctionedVendor",
+      "superClass": "Sanctioned",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "tier",
+      "label": "Customer Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "string"
+      ],
+      "nullable": false
+     },
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "layers": [
+    {},
+    {
+     "ruleOrder": "b"
+    }
+   ]
+  }
+ },
+ {
   "name": "layers: rules to take out are a list",
   "op": "layerSpecs",
   "expect": {
@@ -61474,6 +61931,7 @@
    "/ok/rules/0/rule/id": "high-risk",
    "/ok/rules/0/rule/enabled": false,
    "/ok/rules/0/color": "#f87171",
+   "/ok/rules/0/borderColor": "#f87171",
    "/ok/rules/1/rule/id": "late",
    "/ok/rules/1/color": null,
    "/ok/rules/2": null
@@ -62146,6 +62604,174 @@
   }
  },
  {
+  "name": "resolve: a value of null is no value to compare with",
+  "op": "resolveVisualState",
+  "expect": {
+   "/ok/legend/rules": [],
+   "/ok/nodes/a/hidden": false,
+   "/ok/nodes/b/hidden": false,
+   "/ok/nodes/a/size": 10
+  },
+  "input": {
+   "spec": {
+    "specVersion": "1.0",
+    "id": "spec-account-risk",
+    "label": "Account Risk View",
+    "ontologyRef": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "palette": {
+     "mode": "treeColors",
+     "theme": "dark",
+     "seed": 42
+    },
+    "styles": {
+     "classes": {
+      "Account": {
+       "color": "#4e79a7",
+       "shape": "circle",
+       "icon": "user"
+      },
+      "CustomerAccount": {
+       "shape": "square",
+       "labelAttribute": "name"
+      }
+     },
+     "relationships": {
+      "transfersTo": {
+       "color": "#9aa0a6",
+       "width": 2,
+       "lineStyle": "solid"
+      }
+     },
+     "rules": [
+      {
+       "id": "new",
+       "label": "New",
+       "scope": "node",
+       "when": {
+        "property": "tier",
+        "op": "!=",
+        "missing": {
+         "policy": "hide"
+        },
+        "value": null
+       },
+       "apply": {
+        "size": 30
+       }
+      }
+     ]
+    },
+    "layout": {
+     "algorithm": "forceAtlas2",
+     "seed": 42
+    }
+   },
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "tier",
+      "label": "Customer Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "string"
+      ],
+      "nullable": false
+     },
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "view": {
+    "edges": [],
+    "nodes": [
+     {
+      "id": "a",
+      "label": "A",
+      "class": "Account",
+      "attributes": {
+       "tier": "1"
+      }
+     },
+     {
+      "id": "b",
+      "label": "B",
+      "class": "Account",
+      "attributes": {}
+     }
+    ]
+   }
+  }
+ },
+ {
   "name": "validate: a condition without a value to compare with is said to do nothing",
   "op": "validateSpec",
   "expect": {
@@ -62423,8 +63049,8 @@
        "Account"
       ],
       "range": [
-       "xsd:decimal",
-       "http://www.w3.org/2001/XMLSchema#int"
+       "xsd:positiveInteger",
+       "http://www.w3.org/2001/XMLSchema#unsignedByte"
       ]
      },
      {
@@ -62586,8 +63212,8 @@
        "Account"
       ],
       "range": [
-       "xsd:decimal",
-       "http://www.w3.org/2001/XMLSchema#int"
+       "xsd:positiveInteger",
+       "http://www.w3.org/2001/XMLSchema#unsignedByte"
       ]
      },
      {

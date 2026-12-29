@@ -50,12 +50,16 @@ pub struct AllSettings {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RuleSettings {
     /// As it is in the spec.
     pub rule: Value,
     /// The color that it sets or mixes in, as `#rrggbb` if it can be read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// The color that it gives the border of a node.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub border_color: Option<String>,
 }
 
 const OF_CLASSES: [&str; 8] =
@@ -69,7 +73,11 @@ fn rule_settings(asked: &SettingsIn) -> Result<Vec<RuleSettings>, String> {
     let given = |id: &str| given.into_iter().flatten().find(|rule| rule["id"] == id).cloned().unwrap_or_default();
     Ok(rules_in_order(&spec)
         .into_iter()
-        .map(|rule| RuleSettings { rule: given(&rule.id), color: rule.apply.shown_color(&colors) })
+        .map(|rule| RuleSettings {
+            rule: given(&rule.id),
+            color: rule.apply.shown_color(&colors),
+            border_color: rule.apply.border_color.as_ref().filter(|c| !c.is_empty()).map(|c| colors.resolve(c)),
+        })
         .collect())
 }
 
