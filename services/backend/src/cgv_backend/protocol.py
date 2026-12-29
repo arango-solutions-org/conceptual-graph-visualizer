@@ -294,7 +294,7 @@ IRI = Annotated[str, Field(max_length=500, pattern=_IRI)]
 class TemplateInput(BaseModel):
     """What a saved query asks for before it runs: `$name` in its text."""
 
-    name: str = Field(max_length=100, pattern=r"^\w+$")
+    name: str = Field(max_length=100, pattern=r'^[^\x00-\x20<>"{}|\\^`#/]+$')
     # One of these: a value of a datatype, or an instance of a class by its IRI.
     datatype: IRI | None = None
     class_iri: IRI | None = Field(default=None, alias="classIri")
@@ -315,7 +315,8 @@ class SavedTemplate(BaseModel):
     examples: list[Annotated[str, Field(max_length=MAX_QUESTION_LENGTH)]] = Field(
         default_factory=list, max_length=20
     )
-    # The form to keep. What a caller gives here is not read: it is written from the rest.
+    # The form to keep. A caller that changes a saved query gives it as it was, and what else it
+    # holds stays.
     turtle: str | None = None
 
     model_config = {"populate_by_name": True, "extra": "forbid"}

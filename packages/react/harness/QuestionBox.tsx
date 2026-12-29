@@ -44,7 +44,7 @@ const inputsOf = ({ sparql, kinds }: Pick<Text, "sparql" | "kinds">): QueryInput
   inputNames(sparql).map((name) => ({ name, ...(kinds[name] ?? { datatype: `${XSD}string` }) }));
 
 const partsOf = (text: Text): Pick<QueryParts, "sparql" | "inputs" | "examples"> =>
-  ({ sparql: text.sparql, inputs: inputsOf(text), examples: text.question ? [text.question] : [] });
+  ({ sparql: text.sparql, inputs: inputsOf(text), examples: [...(text.question ? [text.question] : []), ...(text.saved?.examples.slice(1) ?? [])] });
 
 const same = (a: QueryInput[], b: QueryInput[]) => {
   const said = (inputs: QueryInput[]) => JSON.stringify(inputs.map(({ name, datatype = "", classIri = "", optional = false }) => [name, datatype, classIri, optional]).sort());
@@ -59,6 +59,8 @@ export interface Asking extends Text {
   inputs: QueryInput[];
   /** It differs from the saved query that it is. */
   modified: boolean;
+  /** Another query in its place would lose something. */
+  unsaved: boolean;
   /** Takes a saved query into the box, or starts a new one with null. */
   open: (query: QueryEntry | null) => void;
   /** The query that was in the box with this IRI, or with null a new one, is this saved query now, or none. */
@@ -114,13 +116,18 @@ export function useAsking<T extends Remark>(questions: Questions | undefined, fi
     return { query: { template: template.turtle, inputs: Object.fromEntries(inputs.flatMap(({ name, datatype }) => (text.values[name] ? [[name, wholeValue(text.values[name], datatype)]] : []))) } };
   };
   const { saved } = text;
+  const modified = saved !== null && (saved.sparql !== text.sparql || (saved.examples[0] ?? "") !== text.question || !same(saved.inputs, inputs));
   return {
     ...text,
     inputs,
-    modified: saved !== null && (saved.sparql !== text.sparql || (saved.examples[0] ?? "") !== text.question || !same(saved.inputs, inputs)),
+    modified,
+    unsaved: modified || (saved === null && text.answers === null && text.sparql.trim() !== ""),
     write: (part) => setText((was) => ({ ...was, ...part })),
     open: (query) => {
       const question = query?.examples[0] ?? "";
+      // An answer on its way is to what was in the box before.
+      latest.current += 1;
+      setBusy(null);
       setSaid({});
       setText(query
         ? { words: question, sparql: query.sparql, answers: question || null, question, saved: query, kinds: Object.fromEntries(query.inputs.map(({ name, ...kind }) => [name, kind])), values: {} }
@@ -170,10 +177,10 @@ function InputRow({ input, asking }: { input: QueryInput; asking: Asking }) {
 }
 
 /** What is being done with a saved query and wants an answer first. */
-type Open = { task: "save" | "rename"; label: string; description: string } | { task: "delete" } | { task: "leave"; then: () => void };
+type Open = { task: "save" | "rename"; label: string; description: string } | { task: "delete" } | { task: "leave"; /** The query to open, or the question to ask. */ then: QueryEntry | null | "ask" };
 
 function SavedQueryRow({ asking, queries, open, setOpen }: { asking: Asking; queries: SavedQueries; open: Open | null; setOpen: (open: Open | null) => void }) {
-  const { saved, modified } = asking;
+  const { saved, modified, unsaved } = asking;
   const waiting = asking.busy !== null || queries.saving;
   const cancelled = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(null); };
   if (queries.all.length === 0 && queries.unreadable.length === 0 && !queries.problem) return null;
@@ -184,9 +191,9 @@ function SavedQueryRow({ asking, queries, open, setOpen }: { asking: Asking; que
           <Select label="Saved queries" hideLabel value={saved?.iri ?? ""} options={[["", saved ? "New query" : "Saved queries"], ...queries.all.map(({ iri, label, plain }) => [iri, `${label}${plain ? " (plain)" : ""}${iri === saved?.iri && modified ? " (edited)" : ""}`] as const)]}
             onChange={(iri) => {
               if (waiting) return;
-              const go = () => asking.open(queries.all.find((each) => each.iri === iri) ?? null);
-              setOpen(modified ? { task: "leave", then: go } : null);
-              if (!modified) go();
+              const next = queries.all.find((each) => each.iri === iri) ?? null;
+              setOpen(unsaved ? { task: "leave", then: next } : null);
+              if (!unsaved) asking.open(next);
             }} />
           {saved && <IconButton small label="Rename query" disabled={waiting} onClick={() => setOpen({ task: "rename", label: saved.label, description: saved.description ?? "" })}><Pencil /></IconButton>}
           {saved && <IconButton small label="Delete query" disabled={waiting} onClick={() => setOpen({ task: "delete" })}><Trash2 /></IconButton>}
@@ -196,9 +203,13 @@ function SavedQueryRow({ asking, queries, open, setOpen }: { asking: Asking; que
       {saved?.plain && <p className="note">Plain query. {saved.plain}</p>}
       {open?.task === "leave" && (
         <div role="alertdialog" aria-label="Changes not saved" onKeyDown={cancelled}>
-          <p>Discard the changes to "{saved?.label}"?</p>
+          <p>{saved ? `Discard the changes to "${saved.label}"?` : "Discard this query?"}</p>
           <div className="row">
-            <button type="button" autoFocus className="button small destructive" onClick={() => { setOpen(null); open.then(); }}>Discard</button>
+            <button type="button" autoFocus className="button small destructive" disabled={waiting} onClick={() => {
+              setOpen(null);
+              if (open.then === "ask") asking.ask();
+              else asking.open(open.then);
+            }}>Discard</button>
             <button type="button" className="button small" onClick={() => setOpen(null)}>Cancel</button>
           </div>
         </div>
@@ -231,7 +242,7 @@ export function QuestionBox({ asking, queries, inWords, onClose, theme }: { aski
   const { words, sparql, write, busy, said, run, ask, saved, modified, inputs, question } = asking;
   const [asked, setOpen] = useState<Open | null>(null);
   // What was asked of a saved query that is no longer in the box.
-  const open = asked && asked.task !== "save" && !saved ? null : asked;
+  const open = asked && (asked.task === "rename" || asked.task === "delete") && !saved ? null : asked;
   const waiting = busy !== null || queries.saving;
   const naming = open?.task === "save" || open?.task === "rename" ? open : null;
   const submit = (how: () => void) => (event: FormEvent) => {
@@ -253,9 +264,8 @@ export function QuestionBox({ asking, queries, inWords, onClose, theme }: { aski
   const name = () => {
     if (!naming) return;
     const named = { label: naming.label.trim(), description: naming.description.trim() };
-    const { inputs: _, turtle: __, plain: ___, ...was } = saved ?? {} as Partial<QueryEntry>;
     // A new name does not save what else was changed.
-    void keep(naming.task === "rename" ? { ...was, inputs: saved!.inputs, iri: saved!.iri, sparql: saved!.sparql, ...named } : { iri: `urn:cgv:query:${freshId("query")}`, ...partsOf(asking), ...named })
+    void keep(naming.task === "rename" && saved ? { ...saved, ...named } : { iri: `urn:cgv:query:${freshId("query")}`, ...partsOf(asking), ...named })
       .then((done) => { if (done) setOpen(null); });
   };
 
@@ -263,7 +273,7 @@ export function QuestionBox({ asking, queries, inWords, onClose, theme }: { aski
     <section className="question" aria-label="Ask" aria-busy={busy !== null}>
       <SavedQueryRow asking={asking} queries={queries} open={open} setOpen={setOpen} />
       {inWords && (
-        <form className="in-words" onSubmit={submit(() => (modified ? setOpen({ task: "leave", then: ask }) : ask()))}>
+        <form className="in-words" onSubmit={submit(() => (modified ? setOpen({ task: "leave", then: "ask" }) : ask()))}>
           <label className="sr-only" htmlFor="words">Question</label>
           <input id="words" className="field" type="text" autoComplete="off" maxLength={2000} placeholder="Ask in words" value={words} readOnly={busy !== null} onChange={(event) => write({ words: event.target.value })} />
           <button type="submit" className="button secondary" disabled={waiting || !words.trim()}><Sparkles />{busy === "words" ? "Asking" : "Ask"}</button>
@@ -275,7 +285,7 @@ export function QuestionBox({ asking, queries, inWords, onClose, theme }: { aski
         {inputs.map((input) => <InputRow key={input.name} input={input} asking={asking} />)}
         <div className="run">
           <button type="submit" className="button secondary" disabled={busy !== null || !sparql.trim()}><Play />{busy === "sparql" ? "Running" : "Run query"}</button>
-          {saved && modified && <button type="button" className="button" disabled={waiting || !sparql.trim()} onClick={() => void keep({ iri: saved.iri, label: saved.label, ...(saved.description ? { description: saved.description } : {}), ...partsOf(asking) })}><Save />Save changes</button>}
+          {saved && modified && <button type="button" className="button" disabled={waiting || !sparql.trim()} onClick={() => void keep({ iri: saved.iri, label: saved.label, ...(saved.description ? { description: saved.description } : {}), turtle: saved.turtle, ...partsOf(asking) })}><Save />Save changes</button>}
           <button type="button" className="button" disabled={waiting || !sparql.trim()} onClick={() => setOpen({ task: "save", label: saved ? `Copy of ${saved.label}` : question.slice(0, 200), description: saved?.description ?? "" })}>{saved ? "Save as new" : <><Save />Save</>}</button>
           <button type="button" className="button" onClick={onClose}><X />Close</button>
           {said.missing && <p className="note missing" role="status"><TriangleAlert aria-hidden />{said.missing}</p>}

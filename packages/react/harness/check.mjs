@@ -88,7 +88,7 @@ function reading(text) {
   return { template: { ...JSON.parse(text), turtle: text }, ...(text.includes("MINUS") ? { problem: "MINUS is not allowed in a template." } : {}) };
 }
 const ANSWERS = {
-  "/api/v1/templates/write": async (parts) => {
+  "/api/v1/templates/write": async ({ turtle: _, ...parts }) => {
     if (parts.label.includes("Slow")) await new Promise((resolve) => setTimeout(resolve, 1000));
     return [200, reading(JSON.stringify(parts))];
   },
@@ -1225,7 +1225,14 @@ for (const which of ["worker", "allowed"]) {
   check(await lists(["Saved queries", "Accounts (plain)", "By risk"]) && (await kept()).length === 3 && (await sparql.inputValue()) === "SELECT ?asked", "saved queries: one is deleted, and stays in the box");
 
   // A service that takes its time, and a reader who does not wait.
+  await sparql.fill("SELECT ?mine");
+  await button("Run query").click();
+  await saved.selectOption({ label: "New query" }).catch(() => {});
+  await page.waitForFunction(() => !document.querySelector(".question[aria-busy=true]"));
   await saved.selectOption({ label: "By risk" });
+  await box.getByText("Discard this query?").waitFor();
+  check((await sparql.inputValue()) === "SELECT ?mine", "saved queries: a query that was never saved is not dropped without asking");
+  await leave.getByRole("button", { name: "Discard" }).click();
   await button("Rename query").click();
   await box.getByLabel("Name", { exact: true }).fill("Slow by risk");
   await box.getByLabel("Name", { exact: true }).press("Enter");
@@ -1245,10 +1252,11 @@ for (const which of ["worker", "allowed"]) {
   await leave.waitFor();
   await leave.getByRole("button", { name: "Cancel" }).click();
   check((await sparql.inputValue()).includes("$since"), "saved queries: a question in words does not drop changes without asking");
-  await words.fill("Why?");
+  await words.fill("Which accounts?");
   await words.press("Enter");
+  await words.fill("Why?");
   await leave.getByRole("button", { name: "Discard" }).click();
-  await said("This cannot be answered.");
+  check(await said("This cannot be answered."), "saved queries: the question asked is the one in the box, also if it changed meanwhile");
   check(await button("Save changes").isVisible(), "saved queries: a question without an answer leaves the saved query in the box");
   const since = box.getByRole("group", { name: "Input since", exact: true });
   await since.getByLabel("Type of since").selectOption({ label: "Date and time" });

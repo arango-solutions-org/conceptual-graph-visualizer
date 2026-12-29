@@ -8,7 +8,7 @@ What a template may hold, and how values get into it, is decided by the library
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 from ontology_query_templates import (
     TQ,
@@ -40,6 +40,9 @@ BAD_TEMPLATE = "BAD_TEMPLATE"
 _BASE = "https://relative.invalid/"
 # What the inputs of a query that is written here are called in RDF: this, and their name.
 _INPUT = "urn:cgv:input#"
+# The library reads a query again for each of its inputs. This much, in characters read, takes it
+# about a second.
+_MOST_WORK = 50_000
 _TOO_MUCH = "The saved query holds more than can be read here."
 
 
@@ -69,7 +72,13 @@ def _load(turtle: str) -> tuple[Graph, QueryTemplate]:
     return graph, found[0]
 
 
+def _work(template: QueryTemplate) -> int:
+    return len(template.sparql) * (1 + len(template.parameters))
+
+
 def _refusal(template: QueryTemplate) -> str | None:
+    if _work(template) > _MOST_WORK:
+        return "The query is too long for so many inputs."
     try:
         check_template(template)
     except TemplateError as error:
@@ -77,22 +86,35 @@ def _refusal(template: QueryTemplate) -> str | None:
     return None
 
 
-def read_template(turtle: str) -> TemplateReading:
-    """One saved query, with what the library has against it."""
+def read_templates(turtles: Iterable[str]) -> list[TemplateReading]:
+    """Saved queries, each with what the library has against it. When many long ones have been
+    checked the rest is only read. They are checked before they run in any case."""
+    left = 4 * _MOST_WORK
+    readings = []
+    for turtle in turtles:
+        reading, work = _read(turtle, left)
+        left -= work
+        readings.append(reading)
+    return readings
+
+
+def _read(turtle: str, most: int = _MOST_WORK) -> tuple[TemplateReading, int]:
     if len(turtle) > MAX_TEMPLATE_LENGTH:
-        return TemplateReading(problem=_TOO_MUCH)
+        return TemplateReading(problem=_TOO_MUCH), 0
     try:
         graph, template = _load(turtle)
         saved = _held(turtle, graph, template)
     except BackendError as error:
-        return TemplateReading(problem=error.message)
+        return TemplateReading(problem=error.message), 0
     except ValidationError:
-        return TemplateReading(problem=_TOO_MUCH)
-    return TemplateReading(template=saved, problem=_refusal(template))
+        return TemplateReading(problem=_TOO_MUCH), 0
+    work = min(_work(template), _MOST_WORK)
+    if work > most:
+        return TemplateReading(template=saved), 0
+    return TemplateReading(template=saved, problem=_refusal(template)), work
 
 
 def _held(turtle: str, graph: Graph, template: QueryTemplate) -> SavedTemplate:
-
     def place(name: str) -> int:
         # The library reads the inputs in no order, so they go as the query has them.
         found = re.search(rf"\${re.escape(name)}\b", template.select)
@@ -118,9 +140,28 @@ def _held(turtle: str, graph: Graph, template: QueryTemplate) -> SavedTemplate:
     )
 
 
+def _cleared(parts: SavedTemplate) -> tuple[Graph, dict[str, URIRef]]:
+    """The template that `parts` changes, without what they say anew, and the properties that its
+    inputs stand for. What the parts do not say, such as the columns it returns, stays."""
+    graph, iri = Graph(), URIRef(parts.iri)
+    if parts.turtle is None:
+        return graph, {}
+    graph, template = _load(parts.turtle)
+    if template.iri != iri:
+        raise BackendError(BAD_TEMPLATE, "The saved query is another one.")
+    # The text to write has the prefixes in it.
+    for said in (RDFS.label, SH.description, SH.select, SH.prefixes, SKOS.example):
+        graph.remove((iri, said, None))
+    for blank in list(graph.objects(iri, SH.parameter)):
+        graph.remove((iri, SH.parameter, blank))
+        graph.remove((blank, None, None))
+    return graph, {each.name: each.path for each in template.parameters}
+
+
 def write_template(parts: SavedTemplate) -> TemplateReading:
     """The Turtle of a query, and what the library has against it."""
-    graph, iri = Graph(), URIRef(parts.iri)
+    graph, paths = _cleared(parts)
+    iri = URIRef(parts.iri)
     graph.bind("tq", TQ)
     graph.add((iri, RDF.type, TQ.QueryTemplate))
     graph.add((iri, RDFS.label, Literal(parts.label)))
@@ -132,13 +173,29 @@ def write_template(parts: SavedTemplate) -> TemplateReading:
     for each in parts.inputs:
         blank = BNode()
         graph.add((iri, SH.parameter, blank))
-        graph.add((blank, SH.path, URIRef(_INPUT + each.name)))
+        graph.add((blank, SH.path, paths.get(each.name, URIRef(_INPUT + each.name))))
         if each.datatype:
             graph.add((blank, SH.datatype, URIRef(each.datatype)))
         if each.class_iri:
             graph.add((blank, SH["class"], URIRef(each.class_iri)))
         if each.optional:
             graph.add((blank, SH.optional, Literal(True)))
+    reading = _written(graph)
+    columns = list(graph.objects(iri, TQ.returns))
+    if reading.problem is not None and columns:
+        # A changed query can lack the columns that the old one had.
+        for column in columns:
+            graph.remove((iri, TQ.returns, column))
+            graph.remove((column, None, None))
+        without = _written(graph)
+        reading = without if without.problem is None else reading
+    written = reading.template
+    if written is None or (written.sparql, written.label) != (parts.sparql, parts.label):
+        raise BackendError(BAD_TEMPLATE, "The query cannot be saved as it is written.")
+    return reading
+
+
+def _written(graph: Graph) -> TemplateReading:
     try:
         turtle = graph.serialize(format="turtle")
         turtle.encode()
@@ -146,11 +203,7 @@ def write_template(parts: SavedTemplate) -> TemplateReading:
         raise BackendError(BAD_TEMPLATE, "The query holds text that is not Unicode.") from error
     if len(turtle) > MAX_TEMPLATE_LENGTH:
         raise BackendError(BAD_TEMPLATE, "The query is too long to be saved.")
-    reading = read_template(turtle)
-    written = reading.template
-    if written is None or (written.sparql, written.label) != (parts.sparql, parts.label):
-        raise BackendError(BAD_TEMPLATE, "The query cannot be saved as it is written.")
-    return reading
+    return _read(turtle)[0]
 
 
 def fill_template(turtle: str, inputs: Mapping[str, InputValue]) -> str:
@@ -159,6 +212,8 @@ def fill_template(turtle: str, inputs: Mapping[str, InputValue]) -> str:
     _, template = _load(turtle)
     if not template.parameters and not inputs:
         return template.sparql
+    if refusal := _refusal(template):
+        raise BackendError("BAD_INPUT", refusal)
     try:
         plan = Plan(PlanNode(use=str(template.iri), inputs=dict(inputs)))
         return str(compile_plan(plan, TemplateCatalog((template,))).sparql)

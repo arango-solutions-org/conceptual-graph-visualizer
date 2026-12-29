@@ -149,7 +149,8 @@ A saved query is one template of
 [ontology-query-templates](https://github.com/arango-solutions-org/ontology-query-templates). That
 library checks it, and writes the values of its inputs into it. The service keeps none: the caller
 has the Turtle and sends it back to run it. If the library refuses a query, `problem` says why. One
-without inputs then still runs, as it is written. One with inputs does not (`BAD_INPUT`).
+without inputs then still runs, as it is written. One with inputs does not (`BAD_INPUT`). To change
+a saved query, send its `turtle` to `/write` too: what else that holds, such as `tq:returns`, is kept.
 
 ArangoDB's service reads at most 10,000 rows for a graph. For a query with a LIMIT, the rows that
 this leaves out are asked for again by one of their values.

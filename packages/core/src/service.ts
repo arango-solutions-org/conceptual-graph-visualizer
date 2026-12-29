@@ -126,8 +126,7 @@ export function graphService(base: string, fetch: Fetch): GraphService {
       const parts = Array.from({ length: Math.ceil(turtle.length / READ_AT_ONCE) }, (_, i) => turtle.slice(i * READ_AT_ONCE, (i + 1) * READ_AT_ONCE));
       return (await Promise.all(parts.map((templates) => ask<QueryReading[]>("/templates/read", { templates })))).flat();
     },
-    // Of a saved query only what it is written from.
-    writeQuery: ({ iri, label, description, sparql, inputs = [], examples = [] }) =>
-      ask("/templates/write", { iri, label, ...(description ? { description } : {}), sparql, inputs, examples }),
+    writeQuery: ({ iri, label, description, sparql, inputs = [], examples = [], turtle }) =>
+      ask("/templates/write", { iri, label, ...(description ? { description } : {}), sparql, inputs, examples, ...(turtle ? { turtle } : {}) }),
   };
 }

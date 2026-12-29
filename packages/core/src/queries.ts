@@ -24,6 +24,8 @@ export interface QueryParts {
   inputs?: QueryInput[];
   /** Questions in words that it answers. */
   examples?: string[];
+  /** Of a saved query that these parts change, the form that it has now. What else that holds is kept. */
+  turtle?: string;
 }
 
 export interface SavedQuery extends QueryParts {
@@ -84,10 +86,10 @@ export function browserQueries(storage: TextStorage, prefix = "cgv-queries:"): Q
 }
 
 /**
- * Text in which a "$" or a "?" is no variable; then a variable, and the `AS` before it; then where the names
- * that a query selects begin, and where they end.
+ * Text in which a "$" or a "?" is no variable; then a variable, and the `AS` before it; then where names
+ * that a query selects or gives values begin, and where they end.
  */
-const TOKENS = /"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|<[^<>"{}|^`\\\s]*>|#.*|((?<![\w:?$-])AS\s+)?([?$])([\p{L}\p{N}_]+)|(?<![\w:?$-])(SELECT)(?![\w:-])|(\{)/giu;
+const TOKENS = /"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|<[^<>"{}|^`\\\s]*>|\\.|#.*|((?<![\w:?$-])AS\s+)?([?$])([\p{L}\p{N}_\u00B7\u0300-\u036F\u203F\u2040]+)|(?<![\w:?$-])(SELECT|VALUES)(?![\w:-])|(\{)/giu;
 
 /**
  * The names that a query asks for: each `$name` in its pattern. SPARQL lets anyone write a variable either
@@ -96,13 +98,13 @@ const TOKENS = /"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\
  */
 export function inputNames(sparql: string): string[] {
   const [asked, own] = [new Set<string>(), new Set<string>()];
-  let [inSelect, asks] = [false, false];
-  for (const [, as, sign, name, select, brace] of sparql.matchAll(TOKENS)) {
-    if (select) inSelect = true;
-    else if (brace) inSelect = false;
+  let [inOwn, asks] = [false, false];
+  for (const [, as, sign, name, names, brace] of sparql.matchAll(TOKENS)) {
+    if (names) inOwn = true;
+    else if (brace) inOwn = false;
     else if (name !== undefined) {
       asks ||= sign === "?";
-      (sign === "$" && !inSelect && !as ? asked : own).add(name);
+      (sign === "$" && !inOwn && !as ? asked : own).add(name);
     }
   }
   return asks ? [...asked].filter((name) => !own.has(name)) : [];

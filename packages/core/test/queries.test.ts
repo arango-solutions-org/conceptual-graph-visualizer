@@ -43,6 +43,7 @@ describe("inputNames", () => {
     assert.deepEqual(inputNames("SELECT * WHERE { ?s ?p $o }"), ["o"]);
     assert.deepEqual(inputNames("select ?a { ?a <urn:p> $b BIND(1 as $one) FILTER(?a > $one) { select $b (max(?x) as $c) { ?x ?y $z } } ?a <urn:q> $c }"), ["z"]);
     assert.deepEqual(inputNames("SELECT ?a { ?a c:select $b ; c:as $d }"), ["b", "d"], "names that look like keywords");
+    assert.deepEqual(inputNames("SELECT ?a { ?a ?b ?c VALUES $x { 1 2 } VALUES ($y $z) { (1 $n) } FILTER(?c = $x + $y) }"), ["n"]);
   });
 
   it("does not look into text, names and comments", () => {
@@ -50,5 +51,7 @@ describe("inputNames", () => {
       SELECT ?a WHERE { ?a <urn:x#$no> "$no \\" $no" ; c:p '$no' ; c:q """ " $no """ ; c:r $yes . # $no
       FILTER(?a < $two && 3 > 2) }`;
     assert.deepEqual(inputNames(sparql), ["yes", "two"]);
+    assert.deepEqual(inputNames("SELECT ?a { ?a c:x\\#y $n ; c:it\\'s $m . ?a c:b '$no' }"), ["n", "m"], "escapes in a name");
+    assert.deepEqual(inputNames("SELECT ?a { ?a <urn:p> $gro\u0308\u00DFe }"), ["gro\u0308\u00DFe"]);
   });
 });

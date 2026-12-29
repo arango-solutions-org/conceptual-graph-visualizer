@@ -30,7 +30,7 @@ from cgv_backend.protocol import (
     TranslatedQuestion,
     TranslateRequest,
 )
-from cgv_backend.templates import fill_template, read_template, write_template
+from cgv_backend.templates import fill_template, read_templates, write_template
 
 MAX_SAFE_INTEGER = 2**53 - 1
 
@@ -154,7 +154,7 @@ def add_graph_api(app: FastAPI, backend_for: Callable[..., ConceptualBackend]) -
 
     @saved.post("/read", response_model_exclude_none=True)
     def read(body: ReadTemplatesRequest) -> list[TemplateReading]:
-        return [read_template(each) for each in body.templates]
+        return read_templates(body.templates)
 
     @saved.post("/write", response_model_exclude_none=True)
     def write(body: SavedTemplate) -> TemplateReading:

@@ -10,6 +10,8 @@ from ontology_query_templates import QueryTemplate, check_template, load_templat
 from rdflib import Graph
 from test_graph_api import REF, MadeUp, client
 
+from cgv_backend import templates
+
 XSD = "http://www.w3.org/2001/XMLSchema#"
 RISKY = """PREFIX c: <https://example.org/bank#>
 SELECT ?a WHERE {
@@ -154,6 +156,60 @@ def test_a_query_that_could_not_be_read_again_is_not_written() -> None:
         "code": "BAD_TEMPLATE",
         "message": "The query is too long to be saved.",
     }
+
+
+def test_a_change_keeps_what_an_author_wrote_beside_it() -> None:
+    turtle = """
+@prefix c: <https://e.org/o#> . @prefix tq: <https://arango.ai/ns/ontology-query-templates#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> . @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+<https://e.org/o> sh:declare [ sh:prefix "c" ; sh:namespace "https://e.org/o#"^^xsd:anyURI ] .
+c:Account tq:template c:byName .
+c:byName a tq:QueryTemplate ; sh:description "By name." ; sh:prefixes <https://e.org/o> ;
+    sh:parameter [ sh:path c:name ; sh:datatype xsd:string ] ;
+    tq:returns [ tq:var "a" ; sh:class c:Account ] ;
+    sh:select "SELECT ?a WHERE { ?a c:name $name }" ."""
+    [reading] = read(turtle).json()
+    named = write(**reading["template"] | {"label": "Named"}).json()
+    again = write(**named["template"]).json()
+    assert "problem" not in named and again["template"]["sparql"] == named["template"]["sparql"]
+    [template] = load_templates(Graph().parse(data=again["template"]["turtle"])).templates
+    assert [each.var for each in template.returns] == ["a"]
+    assert str(template.parameters[0].path) == "https://e.org/o#name"
+    assert str(template.for_class) == "https://e.org/o#Account"
+    # It no longer has the column, so it cannot say that it returns it.
+    sparql = named["template"]["sparql"].replace("?a", "?b")
+    other = write(**named["template"] | {"sparql": sparql}).json()
+    assert "problem" not in other and "tq:returns" not in other["template"]["turtle"]
+    assert write(**PLAIN | {"turtle": turtle}).json()["code"] == "BAD_TEMPLATE"
+
+
+def test_a_query_that_takes_too_long_to_check_is_refused() -> None:
+    inputs = [{"name": f"p{i}", "datatype": XSD + "integer"} for i in range(50)]
+    tests = " ".join(f"FILTER(?r > $p{i})" for i in range(50))
+    parts = PLAIN | {
+        "sparql": f"SELECT ?a WHERE {{ ?a <urn:{'r' * 300}> ?r . {tests} }}",
+        "inputs": inputs,
+    }
+    written = write(**parts).json()
+    assert written["problem"] == "The query is too long for so many inputs."
+    answer, _ = run(written["template"]["turtle"], **{f"p{i}": 1 for i in range(50)})
+    assert answer.json()["message"] == written["problem"]
+
+
+def test_after_many_long_ones_the_rest_is_only_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    refused = write(**PLAIN | {"sparql": "SELECT ?a { ?a a ?b MINUS { ?a a <urn:B> } }"}).json()
+    monkeypatch.setattr(templates, "_MOST_WORK", len(refused["template"]["sparql"]))
+    readings = read(*[refused["template"]["turtle"]] * 9).json()
+    assert all("template" in each for each in readings)
+    assert [("problem" in each) for each in readings] == [True] * 4 + [False] * 5
+
+
+def test_an_input_can_have_any_name_that_sparql_has() -> None:
+    name = "gro\u0308\u00dfe\u00b71"
+    parts = {"sparql": f"SELECT ?a {{ ?a <urn:p> ${name} }}"}
+    inputs = [{"name": name, "datatype": XSD + "string"}]
+    turtle = write(**PLAIN | parts | {"inputs": inputs}).json()["template"]["turtle"]
+    assert run(turtle, **{name: "x"})[1].asked[0][2].strip().endswith('<urn:p> "x" }')
 
 
 def test_what_does_not_fit_the_request() -> None:
