@@ -4,6 +4,7 @@
  * the library of that name. This is their shape, and the place where they are kept.
  */
 
+import { type ConceptualActionDef } from "./actions.js";
 import { type TextStorage } from "./theme.js";
 
 /** What a query asks for before it runs, `$name` in its text: a value of a datatype, or an instance of a class. */
@@ -24,6 +25,8 @@ export interface QueryParts {
   inputs?: QueryInput[];
   /** Questions in words that it answers. */
   examples?: string[];
+  /** The classes on whose instances it is offered as an action. A change without it leaves them as they are. */
+  offeredOn?: string[];
   /** Of a saved query that these parts change, the form that it has now. What else that holds is kept. */
   turtle?: string;
 }
@@ -33,6 +36,19 @@ export interface SavedQuery extends QueryParts {
   examples: string[];
   /** The query as it is kept. Everything else here is read from it. */
   turtle: string;
+}
+
+/**
+ * A saved query as an action for `buildContextMenu`, with its IRI as the id. Null for one that is attached
+ * to no class. Do not offer one that is no template: it has no inputs, so it cannot take a node.
+ */
+export function queryAction({ iri, label, description, inputs, offeredOn = [], turtle }: SavedQuery): ConceptualActionDef | null {
+  if (offeredOn.length === 0) return null;
+  return {
+    id: iri, label, ...(description ? { description } : {}), target: "node", applicableTypes: offeredOn, readOnly: true,
+    query: { language: "sparql", template: turtle },
+    parameters: inputs.map(({ name, datatype, classIri, optional }) => ({ name, type: classIri ?? datatype ?? "", ...(classIri ? { classIri } : {}), required: !optional })),
+  };
 }
 
 export interface QueryReading {

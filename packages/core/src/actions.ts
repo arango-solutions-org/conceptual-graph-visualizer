@@ -1,7 +1,7 @@
 /**
  * Type-scoped conceptual Action model, and what a menu offers for a selection. The rule lives in the
  * Rust core; `buildContextMenu` is a typed call.
- * `parameters`, `permissionRef` and `auditTag` are reserved slots: carried, not interpreted here.
+ * `permissionRef` and `auditTag` are reserved slots: carried, not interpreted here.
  */
 
 import type { OntologyModel } from "./ontology.js";
@@ -36,8 +36,9 @@ export interface ConceptualActionDef {
   readOnly: true;
   /** True for an action written in physical AQL, which works only on the database it was written for. */
   databaseLocal?: boolean;
-  /** Reserved: parameter declarations, a permission reference and an audit tag. */
-  parameters?: ReadonlyArray<{ name: string; type: string; required?: boolean }>;
+  /** What it asks for. One with a `classIri` takes an instance of that class, such as the selected node. */
+  parameters?: ReadonlyArray<{ name: string; type: string; classIri?: string; required?: boolean }>;
+  /** Reserved: a permission reference and an audit tag. */
   permissionRef?: string;
   auditTag?: string;
 }
@@ -50,6 +51,8 @@ export interface ContextMenuItem {
   disabledReason?: string;
   databaseLocal?: boolean;
   propertyIri?: string;
+  /** Of an action: the parameter that takes the selected node. It runs once for each node. */
+  nodeInput?: string;
 }
 
 /** What a menu is for: the empty canvas, one or several selected nodes, or an edge. */
@@ -71,7 +74,7 @@ export function buildContextMenu(
   return call("contextMenu", {
     ontology,
     // Only what the rule reads: a selection can be large, and its attribute values play no part.
-    actions: actions.map(({ id, label, target, applicableTypes, databaseLocal }) => ({ id, label, target, applicableTypes, databaseLocal })),
+    actions: actions.map(({ id, label, target, applicableTypes, databaseLocal, parameters }) => ({ id, label, target, applicableTypes, databaseLocal, parameters: parameters ?? [] })),
     context: context.target === "node"
       ? { target: "node", nodes: context.nodes.map((node) => ({ class: node.class, classes: node.classes })) }
       : context,

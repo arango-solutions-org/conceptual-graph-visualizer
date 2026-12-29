@@ -268,6 +268,8 @@ class QueryRequest(BaseModel):
     query: str | None = Field(default=None, min_length=1, max_length=MAX_QUERY_LENGTH)
     template: TemplateText | None = None
     inputs: dict[str, InputValue] = Field(default_factory=dict, max_length=50)
+    # Nodes of the graph for inputs that take an instance of a class. Each is found by its keys.
+    nodes: dict[str, EntityLocator] = Field(default_factory=dict, max_length=10)
     limit: int = Field(default=200, ge=1, le=PERFORMANCE_BUDGETS["admission_refusal_nodes"])
     timeout_ms: int = Field(
         default=PERFORMANCE_BUDGETS["default_query_timeout_ms"],
@@ -282,8 +284,10 @@ class QueryRequest(BaseModel):
     def _is_one_query(self) -> QueryRequest:
         if (self.query is None) == (self.template is None):
             raise ValueError("give either query or template")
-        if self.inputs and self.template is None:
+        if (self.inputs or self.nodes) and self.template is None:
             raise ValueError("only a template has inputs")
+        if self.inputs.keys() & self.nodes.keys():
+            raise ValueError("an input takes a value or a node")
         return self
 
 
@@ -315,6 +319,9 @@ class SavedTemplate(BaseModel):
     examples: list[Annotated[str, Field(max_length=MAX_QUESTION_LENGTH)]] = Field(
         default_factory=list, max_length=20
     )
+    # The classes on whose instances it is offered as an action (`tq:template`). Without it a change
+    # leaves them as they are.
+    offered_on: list[IRI] | None = Field(default=None, alias="offeredOn", max_length=50)
     # The form to keep. A caller that changes a saved query gives it as it was, and what else it
     # holds stays.
     turtle: str | None = None

@@ -80,7 +80,7 @@ Phases 1, 2, and 4 of the roadmap below, and most of Phase 3, followed from
 
 - Per-leg streaming and the four lenses (`CGV-FR-8`).
 - All of Phase 5 (`CGV-FR-10`), and the rest of Phase 6 (`CGV-FR-14`,
-  `CGV-FR-15`, and what saved queries, actions and rules add to themes).
+  `CGV-FR-15`, and what rules on the ontology add to themes).
 
 ## 3. Roadmap
 
@@ -95,7 +95,7 @@ not the build order.
 | 3 | `project_cdf_envelope` and `CdfFederationAdapter`: dashed `synthetic: true` edges for CDF value-based `joinKeys` / `manifest.links`, mapping of `cdf:pageRank`, `cdf:component`, and `cdf:shortestPath`, progressive per-leg delta streaming, and the four standard lenses. **Projector and adapter done; streaming and lenses open.** | Old Phase 6, pulled forward. |
 | 4 | `@cgv/react` object-centric workspace: `<GraphContextMenu/>`, `<GraphDetailPanel/>` with SQL/AQL citations, `<GraphStatusBanner/>`, edge picking, drag-to-pin sync, `"arango"` theme. **Done.** | Old Phase 2, plus the federation chrome. |
 | 5 | Standalone BYOC container. **Not started.** | Old Phase 3. The stock theme lifter of old Phase 5 is dropped (§7). |
-| 6 | Themes and what they hold: icons, the editable legend, saved SPARQL queries, and contextual actions and rules attached to the ontology. **Icons, themes of styles, the editable legend and saved queries done; the rest open. Built before Phase 5.** | New. |
+| 6 | Themes and what they hold: icons, the editable legend, saved SPARQL queries, and contextual actions and rules attached to the ontology. **Icons, themes of styles, the editable legend, saved queries and actions on nodes done; the rest open. Built before Phase 5.** | New. |
 | — | `(binding → effect)` execution, expression grammar, client analytics, `describe` verbalization. Schema slots stay in spec 1.0. Execution stays unscheduled. | Old Phase 8. |
 
 Phase 6 is built in this order: icons; then themes that hold styles only, with
@@ -461,8 +461,7 @@ with the same datatypes, and that supports its SPARQL. AQL is not accepted.
 - **Page.** The Ask box on the demo page saves, finds, runs, changes, renames and
   deletes them.
 
-Still open: choosing an instance for an input with a class, which the page can
-only take as an IRI.
+An input with a class takes the node that is selected in the graph, or an IRI.
 
 ### CGV-FR-14 — Phase 6 contextual actions attached to the ontology
 
@@ -529,18 +528,32 @@ the ontology becomes one, and `applicableTypes` is the classes it is attached
 to. Automatic templates, which the library makes for each class, may be offered
 too, without repeating the menu's own expand entries.
 
-**Open.** Not started. It needs, in this repository:
+**Done for nodes, from saved queries; the rest open.** What is there:
 
-- a place in `OntologyModel` for attached templates, and each backend to fill
-  it. `read_turtle` drops them today, and the CDF catalog does not carry them;
-- `ConceptualActionDef.parameters` to give an input's property, and its class or
-  datatype. Today it has a name and a type;
-- the request of `CGV-FR-13`, with the `locator` of each selected node.
-  `execute_action` takes ids, which cannot be turned back into a query;
+- **Attaching.** A saved query, in a theme or the reader's own, holds its
+  `tq:template` triples in its own Turtle, as `offeredOn`. So an action goes
+  where its theme goes. The Ask box offers a query that takes a node in the menu of
+  its class, and the reader can turn that off.
+- **Offering.** `queryAction` turns a saved query into a `ConceptualActionDef`.
+  `cgv-core` decides which input takes the nodes, and says why an action is
+  switched off: no input fits, or more than ten nodes are selected.
+- **Running.** `/query` takes `nodes`, the `locator` of a node for an input. The
+  backend joins a flat lookup by the declared keys into the query, and also
+  selects the keys of what the query is about, so that the answer is linked to
+  the node. An action that asks for more has a form on the demo page.
+
+Still open, in this repository:
+
+- a place in `OntologyModel` for the templates that the ontology itself carries,
+  and each backend to fill it. `read_turtle` drops them today, and the CDF
+  catalog does not carry them;
+- inputs that take a node's value by their `sh:path`, which is not looked at yet;
+- actions on edges and on the empty canvas;
 - a `masked` state in `attributeState`. Masked values are reported for a whole
   answer, not for a node. The resolver, the arena and the detail panel have to
   know the state too, or a withheld value would read as one that is not set. No
-  rule judges a masked value: the node is not evaluated.
+  rule judges a masked value: the node is not evaluated;
+- a try against a running data fabric.
 
 And in the library, or around it: a display name (`rdfs:label` until then,
 falling back to the description), the order of a template's inputs, the two
@@ -624,12 +637,14 @@ a certain way:
   Its actions run only when chosen. Its query rules do not run until the reader
   allows them.
 
-**Done for styles and saved queries; the rest open.** What is there:
+**Done for styles, and for saved queries with their actions; the rest open.**
+What is there:
 
 - **File format.** One JSON document: `themeVersion`, `spec`, a display spec
   without `layout`, and `queries`, each with its `iri` and its template as
-  `turtle`. Actions and rules on the ontology will be further parts, with
-  attachments as RDF, so that they can later move into the ontology as they are.
+  `turtle`, which also says which classes it is an action on. Rules on the
+  ontology will be a further part, as RDF, so that they can later move into the
+  ontology as they are.
   A part that a version does not know is reported, and kept.
 - **Queries are not part of the look.** One is saved in the theme at once, without
   the unsaved edits, and undo does not take it back. `openTheme` sets aside an

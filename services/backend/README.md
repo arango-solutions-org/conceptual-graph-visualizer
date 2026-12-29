@@ -131,9 +131,9 @@ the backend for a request, so it is where a host checks who is asking.
 | `GET /api/v1/sources/{sourceId}/ontology` | `OntologyModel` |
 | `POST /api/v1/sources/{sourceId}/load` | `GraphView`, from a `LoadRequest` |
 | `POST /api/v1/sources/{sourceId}/expand` | `GraphView`, from an `ExpandRequest` |
-| `POST /api/v1/sources/{sourceId}/query` | `GraphView`, from a `QueryRequest`: `language`, `limit`, and a `query`, or the `template` of a saved one with its `inputs` |
+| `POST /api/v1/sources/{sourceId}/query` | `GraphView`, from a `QueryRequest`: `language`, `limit`, and a `query`, or the `template` of a saved one with its `inputs` and `nodes` |
 | `POST /api/v1/sources/{sourceId}/translate` | The query that a `question` in words comes to. It is not run, and `unmatched` has the words that it does not use |
-| `POST /api/v1/templates/write` | A saved query as a template in Turtle, from its `iri`, `label`, `description`, `sparql`, `inputs` and `examples` |
+| `POST /api/v1/templates/write` | A saved query as a template in Turtle, from its `iri`, `label`, `description`, `sparql`, `inputs`, `examples` and `offeredOn` |
 | `POST /api/v1/templates/read` | What each of up to 100 `templates` holds |
 
 The first three are there without a `backend_for` too. Set `ROOT_PATH` when the service is behind a
@@ -151,6 +151,12 @@ library checks it, and writes the values of its inputs into it. The service keep
 has the Turtle and sends it back to run it. If the library refuses a query, `problem` says why. One
 without inputs then still runs, as it is written. One with inputs does not (`BAD_INPUT`). To change
 a saved query, send its `turtle` to `/write` too: what else that holds, such as `tq:returns`, is kept.
+
+An input with a `classIri` takes an instance: its IRI in `inputs`, or in `nodes` the `locator` of a node
+of the graph. The node is then found by the keys that the input's class declares, and the query also
+selects the keys of what it is about, so that its answer can be drawn around the node. A query that is
+`offeredOn` some classes is an action on their instances. In the Turtle that is `tq:template` on the
+class.
 
 ArangoDB's service reads at most 10,000 rows for a graph. For a query with a LIMIT, the rows that
 this leaves out are asked for again by one of their values.

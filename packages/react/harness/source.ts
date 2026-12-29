@@ -46,7 +46,7 @@ export interface ClassNode {
 }
 
 /** A query as it is written, or as a template with the values that it asks for. */
-export type Runnable = { query: string } | { template: string; inputs: Record<string, string> };
+export type Runnable = { query: string } | { template: string; inputs: Record<string, string>; /** Nodes, by id, for inputs that take one. */ nodes?: Record<string, string> };
 
 export interface Questions {
   /** Writes and reads the queries that are saved. */
@@ -59,6 +59,8 @@ export interface Questions {
   translate: (question: string) => Promise<TranslatedQuestion>;
   /** Everything that a query finds. `problem` says why that is nothing, and `note` what the query lacks. */
   run: (query: Runnable) => Promise<Found & { problem?: RefusalInfo; note?: string }>;
+  /** What an action finds from some nodes. It runs once for each of them, in the place of its input `takes`. */
+  act: (action: { template: string; inputs: Record<string, string>; nodes: Record<string, string>; takes: string }, ids: readonly string[]) => Promise<Found & { problem?: RefusalInfo }>;
 }
 
 export interface GraphSource {
@@ -274,6 +276,9 @@ function nothingFound(meta: GraphViewMeta | undefined, why: string | undefined):
   };
 }
 
+/** Queries of one action that run at the same time. */
+const AT_ONCE = 4;
+
 export function live(service: GraphService, listed: ListedSource, ontology: OntologyModel): GraphSource {
   const { sourceId } = listed;
   const known = new Known();
@@ -342,6 +347,36 @@ export function live(service: GraphService, listed: ListedSource, ontology: Onto
     const notes = { abstractionLevel: "instance" as const, ...(withheld > 0 ? { withheldSources: withheld } : {}), ...(stale ? { staleSources: stale } : {}) };
     // A refusal is of the instances themselves, so theirs is the one to keep.
     return { ids, missing, meta: { ...merged(notes, said), linksMissing } };
+  };
+  const run: Questions["run"] = async (query) => {
+    const located = Object.entries(("template" in query && query.nodes) || {}).map(([name, id]) => {
+      const at = locator(id);
+      if (!at) throw new Error(`"${known.nodes.get(id)?.label ?? id}" has no key to find it by.`);
+      return [name, at] as const;
+    });
+    const view = await service.query(sourceId, { ...("template" in query ? { template: query.template, inputs: query.inputs, ...(located.length > 0 ? { nodes: Object.fromEntries(located) } : {}) } : query), limit: ANSWERED, timeoutMs: PATIENCE });
+    const report: { unidentified?: SparqlProjection["report"]["unidentified"]; emptyReason?: string } = (view as Partial<SparqlProjection>).report ?? {};
+    if (view.nodes.length === 0) return { ids: [], problem: nothingFound(view.meta, report.emptyReason) };
+    known.addSelected(view, ontology);
+    const name = (iri: string) => ontology.classes.find((each) => each.iri === iri)?.label ?? iri;
+    const property = (iri: string) => ontology.properties.find((each) => each.iri === iri)?.label ?? iri;
+    const lacking = (report.unidentified ?? []).flatMap(({ class: iri, keys }) => (iri !== null && keys.length > 0 ? [`${list.format(keys.map(property))} of ${name(iri)}`] : []));
+    return {
+      ids: view.nodes.map((node) => node.id),
+      meta: view.meta ?? { abstractionLevel: "instance" },
+      ...(lacking.length > 0 ? { note: `To expand these nodes, also select ${list.format(lacking)}.` } : {}),
+    };
+  };
+  const act: Questions["act"] = async ({ takes, nodes, ...query }, ids) => {
+    const answers: Awaited<ReturnType<Questions["run"]>>[] = [];
+    for (let i = 0; i < ids.length; i += AT_ONCE) {
+      answers.push(...await Promise.all(ids.slice(i, i + AT_ONCE).map((id) => run({ ...query, nodes: { ...nodes, [takes]: id } }))));
+    }
+    const said = answers.flatMap(({ meta }) => meta ?? []);
+    const problems = answers.flatMap(({ problem }) => problem ?? []);
+    // That one of several nodes has nothing is no problem.
+    const problem = problems.find(({ code }) => code !== "NO_RESULTS") ?? (problems.length === answers.length ? problems[0] : undefined);
+    return { ids: [...new Set(answers.flatMap((each) => each.ids))], ...(said.length > 0 ? { meta: said.reduce(merged) } : {}), ...(problem ? { problem } : {}) };
   };
   return {
     ontology,
@@ -421,20 +456,8 @@ export function live(service: GraphService, listed: ListedSource, ontology: Onto
         return iri === undefined ? "" : example(ontology, iri);
       },
       translate: (question) => service.translate(sourceId, question, { timeoutMs: PATIENCE }),
-      run: async (query) => {
-        const view = await service.query(sourceId, { ...query, limit: ANSWERED, timeoutMs: PATIENCE });
-        const report: { unidentified?: SparqlProjection["report"]["unidentified"]; emptyReason?: string } = (view as Partial<SparqlProjection>).report ?? {};
-        if (view.nodes.length === 0) return { ids: [], problem: nothingFound(view.meta, report.emptyReason) };
-        known.addSelected(view, ontology);
-        const name = (iri: string) => ontology.classes.find((each) => each.iri === iri)?.label ?? iri;
-        const property = (iri: string) => ontology.properties.find((each) => each.iri === iri)?.label ?? iri;
-        const lacking = (report.unidentified ?? []).flatMap(({ class: iri, keys }) => (iri !== null && keys.length > 0 ? [`${list.format(keys.map(property))} of ${name(iri)}`] : []));
-        return {
-          ids: view.nodes.map((node) => node.id),
-          meta: view.meta ?? { abstractionLevel: "instance" },
-          ...(lacking.length > 0 ? { note: `To expand these nodes, also select ${list.format(lacking)}.` } : {}),
-        };
-      },
+      run,
+      act,
     } } : {}),
   };
 }

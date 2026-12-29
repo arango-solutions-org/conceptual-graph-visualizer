@@ -1570,8 +1570,8 @@ def offered(action, **more):
 def along(iri, label, reason=None):
     return {"kind": "expand", "id": f"expand:{iri}", "label": f"Expand {label}", "propertyIri": iri, "disabled": reason is not None,
             **({} if reason is None else {"disabledReason": reason})}
-def menu(name, context, want):
-    cases.append({"name": f"menu: {name}", "op": "contextMenu", "input": {"ontology": MENU_ONTOLOGY, "actions": ACTIONS, "context": context},
+def menu(name, context, want, actions=ACTIONS):
+    cases.append({"name": f"menu: {name}", "op": "contextMenu", "input": {"ontology": MENU_ONTOLOGY, "actions": actions, "context": context},
                   "expect": {"/ok": want}})
 def chosen(*classes):
     return {"target": "node", "nodes": [{"classes": list(c)} if isinstance(c, tuple) else {"class": c} for c in classes]}
@@ -1591,6 +1591,27 @@ menu("a node without a class has the actions for any", chosen(()), [offered("com
 menu("a node of a class that is not in the ontology", chosen("Unlisted"), [offered("compare")])
 menu("one node without a class among several", chosen("Account", ""), [offered("compare")])
 menu("no node", chosen(), [])
+def takes(action, *parameters, types=("Account",)):
+    return act(action, "node", list(types), parameters=[{"name": n, "classIri": c, "required": r} if c else {"name": n, "type": "string", "required": r} for n, c, r in parameters])
+TAKING = [
+    takes("one", ("since", None, True), ("account", "Account", True)),
+    takes("first that must be filled", ("other", "Account", False), ("vendor", "VendorAccount", True), ("customer", "CustomerAccount", True), ("account", "Account", True)),
+    takes("only optional", ("other", "Account", False), ("another", "Account", False)),
+    takes("another class", ("vendor", "VendorAccount", True)),
+    takes("no instance", ("since", None, True)),
+]
+def taken(action, name, **more):
+    return offered(action, nodeInput=name, **more)
+NOT_TAKEN = {"disabled": True, "disabledReason": "Its query has no input that takes this selection."}
+menu("an action takes the node into an input for its class", chosen("TierOneCustomer"),
+     [ZONE, GROUPED, OWNED, TRANSFERS, taken("one", "account"), taken("first that must be filled", "customer"), taken("only optional", "other"),
+      offered("another class", **NOT_TAKEN), offered("no instance")], TAKING)
+menu("several nodes go into an input that takes all of them", chosen("TierOneCustomer", "VendorAccount"),
+     [ZONE, TRANSFERS, taken("one", "account"), taken("first that must be filled", "account"), taken("only optional", "other"),
+      offered("another class", **NOT_TAKEN), offered("no instance")], TAKING)
+menu("an action that takes a node runs for ten and no more", chosen(*["Account"] * 11),
+     [ZONE, TRANSFERS, taken("one", "account", disabled=True, disabledReason="It runs for at most 10 nodes at once."), offered("no instance")], [TAKING[0], TAKING[4]])
+menu("and for ten", chosen(*["Account"] * 10), [ZONE, TRANSFERS, taken("one", "account")], TAKING[:1])
 
 # Themes and layers. The ontology of the base cases with one class of two parents.
 LAYERED = copy.deepcopy(ONTOLOGY)

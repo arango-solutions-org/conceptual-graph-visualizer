@@ -26,8 +26,11 @@ from cgv_backend.protocol import (
     GraphView,
     LoadRequest,
     OntologyRef,
+    SavedTemplate,
     SourceRef,
+    TemplateInput,
 )
+from cgv_backend.templates import fill_template, write_template
 
 URL = os.environ.get("CGV_TEST_ARANGO_URL", "")
 PASSWORD = os.environ.get("CGV_TEST_ARANGO_PASSWORD", "")
@@ -332,6 +335,45 @@ def test_a_query_finds_the_nodes_that_loading_finds(backends: Backends) -> None:
     view = same(backends, lambda backend: backend.execute_query(REF, "sparql", query, {}))
     assert {n.id for n in view.nodes} <= {n.id for n in same(backends, load()).nodes}
     assert links(view) == [("A-0", "hasCustomer", "DE, 7"), ("A-2", "hasCustomer", "FR, 7")]
+
+
+@pytest.mark.parametrize(
+    ("label", "input_class", "where", "found"),
+    [
+        # A key of two parts.
+        ("DE, 7", "Customer", "?a a :Account ; :hasCustomer $it .", {"A-0", "A-1"}),
+        ("A-1", "Account", "?a a :Account ; :transfersTo $it .", {"A-0"}),
+        # An input for the subclass that the node is of.
+        ("A-1", "SavingsAccount", "?a a :Account ; :transfersTo $it .", {"A-0"}),
+    ],
+)
+def test_an_action_finds_what_is_linked_to_its_node(
+    backends: Backends, label: str, input_class: str, where: str, found: set[str]
+) -> None:
+    saved = SavedTemplate(
+        iri="urn:cgv:query:1",
+        label="Linked",
+        sparql=f"PREFIX : <{NS}>\nSELECT ?a WHERE {{ $it a :{input_class} . {where} }}",
+        inputs=[TemplateInput(name="it", classIri=NS + input_class)],
+    )
+    reading = write_template(saved)
+    assert reading.template is not None and reading.template.turtle and reading.problem is None
+    turtle = reading.template.turtle
+    node = next(n for n in same(backends, load()).nodes if n.label == label)
+    assert node.locator is not None
+    nodes = {"it": node.locator}
+
+    def run(backend: ArangoSparqlBackend) -> GraphView:
+        text = fill_template(turtle, {}, nodes, backend.get_ontology(REF))
+        return backend.execute_query(REF, "sparql", text, {})
+
+    view = same(backends, run)
+    whole = same(backends, load())
+    # The node itself, and an edge between it and all that was found, as loading has them.
+    assert {n.id for n in view.nodes} <= {n.id for n in whole.nodes}
+    ends = {link[0] if link[2] == label else link[2] for link in links(view)}
+    assert ends == found and all(label in link for link in links(view))
+    assert {n.label for n in view.nodes} == {label, *found}
 
 
 @pytest.mark.parametrize("cite_aql", [False, True])

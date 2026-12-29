@@ -1304,6 +1304,22 @@
     "name": "menu: no node"
   },
   {
+    "answer": "{\"ok\":[{\"kind\":\"expand\",\"id\":\"expand:Zone\",\"label\":\"Expand Zone\",\"disabled\":false,\"propertyIri\":\"Zone\"},{\"kind\":\"expand\",\"id\":\"expand:groupedWith\",\"label\":\"Expand Grouped With\",\"disabled\":true,\"disabledReason\":\"Traversal of relationships that are not stored as edges is not supported yet.\",\"propertyIri\":\"groupedWith\"},{\"kind\":\"expand\",\"id\":\"expand:ownedBy\",\"label\":\"Expand Owned By\",\"disabled\":true,\"disabledReason\":\"It is a foreign key.\",\"propertyIri\":\"ownedBy\"},{\"kind\":\"expand\",\"id\":\"expand:transfersTo\",\"label\":\"Expand Transfers To\",\"disabled\":false,\"propertyIri\":\"transfersTo\"},{\"kind\":\"action\",\"id\":\"one\",\"label\":\"one\",\"nodeInput\":\"account\"},{\"kind\":\"action\",\"id\":\"first that must be filled\",\"label\":\"first that must be filled\",\"nodeInput\":\"customer\"},{\"kind\":\"action\",\"id\":\"only optional\",\"label\":\"only optional\",\"nodeInput\":\"other\"},{\"kind\":\"action\",\"id\":\"another class\",\"label\":\"another class\",\"disabled\":true,\"disabledReason\":\"Its query has no input that takes this selection.\"},{\"kind\":\"action\",\"id\":\"no instance\",\"label\":\"no instance\"}]}",
+    "name": "menu: an action takes the node into an input for its class"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"expand\",\"id\":\"expand:Zone\",\"label\":\"Expand Zone\",\"disabled\":false,\"propertyIri\":\"Zone\"},{\"kind\":\"expand\",\"id\":\"expand:transfersTo\",\"label\":\"Expand Transfers To\",\"disabled\":false,\"propertyIri\":\"transfersTo\"},{\"kind\":\"action\",\"id\":\"one\",\"label\":\"one\",\"nodeInput\":\"account\"},{\"kind\":\"action\",\"id\":\"first that must be filled\",\"label\":\"first that must be filled\",\"nodeInput\":\"account\"},{\"kind\":\"action\",\"id\":\"only optional\",\"label\":\"only optional\",\"nodeInput\":\"other\"},{\"kind\":\"action\",\"id\":\"another class\",\"label\":\"another class\",\"disabled\":true,\"disabledReason\":\"Its query has no input that takes this selection.\"},{\"kind\":\"action\",\"id\":\"no instance\",\"label\":\"no instance\"}]}",
+    "name": "menu: several nodes go into an input that takes all of them"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"expand\",\"id\":\"expand:Zone\",\"label\":\"Expand Zone\",\"disabled\":false,\"propertyIri\":\"Zone\"},{\"kind\":\"expand\",\"id\":\"expand:transfersTo\",\"label\":\"Expand Transfers To\",\"disabled\":false,\"propertyIri\":\"transfersTo\"},{\"kind\":\"action\",\"id\":\"one\",\"label\":\"one\",\"disabled\":true,\"disabledReason\":\"It runs for at most 10 nodes at once.\",\"nodeInput\":\"account\"},{\"kind\":\"action\",\"id\":\"no instance\",\"label\":\"no instance\"}]}",
+    "name": "menu: an action that takes a node runs for ten and no more"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"expand\",\"id\":\"expand:Zone\",\"label\":\"Expand Zone\",\"disabled\":false,\"propertyIri\":\"Zone\"},{\"kind\":\"expand\",\"id\":\"expand:transfersTo\",\"label\":\"Expand Transfers To\",\"disabled\":false,\"propertyIri\":\"transfersTo\"},{\"kind\":\"action\",\"id\":\"one\",\"label\":\"one\",\"nodeInput\":\"account\"}]}",
+    "name": "menu: and for ten"
+  },
+  {
     "answer": "{\"ok\":{\"styles\":{\"classes\":{\"Account\":{\"color\":\"#ff0000\"},\"CustomerAccount\":{\"size\":9}}}}}",
     "name": "layers: a later layer wins on a class above"
   },

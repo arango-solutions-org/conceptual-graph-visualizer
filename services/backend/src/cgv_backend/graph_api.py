@@ -132,7 +132,10 @@ def add_graph_api(app: FastAPI, backend_for: Callable[..., ConceptualBackend]) -
         if body.template is None:
             text = body.query or ""
         elif body.language == "sparql":
-            text = fill_template(body.template, body.inputs)
+            if any(each.source_id not in (None, source.source_id) for each in body.nodes.values()):
+                raise BackendError("BAD_LOCATOR", "One of the nodes is of another source.")
+            ontology = backend.get_ontology(source) if body.nodes else None
+            text = fill_template(body.template, body.inputs, body.nodes, ontology)
         else:
             raise BackendError("UNSUPPORTED_LANGUAGE", "A saved query is in SPARQL.")
         limits = {"limit": body.limit, "timeout_ms": body.timeout_ms}

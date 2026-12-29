@@ -12,9 +12,11 @@ from collections.abc import Iterable, Mapping
 
 from ontology_query_templates import (
     TQ,
+    Parameter,
     Plan,
     PlanNode,
     QueryTemplate,
+    ReturnColumn,
     TemplateCatalog,
     TemplateError,
     check_template,
@@ -25,14 +27,19 @@ from pydantic import ValidationError
 from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import RDF, RDFS, SH, SKOS, XSD
 
+from cgv_backend.adapters.sparql import fits, iri, large_number, literal
 from cgv_backend.errors import BackendError
+from cgv_backend.projector import widen_fabric_query
 from cgv_backend.protocol import (
     MAX_TEMPLATE_LENGTH,
+    EntityLocator,
     InputValue,
+    OntologyModel,
     SavedTemplate,
     TemplateInput,
     TemplateReading,
 )
+from cgv_backend.summary import identity_keys
 
 BAD_TEMPLATE = "BAD_TEMPLATE"
 # Names in a template that are not whole are read against this. Without it rdflib takes the folder
@@ -136,6 +143,12 @@ def _held(turtle: str, graph: Graph, template: QueryTemplate) -> SavedTemplate:
             for each in sorted(template.parameters, key=lambda each: (place(each.name), each.name))
         ],
         examples=sorted(template.examples),
+        # The library knows one class of each template.
+        offeredOn=sorted(
+            str(each)
+            for each in graph.subjects(TQ.template, template.iri)
+            if isinstance(each, URIRef)
+        ),
         turtle=turtle,
     )
 
@@ -152,6 +165,8 @@ def _cleared(parts: SavedTemplate) -> tuple[Graph, dict[str, URIRef]]:
     # The text to write has the prefixes in it.
     for said in (RDFS.label, SH.description, SH.select, SH.prefixes, SKOS.example):
         graph.remove((iri, said, None))
+    if parts.offered_on is not None:
+        graph.remove((None, TQ.template, iri))
     for blank in list(graph.objects(iri, SH.parameter)):
         graph.remove((iri, SH.parameter, blank))
         graph.remove((blank, None, None))
@@ -180,6 +195,8 @@ def write_template(parts: SavedTemplate) -> TemplateReading:
             graph.add((blank, SH["class"], URIRef(each.class_iri)))
         if each.optional:
             graph.add((blank, SH.optional, Literal(True)))
+    for class_iri in parts.offered_on or []:
+        graph.add((URIRef(class_iri), TQ.template, iri))
     reading = _written(graph)
     columns = list(graph.objects(iri, TQ.returns))
     if reading.problem is not None and columns:
@@ -206,16 +223,77 @@ def _written(graph: Graph) -> TemplateReading:
     return _read(turtle)[0]
 
 
-def fill_template(turtle: str, inputs: Mapping[str, InputValue]) -> str:
+def _finds(
+    name: str, parameter: Parameter, locator: EntityLocator, ontology: OntologyModel
+) -> QueryTemplate:
+    """A template that finds one node by the keys that its class declares, for sources that have no
+    IRI for it. It is flat and only compares, so that a data fabric takes it too."""
+    wanted = parameter.class_iri
+    if wanted is None:
+        raise BackendError("BAD_INPUT", f"The input {name} does not take a node.")
+    keys = identity_keys(ontology, str(wanted)).keys
+    if not keys or any(locator.keys.get(key) is None for key in keys):
+        raise BackendError("BAD_INPUT", f"The node for {name} has no key to find it by.")
+    ranges = {p.iri: p.range for p in ontology.properties if p.kind == "datatype"}
+    lines = [f"?node a {iri(str(wanted))} ."]
+    for i, key in enumerate(keys):
+        value = locator.keys[key]
+        datatype = next(iter(ranges.get(key, [])), None)
+        lines.append(f"?node {iri(key)} ?part{i} .")
+        if (number := large_number(value, datatype)) is not None:
+            lines.append(f"FILTER(?part{i} = {literal(number)})")
+        elif fits(value, datatype):
+            lines.append(f"FILTER(?part{i} = {literal(value, datatype)})")
+        else:
+            text = value if isinstance(value, str) else literal(value)
+            lines.append(f"FILTER(STR(?part{i}) = {literal(text)})")
+    return QueryTemplate(
+        iri=URIRef(f"urn:cgv:node-for:{name}"),
+        local_name=f"urn:cgv:node-for:{name}",
+        select=f"SELECT ?node WHERE {{ {' '.join(lines)} }}",
+        returns=(ReturnColumn(var="node", class_iri=wanted),),
+    )
+
+
+def fill_template(
+    turtle: str,
+    inputs: Mapping[str, InputValue],
+    nodes: Mapping[str, EntityLocator] | None = None,
+    ontology: OntologyModel | None = None,
+) -> str:
     """The query to run. One without inputs runs as it is, also if the library refuses it: whether
-    it can be answered is then for the source to say."""
+    it can be answered is then for the source to say. With `nodes` it also selects the keys of what
+    it is about, so that its answer can be drawn around them."""
     _, template = _load(turtle)
+    if nodes and ontology:
+        return _fill_with_nodes(template, inputs, nodes, ontology)
     if not template.parameters and not inputs:
         return template.sparql
+    return _compiled(template, inputs, {})
+
+
+def _fill_with_nodes(
+    template: QueryTemplate,
+    inputs: Mapping[str, InputValue],
+    nodes: Mapping[str, EntityLocator],
+    ontology: OntologyModel,
+) -> str:
+    known = {each.name: each for each in template.parameters}
+    if unknown := sorted(nodes.keys() - known.keys()):
+        raise BackendError("BAD_INPUT", f"The query has no input {unknown[0]}.")
+    finds = {name: _finds(name, known[name], nodes[name], ontology) for name in sorted(nodes)}
+    return widen_fabric_query(ontology, _compiled(template, inputs, finds)).sparql
+
+
+def _compiled(
+    template: QueryTemplate, inputs: Mapping[str, InputValue], finds: Mapping[str, QueryTemplate]
+) -> str:
     if refusal := _refusal(template):
         raise BackendError("BAD_INPUT", refusal)
+    found = {name: PlanNode(use=str(each.iri), output="node") for name, each in finds.items()}
     try:
-        plan = Plan(PlanNode(use=str(template.iri), inputs=dict(inputs)))
-        return str(compile_plan(plan, TemplateCatalog((template,))).sparql)
+        plan = Plan(PlanNode(use=str(template.iri), inputs={**inputs, **found}))
+        catalog = TemplateCatalog((template, *finds.values()))
+        return str(compile_plan(plan, catalog, inline_flat=True).sparql)
     except TemplateError as error:
         raise BackendError("BAD_INPUT", _said(error, template)) from error

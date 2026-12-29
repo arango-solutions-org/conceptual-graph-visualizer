@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { browserQueries, inputNames } from "../src/node.js";
+import { browserQueries, buildContextMenu, inputNames, queryAction } from "../src/node.js";
 
 function storage(entries: Record<string, string> = {}) {
   const held = new Map(Object.entries(entries));
@@ -9,6 +9,18 @@ function storage(entries: Record<string, string> = {}) {
 }
 
 describe("saved queries", () => {
+  it("are actions on the classes that they are offered on", () => {
+    const query = { iri: "urn:1", label: "Owners", sparql: "SELECT ?o", turtle: "T", examples: [], inputs: [{ name: "since", datatype: "date", optional: true }, { name: "account", classIri: "Account" }] };
+    assert.equal(queryAction(query), null);
+    assert.equal(queryAction({ ...query, offeredOn: [] }), null);
+    const action = queryAction({ ...query, offeredOn: ["Account"] })!;
+    assert.deepEqual(action.parameters, [{ name: "since", type: "date", required: false }, { name: "account", type: "Account", classIri: "Account", required: true }]);
+    const ontology = { ref: { system: "external" as const, ontology_id: "bank", version: "1" }, classes: [{ iri: "Account", label: "Account" }, { iri: "Bank", label: "Bank" }], subClassEdges: [], properties: [] };
+    const offered = (of: string) => buildContextMenu(ontology, [action], { target: "node", nodes: [{ id: "1", label: "1", class: of }] });
+    assert.deepEqual(offered("Account"), [{ kind: "action", id: "urn:1", label: "Owners", nodeInput: "account" }]);
+    assert.deepEqual(offered("Bank"), []);
+  });
+
   it("are kept by ontology, and one takes the place of the one with its IRI", async () => {
     const store = browserQueries(storage());
     await store.put("bank", { iri: "urn:1", turtle: "a" });

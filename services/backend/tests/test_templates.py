@@ -11,6 +11,7 @@ from rdflib import Graph
 from test_graph_api import REF, MadeUp, client
 
 from cgv_backend import templates
+from cgv_backend.protocol import OntologyModel, SourceRef
 
 XSD = "http://www.w3.org/2001/XMLSchema#"
 RISKY = """PREFIX c: <https://example.org/bank#>
@@ -181,6 +182,113 @@ c:byName a tq:QueryTemplate ; sh:description "By name." ; sh:prefixes <https://e
     other = write(**named["template"] | {"sparql": sparql}).json()
     assert "problem" not in other and "tq:returns" not in other["template"]["turtle"]
     assert write(**PLAIN | {"turtle": turtle}).json()["code"] == "BAD_TEMPLATE"
+
+
+BANK = "https://example.org/bank#"
+ACTION = {
+    "iri": "urn:cgv:query:3",
+    "label": "Banks of an account",
+    "sparql": f"""PREFIX c: <{BANK}>
+SELECT ?bank WHERE {{ $account a c:Account ; c:heldAt ?bank . ?bank c:since ?year FILTER(?year > $since) }}""",
+    "inputs": [
+        {"name": "account", "classIri": BANK + "Account"},
+        {"name": "since", "datatype": XSD + "integer"},
+    ],
+    "offeredOn": [BANK + "Account"],
+}
+
+
+def test_a_query_is_offered_on_classes() -> None:
+    template = write(**ACTION).json()["template"]
+    assert template["offeredOn"] == [BANK + "Account"]
+    [loaded] = load_templates(Graph().parse(data=template["turtle"])).templates
+    assert str(loaded.for_class) == BANK + "Account"
+    more = write(**template | {"offeredOn": [BANK + "Bank", BANK + "Account"]}).json()["template"]
+    assert more["offeredOn"] == [BANK + "Account", BANK + "Bank"]
+    # A change that does not speak of it leaves it.
+    silent = {name: value for name, value in more.items() if name != "offeredOn"}
+    assert write(**silent).json()["template"]["offeredOn"] == more["offeredOn"]
+    none = write(**more | {"offeredOn": []}).json()["template"]
+    assert none["offeredOn"] == [] and "tq:template" not in none["turtle"]
+
+
+class Banked(MadeUp):
+    """With an ontology that says what an account and a bank are known by."""
+
+    def get_ontology(self, source: SourceRef) -> OntologyModel:
+        ids = [("Account", "accountId", "string"), ("Account", "branch", "integer")]
+        ids += [("Bank", "partyId", "string"), ("Bank", "since", "integer")]
+        properties = [
+            {"iri": BANK + name, "label": name, "kind": "datatype", "domain": [BANK + of]}
+            | {"range": [XSD + kind]}
+            for of, name, kind in ids
+        ]
+        held = {"iri": BANK + "heldAt", "label": "Held at", "kind": "object"}
+        properties.append(held | {"domain": [BANK + "Account"], "range": [BANK + "Bank"]})
+        keys = {"Account": ["accountId", "branch"], "Bank": ["partyId"], "Note": []}
+        classes = [
+            {"iri": BANK + name, "label": name, "keyFields": [BANK + key for key in fields]}
+            for name, fields in keys.items()
+        ]
+        made = {"ref": source.ontology_ref, "classes": classes, "properties": properties}
+        return OntologyModel.model_validate(made)
+
+
+def act(keys: dict[str, Any], inputs: dict[str, Any] | None = None, **more: Any) -> tuple[Any, str]:
+    backend = Banked([REF])
+    turtle = write(**ACTION).json()["template"]["turtle"]
+    locator = {"classIri": BANK + "Account", "keys": {BANK + k: v for k, v in keys.items()}} | more
+    body = {"template": turtle, "inputs": inputs or {"since": 1990}, "nodes": {"account": locator}}
+    answer = client(backend).post("/api/v1/sources/bank/query", json=body)
+    return answer, backend.asked[0][2] if backend.asked else ""
+
+
+def test_a_node_goes_into_an_input_by_its_keys() -> None:
+    answer, text = act({"accountId": 'A"1', "branch": 7}, sourceId="bank")
+    assert answer.status_code == 200, answer.json()
+    # One group, since a data fabric takes no query within a query.
+    assert text.count("SELECT") == 1 and "$" not in text
+    assert f"<{BANK}accountId>" in text and '= "A\\"1")' in text and "= 7)" in text
+    # The keys of the node and of what is found are selected, so that both can be drawn.
+    head = text[text.index("SELECT") : text.index("WHERE")]
+    assert "?bank_partyId" in head and head.count("?") == 4
+
+
+def test_a_key_that_is_not_of_its_kind_is_compared_as_text() -> None:
+    assert "STR(" in act({"accountId": 12, "branch": 7})[1]
+    large = act({"accountId": "a", "branch": "90071992547409931"})[1]
+    assert "= 90071992547409931)" in large
+
+
+@pytest.mark.parametrize(
+    ("keys", "more", "message"),
+    [
+        ({"accountId": "a"}, {}, "The node for account has no key to find it by."),
+        ({"accountId": "a", "branch": None}, {}, "The node for account has no key to find it by."),
+        ({"accountId": "a", "branch": 1}, {"sourceId": "other"}, "of another source"),
+        ({"accountId": "a", "branch": 1}, {"inputs": {"since": "long ago"}}, "since wants"),
+    ],
+)
+def test_a_node_that_cannot_be_found(keys: Any, more: Any, message: str) -> None:
+    answer, text = act(keys, **more)
+    assert answer.status_code == 400 and message in answer.json()["message"] and text == ""
+
+
+def test_a_node_only_goes_into_an_input_for_a_class() -> None:
+    turtle = write(**ACTION).json()["template"]["turtle"]
+    locator = {"classIri": BANK + "Account", "keys": {BANK + "accountId": "a", BANK + "branch": 1}}
+
+    def said(**body: Any) -> tuple[int, str]:
+        answer = client(Banked([REF])).post("/api/v1/sources/bank/query", json=body)
+        return answer.status_code, str(answer.json())
+
+    status, message = said(template=turtle, nodes={"since": locator, "account": locator})
+    assert status == 400 and "The input since does not take a node." in message
+    status, message = said(template=turtle, nodes={"bank": locator}, inputs={"since": 1})
+    assert status == 400 and "The query has no input bank." in message
+    both = {"account": "urn:a", "since": 1}
+    assert said(template=turtle, nodes={"account": locator}, inputs=both)[0] == 422
+    assert said(query="SELECT ?a", nodes={"account": locator})[0] == 422
 
 
 def test_a_query_that_takes_too_long_to_check_is_refused() -> None:

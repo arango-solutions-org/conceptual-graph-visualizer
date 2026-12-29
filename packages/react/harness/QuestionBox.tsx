@@ -2,9 +2,9 @@
 // becomes SPARQL that can be read and changed. A query can be saved with a name, and one that has
 // inputs asks for their values. The answer takes the place of the graph.
 
-import { freshId, inputNames, type QueryInput, type QueryParts, type RefusalInfo, type ThemeMode } from "@cgv/core";
-import { Pencil, Play, Save, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
-import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { freshId, getNodeClasses, inputNames, isSubclassOf, type GraphNode, type OntologyModel, type QueryInput, type QueryParts, type RefusalInfo, type ThemeMode } from "@cgv/core";
+import { Crosshair, Pencil, Play, Save, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { GraphStatusBanner, type QueryEntry, type SavedQueries } from "../src/index.js";
 import { IconButton, Select } from "./controls.js";
@@ -32,9 +32,17 @@ interface Text {
   /** What the reader said of the inputs, by name. */
   kinds: Record<string, Omit<QueryInput, "name">>;
   values: Record<string, string>;
+  /** The nodes in inputs that take one. */
+  nodes: Record<string, Picked>;
 }
 
-const EMPTY: Text = { words: "", sparql: "", answers: "", question: "", saved: null, kinds: {}, values: {} };
+const EMPTY: Text = { words: "", sparql: "", answers: "", question: "", saved: null, kinds: {}, values: {}, nodes: {} };
+
+/** A node of the graph that an input takes. */
+export interface Picked {
+  id: string;
+  label: string;
+}
 
 const XSD = "http://www.w3.org/2001/XMLSchema#";
 const KINDS = [["string", "Text"], ["decimal", "Number"], ["integer", "Whole number"], ["date", "Date"], ["dateTime", "Date and time"], ["boolean", "Yes or no"]] as const;
@@ -53,6 +61,22 @@ const same = (a: QueryInput[], b: QueryInput[]) => {
 
 /** A browser leaves the seconds out of a time if there are none, and the type wants them. */
 const wholeValue = (value: string, datatype?: string) => (datatype === `${XSD}dateTime` && /T\d\d:\d\d$/.test(value) ? `${value}:00` : value);
+
+/** The values that a reader gave, as the service takes them. */
+export const valuesOf = (inputs: QueryInput[], values: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(inputs.flatMap(({ name, datatype }) => (values[name] ? [[name, wholeValue(values[name], datatype)]] : [])));
+
+/** The class whose instances a query can be offered on: that of the first input that must have one, or else of the first. */
+const menuClass = (inputs: QueryInput[]): string | undefined => {
+  const taking = inputs.filter(({ classIri }) => classIri);
+  return (taking.find(({ optional }) => !optional) ?? taking[0])?.classIri;
+};
+
+/** What a changed query is offered on. If it takes another class than before, that is the one. */
+const offeredNow = ({ offeredOn = [], inputs: before }: QueryEntry, inputs: QueryInput[]): string[] => {
+  const now = menuClass(inputs);
+  return offeredOn.length === 0 || !now ? [] : now === menuClass(before) ? offeredOn : [now];
+};
 
 export interface Asking extends Text {
   write: (text: Partial<Text>) => void;
@@ -113,9 +137,10 @@ export function useAsking<T extends Remark>(questions: Questions | undefined, th
   /** A query with inputs goes as a template, which the service fills. */
   const filled = async (): Promise<{ query: Runnable }> => {
     if (inputs.length === 0) return { query: { query: text.sparql } };
+    const taken = Object.fromEntries(inputs.flatMap(({ name, classIri }) => (classIri && text.nodes[name] ? [[name, text.nodes[name].id]] : [])));
     const { template, problem } = await questions!.service.writeQuery({ iri: "urn:cgv:query:asked", label: "Asked", ...partsOf(text) });
     if (!template || problem !== undefined) throw new Error(problem ?? "The query cannot be read.");
-    return { query: { template: template.turtle, inputs: Object.fromEntries(inputs.flatMap(({ name, datatype }) => (text.values[name] ? [[name, wholeValue(text.values[name], datatype)]] : []))) } };
+    return { query: { template: template.turtle, inputs: valuesOf(inputs.filter(({ name }) => !taken[name]), text.values), nodes: taken } };
   };
   const { saved } = text;
   const modified = saved !== null && (saved.sparql !== text.sparql || (saved.examples[0] ?? "") !== text.question || !same(saved.inputs, inputs));
@@ -133,7 +158,7 @@ export function useAsking<T extends Remark>(questions: Questions | undefined, th
       setBusy(null);
       setSaid({});
       setText(query
-        ? { words: question, sparql: query.sparql, answers: question || null, question, saved: query, kinds: Object.fromEntries(query.inputs.map(({ name, ...kind }) => [name, kind])), values: {} }
+        ? { words: question, sparql: query.sparql, answers: question || null, question, saved: query, kinds: Object.fromEntries(query.inputs.map(({ name, ...kind }) => [name, kind])), values: {}, nodes: {} }
         : EMPTY);
     },
     settle: (iri, now) => setText((was) => ((there.some((each) => each.iri === was.saved?.iri) ? was.saved!.iri : null) === iri ? { ...was, saved: now } : was)),
@@ -152,28 +177,66 @@ export function useAsking<T extends Remark>(questions: Questions | undefined, th
   };
 }
 
-/** The value of an input, and what kind of value it is. */
-function InputRow({ input, asking }: { input: QueryInput; asking: Asking }) {
-  const { name, datatype, classIri, optional = false } = input;
-  const { values, kinds, write, busy } = asking;
+/** What the values of inputs are, and how they are given. `selected` is the node that is selected in the graph. */
+interface Giving {
+  ontology: OntologyModel;
+  selected: GraphNode | null;
+  values: Record<string, string>;
+  nodes: Record<string, Picked>;
+  disabled: boolean;
+  give: (given: { values: Record<string, string>; nodes: Record<string, Picked> }) => void;
+}
+
+/** The name and the value of an input. */
+export function ValueField({ input: { name, datatype, classIri, optional = false }, giving: { ontology, selected, values, nodes, disabled, give } }: { input: QueryInput; giving: Giving }) {
   const kind = datatype?.startsWith(XSD) ? datatype.slice(XSD.length) : null;
-  const other = classIri ?? datatype ?? "";
-  const known = KINDS.some(([each]) => each === kind);
   const id = `input-${name}`;
-  const say = (part: Partial<QueryInput>) => write({ kinds: { ...kinds, [name]: { ...(classIri ? { classIri } : { datatype: datatype! }), optional, ...part } } });
-  const given = { id, required: !optional, value: values[name] ?? "", disabled: busy !== null, onChange: (event: { target: { value: string } }) => write({ values: { ...values, [name]: event.target.value } }) };
+  const given = { id, required: !optional, value: values[name] ?? "", disabled, onChange: (event: { target: { value: string } }) => give({ nodes, values: { ...values, [name]: event.target.value } }) };
+  const fits = classIri !== undefined && selected !== null && getNodeClasses(selected).some((each) => isSubclassOf(ontology, each, classIri));
+  const node = classIri ? nodes[name] : undefined;
   return (
-    <div className="input" role="group" aria-label={`Input ${name}`}>
+    <>
       <label htmlFor={id}>{name}</label>
-      {kind === "boolean" ? (
+      {node ? (
+        <span className="picked">
+          <output id={id} className="field">{node.label}</output>
+          <IconButton small label={`Clear ${name}`} disabled={disabled} onClick={() => { const { [name]: _, ...rest } = nodes; give({ values, nodes: rest }); }}><X /></IconButton>
+        </span>
+      ) : classIri ? (
+        <span className="picked">
+          <input className="field" type="text" autoComplete="off" placeholder="IRI" {...given} />
+          <button type="button" className="button small" disabled={disabled || !fits} onClick={() => give({ values: { ...values, [name]: "" }, nodes: { ...nodes, [name]: { id: selected!.id, label: selected!.label } } })}><Crosshair />Use selected</button>
+        </span>
+      ) : kind === "boolean" ? (
         <select className="field" {...given}><option value="">{optional ? "Any" : "Choose"}</option><option value="true">Yes</option><option value="false">No</option></select>
       ) : (
         <input className="field" autoComplete="off" step={kind === "dateTime" ? 1 : undefined}
           type={kind === "date" ? "date" : kind === "dateTime" ? "datetime-local" : "text"} inputMode={kind === "decimal" ? "decimal" : kind === "integer" ? "numeric" : undefined}
-          placeholder={classIri ? "IRI" : optional ? "Any" : undefined} {...given} />
+          placeholder={optional ? "Any" : undefined} {...given} />
       )}
-      <Select label={`Type of ${name}`} hideLabel value={known ? kind! : ""} options={[...KINDS, ...(known ? [] : [["", other.split(/[#/]/).at(-1) || other] as const])]}
-        onChange={(next) => { write({ values: { ...values, [name]: "" }, kinds: { ...kinds, [name]: { datatype: XSD + next, optional } } }); }} />
+    </>
+  );
+}
+
+const nameOfClass = (ontology: OntologyModel, iri: string) => ontology.classes.find((each) => each.iri === iri)?.label ?? (iri.split(/[#/]/).at(-1) || iri);
+
+/** The value of an input, and what kind of value it is. */
+function InputRow({ input, asking, ontology, selected }: { input: QueryInput; asking: Asking; ontology: OntologyModel; selected: GraphNode | null }) {
+  const { name, datatype, classIri, optional = false } = input;
+  const { values, nodes, kinds, write, busy } = asking;
+  const kind = datatype?.startsWith(XSD) ? datatype.slice(XSD.length) : null;
+  const classes = ontology.classes.map(({ iri }) => [iri, nameOfClass(ontology, iri)] as const).sort(([, a], [, b]) => a.localeCompare(b));
+  const value = classIri ?? (KINDS.some(([each]) => each === kind) ? kind! : datatype!);
+  const listed = KINDS.some(([each]) => each === value) || classes.some(([iri]) => iri === value);
+  const say = (part: Partial<QueryInput>) => write({ kinds: { ...kinds, [name]: { ...(classIri ? { classIri } : { datatype: datatype! }), optional, ...part } } });
+  return (
+    <div className="input" role="group" aria-label={`Input ${name}`}>
+      <ValueField input={input} giving={{ ontology, selected, values, nodes, disabled: busy !== null, give: write }} />
+      <Select label={`Type of ${name}`} hideLabel value={value} options={[...KINDS, ...(listed ? [] : [[value, nameOfClass(ontology, value)] as const]), { group: "Node", options: classes }]}
+        onChange={(next) => {
+          const { [name]: _, ...rest } = nodes;
+          write({ values: { ...values, [name]: "" }, nodes: rest, kinds: { ...kinds, [name]: { ...(KINDS.some(([each]) => each === next) ? { datatype: XSD + next } : next === datatype ? { datatype } : { classIri: next }), optional } } });
+        }} />
       <label className="check"><input type="checkbox" checked={optional} onChange={(event) => say({ optional: event.target.checked })} />Optional</label>
     </div>
   );
@@ -186,9 +249,9 @@ const OWN = "My queries";
 const intoView = (opened: HTMLElement | null) => opened?.scrollIntoView({ block: "nearest" });
 
 /** What is being done with a saved query and wants an answer first. */
-type Open = { task: "save" | "rename"; label: string; description: string; /** Where a new one goes. */ inTheme: boolean } | { task: "delete" } | { task: "leave"; /** The query to open, or the question to ask. */ then: QueryEntry | null | "ask" };
+type Open = { task: "save" | "rename"; label: string; description: string; /** Where a new one goes. */ inTheme: boolean; /** In the menu of the nodes that it takes. */ offered: boolean } | { task: "delete" } | { task: "leave"; /** The query to open, or the question to ask. */ then: QueryEntry | null | "ask" };
 
-function SavedQueryRow({ asking, queries, themeName, open, setOpen }: { asking: Asking; queries: SavedQueries; themeName: string; open: Open | null; setOpen: (open: Open | null) => void }) {
+function SavedQueryRow({ asking, queries, ontology, themeName, open, setOpen }: { ontology: OntologyModel; asking: Asking; queries: SavedQueries; themeName: string; open: Open | null; setOpen: (open: Open | null) => void }) {
   const { saved, modified, unsaved } = asking;
   const waiting = asking.busy !== null || queries.saving;
   const cancelled = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(null); };
@@ -207,11 +270,12 @@ function SavedQueryRow({ asking, queries, themeName, open, setOpen }: { asking: 
               setOpen(unsaved ? { task: "leave", then: next } : null);
               if (!unsaved) asking.open(next);
             }} />
-          {saved && !saved.fixed && <IconButton small label="Rename query" disabled={waiting} onClick={() => setOpen({ task: "rename", label: saved.label, description: saved.description ?? "", inTheme: saved.inTheme })}><Pencil /></IconButton>}
+          {saved && !saved.fixed && <IconButton small label="Rename query" disabled={waiting} onClick={() => setOpen({ task: "rename", label: saved.label, description: saved.description ?? "", inTheme: saved.inTheme, offered: (saved.offeredOn ?? []).length > 0 })}><Pencil /></IconButton>}
           {saved && !saved.fixed && <IconButton small label="Delete query" disabled={waiting} onClick={() => setOpen({ task: "delete" })}><Trash2 /></IconButton>}
         </div>
       )}
       {saved?.description && <p className="note">{saved.description}</p>}
+      {saved && (saved.offeredOn ?? []).length > 0 && <p className="note">In the menu of {list.format(saved.offeredOn!.map((iri) => nameOfClass(ontology, iri)))} nodes.</p>}
       {saved?.plain && <p className="note">Plain query. {saved.plain}</p>}
       {open?.task === "leave" && (
         <div role="alertdialog" aria-label="Changes not saved" onKeyDown={cancelled}>
@@ -250,13 +314,14 @@ function SavedQueryRow({ asking, queries, themeName, open, setOpen }: { asking: 
   );
 }
 
-export function QuestionBox({ asking, queries, themeName, inWords, onClose, theme }: { asking: Asking; queries: SavedQueries; themeName: string; inWords: boolean; onClose: () => void; theme: ThemeMode }) {
+export function QuestionBox({ asking, queries, ontology, selected, themeName, inWords, onClose, theme }: { ontology: OntologyModel; selected: GraphNode | null; asking: Asking; queries: SavedQueries; themeName: string; inWords: boolean; onClose: () => void; theme: ThemeMode }) {
   const { words, sparql, write, busy, said, run, ask, saved, modified, inputs, question } = asking;
   const [asked, setOpen] = useState<Open | null>(null);
   // What was asked of a saved query that is no longer in the box.
   const open = asked && (asked.task === "rename" || asked.task === "delete") && (!saved || saved.fixed) ? null : asked;
   const waiting = busy !== null || queries.saving;
   const naming = open?.task === "save" || open?.task === "rename" ? open : null;
+  const offerable = naming && menuClass(naming.task === "rename" && saved ? saved.inputs : inputs);
   const submit = (how: () => void) => (event: FormEvent) => {
     event.preventDefault();
     how();
@@ -275,7 +340,10 @@ export function QuestionBox({ asking, queries, themeName, inWords, onClose, them
   });
   const name = () => {
     if (!naming) return;
-    const named = { label: naming.label.trim(), description: naming.description.trim() };
+    const inputsThen = naming.task === "rename" && saved ? saved.inputs : inputs;
+    const on = menuClass(inputsThen);
+    const before = naming.task === "rename" ? saved?.offeredOn ?? [] : [];
+    const named = { label: naming.label.trim(), description: naming.description.trim(), offeredOn: !on || !naming.offered ? [] : before.length > 0 ? before : [on] };
     // A new name does not save what else was changed.
     void (naming.task === "rename" && saved ? keep({ ...saved, ...named }) : keep({ iri: `urn:cgv:query:${freshId("query")}`, ...partsOf(asking), ...named }, naming.inTheme && queries.themeTakes))
       .then((done) => { if (done) setOpen(null); });
@@ -283,7 +351,7 @@ export function QuestionBox({ asking, queries, themeName, inWords, onClose, them
 
   return (
     <section className="question" aria-label="Ask" aria-busy={busy !== null}>
-      <SavedQueryRow asking={asking} queries={queries} themeName={themeName} open={open} setOpen={setOpen} />
+      <SavedQueryRow ontology={ontology} asking={asking} queries={queries} themeName={themeName} open={open} setOpen={setOpen} />
       {inWords && (
         <form className="in-words" onSubmit={submit(() => (modified ? setOpen({ task: "leave", then: "ask" }) : ask()))}>
           <label className="sr-only" htmlFor="words">Question</label>
@@ -294,11 +362,11 @@ export function QuestionBox({ asking, queries, themeName, inWords, onClose, them
       <form onSubmit={submit(run)}>
         <label htmlFor="sparql">SPARQL</label>
         <textarea id="sparql" className="field" rows={8} spellCheck={false} autoCapitalize="off" autoCorrect="off" maxLength={20000} value={sparql} readOnly={busy !== null} onKeyDown={onKeyDown} onChange={(event) => write({ sparql: event.target.value, answers: null })} />
-        {inputs.map((input) => <InputRow key={input.name} input={input} asking={asking} />)}
+        {inputs.map((input) => <InputRow key={input.name} input={input} asking={asking} ontology={ontology} selected={selected} />)}
         <div className="run">
           <button type="submit" className="button secondary" disabled={busy !== null || !sparql.trim()}><Play />{busy === "sparql" ? "Running" : "Run query"}</button>
-          {saved && !saved.fixed && modified && <button type="button" className="button" disabled={waiting || !sparql.trim()} onClick={() => void keep({ iri: saved.iri, label: saved.label, ...(saved.description ? { description: saved.description } : {}), turtle: saved.turtle, ...partsOf(asking) })}><Save />Save changes</button>}
-          <button type="button" className="button" disabled={waiting || !sparql.trim()} onClick={() => setOpen({ task: "save", label: saved ? `Copy of ${saved.label}` : question.slice(0, 200), description: saved?.description ?? "", inTheme: saved?.inTheme ?? true })}>{saved ? "Save as new" : <><Save />Save</>}</button>
+          {saved && !saved.fixed && modified && <button type="button" className="button" disabled={waiting || !sparql.trim()} onClick={() => void keep({ iri: saved.iri, label: saved.label, ...(saved.description ? { description: saved.description } : {}), turtle: saved.turtle, ...partsOf(asking), offeredOn: offeredNow(saved, inputs) })}><Save />Save changes</button>}
+          <button type="button" className="button" disabled={waiting || !sparql.trim()} onClick={() => setOpen({ task: "save", label: saved ? `Copy of ${saved.label}` : question.slice(0, 200), description: saved?.description ?? "", inTheme: saved?.inTheme ?? true, offered: true })}>{saved ? "Save as new" : <><Save />Save</>}</button>
           <button type="button" className="button" onClick={onClose}><X />Close</button>
           {said.missing && <p className="note missing" role="status"><TriangleAlert aria-hidden />{said.missing}</p>}
           {said.note && <p className="note" role="status">{said.note}</p>}
@@ -311,6 +379,7 @@ export function QuestionBox({ asking, queries, themeName, inWords, onClose, them
           {naming.task === "save" && queries.themeTakes && (
             <Select label="Keep in" value={naming.inTheme ? "theme" : "own"} options={[["theme", `Theme "${themeName}"`], ["own", OWN]]} onChange={(place) => setOpen({ ...naming, inTheme: place === "theme" })} />
           )}
+          {offerable && <label className="check"><input type="checkbox" checked={naming.offered} onChange={(event) => setOpen({ ...naming, offered: event.target.checked })} />Show in the menu of {nameOfClass(ontology, offerable)} nodes</label>}
           <div className="row">
             <button type="submit" className="button small secondary" disabled={waiting || !naming.label.trim()}>{naming.task === "rename" ? "Rename" : "Save query"}</button>
             <button type="button" className="button small" onClick={() => setOpen(null)}>Cancel</button>
@@ -318,6 +387,40 @@ export function QuestionBox({ asking, queries, themeName, inWords, onClose, them
         </form>
       )}
       <GraphStatusBanner refused={said.problem ?? null} theme={theme} />
+    </section>
+  );
+}
+
+/** An action that was chosen and asks for more than the nodes it runs from. */
+export function ActionForm({ query, takes, from, ontology, selected, busy, onRun, onClose }: {
+  query: QueryEntry;
+  /** The input that the nodes go into. */
+  takes: string;
+  /** What it runs from, for the reader. */
+  from: string;
+  ontology: OntologyModel;
+  selected: GraphNode | null;
+  busy: boolean;
+  onRun: (given: { inputs: Record<string, string>; nodes: Record<string, string> }) => void;
+  onClose: () => void;
+}) {
+  const [given, give] = useState<{ values: Record<string, string>; nodes: Record<string, Picked> }>({ values: {}, nodes: {} });
+  const inputs = query.inputs.filter(({ name }) => name !== takes);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => form.current?.querySelector<HTMLElement>("input, select")?.focus(), []);
+  return (
+    <section className="question" aria-label="Action" onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
+      <form ref={form} onSubmit={(event) => {
+        event.preventDefault();
+        onRun({ inputs: valuesOf(inputs.filter(({ name }) => !given.nodes[name]), given.values), nodes: Object.fromEntries(Object.entries(given.nodes).map(([name, { id }]) => [name, id])) });
+      }}>
+        <h2>{query.label}: {from}</h2>
+        {inputs.map((input) => <div key={input.name} className="input" role="group" aria-label={`Input ${input.name}`}><ValueField input={input} giving={{ ontology, selected, ...given, disabled: busy, give }} /></div>)}
+        <div className="run">
+          <button type="submit" className="button secondary" disabled={busy}><Play />{busy ? "Running" : "Run"}</button>
+          <button type="button" className="button" onClick={onClose}><X />Cancel</button>
+        </div>
+      </form>
     </section>
   );
 }

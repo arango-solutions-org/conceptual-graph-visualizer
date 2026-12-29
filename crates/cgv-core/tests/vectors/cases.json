@@ -58702,6 +58702,1056 @@
   }
  },
  {
+  "name": "menu: an action takes the node into an input for its class",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "one",
+     "label": "one",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "since",
+       "type": "string",
+       "required": true
+      },
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "first that must be filled",
+     "label": "first that must be filled",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "other",
+       "classIri": "Account",
+       "required": false
+      },
+      {
+       "name": "vendor",
+       "classIri": "VendorAccount",
+       "required": true
+      },
+      {
+       "name": "customer",
+       "classIri": "CustomerAccount",
+       "required": true
+      },
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "only optional",
+     "label": "only optional",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "other",
+       "classIri": "Account",
+       "required": false
+      },
+      {
+       "name": "another",
+       "classIri": "Account",
+       "required": false
+      }
+     ]
+    },
+    {
+     "id": "another class",
+     "label": "another class",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "vendor",
+       "classIri": "VendorAccount",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "no instance",
+     "label": "no instance",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "since",
+       "type": "string",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "TierOneCustomer"
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "expand",
+     "id": "expand:Zone",
+     "label": "Expand Zone",
+     "propertyIri": "Zone",
+     "disabled": false
+    },
+    {
+     "kind": "expand",
+     "id": "expand:groupedWith",
+     "label": "Expand Grouped With",
+     "propertyIri": "groupedWith",
+     "disabled": true,
+     "disabledReason": "Traversal of relationships that are not stored as edges is not supported yet."
+    },
+    {
+     "kind": "expand",
+     "id": "expand:ownedBy",
+     "label": "Expand Owned By",
+     "propertyIri": "ownedBy",
+     "disabled": true,
+     "disabledReason": "It is a foreign key."
+    },
+    {
+     "kind": "expand",
+     "id": "expand:transfersTo",
+     "label": "Expand Transfers To",
+     "propertyIri": "transfersTo",
+     "disabled": false
+    },
+    {
+     "kind": "action",
+     "id": "one",
+     "label": "one",
+     "nodeInput": "account"
+    },
+    {
+     "kind": "action",
+     "id": "first that must be filled",
+     "label": "first that must be filled",
+     "nodeInput": "customer"
+    },
+    {
+     "kind": "action",
+     "id": "only optional",
+     "label": "only optional",
+     "nodeInput": "other"
+    },
+    {
+     "kind": "action",
+     "id": "another class",
+     "label": "another class",
+     "disabled": true,
+     "disabledReason": "Its query has no input that takes this selection."
+    },
+    {
+     "kind": "action",
+     "id": "no instance",
+     "label": "no instance"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: several nodes go into an input that takes all of them",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "one",
+     "label": "one",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "since",
+       "type": "string",
+       "required": true
+      },
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "first that must be filled",
+     "label": "first that must be filled",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "other",
+       "classIri": "Account",
+       "required": false
+      },
+      {
+       "name": "vendor",
+       "classIri": "VendorAccount",
+       "required": true
+      },
+      {
+       "name": "customer",
+       "classIri": "CustomerAccount",
+       "required": true
+      },
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "only optional",
+     "label": "only optional",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "other",
+       "classIri": "Account",
+       "required": false
+      },
+      {
+       "name": "another",
+       "classIri": "Account",
+       "required": false
+      }
+     ]
+    },
+    {
+     "id": "another class",
+     "label": "another class",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "vendor",
+       "classIri": "VendorAccount",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "no instance",
+     "label": "no instance",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "since",
+       "type": "string",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "TierOneCustomer"
+     },
+     {
+      "class": "VendorAccount"
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "expand",
+     "id": "expand:Zone",
+     "label": "Expand Zone",
+     "propertyIri": "Zone",
+     "disabled": false
+    },
+    {
+     "kind": "expand",
+     "id": "expand:transfersTo",
+     "label": "Expand Transfers To",
+     "propertyIri": "transfersTo",
+     "disabled": false
+    },
+    {
+     "kind": "action",
+     "id": "one",
+     "label": "one",
+     "nodeInput": "account"
+    },
+    {
+     "kind": "action",
+     "id": "first that must be filled",
+     "label": "first that must be filled",
+     "nodeInput": "account"
+    },
+    {
+     "kind": "action",
+     "id": "only optional",
+     "label": "only optional",
+     "nodeInput": "other"
+    },
+    {
+     "kind": "action",
+     "id": "another class",
+     "label": "another class",
+     "disabled": true,
+     "disabledReason": "Its query has no input that takes this selection."
+    },
+    {
+     "kind": "action",
+     "id": "no instance",
+     "label": "no instance"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: an action that takes a node runs for ten and no more",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "one",
+     "label": "one",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "since",
+       "type": "string",
+       "required": true
+      },
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "no instance",
+     "label": "no instance",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "since",
+       "type": "string",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "expand",
+     "id": "expand:Zone",
+     "label": "Expand Zone",
+     "propertyIri": "Zone",
+     "disabled": false
+    },
+    {
+     "kind": "expand",
+     "id": "expand:transfersTo",
+     "label": "Expand Transfers To",
+     "propertyIri": "transfersTo",
+     "disabled": false
+    },
+    {
+     "kind": "action",
+     "id": "one",
+     "label": "one",
+     "nodeInput": "account",
+     "disabled": true,
+     "disabledReason": "It runs for at most 10 nodes at once."
+    },
+    {
+     "kind": "action",
+     "id": "no instance",
+     "label": "no instance"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: and for ten",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "suppliedBy",
+      "label": "Supplied By",
+      "kind": "object",
+      "domain": [
+       "VendorAccount"
+      ],
+      "range": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "ownedBy",
+      "label": "Owned By",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true,
+      "unsupportedReason": "It is a foreign key."
+     },
+     {
+      "iri": "groupedWith",
+      "label": "Grouped With",
+      "kind": "object",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "Account"
+      ],
+      "unsupportedInMvp": true
+     },
+     {
+      "iri": "Zone",
+      "label": 7,
+      "kind": "object",
+      "domain": [],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "one",
+     "label": "one",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "since",
+       "type": "string",
+       "required": true
+      },
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     },
+     {
+      "class": "Account"
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "expand",
+     "id": "expand:Zone",
+     "label": "Expand Zone",
+     "propertyIri": "Zone",
+     "disabled": false
+    },
+    {
+     "kind": "expand",
+     "id": "expand:transfersTo",
+     "label": "Expand Transfers To",
+     "propertyIri": "transfersTo",
+     "disabled": false
+    },
+    {
+     "kind": "action",
+     "id": "one",
+     "label": "one",
+     "nodeInput": "account"
+    }
+   ]
+  }
+ },
+ {
   "name": "layers: a later layer wins on a class above",
   "op": "layerSpecs",
   "expect": {

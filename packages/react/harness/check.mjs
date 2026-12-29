@@ -108,8 +108,12 @@ const ANSWERS = {
     const [, answer] = view([1, 2, 3], [transfer(1, 2)], { withheldSources: 2 });
     return [200, !classIris.includes("Bank") ? answer : { ...answer, nodes: [...answer.nodes, bank, ...(classIris.includes("Branch") ? [{ id: "r1", label: "Main Street", class: "Branch" }] : [])], edges: [...answer.edges, { id: "h1", source: "a1", target: "b1", property: "heldAt" }] }];
   },
-  "/bank%2F1/query": ({ query = null, template }) => {
+  "/bank%2F1/query": ({ query = null, template, nodes }) => {
     query ??= JSON.parse(template).sparql;
+    if (nodes?.account) {
+      const { number } = nodes.account.keys;
+      return view([number, number + 20], [transfer(number, number + 20)]);
+    }
     if (query.includes("?slow")) return new Promise((resolve) => setTimeout(resolve, 1500, view([7, 8], [])));
     if (query.includes("?above")) return [200, { nodes: [{ id: "s1", label: "DE, 7", class: "Account", attributes: { land: "DE", number: 7 }, attributeState: { name: "partial" }, locator: { classIri: "Account", keys: { land: "DE", number: 7 } } }], edges: [], meta: { abstractionLevel: "instance" } }];
     if (query.includes("?below")) return [200, { nodes: [{ id: "s1", label: "Nest egg", class: "Savings", attributes: { land: "DE", number: 7, name: "Nest egg" }, locator: { classIri: "Savings", keys: { land: "DE", number: 7 } } }], edges: [], meta: { abstractionLevel: "instance" } }];
@@ -1529,6 +1533,113 @@ for (const which of ["worker", "allowed"]) {
   await card.getByRole("textbox", { name: "Name" }).fill("Quick copy");
   await act("Save copy").click();
   check(await becomes("Quick copy") && (await labels("Quick copy")).includes("At once") && await holds(() => document.querySelector(".question optgroup")?.textContent.includes("At once")), "queries in themes: a copy has the query that was still being saved");
+  await page.close();
+}
+{
+  const { page, errors } = await open("worker", "arena.html?live");
+  page.setDefaultTimeout(8000);
+  const box = page.getByLabel("Ask", { exact: true }).and(page.locator("section"));
+  const button = (name) => box.getByRole("button", { name, exact: true });
+  const step = (name) => page.getByRole("button", { name, exact: true }).click();
+  const [sparql, saved] = [box.getByLabel("SPARQL"), box.locator(".saved select")];
+  const holds = (what, given) => page.waitForFunction(what, given, { timeout: 5000 }).then(() => true, () => false);
+  const reach = (wanted) => holds((text) => window.__cgvArena?.ids().sort().join() === text && window.__cgvArena.settled, wanted);
+  const queries = () => asked.filter(({ path }) => path.endsWith("/query")).map(({ body }) => body);
+  const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem("cgv-queries:bank") ?? "[]").map(({ turtle }) => JSON.parse(turtle)));
+  const menu = page.getByRole("menu");
+  const openMenu = async (id) => {
+    const where = () => page.evaluate((node) => window.__cgvArena.screen(node), id);
+    let at = await where();
+    // The canvas has another size once a box above it has closed.
+    for (let tries = 20, was = null; tries > 0 && !(was && Math.hypot(was.x - at.x, was.y - at.y) < 0.5); tries -= 1) {
+      await page.waitForTimeout(250);
+      [was, at] = [at, await where()];
+    }
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await menu.waitFor();
+  };
+  await openAccounts(page);
+  await reach("a1,a2,a3");
+  await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  await sparql.fill("SELECT ?near WHERE { $account <near> ?near }");
+  const input = box.getByRole("group", { name: "Input account", exact: true });
+  await input.getByLabel("Type of account").selectOption({ label: "Account" });
+  check(await input.getByRole("button", { name: "Use selected", exact: true }).isDisabled(), "node actions: with no node selected there is none to use");
+  await page.evaluate(() => window.__cgvArena.select("a2"));
+  await input.getByRole("button", { name: "Use selected", exact: true }).click();
+  check((await input.locator("output").textContent()) === "Account 2", "node actions: an input for a class takes the selected node");
+  await shot(page, "9-actions-input");
+  await button("Run query").click();
+  check(await reach("a2,a22") && same(queries().at(-1).nodes.account.keys, { number: 2 }) && same(queries().at(-1).inputs, {}), "node actions: the query goes with what the node is known by");
+  check((await input.locator("output").textContent()) === "Account 2", "node actions: the input keeps its node after a run");
+  await button("Save").click();
+  await box.getByLabel("Name", { exact: true }).fill("Near");
+  check(await box.getByLabel("Show in the menu of Account nodes").isChecked(), "node actions: a query that takes a node is offered in its menu, unless the reader says otherwise");
+  await shot(page, "9-actions-save");
+  await button("Save query").click();
+  check(await holds(() => document.querySelector(".question .saved .note")?.textContent === "In the menu of Account nodes.") && same((await kept())[0].offeredOn, ["Account"]), "node actions: it is saved with the class");
+
+  await button("New query").click({ timeout: 500 }).catch(() => {});
+  await saved.selectOption({ label: "New query" });
+  await sparql.fill("SELECT ?near WHERE { $account <near> ?near ; <since> ?d FILTER(?d > $since && ?d < $until) }");
+  await input.getByLabel("Type of account").selectOption({ label: "Account" });
+  await box.getByLabel("Type of since").selectOption({ label: "Date" });
+  await box.getByRole("group", { name: "Input until", exact: true }).getByLabel("Optional").check();
+  await button("Save").click();
+  await box.getByLabel("Name", { exact: true }).fill("Near since");
+  await button("Save query").click();
+  await holds(() => document.querySelector(".question .saved select").selectedOptions[0].textContent === "Near since");
+  await button("Close").click();
+
+  await openMenu("a22");
+  await shot(page, "9-actions-menu");
+  check(same((await menu.getByRole("menuitem").allTextContents()).filter((each) => each.startsWith("Near")), ["Near", "Near since"]), "node actions: a right-click on a node offers them");
+  await menu.getByRole("menuitem", { name: "Near", exact: true }).click();
+  check(await reach("a2,a22,a42") && queries().at(-1).nodes.account.keys.number === 22, "node actions: what one finds is added to the graph, around the node");
+  await step("Undo");
+  check(await reach("a2,a22"), "node actions: undo takes it back in one step");
+
+  await openMenu("a22");
+  const before = queries().length;
+  await menu.getByRole("menuitem", { name: "Near since", exact: true }).click();
+  const form = page.getByRole("region", { name: "Action" });
+  check(await form.getByRole("heading", { name: "Near since: Account 22" }).isVisible() && (await form.getByRole("group").count()) === 2 && queries().length === before, "node actions: one that asks for more says so first, and does not ask for the node");
+  await shot(page, "9-actions-form");
+  await form.getByRole("button", { name: "Run", exact: true }).click();
+  check(queries().length === before && await form.getByLabel("since", { exact: true }).evaluate((field) => field === document.activeElement), "node actions: a value that it needs is asked for before it runs");
+  await form.getByLabel("since", { exact: true }).fill("2024-05-01");
+  await form.getByRole("button", { name: "Run", exact: true }).click();
+  check(await reach("a2,a22,a42") && same(queries().at(-1).inputs, { since: "2024-05-01" }) && await form.waitFor({ state: "detached" }).then(() => true, () => false), "node actions: then it runs with that value, and the form closes");
+  await openMenu("a22");
+  await menu.getByRole("menuitem", { name: "Near since", exact: true }).click();
+  await form.getByLabel("since", { exact: true }).press("Escape");
+  check((await form.count()) === 0, "node actions: Escape closes the form");
+
+  await page.evaluate(() => window.__cgvArena.select(null));
+  await page.locator(".canvas").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("ControlOrMeta+a");
+  const earlier = queries().length;
+  await openMenu("a42");
+  await menu.getByRole("menuitem", { name: "Near", exact: true }).click();
+  check(await reach("a2,a22,a42,a62") && same(queries().slice(earlier).map(({ nodes }) => nodes.account.keys.number).sort((a, b) => a - b), [2, 22, 42]), "node actions: with several nodes selected it runs for each of them");
+  await step("Undo");
+  check(await reach("a2,a22,a42"), "node actions: and that is one step of undo too");
+
+  await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  await saved.selectOption({ label: "Near" });
+  await button("Rename query").click();
+  await box.getByLabel("Show in the menu of Account nodes").uncheck();
+  await button("Rename").click();
+  await holds(() => !document.querySelector(".question .saved .note"));
+  check(same((await kept()).find(({ label }) => label === "Near").offeredOn, []), "node actions: it is taken out of the menu again");
+  await sparql.fill("SELECT ?a WHERE { ?a <near> ?b }");
+  await button("Run query").click();
+  await reach("a2,a3,a9");
+  await button("Close").click();
+  await openMenu("a3");
+  check((await menu.getByRole("menuitem", { name: "Near", exact: true }).count()) === 0 && await menu.getByRole("menuitem", { name: "Near since", exact: true }).evaluate((item) => item.getAttribute("aria-disabled") === "true"), "node actions: a node that the source cannot find has it switched off");
+  await page.keyboard.press("Escape");
+  check(errors.length === 0, `node actions: no page errors ${errors.join("; ")}`);
   await page.close();
 }
 {
