@@ -34,7 +34,7 @@ export interface SavedQueries {
   loading: boolean;
   /** A save or a removal is on its way. Another is not taken until it ends. */
   saving: boolean;
-  /** By name. Of two with the same IRI only the one of the theme is there. */
+  /** By name. Of two with the same IRI only the one of the theme is there, unless that cannot be read. */
   all: QueryEntry[];
   /** Those that are kept and cannot be read, and why. They stay where they are. */
   unreadable: Array<{ iri: string; problem: string } & QueryPlace>;
@@ -48,17 +48,22 @@ export interface SavedQueries {
    */
   save: (parts: QueryParts, inTheme?: boolean) => Promise<QueryEntry | null>;
   /** Deletes one of `all` or `unreadable` from where it is kept. */
-  remove: (iri: string) => Promise<boolean>;
+  remove: (query: { iri: string; inTheme: boolean }) => Promise<boolean>;
 }
 
 const NO_QUERIES: StoredQuery[] = [];
+const NO_READINGS: ReadonlyMap<string, QueryReading> = new Map();
 
 const messageOf = (thrown: unknown): string => (thrown instanceof Error ? thrown.message : String(thrown));
 
 export function useSavedQueries({ ontologyId, store, service, theme }: SavedQueriesInput): SavedQueries {
   const [own, setOwn] = useState<StoredQuery[] | null>(null);
-  /** What the service said of each text. A text always reads the same. */
-  const [readings, setReadings] = useState<ReadonlyMap<string, QueryReading>>(new Map());
+  /** What the service said of each text. It always says the same of a text, and another one may not. */
+  const [said, setSaid] = useState<{ by: SavedQueriesInput["service"]; of: ReadonlyMap<string, QueryReading> }>({ by: service, of: NO_READINGS });
+  const readings = said.by === service ? said.of : NO_READINGS;
+  const hear = useCallback((more: Array<readonly [string, QueryReading]>) => setSaid((was) => ({ by: service, of: new Map([...(was.by === service ? was.of : []), ...more]) })), [service]);
+  /** Why the last reading failed. */
+  const [unread, setUnread] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   /** Counts up to read again what could not be read. */
@@ -69,9 +74,6 @@ export function useSavedQueries({ ontologyId, store, service, theme }: SavedQuer
   const reading = useRef(0);
   /** The change on its way, for whoever asks before the next render. */
   const changing = useRef<object | null>(null);
-
-  const now = useRef({ own, theme });
-  now.current = { own, theme };
 
   const list = useCallback(async () => {
     const mine = ++reading.current;
@@ -97,37 +99,38 @@ export function useSavedQueries({ ontologyId, store, service, theme }: SavedQuer
   }, [list]);
 
   const inTheme = service && theme ? theme.all : NO_QUERIES;
-  const kept = useMemo(() => {
-    const first = new Set(inTheme.map(({ iri }) => iri));
-    return [...inTheme.map((query) => ({ ...query, inTheme: true })), ...(own ?? []).filter(({ iri }) => !first.has(iri)).map((query) => ({ ...query, inTheme: false }))];
-  }, [inTheme, own]);
+  const kept = useMemo(() => [...inTheme.map((query) => ({ ...query, inTheme: true })), ...(own ?? []).map((query) => ({ ...query, inTheme: false }))], [inTheme, own]);
 
   const missing = useMemo(() => [...new Set(kept.map(({ turtle }) => turtle))].filter((turtle) => !readings.has(turtle)), [kept, readings]);
   useEffect(() => {
     if (!service || missing.length === 0) return;
     let gone = false;
+    setUnread(null);
     service.readQueries(missing).then((found) => {
-      if (!gone) setReadings((was) => new Map([...was, ...missing.map((turtle, i) => [turtle, found[i] ?? {}] as const)]));
-    }, (thrown: unknown) => {
-      if (!gone) setProblem(messageOf(thrown));
+      if (found.length !== missing.length) throw new Error("The service did not read all saved queries.");
+      if (!gone) hear(missing.map((turtle, i) => [turtle, found[i]!]));
+    }).catch((thrown: unknown) => {
+      if (!gone) setUnread(messageOf(thrown));
     });
     return () => { gone = true; };
-  }, [service, missing, attempt]);
+  }, [service, missing, attempt, hear]);
 
   const themeTakes = Boolean(service && theme?.change);
   const listed = useMemo(() => {
     const [all, unreadable]: [QueryEntry[], SavedQueries["unreadable"]] = [[], []];
+    const first = new Set(kept.filter(({ turtle, inTheme }) => inTheme && (readings.get(turtle)?.template || !readings.has(turtle))).map(({ iri }) => iri));
     for (const { iri, turtle, inTheme } of kept) {
       const found = readings.get(turtle);
-      if (!found) continue;
+      if (!found || (!inTheme && first.has(iri))) continue;
       const place = { inTheme, fixed: inTheme && !themeTakes };
-      // The service would refuse each change to one that says it is another.
-      if (found.template && found.template.iri === iri) all.push({ ...found.template, plain: found.problem ?? null, ...place });
-      else if (found.template) unreadable.push({ iri, problem: `"${found.template.label}" is kept under another IRI than its own.`, ...place });
+      // It goes by the IRI that it is kept under, or a change to it would become another one.
+      if (found.template) all.push({ ...found.template, iri, plain: found.problem ?? null, ...place });
       else unreadable.push({ iri, problem: found.problem ?? "The saved query cannot be read.", ...place });
     }
     return { all: all.sort((a, b) => a.label.localeCompare(b.label)), unreadable };
   }, [kept, readings, themeTakes]);
+  const now = useRef({ own, theme, readings, all: listed.all });
+  now.current = { own, theme, readings, all: listed.all };
 
   /** Makes one change where a query is kept. What could not be read before is read again after it. */
   const change = useCallback(async <T>(write: () => Promise<T>): Promise<T | null> => {
@@ -159,33 +162,35 @@ export function useSavedQueries({ ontologyId, store, service, theme }: SavedQuer
     if (about.current !== here) return;
     if (now.current.own) setOwn(to(now.current.own));
   }, []);
-  /** The theme's own way to be changed, if that is where the query is, or where a new one is to be. */
-  const themeOf = useCallback((iri: string, wanted = false) => {
-    const { theme, own } = now.current;
-    const has = (queries?: StoredQuery[] | null) => queries?.some((each) => each.iri === iri) === true;
-    if (!has(theme?.all) && (has(own) || !wanted)) return null;
+  /** The way to change the theme, which fails for one that cannot be changed. */
+  const themeNow = useCallback(() => {
+    const { theme } = now.current;
     if (!theme?.change) throw new Error("This theme cannot be changed.");
     return theme.change;
   }, []);
 
   const save = useCallback((parts: QueryParts, wanted?: boolean) => change(async () => {
-    const at = themeOf(parts.iri, wanted);
-    const { template, problem: why } = await service!.writeQuery(parts);
+    const { all, readings } = now.current;
+    const at = (all.find(({ iri }) => iri === parts.iri)?.inTheme ?? wanted) ? themeNow() : null;
+    const { turtle: from, ...rest } = parts;
+    const named = from === undefined ? undefined : readings.get(from)?.template?.iri;
+    // A text about another IRI than the one it is kept under cannot be changed, so it is written anew.
+    const { template, problem: why } = await service!.writeQuery(named === undefined || named === parts.iri ? parts : rest);
     if (!template || (why !== undefined && template.inputs.length > 0)) throw new Error(why ?? "The query cannot be saved.");
     const { iri, turtle } = template;
     // It has been read already.
-    setReadings((was) => new Map([...was, [turtle, { template, ...(why === undefined ? {} : { problem: why }) }]]));
+    hear([[turtle, { template, ...(why === undefined ? {} : { problem: why }) }]]);
     if (at) await at.put({ iri, turtle });
     else await changeOwn(() => store.put(ontologyId, { iri, turtle }), (own) => [...own.filter((each) => each.iri !== iri), { iri, turtle }]);
     return { ...template, plain: why ?? null, inTheme: at !== null, fixed: false };
-  }), [ontologyId, store, service, change, changeOwn, themeOf]);
+  }), [ontologyId, store, service, change, changeOwn, themeNow, hear]);
 
-  const remove = useCallback(async (iri: string) => (await change(async () => {
-    const at = themeOf(iri);
-    if (at) await at.remove(iri);
+  const remove = useCallback(async ({ iri, inTheme }: { iri: string; inTheme: boolean }) => (await change(async () => {
+    if (inTheme) await themeNow().remove(iri);
     else await changeOwn(() => store.remove(ontologyId, iri), (own) => own.filter((each) => each.iri !== iri));
     return true;
-  })) ?? false, [ontologyId, store, change, changeOwn, themeOf]);
+  })) ?? false, [ontologyId, store, change, changeOwn, themeNow]);
 
-  return { loading: (own === null || missing.length > 0) && problem === null, saving, ...listed, themeTakes, problem, save, remove };
+  const failed = missing.length > 0 ? unread : null;
+  return { loading: (own === null && problem === null) || (missing.length > 0 && failed === null), saving, ...listed, themeTakes, problem: problem ?? failed, save, remove };
 }

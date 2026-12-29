@@ -123,7 +123,8 @@ export function useAsking<T extends Remark>(questions: Questions | undefined, th
     ...text,
     inputs,
     modified,
-    unsaved: modified || (saved === null && text.answers === null && text.sparql.trim() !== ""),
+    // One whose theme is gone may be nowhere else.
+    unsaved: modified || (saved === null && (text.answers === null || written.saved !== null) && text.sparql.trim() !== ""),
     write: (part) => setText((was) => ({ ...was, ...part })),
     open: (query) => {
       const question = query?.examples[0] ?? "";
@@ -232,7 +233,7 @@ function SavedQueryRow({ asking, queries, themeName, open, setOpen }: { asking: 
             <button type="button" autoFocus className="button small destructive" onClick={() => {
               setOpen(null);
               // What it says stays in the box, as a query that is not saved.
-              void queries.remove(saved.iri).then((done) => { if (done) asking.settle(saved.iri, null); });
+              void queries.remove(saved).then((done) => { if (done) asking.settle(saved.iri, null); });
             }}><Trash2 />Delete</button>
             <button type="button" className="button small" onClick={() => setOpen(null)}>Cancel</button>
           </div>
@@ -241,7 +242,7 @@ function SavedQueryRow({ asking, queries, themeName, open, setOpen }: { asking: 
       {queries.unreadable.length > 0 && (
         <details>
           <summary>{queries.unreadable.length === 1 ? "1 saved query cannot be read" : `${queries.unreadable.length.toLocaleString("en-US")} saved queries cannot be read`}</summary>
-          <ul>{queries.unreadable.map(({ iri, problem, fixed }) => <li key={iri}>{problem} {!fixed && <button type="button" className="button small" disabled={queries.saving} onClick={() => void queries.remove(iri)}>Delete</button>}</li>)}</ul>
+          <ul>{queries.unreadable.map(({ iri, problem, inTheme, fixed }) => <li key={`${inTheme} ${iri}`}>{problem} {!fixed && <button type="button" className="button small" disabled={queries.saving} onClick={() => void queries.remove({ iri, inTheme })}>Delete</button>}</li>)}</ul>
         </details>
       )}
       {queries.problem && <p className="problem" role="alert">{queries.problem}</p>}

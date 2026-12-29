@@ -184,7 +184,7 @@ class Versions {
   }
 
   /** All forms of a theme have the queries that are saved in it now. A form that has them already stays the same object. */
-  follow({ themes }: SavedThemes): void {
+  follow(themes: readonly Theme[]): void {
     for (const theme of themes) {
       const all = this.of.get(theme.spec.id);
       // An empty list and none are the same.
@@ -231,7 +231,10 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
     return [...provided.map((theme) => entry(theme, true)), ...own];
   }, [provided, saved]);
   // A rename changes what a version holds, and `listed` with it.
-  const inUse = useMemo(() => (chosen && versions.current.get(chosen)) ?? null, [chosen, listed]);
+  const inUse = useMemo(() => {
+    versions.current.follow(provided);
+    return (chosen && versions.current.get(chosen)) ?? null;
+  }, [chosen, listed, provided]);
   const [all, current, behind] = useMemo<[ThemeEntry[], ThemeEntry, boolean]>(() => {
     if (!inUse) return [listed, listed[0]!, false];
     const kept = listed.find((each) => each.id === inUse.spec.id);
@@ -293,7 +296,7 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
       }
       if (failure) setProblem(failure);
       // A draft may be on an earlier form of its theme.
-      versions.current.follow(themes);
+      versions.current.follow(themes.themes);
       begun.current = latest.current;
       savedNow.current = themes;
       setRead({ about, store, themes, failed: failure !== null });
@@ -380,7 +383,7 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
       const stays = both(savedNow.current)?.differ === true;
       const told = (themes: SavedThemes) => {
         savedNow.current = themes;
-        versions.current.follow(themes);
+        versions.current.follow(themes.themes);
         setRead((was) => was && { ...was, themes });
         const now = both(themes);
         return now?.differ && !stays ? { theme: now.mine, edits: now.edits } : null;

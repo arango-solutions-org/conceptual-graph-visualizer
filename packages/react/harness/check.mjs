@@ -1428,7 +1428,48 @@ for (const which of ["worker", "allowed"]) {
   const { queries: [first], ...bare } = theme;
   await importing({ ...bare, spec: { ...bare.spec, label: "Twins" }, queries: [first, { ...first, iri: "urn:twin" }] });
   await card.getByRole("alertdialog").getByRole("button", { name: "Discard", exact: true }).click({ timeout: 1000 }).catch(() => {});
-  check(await becomes("Twins") && await holds(() => document.querySelectorAll(".question optgroup:first-of-type option").length === 1) && await box.getByText("1 saved query cannot be read").isVisible(), "queries in themes: one that is kept under another IRI than its own says so");
+  await becomes("Twins");
+  await holds(() => document.querySelectorAll(".question optgroup:first-of-type option").length === 2);
+  const twin = async (value) => {
+    await saved.selectOption(value);
+    if (await button("Discard").count()) await button("Discard").click();
+  };
+  await twin("urn:twin");
+  await button("Rename query").click();
+  await box.getByLabel("Name", { exact: true }).fill("Twin");
+  await button("Rename").click();
+  check(await holds(() => [...document.querySelectorAll(".question optgroup:first-of-type option")].map((each) => each.textContent).join() === "Twin,Very risky") && (await themes()).find(({ spec }) => spec.label === "Twins").queries[1].turtle.includes('"iri":"urn:twin"'), "queries in themes: one that is kept under another IRI than its own can be used and changed");
+
+  const { iri: common } = JSON.parse(await page.evaluate(() => JSON.parse(localStorage.getItem("cgv-queries:bank"))[0].turtle));
+  await importing({ ...bare, spec: { ...bare.spec, label: "Broken" }, queries: [{ iri: common, turtle: "broken" }] });
+  await becomes("Broken");
+  check(await lists(["New query", "Beside", "From the box", "Own"].with(0, (await saved.locator("option").first().textContent()))) && await box.getByText("1 saved query cannot be read").isVisible(), "queries in themes: a broken one does not hide an own one with its IRI");
+  const wasOwn = await own();
+  await box.getByText("1 saved query cannot be read").click();
+  await box.getByRole("listitem").getByRole("button", { name: "Delete", exact: true }).click();
+  await box.getByText("1 saved query cannot be read").waitFor({ state: "detached" }).catch(() => {});
+  check(same(await own(), wasOwn) && (await labels("Broken")).length === 0, "queries in themes: and it is the one that is deleted");
+
+  unread = true;
+  const unseen = (label) => ({ iri: "urn:unseen", turtle: JSON.stringify({ iri: "urn:unseen", label, sparql: "SELECT ?u WHERE { ?u <risk> $r }", inputs: [{ name: "r", datatype: "http://www.w3.org/2001/XMLSchema#string", optional: false }], examples: ["Which?"] }) });
+  await importing({ ...bare, spec: { ...bare.spec, label: "Unread" }, queries: [unseen("Unseen")] });
+  await becomes("Unread");
+  const starting = box.getByText("The service is starting.", { exact: true });
+  await starting.waitFor({ timeout: 5000 }).catch(() => {});
+  const failed = await starting.isVisible();
+  unread = false;
+  await importing({ ...bare, spec: { ...bare.spec, label: "Read" }, queries: [unseen("Seen")] });
+  await becomes("Read");
+  check(failed && await holds(() => document.querySelector(".question optgroup")?.textContent === "Seen") && !(await starting.isVisible()), "queries in themes: an error of reading is gone once they are read");
+  await twin("urn:unseen");
+  await box.getByLabel("Type of r").selectOption({ label: "Number" });
+  await step("Undo");
+  await becomes("Unread");
+  await step("Undo");
+  await becomes("Broken");
+  await saved.selectOption({ label: "Own" });
+  check(await button("Discard").isVisible() && (await sparql.inputValue()).includes("?u"), "queries in themes: text whose theme is gone is not dropped without asking");
+  await button("Cancel").click();
   for (const [name, queries] of [["Empty", []], ["Null", null]]) {
     await importing({ ...bare, spec: { ...bare.spec, label: name }, queries });
     await becomes(name);
@@ -1476,7 +1517,8 @@ for (const which of ["worker", "allowed"]) {
   await place.scrollIntoViewIfNeeded();
   check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "queries in themes: the form fits a page of 360 pixels");
   await shot(page, "9-theme-queries-phone");
-  check(errors.length === 0, `queries in themes: no page errors ${errors.join("; ")}`);
+  const faults = errors.filter((each) => !/status of 503/.test(each));
+  check(faults.length === 0, `queries in themes: no page errors ${faults.join("; ")}`);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(page.url().replace(/\?.*/, "?live&saveTime=1500"));
   await openBox();
