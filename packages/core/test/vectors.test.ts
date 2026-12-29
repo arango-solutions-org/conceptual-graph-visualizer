@@ -23,6 +23,7 @@ import {
   resolveColumns,
   resolveEffectiveClass,
   resolveVisualState,
+  styleSettings,
   validateSpec,
   widenFabricQuery,
   type GraphView,
@@ -81,6 +82,7 @@ const typed: Record<string, (input: Case["input"]) => unknown> = {
   contextMenu: (i) => buildContextMenu(i.ontology, i.actions, i.context),
   layerSpecs: (i) => layerSpecs(i.layers, i.ontology),
   openTheme: (i) => openTheme(i.theme, i.ontology),
+  styleSettings: ({ spec, ontology, ...asked }) => styleSettings(spec, ontology, asked),
   treeColorsPalette: (i) => Object.fromEntries(computeTreeColorsPalette(i.ontology, i.theme)),
 };
 

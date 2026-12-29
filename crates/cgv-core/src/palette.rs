@@ -158,6 +158,13 @@ pub fn mix_hex(base: &str, target: &str, amount: f64) -> String {
     format!("#{}{}{}", lerp(0), lerp(1), lerp(2))
 }
 
+/// The border of a node whose color someone chose, on the side that the theme's own borders are of
+/// theirs. A color that cannot be read is its own border.
+pub fn border_of(color: &str, theme: Theme) -> String {
+    let edge = if theme == Theme::Dark { "#ffffff" } else { "#000000" };
+    readable(color).map_or_else(|| color.to_string(), |hex| mix_hex(&hex, edge, 0.3))
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ClassAppearance {

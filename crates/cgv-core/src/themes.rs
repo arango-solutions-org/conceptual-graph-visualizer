@@ -108,9 +108,16 @@ fn is_set(field: &str, value: &Value) -> bool {
     !(value.is_null() || field == "icon" && value.as_str() == Some(""))
 }
 
-/// The setting that a class gets from the styles: its own, or that of the nearest class above.
-fn inherited<'a>(styles: &'a Object, chain: &[String], field: &str) -> Option<&'a Value> {
-    chain.iter().find_map(|iri| styles.get(iri)?.get(field).filter(|value| is_set(field, value)))
+/// The setting that a class gets from the styles, and the class that has it: its own, or that of the
+/// nearest class above.
+pub(crate) fn inherited<'a, 'b>(styles: &'a Object, chain: &'b [String], field: &str) -> Option<(&'b str, &'a Value)> {
+    chain.iter().find_map(|iri| {
+        styles.get(iri)?.get(field).filter(|value| is_set(field, value)).map(|value| (iri.as_str(), value))
+    })
+}
+
+fn inherited_value<'a>(styles: &'a Object, chain: &[String], field: &str) -> Option<&'a Value> {
+    inherited(styles, chain, field).map(|(_, value)| value)
 }
 
 fn fold_classes(earlier: &Object, later: &Object, index: &OntologyIndex) -> Object {
@@ -145,8 +152,8 @@ fn fold_classes(earlier: &Object, later: &Object, index: &OntologyIndex) -> Obje
         for iri in below_several_parents(index) {
             let above = chain(iri);
             for field in &fields {
-                let wanted = inherited(later, &above, field).or_else(|| inherited(earlier, &above, field));
-                if inherited(&styles, &above, field) == wanted {
+                let wanted = inherited_value(later, &above, field).or_else(|| inherited_value(earlier, &above, field));
+                if inherited_value(&styles, &above, field) == wanted {
                     continue;
                 }
                 if let (Some(value), Some(own)) =
@@ -455,7 +462,8 @@ mod tests {
                 let chain = index.resolve_effective_class(&[name]).chain;
                 for field in fields {
                     let of = |spec: &Value| {
-                        inherited(&part(&part(spec.as_object().unwrap(), "styles"), "classes"), &chain, field).cloned()
+                        inherited_value(&part(&part(spec.as_object().unwrap(), "styles"), "classes"), &chain, field)
+                            .cloned()
                     };
                     let wanted = layers.iter().rev().find_map(of);
                     // In a cycle, classes that are above each other cannot all be told apart.

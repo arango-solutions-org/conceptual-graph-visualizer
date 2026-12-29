@@ -95,7 +95,7 @@ not the build order.
 | 3 | `project_cdf_envelope` and `CdfFederationAdapter`: dashed `synthetic: true` edges for CDF value-based `joinKeys` / `manifest.links`, mapping of `cdf:pageRank`, `cdf:component`, and `cdf:shortestPath`, progressive per-leg delta streaming, and the four standard lenses. **Projector and adapter done; streaming and lenses open.** | Old Phase 6, pulled forward. |
 | 4 | `@cgv/react` object-centric workspace: `<GraphContextMenu/>`, `<GraphDetailPanel/>` with SQL/AQL citations, `<GraphStatusBanner/>`, edge picking, drag-to-pin sync, `"arango"` theme. **Done.** | Old Phase 2, plus the federation chrome. |
 | 5 | Standalone BYOC container. **Not started.** | Old Phase 3. The stock theme lifter of old Phase 5 is dropped (§7). |
-| 6 | Themes and what they hold: icons, the editable legend, saved SPARQL queries, and contextual actions and rules attached to the ontology. **Icons and themes of styles done; the rest open. Built before Phase 5.** | New. |
+| 6 | Themes and what they hold: icons, the editable legend, saved SPARQL queries, and contextual actions and rules attached to the ontology. **Icons, themes of styles, and editing of class and relationship styles done; the rest open. Built before Phase 5.** | New. |
 | — | `(binding → effect)` execution, expression grammar, client analytics, `describe` verbalization. Schema slots stay in spec 1.0. Execution stays unscheduled. | Old Phase 8. |
 
 Phase 6 is built in this order: icons; then themes that hold styles only, with
@@ -389,9 +389,25 @@ its turn in the arena's undo history and does not move nodes. A style set on a
 class applies to its subclasses, and the legend says when a class inherits the
 style it shows. Unsaved edits are marked, and survive a reload of the page.
 
-**Open.** Not started. Hover information is resolved but not drawn. Spec 1.0
-has no setting for arrows, and none that turns a rule off without deleting it.
-Both are additive schema changes.
+**Done for classes and relationships; rules, hover and arrows open.** What is
+there:
+
+- **Editing.** `GraphLegend` with `editing`: color, icon, shape, size and label
+  of a class; color, width, line style and label of a relationship. Select all
+  that are drawn, and revert one.
+- **Where a setting comes from.** `styleSettings` in `cgv-core` reads each
+  setting off the resolver and names the class that has it.
+- **Unsaved edits.** `useThemes` keeps them as the last layer of `CGV-FR-16`,
+  checks each with the validator, saves them into the theme or as a new one, and
+  drops them. `browserDrafts` keeps them over a reload.
+- **Undo.** The page's undo history holds the look: the theme, the form it had,
+  and the edits. So it goes back over a save too.
+- **Borders.** A class with a color of its own and no border color gets a border
+  of that color's shade. It had the one of the automatic color.
+
+Open: the rules of `CGV-FR-15`; the properties shown on hover, which are resolved
+but not drawn; and arrows. Spec 1.0 has no setting for arrows, and none that
+turns a rule off without deleting it. Both are additive schema changes.
 
 ### CGV-FR-13 — Phase 6 saved SPARQL queries
 
@@ -595,7 +611,7 @@ a certain way:
   aside.
 - **Store.** The `ThemeStore` interface, and `browserThemes`, which keeps themes
   in the browser by the id of the ontology.
-- **Managing.** `useThemes` in `@cgv/react`, and a card on the demo page: copy,
+- **Managing.** `useThemes` in `@cgv/react`, and a card on the demo page: save, copy,
   rename, describe, set as default, export, import, delete. Switching is one
   step of undo.
 - **The ontology's name.** Themes are kept by `ontologyRef.ontology_id`, which a
@@ -606,7 +622,7 @@ a certain way:
   names no ontology, so two fabrics share themes unless the host tells them
   apart.
 
-Still open: unsaved edits, which come with the legend (`CGV-FR-12`); a layer from
+Still open: a layer from
 the ontology, which nothing fills yet; hiding a rule of an earlier layer; and a
 store on a server. On the demo page the choice of light or dark wins over the
 color set that a theme names.

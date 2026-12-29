@@ -19,6 +19,7 @@ pub mod project;
 pub mod resolve;
 pub mod schema;
 pub mod session;
+pub mod settings;
 mod sparql;
 pub mod summary;
 pub mod themes;
@@ -418,6 +419,7 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
             text(&palette::tree_colors_palette(&index, theme))
         }
         "iconNames" => text(&icons::names().collect::<Vec<_>>()),
+        "styleSettings" => text(&settings::style_settings(&parse(input)?)?),
         "resolveEffectiveClass" => {
             let c: EffectiveClassIn = parse(input)?;
             let index = ontology::OntologyIndex::new(&c.ontology);

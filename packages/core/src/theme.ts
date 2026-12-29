@@ -82,8 +82,10 @@ export function withoutTheme({ themes, defaultId }: SavedThemes, id: string): Sa
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The name to show for a theme. */
-export const themeName = (theme: Theme): string => theme.spec.label || theme.spec.id;
+const isTheme = (value: unknown): value is Theme => isObject(value) && isObject(value.spec) && typeof value.spec.id === "string";
+
+/** The name to show for a theme, which need not have been checked yet. */
+export const themeName = ({ spec: { label, id } }: Theme): string => (typeof label === "string" && label ? label : id);
 
 const freshId = (): string => `theme-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -117,7 +119,7 @@ export function browserThemes(storage: TextStorage, prefix = "cgv-themes:"): The
       saved = null;
     }
     // Not taken for none, or the next save would write over them.
-    if (!isObject(saved) || !Array.isArray(saved.themes) || !saved.themes.every((theme) => isObject(theme) && isObject(theme.spec) && typeof theme.spec.id === "string")) {
+    if (!isObject(saved) || !Array.isArray(saved.themes) || !saved.themes.every(isTheme)) {
       throw new Error("The saved themes cannot be read.");
     }
     return { themes: saved.themes as Theme[], defaultId: typeof saved.defaultId === "string" ? saved.defaultId : null };
@@ -128,5 +130,43 @@ export function browserThemes(storage: TextStorage, prefix = "cgv-themes:"): The
     put: (ontologyId, theme) => change(ontologyId, (saved) => withTheme(saved, theme)),
     remove: (ontologyId, id) => change(ontologyId, (saved) => withoutTheme(saved, id)),
     setDefault: (ontologyId, id) => change(ontologyId, ({ themes }) => ({ themes, defaultId: id })),
+  };
+}
+
+/** Changes to a theme that are not saved. */
+export interface ThemeDraft {
+  /** What they were made on. */
+  theme: Theme;
+  edits: SpecLayer;
+  /** `theme` is not the saved one, but an earlier form that an undo went back to. */
+  behind: boolean;
+}
+
+/** Where changes that are not saved wait for the next visit, by the id of the ontology. For one person. */
+export interface ThemeDrafts {
+  read(ontologyId: string): ThemeDraft | null;
+  /** Null takes away what is there. */
+  write(ontologyId: string, draft: ThemeDraft | null): void;
+}
+
+/** Keeps them in the browser's `localStorage`. */
+export function browserDrafts(storage: TextStorage & Pick<Storage, "removeItem">, prefix = "cgv-theme-draft:"): ThemeDrafts {
+  return {
+    read: (ontologyId) => {
+      const text = storage.getItem(prefix + ontologyId);
+      if (text === null) return null;
+      let draft: unknown;
+      try {
+        draft = JSON.parse(text);
+      } catch {
+        draft = null;
+      }
+      if (!isObject(draft) || !isTheme(draft.theme) || !isObject(draft.edits)) throw new Error("The changes that were not saved cannot be read.");
+      return { theme: draft.theme, edits: draft.edits as SpecLayer, behind: draft.behind === true };
+    },
+    write: (ontologyId, draft) => {
+      if (draft) storage.setItem(prefix + ontologyId, JSON.stringify(draft));
+      else storage.removeItem(prefix + ontologyId);
+    },
   };
 }

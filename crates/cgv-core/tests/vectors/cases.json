@@ -59134,6 +59134,147 @@
   }
  },
  {
+  "name": "layers: an empty border of a later layer wins",
+  "op": "layerSpecs",
+  "expect": {
+   "/ok/styles/classes": {
+    "Account": {
+     "color": "#ff0000",
+     "borderColor": ""
+    },
+    "CustomerAccount": {
+     "size": 9
+    }
+   }
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "Sanctioned",
+      "label": "Sanctioned"
+     },
+     {
+      "iri": "SanctionedVendor",
+      "label": "Sanctioned Vendor"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "SanctionedVendor",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "SanctionedVendor",
+      "superClass": "Sanctioned",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "tier",
+      "label": "Customer Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "string"
+      ],
+      "nullable": false
+     },
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "layers": [
+    {
+     "styles": {
+      "classes": {
+       "Account": {
+        "color": "#0000ff",
+        "borderColor": "#0000ff"
+       },
+       "CustomerAccount": {
+        "borderColor": "#00ff00",
+        "size": 9
+       }
+      }
+     }
+    },
+    {
+     "styles": {
+      "classes": {
+       "Account": {
+        "color": "#ff0000",
+        "borderColor": ""
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
   "name": "layers: one that is no spec is refused",
   "op": "layerSpecs",
   "expect": {
@@ -59737,6 +59878,124 @@
      }
     },
     "queries": []
+   }
+  }
+ },
+ {
+  "name": "theme: an empty border is no error, and nothing to warn of",
+  "op": "openTheme",
+  "expect": {
+   "/ok/errors": [],
+   "/ok/warnings": [],
+   "/ok/spec/styles/classes/Account/borderColor": ""
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "tier",
+      "label": "Customer Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "string"
+      ],
+      "nullable": false
+     },
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "theme": {
+    "themeVersion": "1.0",
+    "spec": {
+     "specVersion": "1.0",
+     "id": "spec-account-risk",
+     "label": "Account Risk View",
+     "ontologyRef": {
+      "system": "aoe",
+      "ontology_id": "account-taxonomy",
+      "version": "v1.0.0"
+     },
+     "palette": {
+      "mode": "treeColors",
+      "theme": "dark",
+      "seed": 42
+     },
+     "styles": {
+      "classes": {
+       "Account": {
+        "color": "#ff0000",
+        "icon": "user",
+        "borderColor": ""
+       }
+      }
+     }
+    }
    }
   }
  },
@@ -60612,6 +60871,624 @@
     ]
    },
    "theme": []
+  }
+ },
+ {
+  "name": "settings: what a class shows, and which class sets it",
+  "op": "styleSettings",
+  "expect": {
+   "/ok/classes/TierOneCustomer/color": {
+    "value": "#4e79a7",
+    "from": "Account"
+   },
+   "/ok/classes/TierOneCustomer/borderColor": {
+    "value": "#83a1c1"
+   },
+   "/ok/classes/TierOneCustomer/shape": {
+    "value": "square",
+    "from": "CustomerAccount"
+   },
+   "/ok/classes/TierOneCustomer/icon": {
+    "value": "user",
+    "from": "Account"
+   },
+   "/ok/classes/TierOneCustomer/size": {
+    "value": 10.0
+   },
+   "/ok/classes/TierOneCustomer/hoverInfoAttributes": {
+    "value": []
+   },
+   "/ok/classes/Account/labelAttribute": {
+    "value": "name"
+   },
+   "/ok/classes/Account/color/from": "Account",
+   "/ok/classes/Ledger": null,
+   "/ok/relationships/transfersTo/color": {
+    "value": "#9aa0a6",
+    "from": "transfersTo"
+   },
+   "/ok/relationships/transfersTo/opacity": {
+    "value": 1.0
+   },
+   "/ok/relationships/ownedBy/width": {
+    "value": 1.5
+   }
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "tier",
+      "label": "Customer Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "string"
+      ],
+      "nullable": false
+     },
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "spec": {
+    "specVersion": "1.0",
+    "id": "spec-account-risk",
+    "label": "Account Risk View",
+    "ontologyRef": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "palette": {
+     "mode": "treeColors",
+     "theme": "dark",
+     "seed": 42
+    },
+    "styles": {
+     "classes": {
+      "Account": {
+       "color": "#4e79a7",
+       "shape": "circle",
+       "icon": "user"
+      },
+      "CustomerAccount": {
+       "shape": "square",
+       "labelAttribute": "name"
+      }
+     },
+     "relationships": {
+      "transfersTo": {
+       "color": "#9aa0a6",
+       "width": 2,
+       "lineStyle": "solid"
+      }
+     },
+     "rules": [
+      {
+       "id": "high-risk",
+       "label": "High Risk Account",
+       "scope": "node",
+       "class": "Account",
+       "when": {
+        "property": "riskScore",
+        "op": ">=",
+        "value": 0.8,
+        "missing": {
+         "policy": "notEvaluated"
+        }
+       },
+       "apply": {
+        "mode": "modulate",
+        "modulate": {
+         "mix": "semantic.bad",
+         "amount": 0.5
+        },
+        "borderColor": "semantic.bad"
+       }
+      }
+     ]
+    },
+    "layout": {
+     "algorithm": "forceAtlas2",
+     "seed": 42
+    }
+   },
+   "classes": [
+    "TierOneCustomer",
+    "Account",
+    "Ledger"
+   ],
+   "relationships": [
+    "transfersTo",
+    "ownedBy"
+   ]
+  }
+ },
+ {
+  "name": "settings: a label that is turned off, no icon, and a size that grows with the edges",
+  "op": "styleSettings",
+  "expect": {
+   "/ok/classes/Account/labelAttribute": {
+    "value": null,
+    "from": "Account"
+   },
+   "/ok/classes/Account/icon": {
+    "value": null,
+    "from": "Account"
+   },
+   "/ok/classes/Account/size": {
+    "value": 7.0
+   }
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "tier",
+      "label": "Customer Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "string"
+      ],
+      "nullable": false
+     },
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "spec": {
+    "specVersion": "1.0",
+    "id": "spec-account-risk",
+    "label": "Account Risk View",
+    "ontologyRef": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "palette": {
+     "mode": "treeColors",
+     "theme": "dark",
+     "seed": 42
+    },
+    "styles": {
+     "defaults": {
+      "nodeSize": 7,
+      "nodeSizeByDegree": {}
+     },
+     "classes": {
+      "Account": {
+       "labelAttribute": "",
+       "icon": "none"
+      }
+     }
+    },
+    "layout": {
+     "algorithm": "forceAtlas2",
+     "seed": 42
+    }
+   },
+   "theme": "arango",
+   "classes": [
+    "Account"
+   ],
+   "relationships": [
+    "transfersTo"
+   ]
+  }
+ },
+ {
+  "name": "settings: an empty border is a shade of the color, whatever is set above",
+  "op": "styleSettings",
+  "expect": {
+   "/ok/classes/CustomerAccount/borderColor": {
+    "value": "#ff4d4d"
+   },
+   "/ok/classes/Account/borderColor/from": "Account"
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "tier",
+      "label": "Customer Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "string"
+      ],
+      "nullable": false
+     },
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "spec": {
+    "specVersion": "1.0",
+    "id": "spec-account-risk",
+    "label": "Account Risk View",
+    "ontologyRef": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "palette": {
+     "mode": "treeColors",
+     "theme": "dark",
+     "seed": 42
+    },
+    "styles": {
+     "classes": {
+      "Account": {
+       "color": "#0000ff",
+       "borderColor": "#0000ff"
+      },
+      "CustomerAccount": {
+       "color": "#ff0000",
+       "borderColor": ""
+      }
+     }
+    },
+    "layout": {
+     "algorithm": "forceAtlas2",
+     "seed": 42
+    }
+   },
+   "classes": [
+    "Account",
+    "CustomerAccount"
+   ]
+  }
+ },
+ {
+  "name": "settings: a class in a class summary has the size that it has there",
+  "op": "styleSettings",
+  "expect": {
+   "/ok/classes/Account/size": {
+    "value": 18.0
+   }
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "tier",
+      "label": "Customer Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "string"
+      ],
+      "nullable": false
+     },
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "spec": {
+    "specVersion": "1.0",
+    "id": "spec-account-risk",
+    "label": "Account Risk View",
+    "ontologyRef": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "palette": {
+     "mode": "treeColors",
+     "theme": "dark",
+     "seed": 42
+    },
+    "styles": {
+     "classes": {
+      "Account": {
+       "color": "#4e79a7",
+       "shape": "circle",
+       "icon": "user"
+      },
+      "CustomerAccount": {
+       "shape": "square",
+       "labelAttribute": "name"
+      }
+     },
+     "relationships": {
+      "transfersTo": {
+       "color": "#9aa0a6",
+       "width": 2,
+       "lineStyle": "solid"
+      }
+     },
+     "rules": [
+      {
+       "id": "high-risk",
+       "label": "High Risk Account",
+       "scope": "node",
+       "class": "Account",
+       "when": {
+        "property": "riskScore",
+        "op": ">=",
+        "value": 0.8,
+        "missing": {
+         "policy": "notEvaluated"
+        }
+       },
+       "apply": {
+        "mode": "modulate",
+        "modulate": {
+         "mix": "semantic.bad",
+         "amount": 0.5
+        },
+        "borderColor": "semantic.bad"
+       }
+      }
+     ]
+    },
+    "layout": {
+     "algorithm": "forceAtlas2",
+     "seed": 42
+    }
+   },
+   "abstractionLevel": "classSummary",
+   "classes": [
+    "Account"
+   ]
   }
  },
  {

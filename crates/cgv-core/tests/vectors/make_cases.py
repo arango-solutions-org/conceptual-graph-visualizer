@@ -1615,6 +1615,10 @@ layered("of everything else the last one wins", {
      **styled(defaults={"nodeSize": 8, "edgeWidth": 1}, relationships={"transfersTo": {"width": 1, "lineStyle": "dotted"}})},
     {"id": "theme", "palette": {"theme": "arango", "semantic": {"bad": "#aa0000"}},
      **styled(defaults={"edgeWidth": 2}, relationships={"transfersTo": {"width": 3}})})
+layered("an empty border of a later layer wins", {
+    "/ok/styles/classes": {"Account": {"color": "#ff0000", "borderColor": ""}, "CustomerAccount": {"size": 9}}},
+    styled(classes={"Account": {"color": "#0000ff", "borderColor": "#0000ff"}, "CustomerAccount": {"borderColor": "#00ff00", "size": 9}}),
+    styled(classes={"Account": {"color": "#ff0000", "borderColor": ""}}))
 layered("one that is no spec is refused", {"/error": "layer 1: /styles is not an object"}, {}, {"styles": []})
 
 
@@ -1640,6 +1644,8 @@ opened("parts that do not fit are set aside, by their place in the theme", {
 opened("one for another ontology, with a part of a later version", {
     "/ok/errors": [], "/ok/warnings/0/code": "UNKNOWN_THEME_PART", "/ok/warnings/1/code": "OTHER_ONTOLOGY"},
     {**THEME, "queries": [], "spec": {**THEME["spec"], "ontologyRef": {"system": "external", "ontology_id": "bank", "version": "1"}}})
+opened("an empty border is no error, and nothing to warn of", {"/ok/errors": [], "/ok/warnings": [], "/ok/spec/styles/classes/Account/borderColor": ""},
+       {**THEME, "spec": {**THEME["spec"], "styles": {"classes": {"Account": {"color": "#ff0000", "icon": "user", "borderColor": ""}}}}})
 opened("one with an error has no spec", {"/ok/spec": None, "/ok/errors/0/path": "/spec/styles/classes/Account/size"},
        {**THEME, "spec": {**THEME["spec"], "styles": {"classes": {"Account": {"size": 0}}}}})
 WRONG = copy.deepcopy(OLD)
@@ -1662,6 +1668,38 @@ opened("a part with a collection's name is an error, and not set aside", {
     "/ok/errors/0/path": "/spec/styles/classes/Ledger", "/ok/errors/1/code": "PHYSICAL_LEAKAGE"}, LEAKING)
 opened("a display spec is no theme", {"/ok/spec": None, "/ok/errors/0/code": "INVALID_VERSION"}, BASE)
 opened("a list is no theme", {"/ok/spec": None, "/ok/errors/0/code": "INVALID_ROOT"}, [])
+
+
+def settings(name, expect, **asked):
+    cases.append({"name": f"settings: {name}", "op": "styleSettings", "expect": expect, "input": {"ontology": ONTOLOGY, "spec": BASE, **asked}})
+
+
+settings("what a class shows, and which class sets it", {
+    "/ok/classes/TierOneCustomer/color": {"value": "#4e79a7", "from": "Account"},
+    "/ok/classes/TierOneCustomer/borderColor": {"value": "#83a1c1"},
+    "/ok/classes/TierOneCustomer/shape": {"value": "square", "from": "CustomerAccount"},
+    "/ok/classes/TierOneCustomer/icon": {"value": "user", "from": "Account"},
+    "/ok/classes/TierOneCustomer/size": {"value": 10.0},
+    "/ok/classes/TierOneCustomer/hoverInfoAttributes": {"value": []},
+    "/ok/classes/Account/labelAttribute": {"value": "name"},
+    "/ok/classes/Account/color/from": "Account",
+    "/ok/classes/Ledger": None,
+    "/ok/relationships/transfersTo/color": {"value": "#9aa0a6", "from": "transfersTo"},
+    "/ok/relationships/transfersTo/opacity": {"value": 1.0},
+    "/ok/relationships/ownedBy/width": {"value": 1.5}},
+    classes=["TierOneCustomer", "Account", "Ledger"], relationships=["transfersTo", "ownedBy"])
+settings("a label that is turned off, no icon, and a size that grows with the edges", {
+    "/ok/classes/Account/labelAttribute": {"value": None, "from": "Account"},
+    "/ok/classes/Account/icon": {"value": None, "from": "Account"},
+    "/ok/classes/Account/size": {"value": 7.0}},
+    spec={**BASE, "styles": {"defaults": {"nodeSize": 7, "nodeSizeByDegree": {}}, "classes": {"Account": {"labelAttribute": "", "icon": "none"}}}},
+    theme="arango", classes=["Account"], relationships=["transfersTo"])
+settings("an empty border is a shade of the color, whatever is set above", {
+    "/ok/classes/CustomerAccount/borderColor": {"value": "#ff4d4d"}, "/ok/classes/Account/borderColor/from": "Account"},
+    spec={**BASE, "styles": {"classes": {"Account": {"color": "#0000ff", "borderColor": "#0000ff"}, "CustomerAccount": {"color": "#ff0000", "borderColor": ""}}}},
+    classes=["Account", "CustomerAccount"])
+settings("a class in a class summary has the size that it has there", {"/ok/classes/Account/size": {"value": 18.0}},
+         abstractionLevel="classSummary", classes=["Account"])
 
 cases.append({"name": "unknown operation is an error, not a crash", "op": "nope", "input": {},
               "expect": {"/error": "unknown operation \"nope\""}})

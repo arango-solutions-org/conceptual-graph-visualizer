@@ -625,6 +625,14 @@ impl Colors {
     }
 }
 
+/// The property that the ontology names nodes of a class by.
+pub(crate) fn label_property<'a>(index: &OntologyIndex<'a>, chain: &[String]) -> Option<&'a str> {
+    chain
+        .iter()
+        .filter_map(|iri| index.class(iri))
+        .find_map(|class| class.label_property.as_deref().filter(|property| !property.is_empty()))
+}
+
 /// The node's asserted classes: `classes` first, then `class`, without repeats or blanks.
 fn node_classes(node: &Node) -> Vec<&str> {
     asserted_classes(node.classes.as_deref(), node.class.as_deref())
@@ -929,6 +937,9 @@ pub fn resolve_rows(
                     }
                     if let Some(c) = filled(&inherited.border_color) {
                         base.border_color = strings.id(&colors.resolve(c));
+                    } else if filled(&inherited.color).is_some() {
+                        // The automatic border is a shade of the automatic color.
+                        base.border_color = strings.id(&palette::border_of(&strings.table[base.color as usize], theme));
                     }
                     if let Some(s) = filled(&inherited.shape) {
                         base.shape = strings.id(s);
@@ -949,12 +960,10 @@ pub fn resolve_rows(
                     if let Some(o) = inherited.opacity {
                         base.opacity = o;
                     }
-                    let class_label = resolution
-                        .chain
-                        .iter()
-                        .filter_map(|iri| index.class(iri))
-                        .find_map(|c| c.label_property.clone().filter(|p| !p.is_empty()));
-                    base.label_attribute = inherited.label_attribute.clone().or(class_label);
+                    base.label_attribute = inherited
+                        .label_attribute
+                        .clone()
+                        .or_else(|| label_property(&index, &resolution.chain).map(str::to_string));
                     base.fallback_to_id = inherited.label_missing.as_deref() == Some("fallbackId");
                     base.hover_attributes = inherited.hover_info_attributes.clone();
 

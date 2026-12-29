@@ -8,7 +8,7 @@
 import "@fontsource-variable/inter";
 import "@fontsource-variable/geist-mono";
 
-import { browserThemes, getNodeClasses, graphService, identityKeys, layerSpecs, resolveEffectiveClass, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type RefusalInfo, type ListedSource, type ThemeMode } from "@cgv/core";
+import { browserDrafts, browserThemes, getNodeClasses, graphService, identityKeys, layerSpecs, resolveEffectiveClass, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type RefusalInfo, type ListedSource, type ThemeMode } from "@cgv/core";
 import wasmUrl from "@cgv/core/cgv_core.wasm?url";
 import { CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, MessageCircleQuestion, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, Shapes, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -30,6 +30,8 @@ import {
   type GraphCanvasHandle,
   type GraphMenuCommand,
   type GraphMenuContext,
+  type LegendEditing,
+  type Look,
   type Themes,
 } from "../src/index.js";
 import "./tokens.css";
@@ -87,6 +89,8 @@ declare global {
       select: (id: string | null) => void;
       selected: string[];
       selectedEdge: string | null;
+      /** How many edges are selected. */
+      selectedEdges: number;
       /** A point on an edge, relative to the page. */
       edgeMiddle: (id: string) => { x: number; y: number } | null;
       edgeList: () => Array<{ id: string; source: string; target: string }>;
@@ -165,19 +169,24 @@ const LAYOUTS: ReadonlyArray<readonly [ArenaLayout, string]> = [
   ["random", "Random"],
 ];
 
+const NO_EDGES: ReadonlySet<string> = new Set();
+
 /** The settings that undo covers. How fast the layout runs and light or dark mode are not among them. */
 interface Settings {
   layout: ArenaLayout;
-  /** The id of the theme. */
-  theme: string;
+  /** The theme, and changes to it that are not saved. */
+  look: Look;
   gravity: "strong" | "ordinary";
 }
 
 /** Where themes are kept. A browser can block that, and then says so when it is used. */
-const themeStore = browserThemes({
-  getItem: (key) => localStorage.getItem(key),
-  setItem: (key, value) => localStorage.setItem(key, value),
-});
+const storage = {
+  getItem: (key: string) => localStorage.getItem(key),
+  setItem: (key: string, value: string) => localStorage.setItem(key, value),
+  removeItem: (key: string) => localStorage.removeItem(key),
+};
+const themeStore = browserThemes(storage);
+const themeDrafts = browserDrafts(storage);
 
 interface DemoProps {
   source: GraphSource;
@@ -188,7 +197,7 @@ interface DemoProps {
 /** Waits for the saved themes, so that the page starts in the default one. */
 function Demo(props: DemoProps) {
   const { ontology, themes: provided } = props.source;
-  const themes = useThemes({ ontology, provided, store: themeStore });
+  const themes = useThemes({ ontology, provided, store: themeStore, drafts: themeDrafts });
   return themes.loading ? <Skeleton /> : <Workspace {...props} themes={themes} />;
 }
 
@@ -200,18 +209,18 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   /** The selected node, if there is just one. */
   const selected = chosen.size === 1 ? [...chosen][0]! : null;
-  const [edgeId, setEdgeId] = useState<string | null>(null);
+  const [chosenEdges, setChosenEdges] = useState<ReadonlySet<string>>(NO_EDGES);
   const setSelected = useCallback((id: string | null) => {
     setChosen(new Set(id === null ? [] : [id]));
-    setEdgeId(null);
+    setChosenEdges(NO_EDGES);
   }, []);
   const selectEdge = useCallback((id: string) => {
     setChosen(new Set());
-    setEdgeId(id);
+    setChosenEdges(new Set([id]));
   }, []);
-  // An edge is selected on its own.
+  // Edges are selected without nodes.
   useEffect(() => {
-    if (chosen.size > 0) setEdgeId(null);
+    if (chosen.size > 0) setChosenEdges(NO_EDGES);
   }, [chosen]);
   /** What was asked for, and what was selected before it. */
   const [menu, setMenu] = useState<(ContextRequest & { before: ReadonlySet<string> }) | null>(null);
@@ -222,15 +231,14 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
   const [problem, setProblem] = useState<RefusalInfo | null>(null);
   // New nodes arrive on rings around the node they came from, or on a circle; then the force
   // layout takes over.
-  const themed = themes.opened?.spec;
-  const spec = useMemo(() => layerSpecs([source.base("circular"), themed ?? {}], ontology), [source, themed, ontology]);
+  const spec = useMemo(() => layerSpecs([source.base("circular"), ...themes.layers], ontology), [source, themes.layers, ontology]);
   const arena = useGraphArena({
     wasm, ontology, spec, theme, layout, ticksPerFrame: Number(speed), strongGravity: gravity === "strong",
-    view: { layout, theme: themes.current.id, gravity } satisfies Settings,
+    view: { layout, look: themes.look, gravity } satisfies Settings,
     onView: (view) => {
       const back = view as Settings;
       setLayout(back.layout);
-      themes.choose(back.theme);
+      themes.recall(back.look);
       setGravity(back.gravity);
     },
   });
@@ -428,7 +436,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       // A text has its own undo, and its own select all.
-      if (event.target instanceof HTMLElement && event.target.matches("input, textarea")) return;
+      if (event.target instanceof HTMLElement && event.target.matches("input:not([type=range], [type=color]), textarea")) return;
       if (event.key === "Escape") return setSelected(null);
       if (!(event.ctrlKey || event.metaKey)) return;
       const key = event.key.toLowerCase();
@@ -448,7 +456,18 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     if (arena.graph && [...chosen].some((id) => !shown.has(id))) setChosen(new Set([...chosen].filter((id) => shown.has(id))));
   }, [chosen, shown, arena.graph]);
 
-  const edge = edgeId !== null && shownEdges.has(edgeId) ? source.edges.get(edgeId) : undefined;
+  const drawnEdges = useMemo(() => new Set([...chosenEdges].filter((id) => shownEdges.has(id))), [chosenEdges, shownEdges]);
+  const edge = drawnEdges.size === 1 ? source.edges.get([...drawnEdges][0]!) : undefined;
+  const editing: LegendEditing = {
+    spec,
+    edits: themes.edits,
+    onEdit: themes.edit,
+    onSelect: (found) => {
+      setChosen(new Set("nodes" in found ? found.nodes : []));
+      setChosenEdges(new Set("edges" in found ? found.edges : []));
+    },
+    edgeOf: (id) => source.edges.get(id),
+  };
   const result = !meta ? "whole" : meta.refusal ? "refused" : meta.partial ? "partial" : meta.withheldSources ? "withheld" : meta.staleSources ? "stale" : "whole";
 
   useEffect(() => {
@@ -470,6 +489,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
       select: setSelected,
       selected: [...chosen],
       selectedEdge: edge?.id ?? null,
+      selectedEdges: drawnEdges.size,
       edgeMiddle: (id) => {
         const [found, box] = [source.edges.get(id), document.querySelector(".canvas")?.getBoundingClientRect()];
         const [from, to] = [found && canvas.current?.nodeViewport(found.source), found && canvas.current?.nodeViewport(found.target)];
@@ -479,7 +499,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
       ids: () => arena.graph?.view.nodes.map((node) => node.id) ?? [],
       edgeEnds: () => arena.graph?.view.edges.map(({ source, target }) => ({ source, target })) ?? [],
     };
-  }, [arena.graph, arena.settled, arena.canUndo, arena.canRedo, arena.pinned, arena.usingWorker, arena.error, chosen, setSelected, edge, source]);
+  }, [arena.graph, arena.settled, arena.canUndo, arena.canRedo, arena.pinned, arena.usingWorker, arena.error, chosen, setSelected, edge, drawnEdges, source]);
 
   const menuNode = menu?.target === "node" ? source.nodes.get(menu.id) : undefined;
   const menuEdge = menu?.target === "edge" ? source.edges.get(menu.id) : undefined;
@@ -650,7 +670,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
             onSelect={(id, { add: more }) => (more ? toggle(id) : setSelected(id))}
             onSelectBox={(ids) => setChosen(new Set([...chosen, ...ids]))}
             onClearSelection={() => setSelected(null)}
-            selectedEdge={edge?.id ?? null}
+            selectedEdge={drawnEdges}
             onSelectEdge={selectEdge}
             onNodeDrop={arena.pin}
             onContextMenu={(request) => {
@@ -708,6 +728,11 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
           <section className="card" aria-label="Edge">
             <GraphDetailPanel element={edge} ontology={ontology} theme={theme} nameOf={nameOf} onSelectNode={(id) => void goTo(id)} />
           </section>
+        ) : drawnEdges.size > 1 ? (
+          <section className="card" aria-label="Selection">
+            <h2 className="node-name">{count(drawnEdges.size)} edges</h2>
+            <div className="actions"><button type="button" className="button secondary" onClick={() => setSelected(null)}>Clear selection</button></div>
+          </section>
         ) : <NodePanel
           node={selected ? source.nodes.get(selected) : undefined}
           graph={arena.graph}
@@ -723,8 +748,8 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
           onUnpin={(id) => void arena.unpin([id])}
           onGoTo={(id) => void goTo(id)}
         />}
-        {shown.size > 0 && <section className="card"><GraphLegend graph={arena.graph} ontology={ontology} style={{ color: "inherit" }} /></section>}
         <ThemeCard themes={themes} />
+        {shown.size > 0 && <section className="card"><GraphLegend graph={arena.graph} ontology={ontology} editing={editing} style={{ color: "inherit" }} /></section>}
         {(source.total !== null || isForceLayout(layout)) && <details className="card">
           <summary>Settings</summary>
           <div className="settings">
