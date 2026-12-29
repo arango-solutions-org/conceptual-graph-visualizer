@@ -265,4 +265,10 @@ test("the tag of a hovered node stays on the canvas, and off the node", () => {
   (context.canvas as { clientWidth: number }).clientWidth = 300;
   assert.deepEqual([box(150, 300, 32).x, box(150, 300, 32).width], [0, 300], "no wider than the canvas");
   assert.equal(hoverTag(context, { x: 0, y: 0, size: 1, label: null }, settings, (each) => each), null);
+  // Text that has no room is cut, not squeezed, and a long name leaves room for its value.
+  const narrow = (name: string, value: string) =>
+    hoverTag(context, { x: 150, y: 300, size: 10, label: "L".repeat(400), hoverInfo: [{ property: name, value }] }, settings, (each) => each)!;
+  assert.equal(narrow("a", "b").label, `${"L".repeat(39)}…`);
+  assert.deepEqual(narrow("n".repeat(32), "v".repeat(32)).rows, [[`${"n".repeat(18)}…`, `${"v".repeat(18)}…`]]);
+  assert.deepEqual(narrow("n".repeat(32), "vvvv").rows, [["n".repeat(32), "vvvv"]], "a short value leaves its room to the name");
 });

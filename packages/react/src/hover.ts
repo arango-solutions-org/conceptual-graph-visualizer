@@ -1,7 +1,7 @@
 // The box behind a hovered node's label. Sigma's own is always white, which hides a light label
-// on a dark canvas, so this one takes its colours from the theme. It shows the whole label;
-// labels on the canvas are cut short. Under it are the properties that the node's class shows
-// on hover, as the core resolved them.
+// on a dark canvas, so this one takes its colours from the theme. It shows as much of the label
+// as the canvas has room for; labels on the canvas are cut shorter. Under it are the properties
+// that the node's class shows on hover, as the core resolved them.
 
 import type { HoverRow, ThemeMode } from "@cgv/core";
 import type { NodeHoverDrawingFunction } from "sigma/rendering";
@@ -32,6 +32,18 @@ export function hoverRows(info: readonly HoverRow[] | undefined, nameOf: (proper
   return rows.length <= MOST ? rows : [...rows.slice(0, MOST - 1), [`${rows.length - MOST + 1} more`, ""]];
 }
 
+/** As much of the start of a text as there is room for. */
+function cut(context: CanvasRenderingContext2D, text: string, room: number): string {
+  if (context.measureText(text).width <= room) return text;
+  let [fits, not] = [0, text.length];
+  while (not - fits > 1) {
+    const middle = (fits + not) >> 1;
+    if (context.measureText(`${text.slice(0, middle)}…`).width <= room) fits = middle;
+    else not = middle;
+  }
+  return `${text.slice(0, fits).trimEnd()}…`;
+}
+
 interface Tag {
   label: string;
   rows: NamedRow[];
@@ -47,15 +59,20 @@ export function hoverTag(
   settings: Pick<Settings, "labelWeight" | "labelSize" | "labelFont">,
   nameOf: (property: string) => string,
 ): Tag | null {
-  const rows = hoverRows(data.hoverInfo, nameOf);
-  if (typeof data.label !== "string" && rows.length === 0) return null;
-  const label = data.label ?? "";
+  const all = hoverRows(data.hoverInfo, nameOf);
+  if (typeof data.label !== "string" && all.length === 0) return null;
   context.font = `${settings.labelWeight} ${settings.labelSize}px ${settings.labelFont}`;
   const widest = (texts: string[]) => Math.max(0, ...texts.map((text) => context.measureText(text).width));
-  const values = PADDING_X + widest(rows.map(([name]) => name)) + GAP;
-  const inner = Math.max(PADDING_X + widest([label]), rows.length > 0 ? values + widest(rows.map(([, value]) => value)) : 0);
   const { clientWidth, clientHeight } = context.canvas;
-  const width = Math.min(inner + PADDING_X, clientWidth);
+  const room = Math.max(0, clientWidth - 2 * PADDING_X);
+  const label = cut(context, data.label ?? "", room);
+  const [longestName, longestValue] = [widest(all.map(([name]) => name)), widest(all.map(([, value]) => value))];
+  // Where both do not fit, the names leave the values at least half of the room.
+  const names = Math.min(longestName, Math.max((room - GAP) / 2, room - GAP - longestValue));
+  const rows = all.map(([name, value]): NamedRow => [cut(context, name, names), cut(context, value, room - GAP - names)]);
+  const values = PADDING_X + names + GAP;
+  const inner = Math.max(widest([label]), all.length > 0 ? names + GAP + Math.min(longestValue, room - GAP - names) : 0);
+  const width = Math.min(inner + 2 * PADDING_X, clientWidth);
   const height = HEIGHT + (rows.length > 0 ? rows.length * ROW + 4 : 0);
   // The shapes reach a little past a circle of the node's size.
   const gap = data.size * 1.3 + 4;
@@ -75,8 +92,6 @@ export function drawNodeHover(theme: ThemeMode, nameOf: (property: string) => st
     const tag = hoverTag(context, data as Parameters<typeof hoverTag>[1], settings, nameOf);
     if (!tag) return;
     const { label, rows, values, box: { x, y, width, height } } = tag;
-    /** Text that starts here is made narrower if it would leave the box. */
-    const write = (text: string, from: number, middle: number) => context.fillText(text, x + from, middle, width - from - PADDING_X);
     context.save();
     context.shadowBlur = 8;
     context.shadowOffsetY = 2;
@@ -89,13 +104,13 @@ export function drawNodeHover(theme: ThemeMode, nameOf: (property: string) => st
     context.textAlign = "left";
     context.textBaseline = "middle";
     context.fillStyle = chrome.label;
-    write(label, PADDING_X, y + HEIGHT / 2 + 0.5);
+    context.fillText(label, x + PADDING_X, y + HEIGHT / 2 + 0.5);
     rows.forEach(([name, value], i) => {
       const middle = y + HEIGHT + i * ROW + ROW / 2 + 0.5;
       context.fillStyle = chrome.quiet;
-      write(name, PADDING_X, middle);
+      context.fillText(name, x + PADDING_X, middle);
       context.fillStyle = chrome.label;
-      write(value, values, middle);
+      context.fillText(value, x + values, middle);
     });
   };
 }
