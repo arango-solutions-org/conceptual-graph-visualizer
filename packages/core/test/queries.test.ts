@@ -15,6 +15,7 @@ describe("saved queries", () => {
     assert.equal(queryAction({ ...query, offeredOn: [] }), null);
     // With no input for a node there is nothing that the menu could do.
     assert.equal(queryAction({ ...query, inputs: query.inputs.slice(0, 1), offeredOn: ["Account"] }), null);
+    assert.equal(queryAction({ ...query, inputs: [{ name: "account", classIri: "Account", noNode: true }], offeredOn: ["Account"] }), null);
     const action = queryAction({ ...query, offeredOn: ["Account"] })!;
     assert.deepEqual(action.parameters, [{ name: "since", type: "date", required: false }, { name: "account", type: "Account", classIri: "Account", required: true }]);
     const ontology = { ref: { system: "external" as const, ontology_id: "bank", version: "1" }, classes: [{ iri: "Account", label: "Account" }, { iri: "Bank", label: "Bank" }], subClassEdges: [], properties: [] };

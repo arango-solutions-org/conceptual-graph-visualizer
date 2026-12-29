@@ -373,13 +373,21 @@ export function live(service: GraphService, listed: ListedSource, ontology: Onto
   };
   const act: Questions["act"] = async ({ takes, nodes, ...query }, ids) => {
     const answers: Awaited<ReturnType<Questions["run"]>>[] = [];
+    const failures: unknown[] = [];
     for (let i = 0; i < ids.length; i += AT_ONCE) {
-      answers.push(...await Promise.all(ids.slice(i, i + AT_ONCE).map((id) => run({ ...query, nodes: { ...nodes, [takes]: id } }))));
+      const some = await Promise.allSettled(ids.slice(i, i + AT_ONCE).map((id) => run({ ...query, nodes: { ...nodes, [takes]: id } })));
+      for (const each of some) {
+        if (each.status === "fulfilled") answers.push(each.value);
+        else failures.push(each.reason);
+      }
     }
+    // What was found from the others is still shown.
+    if (answers.length === 0) throw failures[0];
+    const failure = failures.map((thrown) => ({ code: "FAILED", message: thrown instanceof Error ? thrown.message : String(thrown) }))[0];
     const said = answers.flatMap(({ meta }) => meta ?? []);
     const problems = answers.flatMap(({ problem }) => problem ?? []);
     // That one of several nodes has nothing is no problem.
-    const problem = problems.find(({ code }) => code !== "NO_RESULTS") ?? (problems.length === answers.length ? problems[0] : undefined);
+    const problem = failure ?? problems.find(({ code }) => code !== "NO_RESULTS") ?? (problems.length === answers.length ? problems[0] : undefined);
     const notes = [...new Set(answers.flatMap(({ note }) => note ?? []))];
     return { ids: [...new Set(answers.flatMap((each) => each.ids))], ...(said.length > 0 ? { meta: said.reduce(merged) } : {}), ...(problem ? { problem } : {}), ...(notes.length > 0 ? { note: notes.join(" ") } : {}) };
   };

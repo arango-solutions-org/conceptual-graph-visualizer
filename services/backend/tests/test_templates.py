@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from typing import Any
 
 import pytest
@@ -235,7 +236,10 @@ class Banked(MadeUp):
         made = {"ref": source.ontology_ref, "classes": classes, "properties": properties}
         return OntologyModel.model_validate(made)
 
-    def node_pattern(self, source: SourceRef, locator: EntityLocator, class_iri: str) -> str:
+    def node_pattern(
+        self, source: SourceRef, locator: EntityLocator, class_iri: str, *, timeout_ms: int = 0
+    ) -> str:
+        self.time_left = timeout_ms
         ranges = {p.iri: p.range[0] for p in self.get_ontology(source).properties}
         return one_node(class_iri, locator.keys, ranges)
 
@@ -315,6 +319,64 @@ def test_a_query_that_gets_no_keys_still_runs_from_a_node() -> None:
     either = f"{{ $account <{BANK}heldAt> ?bank }} UNION {{ $account <{BANK}since> $since ; <{BANK}by> ?bank }}"
     answer, text = act(ONE, sparql=f"SELECT ?bank {{ {either} }}")
     assert answer.status_code == 200 and "UNION" in text
+
+
+def starting(sparql: str, *names: str, **more: Any) -> tuple[Any, str]:
+    """A query from the same node in each of these inputs."""
+    inputs = [{"name": name, "classIri": BANK + "Account"} for name in names]
+    turtle = write(**ACTION | {"sparql": sparql, "inputs": inputs}).json()["template"]["turtle"]
+    node = {"classIri": BANK + "Account", "keys": {BANK + k: v for k, v in ONE.items()}}
+    backend = Banked([REF])
+    body = {"template": turtle, "nodes": dict.fromkeys(names, node)} | more
+    answer = client(backend).post("/api/v1/sources/bank/query", json=body)
+    return answer, backend.asked[0][2] if backend.asked else ""
+
+
+def test_a_variable_that_looks_like_a_node_is_none() -> None:
+    asked = f"""PREFIX c: <{BANK}> SELECT DISTINCT ?bank WHERE {{
+  $account c:near ?NAME . ?NAME a c:Account ; c:heldAt ?bank . ?bank a c:Bank
+}} LIMIT 5"""
+    for name in ("other", "my_node", "oqt1_node", "oqt7_node"):
+        answer, text = starting(asked.replace("NAME", name), "account")
+        assert answer.status_code == 200 and f"{name}_accountId" not in text
+
+
+def test_a_query_of_nodes_only_selects_them() -> None:
+    answer, text = starting(f"SELECT * {{ $a <{BANK}near> $b }}", "a", "b")
+    assert answer.status_code == 200, answer.json()
+    head = text[text.index("SELECT") : text.index("{")]
+    assert len(re.findall(r"\?oqt[0-9]+_node ", head)) == 2 and "cgv" not in text
+
+
+def test_a_comment_can_stand_before_the_star() -> None:
+    asked = f"SELECT # all\n DISTINCT # of them\n* {{ $account <{BANK}heldAt> ?bank }}"
+    answer, text = starting(asked, "account")
+    assert answer.status_code == 200 and "?bank" in text[: text.index("{")]
+
+
+def test_an_input_that_no_node_can_take_is_told() -> None:
+    either = (
+        "{ ?b <urn:near> ?a FILTER(?a = $account) } UNION { ?b <urn:far> ?a FILTER(?a = $account) }"
+    )
+    parts = {"sparql": f"SELECT ?b {{ ?b <urn:of> $other . {either} }}"}
+    inputs = [{"name": name, "classIri": BANK + "Account"} for name in ("account", "other")]
+    reading = write(**ACTION | parts | {"inputs": inputs}).json()
+    assert "problem" not in reading
+    told = {each["name"]: each.get("noNode") for each in reading["template"]["inputs"]}
+    assert told == {"account": True, "other": None}
+    # It is read, and not written.
+    assert write(**reading["template"]).json() == reading
+    answer, _ = starting(parts["sparql"], "account", "other")
+    assert answer.json()["message"] == "The query uses account where a node cannot go."
+
+
+def test_finding_a_node_keeps_to_the_time_of_the_request() -> None:
+    backend = Banked([REF])
+    turtle = write(**ACTION).json()["template"]["turtle"]
+    node = {"classIri": BANK + "Account", "keys": {BANK + k: v for k, v in ONE.items()}}
+    body = {"template": turtle, "inputs": {"since": 1}, "nodes": {"account": node}}
+    client(backend).post("/api/v1/sources/bank/query", json=body | {"timeoutMs": 40_000})
+    assert backend.time_left == 40_000
 
 
 def test_a_backend_can_be_without_nodes() -> None:

@@ -13,6 +13,7 @@ from dataclasses import replace
 
 from ontology_query_templates import (
     TQ,
+    Parameter,
     Plan,
     PlanNode,
     QueryTemplate,
@@ -50,6 +51,8 @@ _INPUT = "urn:cgv:input#"
 _MOST_WORK = 50_000
 # The variable of a node that goes into a query, before the library makes it one of its own.
 _NODE = "node"
+# Stands for the variables of all nodes, until they are known.
+_NODES = "cgv_all_nodes"
 Find = Callable[[EntityLocator, str], str]
 _TOO_MUCH = "The saved query holds more than can be read here."
 
@@ -119,7 +122,14 @@ def _read(turtle: str, most: int = _MOST_WORK) -> tuple[TemplateReading, int]:
     work = min(_work(template), _MOST_WORK)
     if work > most:
         return TemplateReading(template=saved), 0
-    return TemplateReading(template=saved, problem=_refusal(template)), work
+    problem = _refusal(template)
+    known = {each.name: each for each in template.parameters}
+    for each in saved.inputs:
+        # To look costs as much as the check did. Without it the input may take one.
+        if problem is None and each.class_iri and work + _work(template) <= most:
+            work += _work(template)
+            each.no_node = None if _takes_node(template, known[each.name]) else True
+    return TemplateReading(template=saved, problem=problem), work
 
 
 def _held(turtle: str, graph: Graph, template: QueryTemplate) -> SavedTemplate:
@@ -224,9 +234,18 @@ def _written(graph: Graph) -> TemplateReading:
     return _read(turtle)[0]
 
 
-def _finds(name: str, template: QueryTemplate, node: EntityLocator, find: Find) -> QueryTemplate:
+def _finder(name: str, class_iri: URIRef, pattern: str) -> QueryTemplate:
     """A template that finds one node, for sources that have no IRI for it. It is flat, so that a
     data fabric takes it too."""
+    return QueryTemplate(
+        iri=URIRef(f"urn:cgv:node-for:{name}"),
+        local_name=f"urn:cgv:node-for:{name}",
+        select=f"SELECT ?{_NODE} WHERE {{ {pattern} }}",
+        returns=(ReturnColumn(var=_NODE, class_iri=class_iri),),
+    )
+
+
+def _finds(name: str, template: QueryTemplate, node: EntityLocator, find: Find) -> QueryTemplate:
     wanted = next((each for each in template.parameters if each.name == name), None)
     if wanted is None:
         raise BackendError("BAD_INPUT", f"The query has no input {name}.")
@@ -234,12 +253,24 @@ def _finds(name: str, template: QueryTemplate, node: EntityLocator, find: Find) 
         raise BackendError("BAD_INPUT", f"The input {name} does not take a node.")
     if not node.keys or any(value is None for value in node.keys.values()):
         raise BackendError("BAD_INPUT", f"The node for {name} has no key to find it by.")
-    return QueryTemplate(
-        iri=URIRef(f"urn:cgv:node-for:{name}"),
-        local_name=f"urn:cgv:node-for:{name}",
-        select=f"SELECT ?{_NODE} WHERE {{ {find(node, str(wanted.class_iri))} }}",
-        returns=(ReturnColumn(var=_NODE, class_iri=wanted.class_iri),),
-    )
+    if not _takes_node(template, wanted):
+        raise BackendError("BAD_INPUT", f"The query uses {name} where a node cannot go.")
+    return _finder(name, wanted.class_iri, find(node, str(wanted.class_iri)))
+
+
+def _takes_node(template: QueryTemplate, wanted: Parameter) -> bool:
+    """Whether the library lets a node take the place of an input. It cannot be within another
+    group than what finds it, such as a branch of a UNION."""
+    if wanted.class_iri is None:
+        return False
+    # The others are left out, whatever they want.
+    others = tuple(replace(each, optional=each.name != wanted.name) for each in template.parameters)
+    finder = _finder(wanted.name, wanted.class_iri, f"?{_NODE} a <urn:cgv:any> .")
+    try:
+        _compiled(_with_columns(replace(template, parameters=others)), {}, {wanted.name: finder})
+    except BackendError:
+        return False
+    return True
 
 
 def fill_template(turtle: str, inputs: Mapping[str, InputValue]) -> str:
@@ -257,21 +288,23 @@ def fill_from_nodes(
     """The query to run from some nodes, and the variables that they are in. `find` gives the
     pattern of a node that is to be of a class, as `NodeBackend.node_pattern` does."""
     _, template = _load(turtle)
+    if refusal := _refusal(template):
+        raise BackendError("BAD_INPUT", refusal)
     finds = {name: _finds(name, template, nodes[name], find) for name in sorted(nodes)}
     query = _compiled(_with_columns(template), inputs, finds)
-    return query, sorted(set(re.findall(rf"\?(\w+_{_NODE})\b", query)))
+    # The library gives each a name that the query does not have yet.
+    made = rf"[?$](oqt[0-9]+_{_NODE})\b"
+    names = sorted(set(re.findall(made, query)) - set(re.findall(made, template.sparql)))
+    return query.replace(f"?{_NODES}", " ".join(f"?{name}" for name in names)), names
 
 
 def _with_columns(template: QueryTemplate) -> QueryTemplate:
     """The template with its columns by name. With `SELECT *` the library adds no node to it."""
-    if refusal := _refusal(template):
-        raise BackendError("BAD_INPUT", refusal)
     inputs = {each.name for each in template.parameters}
-    named = naming(
-        template.select,
-        (str(each) for each in prepareQuery(template.sparql).algebra.PV if str(each) not in inputs),
-    )
-    return replace(template, select=named)
+    columns = [str(each) for each in prepareQuery(template.sparql).algebra.PV]
+    own = [name for name in columns if name not in inputs]
+    # All of them can be inputs. Then the nodes are what there is to select.
+    return replace(template, select=naming(template.select, own or [_NODES]))
 
 
 def _compiled(

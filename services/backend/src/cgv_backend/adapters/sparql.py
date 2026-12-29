@@ -92,8 +92,11 @@ def selects(query: str) -> bool:
 def naming(query: str, names: Iterable[str]) -> str:
     """The query with these variables in the place of `SELECT *`. Any other stays as it is."""
     at = _start(query)
-    star = re.match(r"(SELECT\s*(?:(?:DISTINCT|REDUCED)\s*)?)\*", query[at:], re.IGNORECASE)
+    gap = r"(?:\s|#[^\n\r]*[\n\r])*"
+    star = re.match(
+        rf"(SELECT\b{gap}(?:(?:DISTINCT|REDUCED)\b{gap})?)\*", query[at:], re.IGNORECASE
+    )
     if star is None:
         return query
     columns = " ".join(f"?{name}" for name in names)
-    return f"{query[:at]}{star[1].rstrip()} {columns}{query[at + star.end() :]}"
+    return f"{query[:at]}{star[1]} {columns} {query[at + star.end() :]}"

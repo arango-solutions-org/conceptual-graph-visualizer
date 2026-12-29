@@ -303,6 +303,8 @@ class TemplateInput(BaseModel):
     datatype: IRI | None = None
     class_iri: IRI | None = Field(default=None, alias="classIri")
     optional: bool = False
+    # Said by a reading: the query uses it where no node can go, only an IRI.
+    no_node: bool | None = Field(default=None, alias="noNode")
 
     model_config = {"populate_by_name": True, "extra": "forbid"}
 
@@ -455,7 +457,9 @@ class NodeBackend(Protocol):
     """A `ConceptualBackend` whose queries can start from a node, as an action does. The source has
     no IRI for a node, so what finds it is part of the query."""
 
-    def node_pattern(self, source: SourceRef, locator: EntityLocator, class_iri: str) -> str:
+    def node_pattern(
+        self, source: SourceRef, locator: EntityLocator, class_iri: str, *, timeout_ms: int = 15_000
+    ) -> str:
         """The triples and filters that only this node fits, as `?node`. It is to stand where a
         query wants an instance of the class."""
         ...

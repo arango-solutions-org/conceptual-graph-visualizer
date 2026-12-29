@@ -537,7 +537,8 @@ too, without repeating the menu's own expand entries.
 - **Offering.** `queryAction` turns a saved query into a `ConceptualActionDef`.
   `cgv-core` decides which input takes the nodes, and says why an action is
   switched off: no input fits, or more than ten nodes are selected.
-  A query on a class that has no input for a node is not offered.
+  A query on a class that has no input for a node is not offered, nor is one that
+  uses its input where the library lets no node go (`noNode`).
 - **Running.** `/query` takes `nodes`, the `locator` of a node for an input. The
   source's `NodeBackend` says how the node is found by its keys, and that is
   joined into the query. The query also selects the keys of what it is about, so

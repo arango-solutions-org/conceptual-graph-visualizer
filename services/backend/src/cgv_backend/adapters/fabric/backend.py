@@ -674,8 +674,10 @@ class CdfFederationAdapter:
             return view
         return _only(view, {node.id for node in view.nodes[:limit]}, gathering)
 
-    def node_pattern(self, source: SourceRef, locator: EntityLocator, class_iri: str) -> str:
-        with self._gather(source, PERFORMANCE_BUDGETS["default_query_timeout_ms"]) as gathering:
+    def node_pattern(
+        self, source: SourceRef, locator: EntityLocator, class_iri: str, *, timeout_ms: int = 15_000
+    ) -> str:
+        with self._gather(source, timeout_ms) as gathering:
             schema = gathering.schema
         self._checked(gathering.source.ref, schema, locator)
         named = schema.named(locator, class_iri)

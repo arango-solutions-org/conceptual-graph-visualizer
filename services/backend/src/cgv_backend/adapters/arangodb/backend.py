@@ -961,9 +961,11 @@ class ArangoSparqlBackend:
             view = _only(view, {node.id for node in view.nodes[:limit]}, gathering)
         return _cited(view, ran)
 
-    def node_pattern(self, source: SourceRef, locator: EntityLocator, class_iri: str) -> str:
+    def node_pattern(
+        self, source: SourceRef, locator: EntityLocator, class_iri: str, *, timeout_ms: int = 15_000
+    ) -> str:
         asked = self._source(source)
-        schema = self._schema(asked, PERFORMANCE_BUDGETS["default_query_timeout_ms"])
+        schema = self._schema(asked, timeout_ms)
         self._checked(asked.ref, schema, locator)
         if class_iri in schema.classes and not schema.related(locator.class_iri, class_iri):
             raise BackendError("BAD_LOCATOR", f"A locator does not name one {class_iri} here.")

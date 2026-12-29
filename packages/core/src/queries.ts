@@ -14,6 +14,8 @@ export interface QueryInput {
   classIri?: string;
   /** It can be left out. */
   optional?: boolean;
+  /** Said of a query that was read: it uses this input where no node can go, only an IRI. */
+  noNode?: boolean;
 }
 
 export interface QueryParts {
@@ -43,11 +45,11 @@ export interface SavedQuery extends QueryParts {
  * to no class, or that has no input for a node. Do not offer one that is no template: it cannot be filled.
  */
 export function queryAction({ iri, label, description, inputs, offeredOn = [], turtle }: SavedQuery): ConceptualActionDef | null {
-  if (offeredOn.length === 0 || !inputs.some(({ classIri }) => classIri)) return null;
+  if (offeredOn.length === 0 || !inputs.some(({ classIri, noNode }) => classIri && !noNode)) return null;
   return {
     id: iri, label, ...(description ? { description } : {}), target: "node", applicableTypes: offeredOn, readOnly: true,
     query: { language: "sparql", template: turtle },
-    parameters: inputs.map(({ name, datatype, classIri, optional }) => ({ name, type: classIri ?? datatype ?? "", ...(classIri ? { classIri } : {}), required: !optional })),
+    parameters: inputs.map(({ name, datatype, classIri, optional, noNode }) => ({ name, type: classIri ?? datatype ?? "", ...(classIri && !noNode ? { classIri } : {}), required: !optional })),
   };
 }
 

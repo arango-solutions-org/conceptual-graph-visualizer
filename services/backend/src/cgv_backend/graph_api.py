@@ -9,6 +9,7 @@ the backend for a request, and a caller reaches only the sources that this backe
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable
 from functools import partial
 from typing import Any
@@ -131,6 +132,7 @@ def add_graph_api(app: FastAPI, backend_for: Callable[..., ConceptualBackend]) -
             raise BackendError(
                 "UNSUPPORTED_LANGUAGE", f"This source is not asked in {body.language}."
             )
+        timeout_ms = body.timeout_ms
         if body.template is None:
             text = body.query or ""
         elif body.language != "sparql":
@@ -138,12 +140,15 @@ def add_graph_api(app: FastAPI, backend_for: Callable[..., ConceptualBackend]) -
         elif not body.nodes:
             text = fill_template(body.template, body.inputs)
         elif isinstance(backend, NodeBackend):
-            find = partial(backend.node_pattern, source)
+            started = time.monotonic()
+            find = partial(backend.node_pattern, source, timeout_ms=timeout_ms)
             text, nodes = fill_from_nodes(body.template, body.inputs, body.nodes, find)
             text = backend.with_keys(source, text, nodes)
+            # Finding a node can mean to read the ontology first.
+            timeout_ms = max(timeout_ms - int((time.monotonic() - started) * 1000), 1)
         else:
             raise BackendError("NO_NODES", "The queries of this source do not start from a node.")
-        limits = {"limit": body.limit, "timeout_ms": body.timeout_ms}
+        limits = {"limit": body.limit, "timeout_ms": timeout_ms}
         return _shown(backend.execute_query(source, body.language, text, {}, **limits))
 
     @router.post("/{source_id:path}/translate")

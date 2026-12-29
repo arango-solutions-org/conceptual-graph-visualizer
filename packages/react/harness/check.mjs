@@ -117,6 +117,7 @@ const ANSWERS = {
     if (nodes?.account) {
       const { number } = nodes.account.keys;
       if (down && number === 22) return view([], [], { partial: true, failedSources: ["crm"] });
+      if (down && number === 2) return [504, { code: "TIMEOUT", message: "The source gave no answer within 15 seconds." }];
       return view([number, number + 20], [transfer(number, number + 20)]);
     }
     if (query.includes("?slow")) return new Promise((resolve) => setTimeout(resolve, 1500, view([7, 8], [])));
@@ -1635,6 +1636,7 @@ for (const which of ["worker", "allowed"]) {
   await openMenu("a42");
   await menu.getByRole("menuitem", { name: "Near", exact: true }).click();
   check(await reach("a2,a22,a42,a62") && (await page.getByText("No answer from crm").count()) === 1, "node actions: a source that failed for one of several nodes is named");
+  check((await page.getByText("no answer within 15 seconds").count()) === 1, "node actions: a request that failed for one of them is told, and the others are shown");
   down = false;
   await step("Undo");
   await reach("a2,a22,a42");
@@ -1658,7 +1660,9 @@ for (const which of ["worker", "allowed"]) {
   await page.evaluate(() => {
     const key = Object.keys(localStorage).find((each) => each.startsWith("cgv-queries:"));
     const turtle = JSON.stringify({ iri: "urn:theirs", label: "Theirs", sparql: "SELECT ?a WHERE { ?a <since> $since }", inputs: [{ name: "since", datatype: "http://www.w3.org/2001/XMLSchema#date" }], examples: [], offeredOn: ["Account"] });
-    localStorage.setItem(key, JSON.stringify([...JSON.parse(localStorage.getItem(key)), { iri: "urn:theirs", turtle }]));
+    // And one that is kept under another IRI than its text has.
+    const moved = JSON.stringify({ iri: "urn:before", label: "Moved", sparql: "SELECT ?a WHERE { $account <near> ?a }", inputs: [{ name: "account", classIri: "Account" }], examples: [], offeredOn: ["Account"] });
+    localStorage.setItem(key, JSON.stringify([...JSON.parse(localStorage.getItem(key)), { iri: "urn:theirs", turtle }, { iri: "urn:moved", turtle: moved }]));
   });
   await page.reload();
   await openAccounts(page);
@@ -1674,7 +1678,21 @@ for (const which of ["worker", "allowed"]) {
   await button("Rename").click();
   await holds(() => document.querySelector(".question .saved select").selectedOptions[0].textContent === "Theirs, renamed");
   check(same((await kept()).find(({ iri }) => iri === "urn:theirs").offeredOn, ["Account"]), "node actions: a new name leaves the classes that it is on");
-  check(errors.length === 0, `node actions: no page errors ${errors.join("; ")}`);
+  await saved.selectOption({ label: "Moved" });
+  await button("Rename query").click();
+  await box.getByLabel("Name", { exact: true }).fill("Moved, renamed");
+  await button("Rename").click();
+  await holds(() => document.querySelector(".question .saved select").selectedOptions[0].textContent === "Moved, renamed");
+  check(same((await kept()).find(({ iri }) => iri === "urn:moved")?.offeredOn, ["Account"]), "node actions: also of one that is written anew");
+  await saved.selectOption({ label: "Near since" });
+  await openMenu("a1");
+  await menu.getByRole("menuitem", { name: "Near since", exact: true }).click();
+  await page.getByRole("region", { name: "Action" }).getByText("since", { exact: true }).click();
+  check(await page.evaluate(() => document.activeElement.closest("[aria-label=Action]") !== null && document.querySelectorAll(`[id="${document.activeElement.id}"]`).length === 1), "node actions: the name of an input belongs to the field beside it, also with the Ask box open");
+  await page.keyboard.press("Escape");
+  // The browser names the request that is to fail.
+  const wrong = errors.filter((each) => !each.includes("status of 504"));
+  check(wrong.length === 0, `node actions: no page errors ${wrong.join("; ")}`);
   await page.close();
 }
 {

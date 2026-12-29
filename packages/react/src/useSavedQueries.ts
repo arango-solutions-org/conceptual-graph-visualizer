@@ -171,8 +171,12 @@ export function useSavedQueries({ ontologyId, store, service, theme }: SavedQuer
 
   const save = useCallback((parts: QueryParts, wanted?: boolean) => change(async () => {
     const { all, readings } = now.current;
-    const at = (all.find(({ iri }) => iri === parts.iri)?.inTheme ?? wanted) ? themeNow() : null;
-    const { turtle: from, ...rest } = parts;
+    const before = all.find(({ iri }) => iri === parts.iri);
+    const at = (before?.inTheme ?? wanted) ? themeNow() : null;
+    const { turtle: from, ...said } = parts;
+    // The classes that the parts do not mention stay, also without the text that has them.
+    const offeredOn = said.offeredOn ?? before?.offeredOn;
+    const rest = { ...said, ...(offeredOn ? { offeredOn } : {}) };
     const named = from === undefined ? undefined : readings.get(from)?.template?.iri;
     // A text about another IRI than the one it is kept under cannot be changed, so it is written anew.
     const { template, problem: why } = await service!.writeQuery(named === undefined || named === parts.iri ? parts : rest);

@@ -4,7 +4,7 @@
 
 import { freshId, getNodeClasses, inputNames, isSubclassOf, queryAction, type GraphNode, type OntologyModel, type QueryInput, type QueryParts, type RefusalInfo, type ThemeMode } from "@cgv/core";
 import { Crosshair, Pencil, Play, Save, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { GraphStatusBanner, type QueryEntry, type SavedQueries } from "../src/index.js";
 import { IconButton, Select } from "./controls.js";
@@ -68,7 +68,7 @@ export const valuesOf = (inputs: QueryInput[], values: Record<string, string>): 
 
 /** The class whose instances a query can be offered on: that of the first input that must have one, or else of the first. */
 const menuClass = (inputs: QueryInput[]): string | undefined => {
-  const taking = inputs.filter(({ classIri }) => classIri);
+  const taking = inputs.filter(({ classIri, noNode }) => classIri && !noNode);
   return (taking.find(({ optional }) => !optional) ?? taking[0])?.classIri;
 };
 
@@ -190,7 +190,7 @@ interface Giving {
 /** The name and the value of an input. */
 export function ValueField({ input: { name, datatype, classIri, optional = false }, giving: { ontology, selected, values, nodes, disabled, give } }: { input: QueryInput; giving: Giving }) {
   const kind = datatype?.startsWith(XSD) ? datatype.slice(XSD.length) : null;
-  const id = `input-${name}`;
+  const id = useId();
   const given = { id, required: !optional, value: values[name] ?? "", disabled, onChange: (event: { target: { value: string } }) => give({ nodes, values: { ...values, [name]: event.target.value } }) };
   const fits = classIri !== undefined && selected !== null && getNodeClasses(selected).some((each) => isSubclassOf(ontology, each, classIri));
   const node = classIri ? nodes[name] : undefined;
@@ -254,6 +254,7 @@ type Open = { task: "save" | "rename"; label: string; description: string; /** W
 function SavedQueryRow({ asking, queries, ontology, themeName, open, setOpen }: { ontology: OntologyModel; asking: Asking; queries: SavedQueries; themeName: string; open: Open | null; setOpen: (open: Open | null) => void }) {
   const { saved, modified, unsaved } = asking;
   const waiting = asking.busy !== null || queries.saving;
+  const unfit = (saved?.inputs ?? []).flatMap(({ name, noNode }) => (noNode ? [name] : []));
   const cancelled = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(null); };
   const optionOf = ({ iri, label, plain }: QueryEntry) => [iri, `${label}${plain ? " (plain)" : ""}${iri === saved?.iri && modified ? " (edited)" : ""}`] as const;
   const [ofTheme, own] = [queries.all.filter((each) => each.inTheme), queries.all.filter((each) => !each.inTheme)];
@@ -276,6 +277,7 @@ function SavedQueryRow({ asking, queries, ontology, themeName, open, setOpen }: 
       )}
       {saved?.description && <p className="note">{saved.description}</p>}
       {saved && queryAction(saved) && <p className="note">In the menu of {list.format(saved.offeredOn!.map((iri) => nameOfClass(ontology, iri)))} nodes.</p>}
+      {saved && (saved.offeredOn ?? []).length > 0 && !queryAction(saved) && unfit.length > 0 && <p className="note">Not in a menu: the query uses {list.format(unfit)} where a node cannot go.</p>}
       {saved?.plain && <p className="note">Plain query. {saved.plain}</p>}
       {open?.task === "leave" && (
         <div role="alertdialog" aria-label="Changes not saved" onKeyDown={cancelled}>
