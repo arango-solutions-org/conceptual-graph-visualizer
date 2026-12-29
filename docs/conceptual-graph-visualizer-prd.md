@@ -443,7 +443,7 @@ Queries name classes and properties, never collections, so a saved query is
 not tied to one source. It works on each source that maps the terms it uses,
 with the same datatypes, and that supports its SPARQL. AQL is not accepted.
 
-**Done, but not yet in themes.** What is there:
+**Done.** What is there:
 
 - **Service.** `POST /api/v1/templates/write` and `/read` turn a query into a
   template in Turtle and back. `/query` takes the template with the values of its
@@ -455,11 +455,14 @@ with the same datatypes, and that supports its SPARQL. AQL is not accepted.
 - **Store.** The `QueryStore` interface, and `browserQueries`, which keeps the
   Turtle in the browser by the id of the ontology. `useSavedQueries` in
   `@cgv/react` lists, saves and deletes.
+- **In a theme.** A query is kept in the theme in use, or as the reader's own, which
+  is there with any theme. The reader chooses when saving. Of two with the same
+  IRI the theme's is used.
 - **Page.** The Ask box on the demo page saves, finds, runs, changes, renames and
   deletes them.
 
-Still open: queries as a part of a theme (`CGV-FR-16`), and choosing an instance
-for an input with a class, which the page can only take as an IRI.
+Still open: choosing an instance for an input with a class, which the page can
+only take as an IRI.
 
 ### CGV-FR-14 — Phase 6 contextual actions attached to the ontology
 
@@ -621,13 +624,17 @@ a certain way:
   Its actions run only when chosen. Its query rules do not run until the reader
   allows them.
 
-**Done for styles; the rest open.** What is there:
+**Done for styles and saved queries; the rest open.** What is there:
 
-- **File format.** One JSON document: `themeVersion` and `spec`, a display spec
-  without `layout`. Saved queries, actions and rules on the ontology will be
-  further parts, with templates and attachments as RDF, so that they can later
-  move into the ontology as they are. A part that a version does not know is
-  reported, and kept.
+- **File format.** One JSON document: `themeVersion`, `spec`, a display spec
+  without `layout`, and `queries`, each with its `iri` and its template as
+  `turtle`. Actions and rules on the ontology will be further parts, with
+  attachments as RDF, so that they can later move into the ontology as they are.
+  A part that a version does not know is reported, and kept.
+- **Queries are not part of the look.** One is saved in the theme at once, without
+  the unsaved edits, and undo does not take it back. `openTheme` sets aside an
+  entry that is no query. Whether a template can be used is for the service
+  to say.
 - **Layers.** `layerSpecs` in `cgv-core` folds any number of layers into one
   display spec that draws the same picture. The resolver and the validator go on
   with an ordinary spec, and saving edits is the same operation. The result can

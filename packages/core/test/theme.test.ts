@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { browserDrafts, browserThemes, copyTheme, nameTheme, themeName, type Theme } from "../src/node.js";
+import { browserDrafts, browserThemes, copyTheme, nameTheme, themeName, withoutQuery, withQueriesOf, withQuery, type Theme } from "../src/node.js";
 
 const theme = (id: string, label = id): Theme => ({
   themeVersion: "1.0",
@@ -33,6 +33,20 @@ test("a copy has an id of its own, and a name leaves the rest of a theme as it w
   assert.match(copy.spec.id, /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/);
   assert.notEqual(copy.spec.id, "a");
   assert.deepEqual({ ...copy.spec, id: "a" }, theme("a", "Second").spec);
+});
+
+test("a query of a theme is saved by its IRI, and what else the theme holds stays", () => {
+  const query = (iri: string, turtle = iri) => ({ iri, turtle });
+  assert.deepEqual(withQuery(theme("a"), { ...query("q1"), label: "Not kept" } as never), { ...theme("a"), queries: [query("q1")] });
+  const all = { ...theme("a"), actions: [1], queries: [query("q1"), "none" as never, query("q2")] };
+  assert.deepEqual(withQuery(all, query("q1", "changed")).queries, [query("q1", "changed"), "none", query("q2")]);
+  assert.deepEqual(withQuery(all, query("q3")).queries, [...all.queries, query("q3")]);
+  assert.deepEqual(withoutQuery(all, "q2"), { ...all, queries: [query("q1"), "none"] });
+  assert.deepEqual(withoutQuery(withQuery(theme("a"), query("q1")), "q1"), theme("a"));
+  assert.deepEqual(copyTheme(all, { label: "Copy" }).queries, all.queries);
+  assert.deepEqual(withQueriesOf(all, theme("b")), { ...theme("a"), actions: [1] });
+  const unlike = { ...theme("a"), queries: {} as never };
+  for (const change of [() => withQuery(unlike, query("q1")), () => withoutQuery(unlike, "q1")]) assert.throws(change, /cannot be read/);
 });
 
 test("a theme without a name that can be shown goes by its id", () => {

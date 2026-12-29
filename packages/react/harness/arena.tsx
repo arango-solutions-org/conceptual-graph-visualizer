@@ -345,8 +345,8 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     canvas.current?.fitAll();
   }, [source, ontology, arena.apply, delta, setSelected]);
   const [boxOpen, setBoxOpen] = useState(false);
-  const asking = useAsking<Found & Remark>(source.questions, (query) => source.questions!.run(query), showAnswer);
-  const queries = useSavedQueries({ ontologyId: ontology.ref.ontology_id, store: queryStore, service: source.questions?.service ?? null });
+  const queries = useSavedQueries({ ontologyId: ontology.ref.ontology_id, store: queryStore, service: source.questions?.service ?? null, theme: themes.queries });
+  const asking = useAsking<Found & Remark>(source.questions, queries.all, (query) => source.questions!.run(query), showAnswer);
   /** The example that the box was opened with, which another may replace. */
   const given = useRef("");
   const toggleAsking = () => {
@@ -669,7 +669,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
             <button type="button" className="button" onClick={addAll}><Plus />{addAllLabel}</button>
           )}
         </div>
-        {boxOpen && source.questions && <QuestionBox asking={asking} queries={queries} inWords={source.questions.words} onClose={toggleAsking} theme={theme} />}
+        {boxOpen && source.questions && <QuestionBox asking={asking} queries={queries} themeName={themes.current.name} inWords={source.questions.words} onClose={toggleAsking} theme={theme} />}
         <GraphStatusBanner className="banner" meta={banner} refused={problem ?? arena.refused} theme={theme} />
         <div className="canvas">
           <GraphCanvas

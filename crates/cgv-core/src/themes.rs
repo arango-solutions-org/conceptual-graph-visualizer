@@ -265,11 +265,21 @@ fn fold_rules(earlier: Option<&Value>, layer: &Object) -> Value {
 // Opening a theme
 // ---------------------------------------------------------------------------------------
 
+/// A saved query as it is kept (`CGV-FR-13`): the IRI of an ontology query template, and its Turtle.
+#[derive(Debug, Serialize)]
+pub struct ThemeQuery {
+    pub iri: String,
+    pub turtle: String,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenedTheme {
     /// What to draw with, or none if there are errors.
     pub spec: Option<Value>,
+    /// The saved queries of a theme that can be used. What is in their Turtle is not looked at here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub queries: Vec<ThemeQuery>,
     /// Parts that this ontology has no place for. The rest is in `spec`, and the theme still has all.
     pub set_aside: Vec<Diagnostic>,
     pub errors: Vec<Diagnostic>,
@@ -347,9 +357,42 @@ fn take_unknown_names(spec: &mut Value, ontology: &Ontology, places: &[usize]) -
     gone
 }
 
+/// The saved queries in a theme. One that is none, or that has the IRI of an earlier one, is set aside.
+fn take_queries(queries: Option<&Value>, set_aside: &mut Vec<Diagnostic>) -> Vec<ThemeQuery> {
+    let mut found: Vec<ThemeQuery> = Vec::new();
+    let mut aside = |path: String, message: &str| {
+        set_aside.push(diag(path, "THEME_QUERY", message.into(), None));
+    };
+    let all = match queries {
+        None | Some(Value::Null) => return found,
+        Some(Value::Array(all)) => all,
+        Some(_) => {
+            aside("/queries".into(), "The saved queries of this theme are not a list.");
+            return found;
+        }
+    };
+    for (i, query) in all.iter().enumerate() {
+        let text = |name: &str| query.get(name).and_then(Value::as_str).filter(|text| !text.is_empty());
+        match (text("iri"), text("turtle")) {
+            (Some(iri), Some(_)) if found.iter().any(|each| each.iri == iri) => {
+                aside(format!("/queries/{i}"), "Another saved query of this theme has the same \"iri\".");
+            }
+            (Some(iri), Some(turtle)) => found.push(ThemeQuery { iri: iri.into(), turtle: turtle.into() }),
+            _ => aside(format!("/queries/{i}"), "A saved query has an \"iri\" and a \"turtle\"."),
+        }
+    }
+    found
+}
+
 /// Checks a theme against an ontology that need not be the version it was made for.
 pub fn open_theme(theme: &Value, ontology: &Ontology) -> OpenedTheme {
-    let mut opened = OpenedTheme { spec: None, set_aside: Vec::new(), errors: Vec::new(), warnings: Vec::new() };
+    let mut opened = OpenedTheme {
+        spec: None,
+        queries: Vec::new(),
+        set_aside: Vec::new(),
+        errors: Vec::new(),
+        warnings: Vec::new(),
+    };
     let Some(parts) = theme.as_object() else {
         opened.errors.push(diag(String::new(), "INVALID_ROOT", "A theme must be a JSON object.".into(), None));
         return opened;
@@ -364,7 +407,7 @@ pub fn open_theme(theme: &Value, ontology: &Ontology) -> OpenedTheme {
         opened.errors.push(diag("/themeVersion".into(), "INVALID_VERSION", message.into(), Some(suggestion)));
         return opened;
     }
-    for name in parts.keys().filter(|name| !["themeVersion", "spec"].contains(&name.as_str())) {
+    for name in parts.keys().filter(|name| !["themeVersion", "spec", "queries"].contains(&name.as_str())) {
         let message = format!("\"{name}\" is not known to this version. Nothing in it acts on it.");
         opened.warnings.push(diag(join("", name), "UNKNOWN_THEME_PART", message, None));
     }
@@ -414,6 +457,7 @@ pub fn open_theme(theme: &Value, ontology: &Ontology) -> OpenedTheme {
         result = validate_spec(&spec, Some(ontology));
     }
     opened.set_aside.extend(take_unknown_names(&mut spec, ontology, &places));
+    opened.queries = take_queries(parts.get("queries"), &mut opened.set_aside);
     opened.set_aside.sort();
 
     let of_theme = |found: Vec<Diagnostic>| {
@@ -422,6 +466,9 @@ pub fn open_theme(theme: &Value, ontology: &Ontology) -> OpenedTheme {
     opened.errors.extend(of_theme(result.errors));
     opened.warnings.extend(of_theme(result.warnings));
     opened.spec = opened.errors.is_empty().then_some(spec);
+    if opened.spec.is_none() {
+        opened.queries.clear();
+    }
     opened
 }
 

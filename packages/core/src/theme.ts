@@ -5,6 +5,7 @@
  */
 
 import { type OntologyModel } from "./ontology.js";
+import { type StoredQuery } from "./queries.js";
 import { type DisplaySpec } from "./spec.js";
 import { type ValidationDiagnostic } from "./validate.js";
 import { call } from "./wasm.js";
@@ -14,6 +15,8 @@ export interface Theme {
   themeVersion: "1.0";
   /** A display spec without a layout: a theme moves no nodes. */
   spec: Omit<DisplaySpec, "layout">;
+  /** Saved queries that go with it. They are no part of the look. */
+  queries?: StoredQuery[];
 }
 
 /** One layer of a look: a display spec, or any part of one. */
@@ -31,6 +34,8 @@ export type SpecLayer = Partial<Omit<DisplaySpec, "styles">> & {
 export interface OpenedTheme {
   /** What to draw with. Null if there are errors. */
   spec: Theme["spec"] | null;
+  /** Those of the theme that have an IRI of their own and a Turtle text. Not there if there are none. */
+  queries?: StoredQuery[];
   /** Parts that this ontology has no place for, such as the style of a class it lacks. The theme keeps them. */
   setAside: ValidationDiagnostic[];
   errors: ValidationDiagnostic[];
@@ -88,6 +93,31 @@ export function withTheme({ themes, defaultId }: SavedThemes, theme: Theme): Sav
 /** Without a theme, which is no longer the default either. */
 export function withoutTheme({ themes, defaultId }: SavedThemes, id: string): SavedThemes {
   return { themes: themes.filter((each) => each.spec.id !== id), defaultId: defaultId === id ? null : defaultId };
+}
+
+/** The theme with a saved query in the place of the one with its IRI, or as a new one. */
+export function withQuery(theme: Theme, { iri, turtle }: StoredQuery): Theme {
+  const queries = queriesOf(theme);
+  const at = queries.findIndex((each) => isObject(each) && each.iri === iri);
+  return { ...theme, queries: at < 0 ? [...queries, { iri, turtle }] : queries.with(at, { iri, turtle }) };
+}
+
+/** The theme without the saved query that has this IRI. */
+export function withoutQuery(theme: Theme, iri: string): Theme {
+  return withQueriesOf(theme, { queries: queriesOf(theme).filter((each) => !isObject(each) || each.iri !== iri) });
+}
+
+/** The theme with the saved queries of another form of it, and none of its own. */
+export function withQueriesOf(theme: Theme, { queries }: Pick<Theme, "queries">): Theme {
+  const { queries: _, ...rest } = theme;
+  return queries === undefined || (Array.isArray(queries) && queries.length === 0) ? rest : { ...rest, queries };
+}
+
+/** All that is in the list, which need not have been checked yet. */
+function queriesOf({ queries = [] }: Theme): StoredQuery[] {
+  // Not taken for none, or a save would write over what is there.
+  if (!Array.isArray(queries)) throw new Error("The saved queries of this theme cannot be read.");
+  return queries;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);

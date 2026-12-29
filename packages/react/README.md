@@ -169,8 +169,8 @@ each one applies to, and can be added, changed, moved, turned off and deleted:
 ```tsx
 const queryStore = browserQueries(localStorage);
 
-const queries = useSavedQueries({ ontologyId: ontology.ref.ontology_id, store: queryStore, service });
-const save = () => queries.save({ iri: `urn:cgv:query:${freshId("query")}`, label: "Risky accounts", sparql, inputs });
+const queries = useSavedQueries({ ontologyId: ontology.ref.ontology_id, store: queryStore, service, theme: themes.queries });
+const save = () => queries.save({ iri: `urn:cgv:query:${freshId("query")}`, label: "Risky accounts", sparql, inputs }, queries.themeTakes);
 ```
 
 - Each is kept as an ontology query template in Turtle. `service` is the `graphService` of
@@ -179,7 +179,12 @@ const save = () => queries.save({ iri: `urn:cgv:query:${freshId("query")}`, labe
   values, then run the query with `service.query(sourceId, { template: turtle, inputs })`.
 - A query that is no template, such as one with `MINUS`, can be saved if it has no inputs. Its `plain`
   says why.
-- `browserQueries` keeps them on the device. To share them in a team, give your own `QueryStore`.
+- With `theme`, the queries of the theme in use are listed too, marked `inTheme`. `save` puts a new query in
+  the theme if its second argument is true, and one that is there already stays where it is. In a theme of
+  `provided` the queries are `fixed`: they can only be saved as new ones.
+- A query is no part of a theme's look. Saving one in a theme does not save the unsaved changes to its
+  styles, and undo does not take it back. A copy or an exported file of the theme has its queries.
+- `browserQueries` keeps the reader's own on the device. To share them in a team, give your own `QueryStore`.
 
 ## The context menu
 

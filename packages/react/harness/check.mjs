@@ -1296,6 +1296,155 @@ for (const which of ["worker", "allowed"]) {
   await page.close();
 }
 {
+  const { page, errors } = await open("worker", "arena.html?live");
+  page.setDefaultTimeout(8000);
+  const box = page.getByLabel("Ask", { exact: true }).and(page.locator("section"));
+  const card = page.getByRole("region", { name: "Theme" });
+  const button = (name) => box.getByRole("button", { name, exact: true });
+  const act = (name) => card.getByRole("button", { name, exact: true });
+  const step = (name) => page.getByRole("button", { name, exact: true }).click();
+  const [sparql, saved, place] = [box.getByLabel("SPARQL"), box.locator(".saved select"), box.getByLabel("Keep in")];
+  const holds = (what, given) => page.waitForFunction(what, given, { timeout: 5000 }).then(() => true, () => false);
+  const becomes = (name) => holds((n) => document.querySelector(".theme select")?.selectedOptions[0].textContent === n, name);
+  /** The list of saved queries as text: what is under a heading comes after it. */
+  const lists = (wanted) => holds((text) => [...document.querySelectorAll(".question .saved option")].map((each) => (each.parentElement.label ? `${each.parentElement.label}: ` : "") + each.textContent).join("|") === text, wanted.join("|"));
+  const holding = () => holds(() => document.querySelector(".question:not([aria-busy=true])") !== null);
+  const themes = () => page.evaluate(() => JSON.parse(localStorage.getItem("cgv-themes:bank") ?? '{"themes":[]}').themes);
+  const labels = async (name) => ((await themes()).find(({ spec }) => spec.label === name)?.queries ?? []).map(({ turtle = "" }) => (turtle.startsWith("{") ? JSON.parse(turtle).label : turtle));
+  const own = () => page.evaluate(() => JSON.parse(localStorage.getItem("cgv-queries:bank") ?? "[]").map(({ turtle }) => JSON.parse(turtle).label));
+  const importing = async (theme) => card.getByLabel("Theme file").setInputFiles({ name: "a.theme.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(theme)) });
+  const openBox = async () => {
+    await openAccounts(page);
+    await holds(() => window.__cgvArena?.ids().sort().join() === "a1,a2,a3" && window.__cgvArena.settled);
+    await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  };
+  const saveAs = async (name, how = "Save") => {
+    await button(how).click();
+    await box.getByLabel("Name", { exact: true }).fill(name);
+  };
+  await openBox();
+  await sparql.fill("SELECT ?own");
+  await saveAs("Own");
+  check((await place.count()) === 0, "queries in themes: a theme that comes with the page is no place to save one");
+  await button("Save query").click();
+  check(await lists(["New query", "Own"]), "queries in themes: the reader's own are one list");
+
+  await act("Copy theme").click();
+  await card.getByRole("textbox", { name: "Name" }).fill("Mine");
+  await act("Save copy").click();
+  await becomes("Mine");
+  await saved.selectOption({ label: "New query" });
+  await sparql.fill("SELECT ?risky");
+  await saveAs("Risky");
+  check((await place.evaluate((list) => list.selectedOptions[0].textContent)) === 'Theme "Mine"', "queries in themes: a new one goes into the theme, unless the reader says otherwise");
+  check(await button("Save query").evaluate((end) => end.getBoundingClientRect().bottom <= end.closest(".question").getBoundingClientRect().bottom), "queries in themes: the whole form is in sight once it opens");
+  await shot(page, "9-theme-queries-save");
+  await button("Save query").click();
+  check(await lists(["New query", "Mine: Risky", "My queries: Own"]) && same(await labels("Mine"), ["Risky"]) && same(await own(), ["Own"]), "queries in themes: it is saved in the theme, and listed under its name");
+  check(await becomes("Mine") && (await saved.evaluate((list) => list.selectedOptions[0].textContent)) === "Risky", "queries in themes: that is no change of look");
+  await shot(page, "9-theme-queries");
+
+  await sparql.fill("SELECT ?risky ?more");
+  await button("Save changes").click();
+  await holds(() => localStorage.getItem("cgv-themes:bank").includes("?more"));
+  await button("Rename query").click();
+  await box.getByLabel("Name", { exact: true }).fill("Very risky");
+  await button("Rename").click();
+  check(await lists(["New query", "Mine: Very risky", "My queries: Own"]) && same(await labels("Mine"), ["Very risky"]) && (await own()).length === 1 && (await sparql.inputValue()) === "SELECT ?risky ?more", "queries in themes: one is changed and renamed where it is");
+  await saveAs("Beside", "Save as new");
+  await place.selectOption({ label: "My queries" });
+  await button("Save query").click();
+  check(await lists(["New query", "Mine: Very risky", "My queries: Beside", "My queries: Own"]) && (await labels("Mine")).length === 1, "queries in themes: one can be saved for every theme");
+
+  await saved.selectOption({ label: "Very risky" });
+  await step("Undo");
+  check(await becomes("Automatic (default)") && await lists(["Saved queries", "Beside", "Own"]) && (await sparql.inputValue()) === "SELECT ?risky ?more" && (await button("Save changes").count()) === 0, "queries in themes: with another theme they are gone, and the box keeps its text");
+  await saveAs("From the box");
+  await button("Save query").click();
+  check(await lists(["New query", "Beside", "From the box", "Own"]) && (await saved.evaluate((list) => list.selectedOptions[0].textContent)) === "From the box", "queries in themes: that text can be saved, and is the saved query from there on");
+  await step("Redo");
+  check(await becomes("Mine") && await lists(["New query", "Mine: Very risky", "My queries: Beside", "My queries: From the box", "My queries: Own"]), "queries in themes: undo and redo change the theme and lose none of its queries");
+
+  const legend = page.getByLabel("Graph legend");
+  await legend.getByRole("button", { name: /^Account( \(.*\))?\s*[\d,]+/ }).click();
+  await legend.getByRole("button", { name: "Hexagon", exact: true }).click();
+  await becomes("Mine (edited)");
+  await saved.selectOption({ label: "Very risky" });
+  await saveAs("With edits", "Save as new");
+  await button("Save query").click();
+  await lists(["New query", "Mine: Very risky", "Mine: With edits", "My queries: Beside", "My queries: From the box", "My queries: Own"]);
+  check(await becomes("Mine (edited)") && !JSON.stringify(await themes()).includes("hexagon") && same(await labels("Mine"), ["Very risky", "With edits"]), "queries in themes: saving one does not save the changes of look, and leaves them");
+  await step("Undo");
+  check(await becomes("Mine") && same(await labels("Mine"), ["Very risky", "With edits"]) && await holding(), "queries in themes: an undo of the look does not mark the theme as edited, or take a query back");
+  await step("Redo");
+  await becomes("Mine (edited)");
+  await act("Save changes").click();
+  check(await becomes("Mine") && JSON.stringify(await themes()).includes("hexagon") && (await labels("Mine")).length === 2, "queries in themes: saving the look keeps the queries");
+  await page.evaluate(() => {
+    const all = JSON.parse(localStorage.getItem("cgv-themes:bank"));
+    all.themes[0].queries.push({ iri: "urn:elsewhere", turtle: JSON.stringify({ iri: "urn:elsewhere", label: "Elsewhere", sparql: "SELECT ?e", inputs: [], examples: [] }) });
+    localStorage.setItem("cgv-themes:bank", JSON.stringify(all));
+  });
+  await step("Undo");
+  await becomes("Mine (edited)");
+  await act("Save changes").click();
+  check(await becomes("Mine") && same(await labels("Mine"), ["Very risky", "With edits", "Elsewhere"]) && await holds(() => document.querySelector(".question .saved select").textContent.includes("Elsewhere")), "queries in themes: a query that another page saved is not lost when an earlier look is saved");
+
+  const [file] = await Promise.all([page.waitForEvent("download"), act("Export theme").click()]);
+  const theme = JSON.parse(readFileSync(await file.path(), "utf8"));
+  check(theme.queries?.length === 3 && theme.queries.every(({ iri, turtle }) => iri && turtle), "queries in themes: an exported theme has its queries");
+  await saved.selectOption({ label: "Elsewhere" });
+  await button("Delete query").click();
+  await box.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
+  check(await holds(() => !document.querySelector(".question .saved select").textContent.includes("Elsewhere")) && same(await labels("Mine"), ["Very risky", "With edits"]) && (await own()).length === 3, "queries in themes: one is deleted from the theme");
+
+  await importing({ ...theme, spec: { ...theme.spec, label: "Given" }, queries: [theme.queries[0], { iri: "urn:none" }, { iri: "urn:broken", turtle: "broken" }] });
+  check(await becomes("Given") && await holds(() => document.querySelector(".question optgroup")?.label === "Given") && (await labels("Mine")).length === 2, "queries in themes: an imported theme brings its queries");
+  check(await card.getByText("1 part does not fit", { exact: true }).isVisible() && await box.getByText("1 saved query cannot be read").isVisible(), "queries in themes: what is no query is set aside, and one that cannot be read says so");
+  await box.getByText("1 saved query cannot be read").click();
+  await box.getByRole("listitem").getByRole("button", { name: "Delete", exact: true }).click();
+  await box.getByText("1 saved query cannot be read").waitFor({ state: "detached" }).catch(() => {});
+  const given = (await themes()).find(({ spec }) => spec.label === "Given").queries;
+  check(same(given.map(({ iri }) => iri), [theme.queries[0].iri, "urn:none"]), "queries in themes: one that cannot be read is deleted from the theme, and what was set aside stays");
+
+  await act("Delete theme").click();
+  check(await card.getByText('Delete "Given" and its saved query? This cannot be undone.', { exact: true }).isVisible(), "queries in themes: before a theme is deleted, it is said that its queries go too");
+  await card.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await becomes("Automatic (default)");
+  await step("Undo");
+  await becomes("Given (deleted)");
+  await lists(["Saved queries", "Given: Very risky", "My queries: Beside", "My queries: From the box", "My queries: Own"]);
+  await saved.selectOption({ label: "Very risky" });
+  // The text of the query that was deleted.
+  await button("Discard").click();
+  check((await button("Rename query").count()) + (await button("Delete query").count()) === 0 && await button("Save as new").isVisible(), "queries in themes: in a theme that cannot be changed neither can they, only copied");
+  await sparql.fill("SELECT ?changed");
+  check((await button("Save changes").count()) === 0 && (await button("Run query").isEnabled()), "queries in themes: a changed one can still be run");
+  await act("Copy theme").click();
+  await card.getByRole("textbox", { name: "Name" }).fill("Again");
+  await act("Save copy").click();
+  check(await becomes("Again") && await holds(() => document.querySelector(".question optgroup")?.label === "Again") && (await labels("Again")).includes("Very risky") && await button("Save changes").isVisible(), "queries in themes: a copy of the theme has them, and there they can be changed");
+
+  await page.evaluate(() => {
+    const [all, mine] = ["cgv-themes:bank", "cgv-queries:bank"].map((key) => JSON.parse(localStorage.getItem(key)));
+    const { iri } = all.themes.find(({ spec }) => spec.label === "Mine").queries[0];
+    localStorage.setItem("cgv-queries:bank", JSON.stringify([...mine, { iri, turtle: JSON.stringify({ iri, label: "Hidden", sparql: "SELECT ?h", inputs: [], examples: [] }) }]));
+    localStorage.setItem("cgv-themes:bank", JSON.stringify({ ...all, defaultId: all.themes.find(({ spec }) => spec.label === "Mine").spec.id }));
+    localStorage.removeItem("cgv-theme-draft:bank");
+  });
+  await page.reload();
+  await openBox();
+  check(await becomes("Mine (default)") && await lists(["Saved queries", "Mine: Very risky", "Mine: With edits", "My queries: Beside", "My queries: From the box", "My queries: Own"]), "queries in themes: they are there after a reload, and the theme's stands before an own one with its IRI");
+  await page.setViewportSize({ width: 360, height: 760 });
+  await sparql.fill("SELECT ?narrow");
+  await button("Save").click();
+  await place.scrollIntoViewIfNeeded();
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "queries in themes: the form fits a page of 360 pixels");
+  await shot(page, "9-theme-queries-phone");
+  check(errors.length === 0, `queries in themes: no page errors ${errors.join("; ")}`);
+  await page.close();
+}
+{
   classes = [["Account", 1200], ["Bank", 1], ["Branch", 1], ["Savings", null], ["Vault", 0]];
   const { page } = await open("worker", "arena.html?live");
   const ids = () => page.evaluate(() => window.__cgvArena.ids().sort());
