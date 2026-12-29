@@ -112,7 +112,8 @@ function toSave(theme: Theme, edits: SpecLayer, ontology: OntologyModel): SpecLa
   const labelIn = (rules: StaticRuleSpec[] | undefined, id: string) => rules?.find((rule) => rule.id === id)?.apply.labelAttribute;
   const rules = changed.map((rule) => {
     const label = labelIn(all, rule.id);
-    const isAside = label !== undefined && labelIn(used, rule.id) === undefined && rule.apply.labelAttribute === undefined;
+    // On an edge it would not be set aside, and would show.
+    const isAside = rule.scope === "node" && label !== undefined && labelIn(used, rule.id) === undefined && rule.apply.labelAttribute === undefined;
     return isAside ? { ...rule, apply: { ...rule.apply, labelAttribute: label } } : rule;
   });
   return { ...edits, styles: { ...edits.styles, rules } };
@@ -316,7 +317,7 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
     if (made === was) return true;
     // Rules that ended up as the theme has them are no change, such as one that was made and deleted.
     const { withoutRules = [], ruleOrder = [] } = made;
-    const rules = (layer: SpecLayer) => textOf(layerSpecs([opened.spec!, { ruleOrder: [], ...layer }], ontology).styles.rules);
+    const rules = (layer: SpecLayer) => textOf(layerSpecs([opened.spec!, { ruleOrder: [], ...layer }], ontology).styles.rules ?? []);
     const same = hasRules(made) && rules({ styles: { rules: made.styles?.rules ?? [] }, withoutRules, ruleOrder }) === rules({});
     const next = same ? editRules(made, [], null) : made;
     // Changes that wait since an earlier version of the ontology may not fit it. They do not count here.

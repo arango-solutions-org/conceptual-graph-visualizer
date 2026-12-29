@@ -55,8 +55,16 @@ export function GraphLegend({ graph, ontology = null, editing, className, style 
   const edgeOf = editing?.edgeOf;
   const isOpen = (kind: Opened["kind"], iri: string) => opened?.kind === kind && opened.iri === iri;
   const settings = useMemo(
-    () => (ready && editing && ontology ? styleSettings(editing.spec, ontology, { theme, ...(level ? { abstractionLevel: level } : {}), ...(opened && opened.kind !== "rules" ? { [opened.kind]: [opened.iri] } : {}) }) : null),
-    [ready, editing?.spec, ontology, theme, level, opened],
+    () => {
+      if (!ready || !editing || !ontology || !graph) return null;
+      try {
+        return styleSettings(editing.spec, ontology, { theme, ...(level ? { abstractionLevel: level } : {}), ...(opened && opened.kind !== "rules" ? { [opened.kind]: [opened.iri] } : {}) });
+      } catch {
+        // A spec that the core refuses. The hook that draws it says why, and may still have the graph from before.
+        return null;
+      }
+    },
+    [graph !== null, ready, editing?.spec, ontology, theme, level, opened],
   );
   /** What the edges of the open relationship have, by any of which they can be labelled. */
   const carried = useMemo(() => {

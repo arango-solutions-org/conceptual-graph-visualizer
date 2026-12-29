@@ -176,9 +176,23 @@ test("what is typed becomes a value of the type that the property has", () => {
   assert.equal(valueOf("007", term("any"), "=", [3]), "007");
   assert.equal(valueOf("true", term("any"), "=", [false]), true);
   assert.equal(valueOf("5", term("any"), ">", ["3"]), 5);
+  // What the rule had before is kept if it is typed again, and says nothing of the type of others.
+  assert.equal(valueOf("5", term("any"), "=", [1, 2], ["abc"]), 5);
+  assert.deepEqual(valueOf("7, 8", term("any"), "in", ["a"], [7]), [7, "8"]);
+  assert.equal(valueOf("5", term("any"), "=", ["5"], [5]), "5");
   // One from the list keeps its spaces.
   assert.equal(valueOf("Acme ", term("text"), "=", ["Acme", "Acme "]), "Acme ");
   assert.equal(valueOf("Acme", term("text"), "=", ["Acme "]), "Acme ");
   assert.deepEqual(valueOf('"Smith, John", Lee, "a ""b"" ", , 4', term("any"), "in", ["Lee", 4]), ["Smith, John", "Lee", 'a "b"', 4]);
   assert.equal(valueOf(" , ", term("text"), "in", []), undefined);
+});
+
+test("a spec that the core refuses does not stop the page", () => {
+  const { resolved, session } = resolve(conformance);
+  session.close();
+  const spec = { ...conformance.spec, styles: { rules: [{ id: "half", label: "Half", scope: "node", apply: {} }] } } as unknown as typeof conformance.spec;
+  const drawn = (graph: typeof resolved | null) => renderToStaticMarkup(<GraphLegend graph={graph} ontology={conformance.ontology} editing={{ spec, edits: {}, onEdit: () => {}, fixedRules: [] }} />);
+  assert.equal(drawn(null), "");
+  // The graph from before is still there, with what its rules did.
+  assert.ok(drawn(resolved).includes("Rules applied"));
 });

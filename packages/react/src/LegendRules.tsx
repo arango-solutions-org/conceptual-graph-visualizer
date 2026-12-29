@@ -61,15 +61,15 @@ function conditionOn(term: RuleTerm, was: StaticRuleCondition | null, wanted: Co
   return { property: term.property, op, ...(fitting.length > 0 ? { value: op === "in" ? fitting : fitting[0] } : {}), ...(missing ? { missing } : {}) };
 }
 
-/** What was typed as a value of the property. Undefined if it is none. */
-export function valueOf(text: string, term: RuleTerm, op: ComparisonOp, seen: readonly unknown[]): unknown {
+/** What was typed as a value of the property, given those on screen and those that the rule had. Undefined if it is none. */
+export function valueOf(text: string, term: RuleTerm, op: ComparisonOp, seen: readonly unknown[], own: readonly unknown[] = []): unknown {
   const one = (given: string): unknown => {
     const typed = given.trim();
     if (typed === "") return undefined;
     if (term.kind === "number" || comparesOrder(op)) return Number.isFinite(Number(typed)) ? Number(typed) : undefined;
     if (term.kind === "boolean") return typed === "true";
     // As it is on screen, with its spaces and its type.
-    const there = seen.find((value) => String(value) === given) ?? seen.find((value) => String(value).trim() === typed);
+    const there = seen.find((value) => String(value) === given) ?? seen.find((value) => String(value).trim() === typed) ?? own.find((value) => String(value) === given);
     if (there !== undefined || term.kind === "text") return there ?? typed;
     // The ontology does not say what the values are, so one that is not on screen is taken to be like those that are.
     const like = (type: string) => seen.every((value) => typeof value === type);
@@ -227,8 +227,8 @@ export function RuleEditor({ rule, color, borderColor, theme, places, termsFor, 
   // A rule from elsewhere can test what is not offered here.
   const term = terms.find(({ property }) => property === when.property) ?? { property: when.property, label: when.property, kind: "any", nullable: false, ops: Object.keys(OPS) as ComparisonOp[] };
   const values = useMemo(() => [...new Set(seen(when.property).filter((value) => ["string", "number", "boolean"].includes(typeof value)))], [seen, when.property]);
-  // Those that the rule has count too, or a change to a list would make text of its numbers.
-  const known = [...(Array.isArray(when.value) ? when.value : [when.value]).filter((value) => value !== undefined && value !== null), ...values];
+  // A change to a list leaves the others in it as they are.
+  const own = (Array.isArray(when.value) ? when.value : [when.value]).filter((value) => value !== undefined && value !== null);
   const offered = term.kind === "number" || term.kind === "boolean" || when.op === "in" ? [] : values.map(String).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).slice(0, MAX_OFFERED);
   const [nowhere, setNowhere] = useState(false);
 
@@ -243,9 +243,15 @@ export function RuleEditor({ rule, color, borderColor, theme, places, termsFor, 
     const fits = new Set<string>(["labelAttribute", "mode", "modulate", ...STYLES[to.scope].map(([style]) => style)]);
     onChange({ ...others, ...to, when: same ? when : conditionOn(there[0]!, null, "="), apply: Object.fromEntries(Object.entries(apply).filter(([style]) => fits.has(style))) });
   };
+  const compare = (op: ComparisonOp) => {
+    const { value, ...others } = conditionOn(term, when, op);
+    // To compare the order it was read as a number, which the values need not be.
+    const again = value !== undefined && comparesOrder(when.op) && !comparesOrder(op) ? valueOf(textOf(value), term, op, values) : value;
+    onChange({ ...rule, when: again === undefined ? others : { ...others, value: again } });
+  };
   const settle = (typed: string) => {
     const { value: _, ...others } = when;
-    const value = valueOf(typed, term, when.op, known);
+    const value = valueOf(typed, term, when.op, values, own);
     onChange({ ...rule, when: value === undefined ? others : { ...others, value } });
   };
   const set = (style: Style, value: string | number | undefined) => onChange({ ...rule, apply: styled(rule, style, value) });
@@ -301,7 +307,7 @@ export function RuleEditor({ rule, color, borderColor, theme, places, termsFor, 
         </select>
       </Line>
       <Line label="" theme={theme}>
-        <select aria-label="Comparison" value={when.op} onChange={(event) => onChange({ ...rule, when: conditionOn(term, when, event.target.value as ComparisonOp) })} style={field(theme)}>
+        <select aria-label="Comparison" value={when.op} onChange={(event) => compare(event.target.value as ComparisonOp)} style={field(theme)}>
           {(term.ops.includes(when.op) ? term.ops : [...term.ops, when.op]).map((op) => <option key={op} value={op}>{OPS[op]}</option>)}
         </select>
       </Line>

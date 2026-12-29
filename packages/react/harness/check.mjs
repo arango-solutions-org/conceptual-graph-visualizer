@@ -1598,6 +1598,18 @@ for (const which of ["worker", "allowed"]) {
   await press("Add rule");
   await press("Delete");
   check(await holds(() => document.querySelector(".theme select").selectedOptions[0].textContent === "Own rules"), "rules: a rule that is made and deleted leaves no change");
+  const bare = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((each) => each.startsWith("cgv-themes:"));
+    const [{ spec, ...theme }] = JSON.parse(localStorage.getItem(key)).themes;
+    return JSON.stringify({ ...theme, spec: { ...spec, id: "bare", label: "Bare", styles: {} } });
+  });
+  await card.getByLabel("Theme file").setInputFiles({ name: "bare.theme.json", mimeType: "application/json", buffer: Buffer.from(bare) });
+  const named = (name) => holds((want) => document.querySelector(".theme select").selectedOptions[0].textContent === want, name);
+  const imported = await named("Bare");
+  await press("Add rule");
+  const edited = await named("Bare (edited)");
+  await press("Delete");
+  check(imported && edited && (await named("Bare")) && (await become([])), "rules: nor does one in a theme that has no rules");
   check((await places()) === before, "rules: no change moves a node");
   check(errors.length === 0, `rules: no page errors ${errors.join("; ")}`);
   await page.close();
