@@ -28,21 +28,25 @@ function Settled({ value, onSettle, show, ...rest }: {
   id: string;
   style?: CSSProperties;
 }) {
-  const [held, setHeld] = useState(value);
-  useEffect(() => setHeld(value), [value]);
+  /** What it was moved to from `value`, until the choice is made. After that it shows what became of it. */
+  const [moved, setMoved] = useState<{ from: string; to: string } | null>(null);
+  const held = moved?.from === value ? moved.to : value;
   const input = useRef<HTMLInputElement>(null);
   const settle = useRef(onSettle);
   settle.current = onSettle;
   useEffect(() => {
     const at = input.current!;
     // React's `onChange` is the browser's `input`. This is the browser's own `change`.
-    const done = () => settle.current(at.value);
+    const done = () => {
+      settle.current(at.value);
+      setMoved(null);
+    };
     at.addEventListener("change", done);
     return () => at.removeEventListener("change", done);
   }, []);
   return (
     <>
-      <input ref={input} value={held} onChange={(event) => setHeld(event.target.value)} {...rest} />
+      <input ref={input} value={held} onChange={(event) => setMoved({ from: value, to: event.target.value })} {...rest} />
       {show && <span style={{ flex: "none", minWidth: 24, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{show(held)}</span>}
     </>
   );

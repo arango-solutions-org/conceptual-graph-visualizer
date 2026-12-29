@@ -19,6 +19,9 @@ pub struct SettingsIn {
     pub ontology: Ontology,
     #[serde(default)]
     pub theme: Option<String>,
+    /// That of the graph, by which a node without a size gets one.
+    #[serde(default, rename = "abstractionLevel")]
+    pub abstraction_level: Option<String>,
     #[serde(default)]
     pub classes: Vec<String>,
     #[serde(default)]
@@ -64,7 +67,9 @@ pub fn style_settings(asked: &SettingsIn) -> Result<AllSettings, String> {
         .iter()
         .map(|iri| json!({ "id": iri, "source": end, "target": end, "property": iri }))
         .collect();
-    let view: View = serde_json::from_value(json!({ "nodes": nodes, "edges": edges })).map_err(|e| e.to_string())?;
+    let meta = json!({ "abstractionLevel": asked.abstraction_level });
+    let view = json!({ "nodes": nodes, "edges": edges, "meta": meta });
+    let view: View = serde_json::from_value(view).map_err(|e| e.to_string())?;
     // Places are of no use here, so no layout has to be worked out.
     let nowhere: BTreeMap<String, Point> = BTreeMap::new();
     let options = Options { theme: asked.theme.clone(), frozen_positions: Some(nowhere) };

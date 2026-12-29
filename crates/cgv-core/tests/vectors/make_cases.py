@@ -1688,6 +1688,8 @@ settings("a label that is turned off, no icon, and a size that grows with the ed
     "/ok/classes/Account/size": {"value": 7.0}},
     spec={**BASE, "styles": {"defaults": {"nodeSize": 7, "nodeSizeByDegree": {}}, "classes": {"Account": {"labelAttribute": "", "icon": "none"}}}},
     theme="arango", classes=["Account"], relationships=["transfersTo"])
+settings("a class in a class summary has the size that it has there", {"/ok/classes/Account/size": {"value": 18.0}},
+         abstractionLevel="classSummary", classes=["Account"])
 
 cases.append({"name": "unknown operation is an error, not a crash", "op": "nope", "input": {},
               "expect": {"/error": "unknown operation \"nope\""}})

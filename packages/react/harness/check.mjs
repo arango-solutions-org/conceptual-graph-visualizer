@@ -1439,6 +1439,42 @@ for (const which of ["worker", "allowed"]) {
   await page.reload();
   await settled();
   check((await card.getByRole("combobox").locator("option", { hasText: "Twin" }).count()) === 0, "legend: and deleted");
+
+  const DRAFT = "cgv-theme-draft:harness-accounts";
+  const THEMES = "cgv-themes:harness-accounts";
+  /** Opens the page on what a visit before this one left behind. */
+  const reopen = async (themes, draft) => {
+    await page.evaluate((all) => all.forEach(([key, text]) => localStorage.setItem(key, text)), [[THEMES, themes], [DRAFT, draft]]);
+    await page.reload();
+    await settled();
+    await page.waitForTimeout(300);
+  };
+  const made = (id, styles) => ({ themeVersion: "1.0", spec: { specVersion: "1.0", id, label: id, ontologyRef: { system: "external", ontology_id: "harness-accounts", version: "v1" }, styles } });
+  const waits = () => page.evaluate((key) => localStorage.getItem(key), DRAFT);
+  const says = async (text) => (await card.getByRole("alert").filter({ hasText: text }).count()) === 1;
+  const edits = { styles: { classes: { Account: { color: "#ff0000" } } } };
+  const saved = JSON.stringify({ themes: [made("Kept", {})], defaultId: "Kept" });
+
+  const broken = JSON.stringify({ theme: made("Broken", { classes: { Account: { size: 0 } } }), edits, behind: false });
+  await reopen(saved, broken);
+  check((await says("cannot be used")) && (await becomes("Kept (default)")) && (await waits()) === broken, "legend: changes to a theme that cannot be used now are kept for later");
+  await reopen(saved, "{");
+  check((await says("cannot be read")) && (await becomes("Kept (default)")), "legend: with changes that cannot be read the page starts in the default theme");
+  const earlier = JSON.stringify({ theme: made("Kept", { classes: { Account: { color: "#0000ff" } } }), edits: {}, behind: true });
+  await reopen("{", earlier);
+  check((await says("saved themes cannot be read")) && (await waits()) === earlier, "legend: a draft is left as it is while the saved themes cannot be read");
+  await page.evaluate(([key, text]) => localStorage.setItem(key, text), [THEMES, saved]);
+  await page.reload();
+  check((await becomes("Kept (default, edited)")) && (await shows("Vendor account", "#0000ff")), "legend: and is there again once they can");
+  await button("Discard").click();
+  await becomes("Kept (default)");
+  const twin = made("restyled", {});
+  twin.spec.label = "Twin";
+  await reopen(JSON.stringify({ themes: [twin], defaultId: "restyled" }), JSON.stringify({ theme: twin, edits: {}, behind: false }));
+  await card.getByRole("combobox").selectOption("Twin");
+  await theme("Delete theme").click();
+  await theme("Delete").click();
+  check(await holds((key) => { const { themes, defaultId } = JSON.parse(localStorage.getItem(key)); return themes.length === 0 && defaultId === "restyled"; }, THEMES), "legend: deleting it leaves the page's own theme of that id as the default");
   await page.reload();
   check(!(await page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("cgv-theme-draft:")))), "legend: nothing is kept for later once there are no changes");
   check(errors.length === 0, `legend: no console errors${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : ""}`);

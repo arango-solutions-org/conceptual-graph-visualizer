@@ -1364,6 +1364,10 @@
     "name": "settings: a label that is turned off, no icon, and a size that grows with the edges"
   },
   {
+    "answer": "{\"ok\":{\"classes\":{\"Account\":{\"borderColor\":{\"value\":\"#83a1c1\"},\"color\":{\"value\":\"#4e79a7\",\"from\":\"Account\"},\"hoverInfoAttributes\":{\"value\":[]},\"icon\":{\"value\":\"user\",\"from\":\"Account\"},\"labelAttribute\":{\"value\":\"name\"},\"opacity\":{\"value\":1.0},\"shape\":{\"value\":\"circle\",\"from\":\"Account\"},\"size\":{\"value\":18.0}}},\"relationships\":{}}}",
+    "name": "settings: a class in a class summary has the size that it has there"
+  },
+  {
     "answer": "{\"error\":\"unknown operation \\\"nope\\\"\"}",
     "name": "unknown operation is an error, not a crash"
   }

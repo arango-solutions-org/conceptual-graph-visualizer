@@ -5,6 +5,7 @@
 
 import { type OntologyModel } from "./ontology.js";
 import { type NodeShape, type ThemeMode } from "./palette.js";
+import { type ResolvedColumns } from "./resolve.js";
 import { type ClassStyleSpec, type DisplaySpec, type LineStyle, type RelationshipStyleSpec } from "./spec.js";
 import { type SpecLayer } from "./theme.js";
 import { call } from "./wasm.js";
@@ -42,11 +43,14 @@ export interface StyleSettings {
   relationships: Record<string, RelationshipSettings>;
 }
 
-/** The settings of some classes and relationships as `spec` draws them, before any rule. */
+/**
+ * The settings of some classes and relationships as `spec` draws them, before any rule. Give the
+ * `theme` and `abstractionLevel` of the graph's columns.
+ */
 export function styleSettings(
   spec: DisplaySpec,
   ontology: OntologyModel,
-  asked: { theme?: ThemeMode; classes?: readonly string[]; relationships?: readonly string[] },
+  asked: { theme?: ThemeMode; abstractionLevel?: ResolvedColumns["abstractionLevel"]; classes?: readonly string[]; relationships?: readonly string[] },
 ): StyleSettings {
   return call("styleSettings", { spec, ontology, ...asked });
 }

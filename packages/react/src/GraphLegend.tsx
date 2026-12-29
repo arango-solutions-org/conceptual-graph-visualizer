@@ -91,11 +91,12 @@ export function GraphLegend({ graph, ontology = null, editing, className, style 
   const ready = useCoreReady();
   const [opened, setOpened] = useState<Opened | null>(null);
   const theme: ThemeMode = graph?.columns.theme ?? "light";
+  const level = graph?.columns.abstractionLevel;
   const edgeOf = editing?.edgeOf;
   const isOpen = (kind: Opened["kind"], iri: string) => opened?.kind === kind && opened.iri === iri;
   const settings = useMemo(
-    () => (ready && editing && ontology && opened ? styleSettings(editing.spec, ontology, { theme, [opened.kind]: [opened.iri] }) : null),
-    [ready, editing?.spec, ontology, theme, opened],
+    () => (ready && editing && ontology && opened ? styleSettings(editing.spec, ontology, { theme, ...(level ? { abstractionLevel: level } : {}), [opened.kind]: [opened.iri] }) : null),
+    [ready, editing?.spec, ontology, theme, level, opened],
   );
   /** What the edges of the open relationship have, by any of which they can be labelled. */
   const carried = useMemo(() => {

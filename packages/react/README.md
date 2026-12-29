@@ -152,8 +152,8 @@ or label there, or the width and style of its line:
 - For undo, put `themes.look` in the `view` of `useGraphArena`, and give it to `themes.recall` in
   `onView`. That goes back over a save too: the graph looks as it did, and `modified` says that the
   saved theme differs.
-- A change on a class is on its subclasses too, unless they have a setting of their own. The legend
-  says which class a setting is from. `styleSettings` in `@cgv/core` gives the same to an editor of
+- A change on a class is on its subclasses too, and wins over what the theme sets on them. Only a
+  change made on the subclass itself wins over it. The legend says which class a setting is from. `styleSettings` in `@cgv/core` gives the same to an editor of
   your own, and `editStyle` makes the changes.
 
 ## The context menu

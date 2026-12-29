@@ -3,7 +3,7 @@
 
 import {
   copyTheme, isEmptyLayer, layerSpecs, nameTheme, openTheme, themeName, validateSpec, withoutTheme, withTheme,
-  type OntologyModel, type OpenedTheme, type SavedThemes, type SpecLayer, type Theme, type ThemeDrafts, type ThemeStore,
+  type OntologyModel, type OpenedTheme, type SavedThemes, type SpecLayer, type Theme, type ThemeDraft, type ThemeDrafts, type ThemeStore,
 } from "@cgv/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -159,8 +159,11 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
   const ready = useCoreReady();
   const about = ontology.ref.ontology_id;
   /** What a store has for an ontology. That of another one than the host now asks for does not count. */
-  const [read, setRead] = useState<{ about: string; store: ThemeStore; themes: SavedThemes } | null>(null);
-  const saved = read && read.about === about && read.store === store ? read.themes : null;
+  const [read, setRead] = useState<{ about: string; store: ThemeStore; themes: SavedThemes; failed: boolean } | null>(null);
+  const known = read && read.about === about && read.store === store ? read : null;
+  const saved = known?.themes ?? null;
+  /** The store did not answer, so what is saved is not known. */
+  const unknown = known?.failed === true;
   const [problem, setProblem] = useState<string | null>(null);
   const versions = useRef(new Versions());
   /** Null for the first of `provided`, without changes. */
@@ -176,6 +179,8 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
   now.current = { about, store, ontology, provided, drafts };
   const use = useCallback((theme: Theme, edits: SpecLayer = NONE) => look({ theme: theme.spec.id, version: versions.current.number(theme), edits }), [look]);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  /** What is known to be saved, ahead of the next render. */
+  const savedNow = useRef<SavedThemes>({ themes: [], defaultId: null });
 
   const listed = useMemo<ThemeEntry[]>(() => {
     const entry = (theme: Theme, isProvided: boolean): ThemeEntry => ({ id: theme.spec.id, name: themeName(theme), theme, provided: isProvided, deleted: false });
@@ -197,6 +202,8 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
 
   /** This page has a draft in `drafts`. One of another page is left alone. */
   const drafted = useRef(false);
+  /** What the page began with. */
+  const begun = useRef<Look | null>(null);
   useEffect(() => {
     if (!ready) return;
     let gone = false;
@@ -208,13 +215,25 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
     const start = (themes: readonly Theme[], defaultId: string | null) => {
       const { provided: first, ontology: to, drafts: kept } = now.current;
       const there = [...first, ...themes];
-      const draft = kept?.read(about);
-      drafted.current = Boolean(draft);
+      let draft: ThemeDraft | null = null;
+      try {
+        draft = kept?.read(about) ?? null;
+      } catch (thrown) {
+        setProblem(messageOf(thrown));
+      }
       const byId = (id: string | null) => there.find((theme) => theme.spec.id === id);
-      const theme = draft ? ((!draft.behind && byId(draft.theme.spec.id)) || draft.theme) : byId(defaultId);
-      const as = theme && openTheme(theme, to);
-      if (theme && as?.spec) use(theme, draft?.edits);
-      else if (theme && as) setProblem(whyNot(themeName(theme), as));
+      const from = draft && ((!draft.behind && byId(draft.theme.spec.id)) || draft.theme);
+      // A draft whose theme cannot be used stays where it is: the theme may be mended.
+      for (const [theme, edits] of [[from, draft?.edits], [byId(defaultId), NONE]] as const) {
+        if (!theme) continue;
+        const as = openTheme(theme, to);
+        if (as.spec) {
+          use(theme, edits);
+          drafted.current = theme === from;
+          return;
+        }
+        setProblem(whyNot(themeName(theme), as));
+      }
     };
     const begin = (themes: SavedThemes, failure: string | null) => {
       if (gone) return;
@@ -224,7 +243,9 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
         setProblem(messageOf(thrown));
       }
       if (failure) setProblem(failure);
-      setRead({ about, store, themes });
+      begun.current = latest.current;
+      savedNow.current = themes;
+      setRead({ about, store, themes, failed: failure !== null });
     };
     store.list(about).then((found) => begin(listedFrom(found, now.current.provided), null), (thrown: unknown) => begin({ themes: [], defaultId: null }, messageOf(thrown)));
     return () => { gone = true; };
@@ -233,13 +254,16 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
   const loading = saved === null;
   useEffect(() => {
     if (loading || !drafts || !(modified || drafted.current)) return;
+    // Without the saved themes, whether the draft is on one of them cannot be said. So it stays as it is, and
+    // a new one is on the form that is seen here.
+    if (unknown && chosen === begun.current) return;
     try {
-      drafts.write(about, modified ? { theme: current.theme, edits, behind } : null);
+      drafts.write(about, modified ? { theme: current.theme, edits, behind: behind || (unknown && !current.provided) } : null);
       drafted.current = modified;
     } catch (thrown) {
       setProblem(messageOf(thrown));
     }
-  }, [loading, drafts, about, modified, current.theme, edits, behind]);
+  }, [loading, drafts, about, modified, current, edits, behind, unknown, chosen]);
 
   const choose = useCallback((id: string): boolean => {
     const theme = listed.find((each) => each.id === id)?.theme;
@@ -277,22 +301,39 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
 
   /**
    * Makes a change to the store, and then the same one to what is known of it. One at a time.
-   * `write` says what the change is, or throws if it was not made. `use` is what to go on with.
+   * `write` says what the change is, or throws if it was not made. `use` is what to go on with: null for
+   * the look as it is, and nothing for the same theme as it is saved now.
    */
   const change = useCallback((write: () => Promise<{ to: (themes: SavedThemes) => SavedThemes; use?: { theme: Theme; edits?: SpecLayer } | null }>): Promise<boolean> => {
     const isWanted = () => now.current.about === about && now.current.store === store;
+    /** The theme in use as `themes` have it, and as it is drawn. */
+    const both = (themes: SavedThemes) => {
+      const at = latest.current;
+      const [mine, drawn] = [at && themes.themes.find(({ spec }) => spec.id === at.theme), at && versions.current.get(at)];
+      return at && mine && drawn ? { mine, edits: at.edits, differ: textOf(mine) !== textOf(drawn) } : null;
+    };
     const next = queue.current.then(async () => {
+      // One that an undo went back to stays. One that was as it was saved follows what is saved.
+      const stays = both(savedNow.current)?.differ === true;
+      const told = (themes: SavedThemes) => {
+        savedNow.current = themes;
+        setRead((was) => was && { ...was, themes });
+        const now = both(themes);
+        return now?.differ && !stays ? { theme: now.mine, edits: now.edits } : null;
+      };
       try {
         const { to, use: next } = await write();
         if (isWanted()) {
-          setRead((was) => was && { ...was, themes: to(was.themes) });
-          if (next) use(next.theme, next.edits);
+          const same = told(to(savedNow.current));
+          const then = next === undefined ? same : next;
+          if (then) use(then.theme, then.edits);
           setProblem(null);
         }
         return true;
       } catch (thrown) {
         if (isWanted()) {
-          if (thrown instanceof ChangedElsewhere) setRead((was) => was && { ...was, themes: thrown.themes });
+          const same = thrown instanceof ChangedElsewhere && told(thrown.themes);
+          if (same) use(same.theme, same.edits);
           setProblem(messageOf(thrown));
         }
         return false;
@@ -314,8 +355,9 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
     const theme = copyTheme(whole(), name);
     check(theme, name.label);
     await store.put(about, theme);
-    return { to: (themes) => withTheme(themes, theme), use: { theme } };
-  }), [whole, check, change, store, about]);
+    // A change that was made in the meantime is not in it, and stays where it is.
+    return { to: (themes) => withTheme(themes, theme), use: latest.current === chosen ? { theme } : null };
+  }), [chosen, whole, check, change, store, about]);
 
   const isOwn = useCallback((id: string) => saved?.themes.some((theme) => theme.spec.id === id) === true, [saved]);
   /** One of the saved themes as the store has it now: someone else may have saved it since. */
@@ -344,13 +386,17 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
     check(theme, name.label);
     await store.put(about, theme);
     versions.current.rename(id, name);
-    const at = latest.current;
-    return { to: () => withTheme(there, theme), use: at?.theme === id && !behind ? { theme, edits: at.edits } : null };
-  }), [isOwn, behind, fresh, check, change, store, about]);
+    return { to: () => withTheme(there, theme) };
+  }), [isOwn, fresh, check, change, store, about]);
   const remove = useCallback(async (id: string) => isOwn(id) && change(async () => {
     await store.remove(about, id);
-    // It may be there under the id that a theme of the page has, too.
-    for (const { spec } of now.current.provided) if (apart(spec.id) === id) await store.remove(about, spec.id);
+    // It may be there under the id that a theme of the page has, too, and the default means that one.
+    const twin = now.current.provided.find(({ spec }) => apart(spec.id) === id)?.spec.id;
+    if (twin !== undefined) {
+      const { defaultId } = await store.list(about);
+      await store.remove(about, twin);
+      if (defaultId === twin) await store.setDefault(about, twin);
+    }
     if (latest.current?.theme === id) look(null);
     return { to: (themes) => withoutTheme(themes, id) };
   }), [isOwn, change, store, about, look]);
@@ -359,22 +405,25 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
     return { to: (themes) => ({ ...themes, defaultId: id }) };
   }), [change, store, about]);
 
-  const add = useCallback((text: string) => change(async () => {
-    let given: unknown;
-    try {
-      given = JSON.parse(text);
-    } catch {
-      throw new Error("This file is not a theme. It is not JSON.");
-    }
-    check(given, (given as Partial<Theme> | null)?.spec?.label || "This file");
-    // As it is now: someone else may have saved one with this id since.
-    const there = listedFrom(await store.list(about), now.current.provided);
-    const { id } = (given as Theme).spec;
-    const taken = [...now.current.provided, ...there.themes].some((theme) => theme.spec.id === id) || versions.current.has(id);
-    const theme = taken ? copyTheme(given as Theme) : (given as Theme);
-    await store.put(about, theme);
-    return { to: () => withTheme(there, theme), use: { theme } };
-  }), [check, change, store, about]);
+  const add = useCallback((text: string) => {
+    const from = latest.current;
+    return change(async () => {
+      let given: unknown;
+      try {
+        given = JSON.parse(text);
+      } catch {
+        throw new Error("This file is not a theme. It is not JSON.");
+      }
+      check(given, (given as Partial<Theme> | null)?.spec?.label || "This file");
+      // As it is now: someone else may have saved one with this id since.
+      const there = listedFrom(await store.list(about), now.current.provided);
+      const { id } = (given as Theme).spec;
+      const taken = [...now.current.provided, ...there.themes].some((theme) => theme.spec.id === id) || versions.current.has(id);
+      const theme = taken ? copyTheme(given as Theme) : (given as Theme);
+      await store.put(about, theme);
+      return { to: () => withTheme(there, theme), ...(latest.current === from ? { use: { theme } } : {}) };
+    });
+  }, [check, change, store, about]);
 
   // The first look has a version too, or an undo could not go back to it.
   const shown = useMemo<Look>(() => chosen ?? { theme: current.id, version: versions.current.number(current.theme), edits: NONE }, [chosen, current]);
