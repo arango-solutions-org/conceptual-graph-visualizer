@@ -1496,6 +1496,50 @@ for (const which of ["worker", "allowed"]) {
   await page.close();
 }
 
+{
+  const { page, errors } = await open("worker", "arena.html?saveTime=1500");
+  const holds = (what, given) => page.waitForFunction(what, given, { timeout: 5000 }).then(() => true, () => false);
+  const legend = page.getByLabel("Graph legend");
+  const card = page.getByRole("region", { name: "Theme" });
+  const becomes = (name) => holds((n) => document.querySelector(".theme select")?.selectedOptions[0].textContent === n, name);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const fill = () => legend.getByRole("button", { name: /^Bank/ }).locator("path").first().getAttribute("fill");
+  const pick = (color) => legend.getByLabel("Color", { exact: true }).evaluate((input, value) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+    for (const kind of ["input", "change"]) input.dispatchEvent(new Event(kind, { bubbles: true }));
+  }, color);
+  /** Whether a theme is saved with this color. */
+  const isSaved = (c) => Object.entries(localStorage).some(([key, text]) => key.startsWith("cgv-themes:") && text.includes(c));
+  const saved = (color) => page.evaluate(isSaved, color);
+  await page.waitForFunction(() => window.__cgvArena?.settled && window.__cgvArena.nodes > 1, null, { timeout: 30000 });
+  page.setDefaultTimeout(8000);
+  await card.getByRole("button", { name: "Copy theme", exact: true }).click();
+  await card.getByLabel("Name", { exact: true }).fill("Slow");
+  await card.getByRole("button", { name: "Save copy", exact: true }).click();
+  await becomes("Slow");
+  await legend.getByRole("button", { name: /^Bank/ }).click();
+  const first = await fill();
+
+  await pick("#aa00aa");
+  await becomes("Slow (edited)");
+  await button("Save changes").click();
+  await button("Undo").click();
+  // At this point it says that nothing differs: it looks like the theme that is still saved.
+  const back = await becomes("Slow");
+  check(back && (await fill()) === first && !(await saved("#aa00aa")), "slow save: a change is taken back while it is saved");
+  await holds(isSaved, "#aa00aa");
+  check((await becomes("Slow (edited)")) && (await fill()) === first, `slow save: it stays taken back, and the saved theme differs: ${await fill()}, before ${first}`);
+
+  await pick("#00aaaa");
+  await button("Save changes").click();
+  await legend.getByLabel("Shape", { exact: true }).getByRole("button", { name: "Circle", exact: true }).click();
+  check((await holds(isSaved, "#00aaaa")) && (await becomes("Slow (edited)")) && (await fill()) === "#00aaaa", "slow save: a change made meanwhile is not saved, and lies on top");
+  await button("Save changes").click();
+  check(await becomes("Slow"), "slow save: it is saved with the next save");
+  check(errors.length === 0, `slow save: no page errors ${errors.join("; ")}`);
+  await page.close();
+}
+
 await browser.close();
 server.close();
 console.log(failures.length ? `\n${failures.length} check(s) failed` : "\nAll browser checks passed");
