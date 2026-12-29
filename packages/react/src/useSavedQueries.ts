@@ -43,8 +43,8 @@ export interface SavedQueries {
   /** Why the last call, or reading them, did nothing. */
   problem: string | null;
   /**
-   * Saves a query in the place of the one with its IRI, or as a new one: in the theme in use, or as the
-   * reader's own. Null if it was not saved: one with inputs that is no template could never run.
+   * Saves a query in the place of the one with its IRI, or as a new one: in the theme in use if `inTheme`,
+   * or as the reader's own. Null if it was not saved: one with inputs that is no template could never run.
    */
   save: (parts: QueryParts, inTheme?: boolean) => Promise<QueryEntry | null>;
   /** Deletes one of `all` or `unreadable` from where it is kept. */
@@ -121,8 +121,9 @@ export function useSavedQueries({ ontologyId, store, service, theme }: SavedQuer
       const found = readings.get(turtle);
       if (!found) continue;
       const place = { inTheme, fixed: inTheme && !themeTakes };
-      // It goes by the IRI that it is kept under, or a change to it would become another one.
-      if (found.template) all.push({ ...found.template, iri, plain: found.problem ?? null, ...place });
+      // The service would refuse each change to one that says it is another.
+      if (found.template && found.template.iri === iri) all.push({ ...found.template, plain: found.problem ?? null, ...place });
+      else if (found.template) unreadable.push({ iri, problem: `"${found.template.label}" is kept under another IRI than its own.`, ...place });
       else unreadable.push({ iri, problem: found.problem ?? "The saved query cannot be read.", ...place });
     }
     return { all: all.sort((a, b) => a.label.localeCompare(b.label)), unreadable };
@@ -139,6 +140,7 @@ export function useSavedQueries({ ontologyId, store, service, theme }: SavedQuer
       const done = await write();
       if (about.current !== here) return null;
       setAttempt((n) => n + 1);
+      if (!now.current.own) void list();
       return done;
     } catch (thrown) {
       if (about.current === here) setProblem(messageOf(thrown));
@@ -149,19 +151,19 @@ export function useSavedQueries({ ontologyId, store, service, theme }: SavedQuer
         setSaving(false);
       }
     }
-  }, []);
+  }, [list]);
   /** Changes the reader's own queries, and what is known of them. */
   const changeOwn = useCallback(async (write: () => Promise<void>, to: (own: StoredQuery[]) => StoredQuery[]) => {
     const here = about.current;
     await write();
     if (about.current !== here) return;
     if (now.current.own) setOwn(to(now.current.own));
-    else void list();
-  }, [list]);
-  /** The theme's own way to be changed, if that is where the query is or is to be. */
-  const themeOf = useCallback((iri: string, wanted?: boolean) => {
-    const { theme } = now.current;
-    if (!(wanted ?? theme?.all.some((each) => each.iri === iri))) return null;
+  }, []);
+  /** The theme's own way to be changed, if that is where the query is, or where a new one is to be. */
+  const themeOf = useCallback((iri: string, wanted = false) => {
+    const { theme, own } = now.current;
+    const has = (queries?: StoredQuery[] | null) => queries?.some((each) => each.iri === iri) === true;
+    if (!has(theme?.all) && (has(own) || !wanted)) return null;
     if (!theme?.change) throw new Error("This theme cannot be changed.");
     return theme.change;
   }, []);

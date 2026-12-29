@@ -45,6 +45,8 @@ test("a query of a theme is saved by its IRI, and what else the theme holds stay
   assert.deepEqual(withoutQuery(withQuery(theme("a"), query("q1")), "q1"), theme("a"));
   assert.deepEqual(copyTheme(all, { label: "Copy" }).queries, all.queries);
   assert.deepEqual(withQueriesOf(all, theme("b")), { ...theme("a"), actions: [1] });
+  assert.deepEqual(withQuery({ ...theme("a"), queries: null as never }, query("q1")).queries, [query("q1")]);
+  for (const none of [null, []]) assert.deepEqual(withQueriesOf(all, { queries: none as never }), { ...theme("a"), actions: [1] });
   const unlike = { ...theme("a"), queries: {} as never };
   for (const change of [() => withQuery(unlike, query("q1")), () => withoutQuery(unlike, "q1")]) assert.throws(change, /cannot be read/);
 });

@@ -113,6 +113,9 @@ const NONE: SpecLayer = {};
 const textOf = (what: unknown): string => JSON.stringify(what ?? null, (_, part: unknown) =>
   (typeof part === "object" && part !== null && !Array.isArray(part) ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1))) : part));
 
+/** The same for two forms of a theme that look the same. Their saved queries may differ. */
+const lookOf = (theme: Theme): string => textOf(withQueriesOf(theme, {}));
+
 /**
  * Changes to a theme as they are saved in it. A rule that was changed here has no label that the
  * ontology lacks, since `openTheme` sets that aside. The theme keeps it.
@@ -162,8 +165,8 @@ class Versions {
   number(theme: Theme): number {
     const all = this.of.get(theme.spec.id) ?? [];
     this.of.set(theme.spec.id, all);
-    const text = textOf(theme);
-    const at = all.findIndex((each) => each === theme || textOf(each) === text);
+    const text = lookOf(theme);
+    const at = all.findIndex((each) => each === theme || lookOf(each) === text);
     return at >= 0 ? at : all.push(theme) - 1;
   }
 
@@ -184,8 +187,9 @@ class Versions {
   follow({ themes }: SavedThemes): void {
     for (const theme of themes) {
       const all = this.of.get(theme.spec.id);
-      const queries = textOf(theme.queries);
-      if (all) this.of.set(theme.spec.id, all.map((each) => (textOf(each.queries) === queries ? each : withQueriesOf(each, theme))));
+      // An empty list and none are the same.
+      const queries = (of: Theme) => textOf(withQueriesOf(of, of).queries);
+      if (all) this.of.set(theme.spec.id, all.map((each) => (queries(each) === queries(theme) ? each : withQueriesOf(each, theme))));
     }
   }
 
@@ -232,7 +236,7 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
     if (!inUse) return [listed, listed[0]!, false];
     const kept = listed.find((each) => each.id === inUse.spec.id);
     const here: ThemeEntry = { id: inUse.spec.id, name: themeName(inUse), provided: false, deleted: !kept, ...kept, theme: inUse };
-    return [kept ? listed : [...listed, here], here, kept !== undefined && textOf(kept.theme) !== textOf(inUse)];
+    return [kept ? listed : [...listed, here], here, kept !== undefined && lookOf(kept.theme) !== lookOf(inUse)];
   }, [listed, inUse]);
   const edits = chosen?.edits ?? NONE;
   const modified = behind || !isEmptyLayer(edits);
@@ -369,7 +373,7 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
     const both = (themes: SavedThemes) => {
       const at = latest.current;
       const [mine, drawn] = [at && themes.themes.find(({ spec }) => spec.id === at.theme), at && versions.current.get(at)];
-      return at && mine && drawn ? { mine, edits: at.edits, differ: textOf(mine) !== textOf(drawn) } : null;
+      return at && mine && drawn ? { mine, edits: at.edits, differ: lookOf(mine) !== lookOf(drawn) } : null;
     };
     const next = queue.current.then(async () => {
       // One that an undo went back to stays. One that was as it was saved follows what is saved.
@@ -412,12 +416,14 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
   const folded = useCallback((theme: Theme): Theme => (isEmptyLayer(edits) ? theme : { ...theme, spec: layerSpecs([theme.spec, toSave(theme, edits, ontology)], ontology) }), [edits, ontology]);
   const whole = useCallback(() => folded(current.theme), [folded, current.theme]);
   const copy = useCallback((name: ThemeName) => change(async () => {
-    const theme = copyTheme(whole(), name);
+    // A query may have been saved in it since this was asked for.
+    const kept = savedNow.current.themes.find(({ spec }) => spec.id === current.id);
+    const theme = copyTheme(kept ? withQueriesOf(whole(), kept) : whole(), name);
     check(theme, name.label);
     await store.put(about, theme);
     // A change that was made in the meantime is not in it, and stays where it is.
     return { to: (themes) => withTheme(themes, theme), use: latest.current === chosen ? { theme } : null };
-  }), [chosen, whole, check, change, store, about]);
+  }), [chosen, whole, current.id, check, change, store, about]);
 
   const isOwn = useCallback((id: string) => saved?.themes.some((theme) => theme.spec.id === id) === true, [saved]);
   /** One of the saved themes as the store has it now: someone else may have saved it since. */
@@ -430,7 +436,7 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
   const save = useCallback(async () => isOwn(current.id) && change(async () => {
     const { there, theme: kept } = await fresh(current.id);
     const known = saved!.themes.find((each) => each.spec.id === current.id)!;
-    if (behind && textOf(withQueriesOf(kept, known)) !== textOf(known)) {
+    if (behind && lookOf(kept) !== lookOf(known)) {
       throw new ChangedElsewhere("This theme was changed elsewhere. Save again to replace that, or save this as a new one.", there);
     }
     // The changes go on top of what someone else has saved since.
@@ -444,7 +450,7 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
     if (!at || at.theme !== chosen?.theme || at.version !== chosen.version) return { to, use: null };
     // A change that was made in the meantime is not in it, and lies on top of it from here on. One that
     // was taken back is in it: then the look stays on the theme without it, and differs from the saved one.
-    const drawn = ({ spec }: Theme) => textOf({ ...theme, spec: layerSpecs([spec, at.edits], ontology) });
+    const drawn = ({ spec }: Theme) => lookOf({ ...theme, spec: layerSpecs([spec, at.edits], ontology) });
     return { to, use: { theme: drawn(theme) === drawn(base) ? theme : base, edits: at.edits } };
   }), [isOwn, current, saved, behind, chosen, fresh, folded, check, change, store, about, ontology]);
   const rename = useCallback(async (id: string, name: ThemeName) => isOwn(id) && change(async () => {

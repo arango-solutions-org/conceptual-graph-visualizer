@@ -1425,6 +1425,27 @@ for (const which of ["worker", "allowed"]) {
   await act("Save copy").click();
   check(await becomes("Again") && await holds(() => document.querySelector(".question optgroup")?.label === "Again") && (await labels("Again")).includes("Very risky") && await button("Save changes").isVisible(), "queries in themes: a copy of the theme has them, and there they can be changed");
 
+  const { queries: [first], ...bare } = theme;
+  await importing({ ...bare, spec: { ...bare.spec, label: "Twins" }, queries: [first, { ...first, iri: "urn:twin" }] });
+  await card.getByRole("alertdialog").getByRole("button", { name: "Discard", exact: true }).click({ timeout: 1000 }).catch(() => {});
+  check(await becomes("Twins") && await holds(() => document.querySelectorAll(".question optgroup:first-of-type option").length === 1) && await box.getByText("1 saved query cannot be read").isVisible(), "queries in themes: one that is kept under another IRI than its own says so");
+  for (const [name, queries] of [["Empty", []], ["Null", null]]) {
+    await importing({ ...bare, spec: { ...bare.spec, label: name }, queries });
+    await becomes(name);
+    if ((await legend.getByRole("button", { name: "Circle", exact: true }).count()) === 0) await legend.getByRole("button", { name: /^Account( \(.*\))?\s*[\d,]+/ }).click();
+    await legend.getByRole("button", { name: "Circle", exact: true }).click();
+    await becomes(`${name} (edited)`);
+    await act("Save changes").click();
+    await becomes(name);
+    await step("Undo");
+    await becomes(`${name} (edited)`);
+    await act("Save changes").click();
+    check(await becomes(name) && (await card.getByRole("alert").count()) === 0, `queries in themes: a theme with no queries can be saved after an undo (${name})`);
+    await saveAs(`In ${name}`, (await button("Save as new").count()) ? "Save as new" : "Save");
+    await button("Save query").click();
+    check(await holds((text) => document.querySelector(".question .saved select").selectedOptions[0].textContent === text, `In ${name}`) && same(await labels(name), [`In ${name}`]), `queries in themes: and it takes one (${name})`);
+  }
+
   await page.evaluate(() => {
     const [all, mine] = ["cgv-themes:bank", "cgv-queries:bank"].map((key) => JSON.parse(localStorage.getItem(key)));
     const { iri } = all.themes.find(({ spec }) => spec.label === "Mine").queries[0];
@@ -1435,6 +1456,20 @@ for (const which of ["worker", "allowed"]) {
   await page.reload();
   await openBox();
   check(await becomes("Mine (default)") && await lists(["Saved queries", "Mine: Very risky", "Mine: With edits", "My queries: Beside", "My queries: From the box", "My queries: Own"]), "queries in themes: they are there after a reload, and the theme's stands before an own one with its IRI");
+  await page.evaluate(() => { window.__own = localStorage.getItem("cgv-queries:bank"); sessionStorage.setItem("own", window.__own); localStorage.setItem("cgv-queries:bank", "{"); });
+  await page.reload();
+  await openBox();
+  const unknown = () => box.getByText("The saved queries cannot be read.", { exact: true }).waitFor({ timeout: 5000 }).then(() => true, () => false);
+  check(await unknown() && await lists(["Saved queries", "Mine: Very risky", "Mine: With edits"]), "queries in themes: those of the theme are there also if the own ones cannot be read");
+  await sparql.fill("SELECT ?third");
+  await saveAs("Third");
+  await button("Save query").click();
+  await lists(["New query", "Mine: Third", "Mine: Very risky", "Mine: With edits"]);
+  check(await unknown(), "queries in themes: saving one in the theme does not hide that");
+  await page.evaluate(() => localStorage.setItem("cgv-queries:bank", sessionStorage.getItem("own")));
+  await button("Delete query").click();
+  await box.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
+  check(await lists(["Saved queries", "Mine: Very risky", "Mine: With edits", "My queries: Beside", "My queries: From the box", "My queries: Own"]), "queries in themes: and once they can be read, the next change brings them back");
   await page.setViewportSize({ width: 360, height: 760 });
   await sparql.fill("SELECT ?narrow");
   await button("Save").click();
@@ -1442,6 +1477,16 @@ for (const which of ["worker", "allowed"]) {
   check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "queries in themes: the form fits a page of 360 pixels");
   await shot(page, "9-theme-queries-phone");
   check(errors.length === 0, `queries in themes: no page errors ${errors.join("; ")}`);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(page.url().replace(/\?.*/, "?live&saveTime=1500"));
+  await openBox();
+  await sparql.fill("SELECT ?slow");
+  await saveAs("At once");
+  await button("Save query").click();
+  await act("Copy theme").click();
+  await card.getByRole("textbox", { name: "Name" }).fill("Quick copy");
+  await act("Save copy").click();
+  check(await becomes("Quick copy") && (await labels("Quick copy")).includes("At once") && await holds(() => document.querySelector(".question optgroup")?.textContent.includes("At once")), "queries in themes: a copy has the query that was still being saved");
   await page.close();
 }
 {

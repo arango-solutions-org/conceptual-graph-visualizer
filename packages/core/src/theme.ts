@@ -110,11 +110,12 @@ export function withoutQuery(theme: Theme, iri: string): Theme {
 /** The theme with the saved queries of another form of it, and none of its own. */
 export function withQueriesOf(theme: Theme, { queries }: Pick<Theme, "queries">): Theme {
   const { queries: _, ...rest } = theme;
-  return queries === undefined || (Array.isArray(queries) && queries.length === 0) ? rest : { ...rest, queries };
+  return !queries || (Array.isArray(queries) && queries.length === 0) ? rest : { ...rest, queries };
 }
 
 /** All that is in the list, which need not have been checked yet. */
-function queriesOf({ queries = [] }: Theme): StoredQuery[] {
+function queriesOf(theme: Theme): StoredQuery[] {
+  const queries = theme.queries ?? [];
   // Not taken for none, or a save would write over what is there.
   if (!Array.isArray(queries)) throw new Error("The saved queries of this theme cannot be read.");
   return queries;
