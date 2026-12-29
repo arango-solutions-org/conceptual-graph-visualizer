@@ -4,7 +4,7 @@
 // Every visual attribute here is copied from the column answer of @cgv/core. Nothing about
 // how a node should look is decided in this file.
 
-import { type CanonicalOrder, type GraphView, type LineStyle, type ResolvedColumns } from "@cgv/core";
+import { type Arrow, type CanonicalOrder, type GraphView, type HoverRow, type LineStyle, type ResolvedColumns } from "@cgv/core";
 import { MultiDirectedGraph } from "graphology";
 
 import { inkOn, paintColor } from "./color.js";
@@ -36,6 +36,8 @@ export interface NodeAttributes {
   pinColor?: string;
   resolvedClass: string | null;
   status: string;
+  /** The properties that its class shows on hover, for a node that has any of them. */
+  hoverInfo?: HoverRow[];
 }
 
 export interface EdgeAttributes {
@@ -45,6 +47,8 @@ export interface EdgeAttributes {
   hidden: boolean;
   type: "arrow";
   lineStyle: LineStyle;
+  /** The ends that have a head. */
+  arrow: Arrow;
 }
 
 export type CanvasGraph = MultiDirectedGraph<NodeAttributes, EdgeAttributes>;
@@ -78,6 +82,7 @@ function nodeAttributes(columns: ResolvedColumns, i: number, highlighted: boolea
     ...(highlighted ? { highlighted } : {}),
     resolvedClass: resolvedClass >= 0 ? strings[resolvedClass]! : null,
     status: strings[n.status[i]!]!,
+    ...(n.hoverInfo && n.hoverInfo[i]!.length > 0 ? { hoverInfo: n.hoverInfo[i]! } : {}),
   };
 }
 
@@ -90,6 +95,7 @@ function edgeAttributes(columns: ResolvedColumns, i: number): EdgeAttributes {
     hidden: e.hidden[i] === 1,
     type: "arrow",
     lineStyle: strings[e.lineStyle[i]!] as LineStyle,
+    arrow: e.arrow && e.arrow[i]! >= 0 ? (strings[e.arrow[i]!] as Arrow) : "target",
   };
 }
 

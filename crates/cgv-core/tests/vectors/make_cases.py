@@ -681,8 +681,17 @@ cases.append({"name": "columns: frozen positions and hover information", "op": "
                         "view": GOLDEN_VIEW, "ontology": TAXONOMY, "theme": "light",
                         "frozenPositions": {A + "A1": {"x": 12.5, "y": -3}}},
               "expect": {"/ok/theme": "light", "/ok/nodes/x": [12.5, 0, 0, 0, 0], "/ok/nodes/y": [-3, 0, 0, 0, 0],
-                         "/ok/nodes/hoverInfo/0": {"name": "Acme Corp", "riskScore": 0.92},
-                         "/ok/nodes/hoverInfo/2": {}, "/ok/nodes/hoverInfo/4": {}}})
+                         "/ok/nodes/hoverInfo/0": [{"property": "name", "value": "Acme Corp"}, {"property": "riskScore", "value": 0.92}],
+                         "/ok/nodes/hoverInfo/2": [], "/ok/nodes/hoverInfo/4": []}})
+cases.append({"name": "hover information: in the order of the setting, each once, with what was not read in full marked", "op": "resolveColumns",
+              "input": {"spec": {"specVersion": "1.0", "id": "hover", "label": "Hover", "ontologyRef": TAXONOMY["ref"], "styles": {"classes": {
+                            "Account": {"hoverInfoAttributes": ["z", "tags", "a", "z", "empty", "said", "unread", "missing"]}}}},
+                        "view": {"nodes": [{"id": "n", "label": "N", "class": "Account",
+                                            "attributes": {"a": 1, "z": False, "tags": ["x"], "empty": None, "said": "old"},
+                                            "attributeState": {"tags": "partial", "said": "null", "unread": "partial"}}], "edges": []},
+                        "ontology": TAXONOMY},
+              "expect": {"/ok/nodes/hoverInfo/0": [{"property": "z", "value": False}, {"property": "tags", "value": ["x"], "state": "partial"},
+                                                   {"property": "a", "value": 1}]}})
 cases.append({"name": "session: repaint on a handle that is not open is an error", "op": "resolveGraph",
               "input": {"handle": 4000000000, "spec": GOLDEN_SPEC},
               "expect": {"/error": "no open graph with handle 4000000000"}})
@@ -1747,6 +1756,18 @@ terms("what a rule for a class can test, by the kind of its values", {
     "/ok/3/property": "either", "/ok/3/kind": "any", "/ok/4/property": "opened", "/ok/4/kind": "text", "/ok/5/property": "riskScore", "/ok/5/kind": "number", "/ok/5/nullable": True,
     "/ok/6/property": "score", "/ok/6/kind": "number", "/ok/7": None}, classIri="VendorAccount")
 terms("what a rule for any node or edge can test", {"/ok/7/property": "tier", "/ok/7/ops": ["=", "!=", "in", "isNull", "notNull"], "/ok/8": None})
+
+ARROWS = {**BASE, "styles": {"relationships": {"transfersTo": {"arrow": "both"}, "ownedBy": {"arrow": "target"}, "heldAt": {"arrow": "none"}}}}
+ENDS = {"nodes": [{"id": "a", "label": "A", "class": "Account"}, {"id": "b", "label": "B", "class": "Account"}],
+        "edges": [{"id": f"e{i}", "source": "a", "target": "b", "property": of} for i, of in enumerate(["transfersTo", "ownedBy", "heldAt"])]}
+cases.append({"name": "resolve: the ends of an edge that have a head", "op": "resolveVisualState",
+              "expect": {"/ok/edges/e0/arrow": "both", "/ok/edges/e1/arrow": None, "/ok/edges/e2/arrow": "none"},
+              "input": {"spec": ARROWS, "ontology": ONTOLOGY, "view": ENDS}})
+cases.append({"name": "columns: the ends of an edge that have a head", "op": "resolveColumns",
+              "input": {"spec": ARROWS, "ontology": ONTOLOGY, "view": ENDS}})
+settings("an arrow at both ends, and the one that an edge has by itself", {
+    "/ok/relationships/transfersTo/arrow": {"value": "both", "from": "transfersTo"}, "/ok/relationships/heldBy/arrow": {"value": "target"}},
+    spec=ARROWS, relationships=["transfersTo", "heldBy"])
 
 settings("an empty border is a shade of the color, whatever is set above", {
     "/ok/classes/CustomerAccount/borderColor": {"value": "#ff4d4d"}, "/ok/classes/Account/borderColor/from": "Account"},

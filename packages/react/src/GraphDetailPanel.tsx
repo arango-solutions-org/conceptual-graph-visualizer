@@ -8,6 +8,7 @@ import { CHROME, type Chrome } from "./chrome.js";
 import { useCoreReady } from "./core.js";
 import { ShapeSwatch } from "./GraphLegend.js";
 import type { ResolvedGraph } from "./graph.js";
+import { valueText } from "./values.js";
 
 export interface GraphDetailPanelProps {
   /** The node or edge as the host holds it, with its attributes and provenance. */
@@ -32,15 +33,9 @@ const MONO = '"Geist Mono Variable", "Geist Mono", ui-monospace, monospace';
 const SMALL: CSSProperties = { fontSize: 13, lineHeight: "18px" };
 const PLAIN_BUTTON: CSSProperties = { border: 0, borderRadius: 4, background: "transparent", color: "inherit", font: "inherit", cursor: "pointer" };
 
-function valueText(value: unknown): string {
-  if (typeof value === "string") return value;
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  return JSON.stringify(value) ?? "";
-}
-
 /** The three states read differently: a value, one known to be empty, and one not fetched. */
 function propertyText({ state, value }: PropertyDetail): { text: string; absent: boolean } {
-  if (state === "partial") return value === undefined ? { text: "Not loaded", absent: true } : { text: `${valueText(value)} (incomplete)`, absent: false };
+  if (state === "partial") return value === undefined ? { text: "Not loaded", absent: true } : { text: valueText(value, state), absent: false };
   return state === "null" || value === undefined ? { text: "Not set", absent: true } : { text: valueText(value), absent: false };
 }
 

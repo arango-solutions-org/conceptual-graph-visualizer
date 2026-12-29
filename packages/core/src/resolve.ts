@@ -18,8 +18,10 @@ import { type Point2D } from "./layout.js";
 import { type OntologyModel } from "./ontology.js";
 import { type ThemeMode } from "./palette.js";
 import {
+  type Arrow,
   type DisplaySpec,
   type ResolvedEdgeVisual,
+  type HoverRow,
   type ResolvedNodeVisual,
   type ResolvedVisualState,
 } from "./spec.js";
@@ -73,7 +75,7 @@ export interface ResolvedColumns {
     hidden: number[];
     label: number[];
     /** Left out when no node has hover information. */
-    hoverInfo?: Record<string, unknown>[];
+    hoverInfo?: HoverRow[][];
     resolvedClass: number[];
     status: number[];
     isProposed: number[];
@@ -85,6 +87,8 @@ export interface ResolvedColumns {
     color: number[];
     width: number[];
     lineStyle: number[];
+    /** -1 for a head at the target. Left out when every edge has that. */
+    arrow?: number[];
     opacity: number[];
     hidden: number[];
     label: number[];
@@ -147,7 +151,7 @@ export function expandColumns(
       opacity: n.opacity[i]!,
       hidden: n.hidden[i] === 1,
       label: strings[n.label[i]!]!,
-      hoverInfo: n.hoverInfo ? n.hoverInfo[i]! : {},
+      hoverInfo: n.hoverInfo ? n.hoverInfo[i]! : [],
       resolvedClass: resolvedClass >= 0 ? strings[resolvedClass]! : null,
       status: strings[n.status[i]!] as ResolvedNodeVisual["status"],
       isProposed: n.isProposed[i] === 1,
@@ -166,6 +170,7 @@ export function expandColumns(
       color: strings[e.color[i]!]!,
       width: e.width[i]!,
       lineStyle: strings[e.lineStyle[i]!] as ResolvedEdgeVisual["lineStyle"],
+      ...(e.arrow && e.arrow[i]! >= 0 ? { arrow: strings[e.arrow[i]!] as Arrow } : {}),
       opacity: e.opacity[i]!,
       hidden: e.hidden[i] === 1,
       label: strings[e.label[i]!]!,

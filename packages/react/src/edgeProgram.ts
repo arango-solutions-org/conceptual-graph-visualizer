@@ -2,10 +2,12 @@
 // only, and the resolver uses a dashed line to say an edge is synthetic or uncertain.
 //
 // This is sigma's edge-clamped program (the body of its arrow: a line that stops short of the
-// target node to leave room for the arrow head) with one addition: each vertex carries how
+// target node to leave room for the arrow head) with two additions. It can stop short of the
+// source too, and only stops at an end that has a head. And each vertex carries how
 // far along the edge it is, measured in line thicknesses, and the fragment shader leaves gaps.
 // Measuring in thicknesses keeps the dashes the same size on screen at every zoom.
 
+import type { Arrow } from "@cgv/core";
 import { DEFAULT_EDGE_ARROW_HEAD_PROGRAM_OPTIONS, EdgeProgram, createEdgeArrowHeadProgram, createEdgeCompoundProgram, type ProgramInfo } from "sigma/rendering";
 import type { EdgeDisplayData, NodeDisplayData, RenderParams } from "sigma/types";
 import { floatColor } from "sigma/utils";
@@ -25,6 +27,8 @@ attribute vec2 a_positionEnd;
 attribute float a_positionCoef;
 attribute float a_radius;
 attribute float a_radiusCoef;
+attribute float a_sourceRadius;
+attribute float a_sourceRadiusCoef;
 attribute float a_lineStyle;
 
 uniform mat3 u_matrix;
@@ -48,7 +52,8 @@ const float bias = 255.0 / 254.0;
 void main() {
   float minThickness = u_minEdgeThickness;
 
-  float radius = a_radius * a_radiusCoef;
+  // Of the node at this end, or 0 if the end has no head.
+  float radius = a_radius * a_radiusCoef + a_sourceRadius * a_sourceRadiusCoef;
   vec2 normal = a_normal * a_normalCoef;
   vec2 position = a_positionStart * (1.0 - a_positionCoef) + a_positionEnd * a_positionCoef;
 
@@ -58,7 +63,7 @@ void main() {
   float pixelsThickness = max(normalLength, minThickness * u_sizeRatio);
   float webGLThickness = pixelsThickness * u_correctionRatio / u_sizeRatio;
 
-  // Move the far end back to leave space for the arrow head:
+  // Move the end back to leave space for the arrow head:
   float direction = sign(radius);
   float webGLNodeRadius = direction * radius * 2.0 * u_correctionRatio / u_sizeRatio;
   float webGLArrowHeadLength = webGLThickness * u_lengthToThicknessRatio * 2.0;
@@ -128,7 +133,9 @@ const UNIFORMS = [
 ] as const;
 type Uniform = (typeof UNIFORMS)[number];
 
-type StyledEdgeData = EdgeDisplayData & { lineStyle?: string };
+type StyledEdgeData = EdgeDisplayData & { lineStyle?: string; arrow?: Arrow };
+
+const hasHead = ({ arrow = "target" }: StyledEdgeData, end: "source" | "target"): boolean => arrow === end || arrow === "both";
 
 class EdgeStyledLineProgram extends EdgeProgram<Uniform, NodeAttributes, EdgeAttributes> {
   getDefinition() {
@@ -146,20 +153,22 @@ class EdgeStyledLineProgram extends EdgeProgram<Uniform, NodeAttributes, EdgeAtt
         { name: "a_id", size: 4, type: UNSIGNED_BYTE, normalized: true },
         { name: "a_radius", size: 1, type: FLOAT },
         { name: "a_lineStyle", size: 1, type: FLOAT },
+        { name: "a_sourceRadius", size: 1, type: FLOAT },
       ],
       CONSTANT_ATTRIBUTES: [
         // a_positionCoef is 0 at the source and 1 at the target.
         { name: "a_positionCoef", size: 1, type: FLOAT },
         { name: "a_normalCoef", size: 1, type: FLOAT },
         { name: "a_radiusCoef", size: 1, type: FLOAT },
+        { name: "a_sourceRadiusCoef", size: 1, type: FLOAT },
       ],
       CONSTANT_DATA: [
-        [0, 1, 0],
-        [0, -1, 0],
-        [1, 1, 1],
-        [1, 1, 1],
-        [0, -1, 0],
-        [1, -1, -1],
+        [0, 1, 0, -1],
+        [0, -1, 0, 1],
+        [1, 1, 1, 0],
+        [1, 1, 1, 0],
+        [0, -1, 0, 1],
+        [1, -1, -1, 0],
       ],
     };
   }
@@ -190,8 +199,9 @@ class EdgeStyledLineProgram extends EdgeProgram<Uniform, NodeAttributes, EdgeAtt
     array[startIndex++] = n2;
     array[startIndex++] = floatColor(data.color);
     array[startIndex++] = edgeIndex;
-    array[startIndex++] = targetData.size || 1;
+    array[startIndex++] = hasHead(data, "target") ? targetData.size || 1 : 0;
     array[startIndex++] = lineStyle < 0 ? 0 : lineStyle;
+    array[startIndex++] = hasHead(data, "source") ? sourceData.size || 1 : 0;
   }
 
   setUniforms(params: RenderParams, { gl, uniformLocations }: ProgramInfo): void {
@@ -206,8 +216,18 @@ class EdgeStyledLineProgram extends EdgeProgram<Uniform, NodeAttributes, EdgeAtt
   }
 }
 
-/** An arrow whose line is solid, dashed or dotted, as the edge's `lineStyle` says. */
+/** The heads at one end, of the edges that have one there. */
+function headsAt(end: "source" | "target") {
+  return class extends createEdgeArrowHeadProgram<NodeAttributes, EdgeAttributes>({ extremity: end }) {
+    override process(edgeIndex: number, offset: number, source: NodeDisplayData, target: NodeDisplayData, data: StyledEdgeData): void {
+      super.process(edgeIndex, offset, source, target, hasHead(data, end) ? data : { ...data, hidden: true });
+    }
+  };
+}
+
+/** A line that is solid, dashed or dotted, as the edge's `lineStyle` says, with heads as its `arrow` says. */
 export const EdgeStyledArrowProgram = createEdgeCompoundProgram<NodeAttributes, EdgeAttributes>([
   EdgeStyledLineProgram,
-  createEdgeArrowHeadProgram<NodeAttributes, EdgeAttributes>(),
+  headsAt("target"),
+  headsAt("source"),
 ]);

@@ -7,6 +7,7 @@ import { inkOn, paintColor } from "../src/color.js";
 import { buildGraph, paintGraph, SHAPES, syncGraph, type CanvasGraph } from "../src/graph.js";
 import { ICONS, ICON_NAMES } from "../src/icons.js";
 import { conformance, ID, resolve, withHidden } from "./fixtures.js";
+import { hoverRows, hoverTag } from "../src/hover.js";
 
 const positions = (graph: CanvasGraph) => graph.mapNodes((id, a) => [id, a.x, a.y]);
 
@@ -228,4 +229,46 @@ test("edges that change ends are dropped in one batch and come back", () => {
   assert.deepEqual([batches, graph.size, graph.source("e7")], [1, 30, "b"]);
   there.session.close();
   back.session.close();
+});
+
+test("an edge has a head at its target, or where its relationship says", () => {
+  const { resolved, session } = resolve(conformance);
+  const graph = buildGraph(resolved);
+  const arrows = () => [...new Set(graph.mapEdges((_id, edge) => edge.arrow))];
+  assert.deepEqual(arrows(), ["target"]);
+  const both: DisplaySpec = { ...conformance.spec, styles: { ...conformance.spec.styles, relationships: { transfersTo: { arrow: "both" } } } };
+  paintGraph(graph, { ...resolved, columns: session.resolveColumns(both) });
+  assert.ok(arrows().includes("both"));
+  session.close();
+});
+
+test("the rows under a hovered node's label have names, and there are not too many", () => {
+  const names = (property: string) => (property === "riskScore" ? "Risk score" : property);
+  assert.deepEqual(hoverRows(undefined, names), []);
+  assert.deepEqual(hoverRows([{ property: "riskScore", value: 0.9 }, { property: "active", value: true }, { property: "list", value: [1, 2] }], names), [["Risk score", "0.9"], ["active", "Yes"], ["list", "[1,2]"]]);
+  const many = hoverRows(Array.from({ length: 11 }, (_, i) => ({ property: `p${i}`, value: "x".repeat(60), state: "partial" as const })), names);
+  assert.equal(many.length, 8);
+  assert.deepEqual(many[7], ["4 more", ""]);
+  assert.match(many[0]![1], /^x{31}… \(incomplete\)$/, "cut, and still marked");
+});
+
+test("the tag of a hovered node stays on the canvas, and off the node", () => {
+  const context = { canvas: { clientWidth: 800, clientHeight: 600 }, measureText: (text: string) => ({ width: text.length * 7 }) } as unknown as CanvasRenderingContext2D;
+  const settings = { labelWeight: "500", labelSize: 13, labelFont: "x" };
+  const box = (x: number, y: number, length: number) =>
+    hoverTag(context, { x, y, size: 10, label: "Node", hoverInfo: [{ property: "n".repeat(length), value: "v".repeat(length) }] }, settings, (each) => each)!.box;
+  assert.equal(box(100, 300, 5).x, 117, "on the right");
+  assert.equal(box(780, 300, 5).x + box(780, 300, 5).width, 763, "on the left");
+  // 476 wide, with room on neither side.
+  assert.deepEqual(box(400, 300, 32), { x: 324, y: 317, width: 476, height: 50 });
+  assert.equal(box(400, 580, 32).y, 580 - 17 - 50, "above, at the foot of the canvas");
+  (context.canvas as { clientWidth: number }).clientWidth = 300;
+  assert.deepEqual([box(150, 300, 32).x, box(150, 300, 32).width], [0, 300], "no wider than the canvas");
+  assert.equal(hoverTag(context, { x: 0, y: 0, size: 1, label: null }, settings, (each) => each), null);
+  // Text that has no room is cut, not squeezed, and a long name leaves room for its value.
+  const narrow = (name: string, value: string) =>
+    hoverTag(context, { x: 150, y: 300, size: 10, label: "L".repeat(400), hoverInfo: [{ property: name, value }] }, settings, (each) => each)!;
+  assert.equal(narrow("a", "b").label, `${"L".repeat(39)}…`);
+  assert.deepEqual(narrow("n".repeat(32), "v".repeat(32)).rows, [[`${"n".repeat(18)}…`, `${"v".repeat(18)}…`]]);
+  assert.deepEqual(narrow("n".repeat(32), "vvvv").rows, [["n".repeat(32), "vvvv"]], "a short value leaves its room to the name");
 });

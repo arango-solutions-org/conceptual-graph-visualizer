@@ -35,10 +35,15 @@ export interface ClassStyleSpec {
   opacity?: number;
 }
 
+/** The ends of an edge that have a head. */
+export type Arrow = "target" | "source" | "both" | "none";
+
 export interface RelationshipStyleSpec {
   color?: string;
   width?: number;
   lineStyle?: LineStyle;
+  /** Default `target`. */
+  arrow?: Arrow;
   labelAttribute?: string;
   hoverInfoAttributes?: string[];
   opacity?: number;
@@ -126,6 +131,13 @@ export interface DisplaySpec {
   describe?: { generated?: boolean; grammar?: string };
 }
 
+/** A property shown on hover, and its value. `state` is there for a value that was not read in full. */
+export interface HoverRow {
+  property: string;
+  value: unknown;
+  state?: "partial";
+}
+
 export interface ResolvedNodeVisual {
   id: string;
   color: string;
@@ -136,7 +148,8 @@ export interface ResolvedNodeVisual {
   opacity: number;
   hidden: boolean;
   label: string;
-  hoverInfo: Record<string, unknown>;
+  /** The properties that its class shows on hover, in the order of the setting. */
+  hoverInfo: HoverRow[];
   resolvedClass: string | null;
   status: "evaluated" | "not-evaluated" | "partial";
   isProposed: boolean;
@@ -152,6 +165,8 @@ export interface ResolvedEdgeVisual {
   color: string;
   width: number;
   lineStyle: LineStyle;
+  /** Left out for a head at the target. */
+  arrow?: Arrow;
   opacity: number;
   hidden: boolean;
   label: string;
@@ -188,6 +203,8 @@ export interface ResolvedLegend {
     color: string;
     width: number;
     lineStyle: LineStyle;
+    /** Left out for a head at the target. */
+    arrow?: Arrow;
     opacity: number;
     count: number;
     hiddenCount: number;

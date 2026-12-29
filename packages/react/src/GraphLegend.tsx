@@ -127,7 +127,7 @@ export function GraphLegend({ graph, ontology = null, editing, className, style 
         <Section heading="Relationships">
           {rows.relationships.map((r) => (
             <Row key={r.property ?? ""} theme={theme} title={r.property ?? undefined} count={countText(r)} {...(r.property === null ? {} : row("relationships", r.property, r.count))}
-              swatch={<LineSwatch color={r.color} width={r.width} lineStyle={r.lineStyle} opacity={r.opacity} />}>
+              swatch={<LineSwatch color={r.color} width={r.width} lineStyle={r.lineStyle} opacity={r.opacity} arrow={r.arrow} />}>
               {r.label}
             </Row>
           ))}

@@ -64,7 +64,7 @@ pub struct RuleSettings {
 
 const OF_CLASSES: [&str; 8] =
     ["color", "borderColor", "icon", "shape", "size", "opacity", "labelAttribute", "hoverInfoAttributes"];
-const OF_RELATIONSHIPS: [&str; 5] = ["color", "width", "lineStyle", "opacity", "labelAttribute"];
+const OF_RELATIONSHIPS: [&str; 6] = ["color", "width", "lineStyle", "arrow", "opacity", "labelAttribute"];
 
 fn rule_settings(asked: &SettingsIn) -> Result<Vec<RuleSettings>, String> {
     let spec = Spec::deserialize(&asked.spec).map_err(|e| format!("spec: {e}"))?;
@@ -144,6 +144,7 @@ pub fn style_settings(asked: &SettingsIn) -> Result<AllSettings, String> {
                 "color" => json!(edge.color),
                 "width" => json!(edge.width),
                 "lineStyle" => json!(edge.line_style),
+                "arrow" => json!(edge.arrow.as_deref().unwrap_or("target")),
                 "opacity" => json!(edge.opacity),
                 _ => found.cloned().unwrap_or_default(),
             };

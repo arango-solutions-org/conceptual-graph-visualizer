@@ -6,7 +6,7 @@
 import { type OntologyModel } from "./ontology.js";
 import { type NodeShape, type ThemeMode } from "./palette.js";
 import { type ResolvedColumns } from "./resolve.js";
-import { type ClassStyleSpec, type ComparisonOp, type DisplaySpec, type LineStyle, type RelationshipStyleSpec, type StaticRuleSpec } from "./spec.js";
+import { type Arrow, type ClassStyleSpec, type ComparisonOp, type DisplaySpec, type LineStyle, type RelationshipStyleSpec, type StaticRuleSpec } from "./spec.js";
 import { type SpecLayer } from "./theme.js";
 import { call } from "./wasm.js";
 
@@ -33,6 +33,7 @@ export interface RelationshipSettings {
   color: StyleSetting<string>;
   width: StyleSetting<number>;
   lineStyle: StyleSetting<LineStyle>;
+  arrow: StyleSetting<Arrow>;
   opacity: StyleSetting<number>;
   labelAttribute: StyleSetting<string | null>;
 }

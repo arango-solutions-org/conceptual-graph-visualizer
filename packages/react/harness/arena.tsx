@@ -672,6 +672,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
           <GraphCanvas
             ref={canvas}
             graph={arena.graph}
+            ontology={ontology}
             incremental
             nodeScale="graph"
             positions={arena.positions}

@@ -2,7 +2,7 @@
 // class it comes from if that is another one. A change is handed over when it is made, and not at
 // every step of a slider, so that it is one step of undo.
 
-import type { ClassSettings, ClassStyleSpec, LineStyle, NodeShape, RelationshipSettings, RelationshipStyleSpec, StyleSetting, ThemeMode } from "@cgv/core";
+import type { Arrow, ClassSettings, ClassStyleSpec, LineStyle, NodeShape, RelationshipSettings, RelationshipStyleSpec, StyleSetting, ThemeMode } from "@cgv/core";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { CHROME } from "./chrome.js";
@@ -11,6 +11,8 @@ import { LineSwatch, ShapeSwatch } from "./swatches.js";
 
 export const SHAPES: ReadonlyArray<readonly [NodeShape, string]> = [["circle", "Circle"], ["square", "Square"], ["diamond", "Diamond"], ["hexagon", "Hexagon"], ["triangle", "Triangle"]];
 export const LINES: ReadonlyArray<readonly [LineStyle, string]> = [["solid", "Solid"], ["dashed", "Dashed"], ["dotted", "Dotted"]];
+
+const ARROWS: ReadonlyArray<readonly [Arrow, string]> = [["target", "To the target"], ["source", "To the source"], ["both", "Both ways"], ["none", "No arrow"]];
 
 /** `none` in a display spec, for a class that is to have no icon although its name calls for one. */
 export const NO_ICON = "none";
@@ -169,6 +171,40 @@ export function IconLine({ value, source, draw, onChoose, theme, children }: Fra
   );
 }
 
+/** The properties shown under the name of a node that the pointer is on, and the choice of them once it is asked for. */
+function HoverLine({ value, source, options, onChange, theme }: FrameProps & {
+  value: readonly string[];
+  source: string | null;
+  /** Properties, with their labels. */
+  options: ReadonlyArray<readonly [string, string]>;
+  onChange: (value: string[]) => void;
+}) {
+  const [choosing, setChoosing] = useState(false);
+  const all = [...options, ...value.filter((each) => !options.some(([iri]) => iri === each)).map((each) => [each, each] as const)];
+  const chosen = value.map((each) => all.find(([iri]) => iri === each)!);
+  return (
+    <>
+      <Line label="Hover" source={source} theme={theme}>
+        <button type="button" aria-label={`On hover: ${chosen.map(([, name]) => name).join(", ") || "name only"}`} aria-expanded={choosing} disabled={all.length === 0} onClick={() => setChoosing(!choosing)}
+          style={{ ...button(theme), justifyContent: "start", flex: 1, minWidth: 0 }}>
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{chosen.map(([, name]) => name).join(", ") || "Name only"}</span>
+        </button>
+      </Line>
+      {choosing && (
+        <div role="group" aria-label="On hover" style={{ maxHeight: 176, overflowY: "auto", padding: "2px 2px 2px 64px" }}>
+          {all.map(([each, name]) => (
+            <label key={each} style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 28, overflowWrap: "anywhere" }}>
+              <input type="checkbox" checked={value.includes(each)} style={{ accentColor: CHROME[theme].selected }}
+                onChange={(event) => onChange([...value.filter((iri) => iri !== each), ...(event.target.checked ? [each] : [])])} />
+              {name}
+            </label>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
 export interface ClassEditorProps extends FromProps {
   settings: ClassSettings;
   /** Properties that can be the label, with their own labels. */
@@ -179,7 +215,7 @@ export interface ClassEditorProps extends FromProps {
 
 export function ClassEditor({ settings, names, onChange, theme, from, children }: ClassEditorProps) {
   const id = useId();
-  const { color, borderColor, icon, shape, size, labelAttribute } = settings;
+  const { color, borderColor, icon, shape, size, labelAttribute, hoverInfoAttributes } = settings;
   const drawn = (as: { shape?: NodeShape; icon?: string | null }) => (
     <ShapeSwatch shape={as.shape ?? shape.value} color={color.value} borderColor={borderColor.value} opacity={1} icon={as.icon} />
   );
@@ -200,6 +236,7 @@ export function ClassEditor({ settings, names, onChange, theme, from, children }
       <Line label="Label" source={from(labelAttribute)} htmlFor={`${id}label`} theme={theme}>
         <Names id={`${id}label`} value={labelAttribute.value} options={names} automatic="Name of the node" onChoose={(value) => onChange({ labelAttribute: value })} theme={theme} />
       </Line>
+      <HoverLine value={hoverInfoAttributes.value} source={from(hoverInfoAttributes)} options={names} onChange={(value) => onChange({ hoverInfoAttributes: value })} theme={theme} />
       {children}
     </div>
   );
@@ -214,7 +251,7 @@ export interface RelationshipEditorProps extends FromProps {
 
 export function RelationshipEditor({ settings, names, onChange, theme, from, children }: RelationshipEditorProps) {
   const id = useId();
-  const { color, width, lineStyle, labelAttribute } = settings;
+  const { color, width, lineStyle, arrow, labelAttribute } = settings;
   return (
     <div style={frame}>
       <Line label="Color" source={from(color)} htmlFor={`${id}color`} theme={theme}>
@@ -226,6 +263,9 @@ export function RelationshipEditor({ settings, names, onChange, theme, from, chi
       <Line label="Line" source={from(lineStyle)} theme={theme}>
         {/* Until it is set, edges can differ: a synthetic one is dashed. */}
         <Choice label="Line" value={lineStyle.from === undefined ? null : lineStyle.value} options={LINES} draw={(value) => <LineSwatch color={color.value} width={2} lineStyle={value} opacity={1} />} onChoose={(value) => onChange({ lineStyle: value })} theme={theme} />
+      </Line>
+      <Line label="Arrow" source={from(arrow)} theme={theme}>
+        <Choice label="Arrow" value={arrow.value} options={ARROWS} draw={(value) => <LineSwatch color={color.value} width={1.5} lineStyle="solid" opacity={1} arrow={value} />} onChoose={(value) => onChange({ arrow: value })} theme={theme} />
       </Line>
       <Line label="Label" source={from(labelAttribute)} htmlFor={`${id}label`} theme={theme}>
         <Names id={`${id}label`} value={labelAttribute.value} options={names} automatic="Name of the relationship" onChoose={(value) => onChange({ labelAttribute: value })} theme={theme} />

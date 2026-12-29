@@ -205,6 +205,7 @@
         "color": { "type": "string" },
         "width": { "type": "number", "exclusiveMinimum": 0 },
         "lineStyle": { "type": "string", "enum": ["solid", "dashed", "dotted"] },
+        "arrow": { "type": "string", "enum": ["target", "source", "both", "none"], "default": "target", "description": "The ends of the line that have a head." },
         "labelAttribute": { "type": "string" },
         "hoverInfoAttributes": { "type": "array", "items": { "type": "string" } },
         "opacity": { "type": "number", "minimum": 0, "maximum": 1 }

@@ -117,7 +117,7 @@ test("the editor shows what is set, and names the class that it is from", () => 
   // Its edges can be dashed all the same, if they are synthetic.
   const { lineStyle: _, ...others } = all.relationships.transfersTo!;
   const automatic = renderToStaticMarkup(<RelationshipEditor settings={{ ...others, lineStyle: { value: "solid" } }} names={[]} theme="light" from={() => null} onChange={() => {}} />);
-  assert.ok(!automatic.includes('aria-pressed="true"'));
+  assert.ok(!/aria-label="(Solid|Dashed|Dotted)" aria-pressed="true"/.test(automatic) && /aria-label="To the target" aria-pressed="true"/.test(automatic));
 });
 
 test("with editing, the legend has the rules that did nothing and those that are off too", () => {

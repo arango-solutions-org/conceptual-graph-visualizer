@@ -224,7 +224,7 @@ export interface LabelLayer {
  */
 export function createLabelLayer(
   renderer: () => Sigma<NodeAttributes, EdgeAttributes> | null,
-  state: () => { chrome: Chrome; focus: string | null; hovered: boolean; priority: (node: string) => number },
+  state: () => { chrome: Chrome; focus: string | null; hovered: boolean; priority: (node: string) => number; /** What is drawn for the node under the pointer. */ tag: () => Box | null },
 ): LabelLayer {
   let waiting: NodeLabel[] = [];
   let nodeContext: CanvasRenderingContext2D | null = null;
@@ -296,9 +296,11 @@ export function createLabelLayer(
     collect(context, data) {
       if (!data.label || data.key === undefined) return;
       nodeContext = context;
+      // The tag of a hovered node says it, and need not lie over the place of its label.
+      const { focus, hovered, priority } = state();
+      if (hovered && data.key === focus) return;
       context.font = `500 ${NODE_SIZE}px ${FONT}`;
       const text = shorten(data.label);
-      const { focus, hovered, priority } = state();
       // The ring around the selected node takes some room.
       const gap = data.size * (data.ringColor ? 1.6 : REACH) + 4;
       const [width, height] = [context.measureText(text).width, NODE_SIZE + 2];
@@ -308,14 +310,15 @@ export function createLabelLayer(
       waiting.push({
         key: data.key, text, size: data.size, priority: priority(data.key),
         box: at(data.x + gap, middle),
-        // The tag of the node under the pointer is drawn on its right, over the label there.
-        others: hovered && data.key === focus ? [] : others.filter(onCanvas),
+        others: others.filter(onCanvas),
       });
     },
     draw() {
       const sigma = renderer();
-      const { chrome } = state();
+      const { chrome, tag } = state();
       const taken = sigma && waiting.length > 0 ? nodeBoxes(sigma) : [];
+      const over = tag();
+      if (over) taken.push(over);
       if (nodeContext) {
         nodeContext.font = `500 ${NODE_SIZE}px ${FONT}`;
         nodeContext.textBaseline = "middle";

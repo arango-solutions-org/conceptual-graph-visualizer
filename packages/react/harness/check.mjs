@@ -1319,8 +1319,8 @@ for (const which of ["worker", "allowed"]) {
   const button = (name) => page.getByRole("button", { name, exact: true });
   const becomes = (name) => holds((n) => document.querySelector(".theme select")?.selectedOptions[0].textContent === n, name);
   /** The colors that the legend shows for the classes in its rows. */
-  const fills = () => legend.evaluate((box) => Object.fromEntries([...box.querySelectorAll("button[aria-expanded] > span:first-child")].map((at) => [at.nextElementSibling.firstChild.textContent, at.querySelector("path")?.getAttribute("fill")])));
-  const shows = (name, color) => holds(([n, c]) => [...document.querySelectorAll("[aria-label='Graph legend'] button[aria-expanded] > span:first-child")].some((at) => at.nextElementSibling.firstChild.textContent === n && at.querySelector("path, line")?.getAttribute(at.querySelector("path") ? "fill" : "stroke") === c), [name, color]);
+  const fills = () => legend.evaluate((box) => Object.fromEntries([...box.querySelectorAll("button[aria-expanded][title] > span:first-child")].map((at) => [at.nextElementSibling.firstChild.textContent, at.querySelector("path")?.getAttribute("fill")])));
+  const shows = (name, color) => holds(([n, c]) => [...document.querySelectorAll("[aria-label='Graph legend'] button[aria-expanded][title] > span:first-child")].some((at) => at.nextElementSibling.firstChild.textContent === n && at.querySelector("path, line")?.getAttribute(at.querySelector("path") ? "fill" : "stroke") === c), [name, color]);
   /** What a slider or a color picker does: some steps on the way, then the choice. */
   const settle = (label, ...values) => legend.getByLabel(label, { exact: true }).evaluate((input, all) => {
     const put = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
@@ -1673,6 +1673,74 @@ for (const which of ["worker", "allowed"]) {
   await rules.getByRole("button", { name: "Revert rules", exact: true }).click();
   check(later && (await states([[one, true], [two, false]])) && (await becomes("Slow")), "slow save: a rule that is changed meanwhile lies on top of the theme as it was saved");
   check(errors.length === 0, `slow save: no page errors ${errors.join("; ")}`);
+  await page.close();
+}
+
+{
+  const { page, errors } = await open("worker", "arena.html");
+  const legend = page.getByLabel("Graph legend");
+  const row = (name) => legend.getByRole("button", { name: new RegExp(`^${name}`) });
+  const undo = () => page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.waitForFunction(() => window.__cgvArena?.settled && window.__cgvArena.nodes > 1, null, { timeout: 30000 });
+  page.setDefaultTimeout(8000);
+  /** The size of what is drawn for the node under the pointer. */
+  const box = async (id) => {
+    await page.mouse.move(5, 5);
+    const at = await page.evaluate((node) => window.__cgvArena.screen(node), id);
+    await page.mouse.move(at.x, at.y, { steps: 3 });
+    await page.waitForTimeout(250);
+    return page.evaluate(() => {
+      const canvas = document.querySelector("canvas.sigma-hovers");
+      const { width, height } = canvas;
+      const { data } = canvas.getContext("2d").getImageData(0, 0, width, height);
+      let [top, bottom] = [height, -1];
+      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (data[4 * (y * width + x) + 3] === 255) { top = Math.min(top, y); bottom = y; break; }
+      return Math.max(0, bottom - top + 1) / devicePixelRatio;
+    });
+  };
+  const id = await page.evaluate(() => window.__cgvArena.ids().find((each) => each.includes("Account")));
+  const plain = await box(id);
+  for (const name of ["Customer account", "Vendor account"]) {
+    await row(name).click();
+    await legend.getByRole("button", { name: "On hover: name only", exact: true }).click();
+    for (const property of ["Risk score", "Name"]) await legend.getByLabel(property, { exact: true }).check();
+  }
+  check(await legend.getByRole("button", { name: "On hover: Risk score, Name", exact: true }).isVisible(), "hover: the legend has the properties in the order that they were chosen");
+  await shot(page, "17-hover-chosen");
+  const more = await box(id);
+  await shot(page, "17-hover");
+  check(plain > 20 && plain < 32 && more > plain + 15, `hover: the properties of a class are shown under the name of its node: ${plain}, then ${more} pixels high`);
+  // The box of the node furthest to the right goes to its left, and its label is not there twice.
+  const last = await page.evaluate(() => window.__cgvArena.ids().filter((each) => each.includes("Account")).sort((a, b) => window.__cgvArena.screen(b).x - window.__cgvArena.screen(a).x)[0]);
+  await box(last);
+  const sides = await page.evaluate((node) => {
+    const at = window.__cgvArena.screen(node);
+    const frame = document.querySelector(".canvas").getBoundingClientRect();
+    const inked = (name, from) => {
+      const { data } = document.querySelector(`canvas.sigma-${name}`).getContext("2d").getImageData((at.x - frame.left + from) * devicePixelRatio, (at.y - frame.top - 6) * devicePixelRatio, 60 * devicePixelRatio, 12 * devicePixelRatio);
+      return data.some((value, i) => i % 4 === 3 && value > 0);
+    };
+    return { boxLeft: inked("hovers", -90), boxRight: inked("hovers", 30), labelLeft: inked("labels", -90), labelRight: inked("labels", 30) };
+  }, last);
+  await shot(page, "17-hover-edge");
+  check(sides.boxLeft && !sides.boxRight && !sides.labelLeft && !sides.labelRight, `hover: at the edge the box is on the other side, and the label is not drawn twice: ${JSON.stringify(sides)}`);
+  await page.mouse.move(5, 5);
+
+  const drawn = async () => { await page.mouse.move(5, 5); await page.waitForTimeout(300); return (await page.locator(".canvas").screenshot()).toString("base64"); };
+  await row("Transfers to").click();
+  const arrows = legend.getByLabel("Arrow", { exact: true });
+  const one = await drawn();
+  check((await arrows.getByRole("button", { name: "To the target", exact: true }).getAttribute("aria-pressed")) === "true", "arrows: an edge has one at its target by itself");
+  const seen = [one];
+  for (const name of ["Both ways", "To the source", "No arrow"]) {
+    await arrows.getByRole("button", { name, exact: true }).click();
+    seen.push(await drawn());
+    await shot(page, `17-arrow-${name.replaceAll(" ", "-").toLowerCase()}`);
+  }
+  check(new Set(seen).size === 4, "arrows: each choice draws the edges in its own way");
+  for (let i = 0; i < 3; i++) await undo();
+  check((await drawn()) === one, "arrows: undo goes back to the first");
+  check(errors.length === 0, `arrows: no page errors ${errors.join("; ")}`);
   await page.close();
 }
 
