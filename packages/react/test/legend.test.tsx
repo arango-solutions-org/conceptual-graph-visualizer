@@ -3,9 +3,12 @@ import { test } from "node:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { layerSpecs, styleSettings } from "@cgv/core";
+
 import { GraphLegend, ShapeSwatch } from "../src/GraphLegend.js";
 import { ICONS } from "../src/icons.js";
-import { countText, legendRows } from "../src/legend.js";
+import { ClassEditor, RelationshipEditor } from "../src/LegendEditor.js";
+import { countText, edgesDrawnAs, legendRows, nodesDrawnAs } from "../src/legend.js";
 import { conformance, resolve, withHidden } from "./fixtures.js";
 
 test("the legend lists the classes on screen with the core's look and the ontology's labels", () => {
@@ -74,4 +77,40 @@ test("the component renders those rows, and nothing before there is a graph", ()
   }
   assert.ok(!html.includes("No class"));
   assert.ok(html.includes('fill="#f28e2b"'));
+});
+
+test("what is drawn as a class or a relationship leaves out what a rule hides", () => {
+  const { resolved, session } = resolve(withHidden);
+  session.close();
+  const row = legendRows(resolved.columns.legend).classes[0]!;
+  assert.equal(nodesDrawnAs(resolved, row.iri).length, 1);
+  assert.equal(edgesDrawnAs(resolved, "transfersTo").length, 1);
+  // The edges of an arena have no property of their own.
+  const bare = { ...resolved, view: { ...resolved.view, edges: resolved.view.edges.map(({ id, source, target }) => ({ id, source, target })) } };
+  assert.deepEqual(edgesDrawnAs(bare, "transfersTo"), []);
+  assert.equal(edgesDrawnAs(bare, "transfersTo", (id) => resolved.view.edges.find((edge) => edge.id === id)).length, 1);
+});
+
+test("a row can be opened only where the legend can be changed", () => {
+  const { resolved, session } = resolve(conformance);
+  session.close();
+  const drawn = (editing: boolean) => renderToStaticMarkup(
+    <GraphLegend graph={resolved} ontology={conformance.ontology} {...(editing ? { editing: { spec: conformance.spec, edits: { styles: { classes: { VendorAccount: { size: 9 } } } }, onEdit: () => {} } } : {})} />);
+  assert.equal(drawn(false).match(/aria-expanded/g), null);
+  // Three classes and a relationship. What has no class of the ontology has no style to change.
+  assert.equal(drawn(true).match(/aria-expanded/g)?.length, 4);
+  assert.equal(drawn(true).match(/\(edited\)/g)?.length, 1);
+});
+
+test("the editor shows what is set, and names the class that it is from", () => {
+  const spec = layerSpecs([conformance.spec, { styles: { classes: { Account: { size: 14 } } } }], conformance.ontology);
+  const all = styleSettings(spec, conformance.ontology, { theme: "light", classes: ["TierOneCustomer"], relationships: ["transfersTo"] });
+  const html = renderToStaticMarkup(<ClassEditor settings={all.classes.TierOneCustomer!} names={[["name", "Name"]]} theme="light" from={({ from }) => from ?? null} onChange={() => {}} />);
+  assert.ok(html.includes('type="color" value="#4e79a7"') || /type="color"[^>]*value="#4e79a7"/.test(html));
+  assert.ok(html.includes("From Account") && html.includes("From CustomerAccount"));
+  assert.match(html, /aria-label="Square" aria-pressed="true"/);
+  assert.match(html, />14</);
+  const line = renderToStaticMarkup(<RelationshipEditor settings={all.relationships.transfersTo!} names={[]} theme="light" from={() => null} onChange={() => {}} />);
+  assert.ok(!line.includes("From "));
+  assert.match(line, />2\.5</);
 });

@@ -1,7 +1,9 @@
 // The legend's rows. What is on screen and how each class and relationship looks comes from
 // the core's legend; the only thing added here is the label the ontology gives an IRI.
 
-import type { LineStyle, NodeShape, OntologyModel, ResolvedLegend } from "@cgv/core";
+import type { GraphEdge, LineStyle, NodeShape, OntologyModel, ResolvedLegend } from "@cgv/core";
+
+import type { ResolvedGraph } from "./graph.js";
 
 export interface LegendClassRow {
   iri: string;
@@ -99,4 +101,17 @@ export function legendRows(legend: ResolvedLegend, ontology?: OntologyModel | nu
 /** "12", or "12 (3 hidden)" when a rule hid some. */
 export function countText(row: { count: number; hiddenCount: number }): string {
   return row.hiddenCount > 0 ? `${row.count} (${row.hiddenCount} hidden)` : String(row.count);
+}
+
+/** The ids of a relationship's edges, without those that a rule hides. `edgeOf` is for a graph whose edges have ids only. */
+export function edgesDrawnAs({ view, order, columns }: ResolvedGraph, property: string, edgeOf?: (id: string) => GraphEdge | undefined): string[] {
+  return order.edgeOrder.flatMap((at, i) => {
+    const edge = view.edges[at]!;
+    return !columns.edges.hidden[i] && (edgeOf?.(edge.id) ?? edge).property === property ? [edge.id] : [];
+  });
+}
+
+/** The ids of the nodes that are drawn as a class, without those that a rule hides. */
+export function nodesDrawnAs({ view, order, columns }: ResolvedGraph, iri: string): string[] {
+  return order.nodeOrder.flatMap((at, i) => (columns.strings[columns.nodes.resolvedClass[i]!] === iri && !columns.nodes.hidden[i] ? [view.nodes[at]!.id] : []));
 }

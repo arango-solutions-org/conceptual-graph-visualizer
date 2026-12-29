@@ -1663,6 +1663,32 @@ opened("a part with a collection's name is an error, and not set aside", {
 opened("a display spec is no theme", {"/ok/spec": None, "/ok/errors/0/code": "INVALID_VERSION"}, BASE)
 opened("a list is no theme", {"/ok/spec": None, "/ok/errors/0/code": "INVALID_ROOT"}, [])
 
+
+def settings(name, expect, **asked):
+    cases.append({"name": f"settings: {name}", "op": "styleSettings", "expect": expect, "input": {"ontology": ONTOLOGY, "spec": BASE, **asked}})
+
+
+settings("what a class shows, and which class sets it", {
+    "/ok/classes/TierOneCustomer/color": {"value": "#4e79a7", "from": "Account"},
+    "/ok/classes/TierOneCustomer/borderColor": {"value": "#83a1c1"},
+    "/ok/classes/TierOneCustomer/shape": {"value": "square", "from": "CustomerAccount"},
+    "/ok/classes/TierOneCustomer/icon": {"value": "user", "from": "Account"},
+    "/ok/classes/TierOneCustomer/size": {"value": 10.0},
+    "/ok/classes/TierOneCustomer/hoverInfoAttributes": {"value": []},
+    "/ok/classes/Account/labelAttribute": {"value": "name"},
+    "/ok/classes/Account/color/from": "Account",
+    "/ok/classes/Ledger": None,
+    "/ok/relationships/transfersTo/color": {"value": "#9aa0a6", "from": "transfersTo"},
+    "/ok/relationships/transfersTo/opacity": {"value": 1.0},
+    "/ok/relationships/ownedBy/width": {"value": 1.5}},
+    classes=["TierOneCustomer", "Account", "Ledger"], relationships=["transfersTo", "ownedBy"])
+settings("a label that is turned off, no icon, and a size that grows with the edges", {
+    "/ok/classes/Account/labelAttribute": {"value": None, "from": "Account"},
+    "/ok/classes/Account/icon": {"value": None, "from": "Account"},
+    "/ok/classes/Account/size": {"value": 7.0}},
+    spec={**BASE, "styles": {"defaults": {"nodeSize": 7, "nodeSizeByDegree": {}}, "classes": {"Account": {"labelAttribute": "", "icon": "none"}}}},
+    theme="arango", classes=["Account"], relationships=["transfersTo"])
+
 cases.append({"name": "unknown operation is an error, not a crash", "op": "nope", "input": {},
               "expect": {"/error": "unknown operation \"nope\""}})
 

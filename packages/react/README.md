@@ -100,11 +100,12 @@ which is in use:
 // These two once, outside of the component.
 const provided: [Theme] = [{ themeVersion: "1.0", spec: { specVersion: "1.0", id: "plain", label: "Plain", ontologyRef: ontology.ref, styles: {} } }];
 const store = browserThemes(localStorage);
+const drafts = browserDrafts(localStorage);
 
-const themes = useThemes({ ontology, provided, store });
+const themes = useThemes({ ontology, provided, store, drafts });
 const spec = useMemo(
-  () => (themes.loading ? null : layerSpecs([base, themes.opened?.spec ?? {}], ontology)),
-  [base, themes.loading, themes.opened, ontology],
+  () => (themes.loading ? null : layerSpecs([base, ...themes.layers], ontology)),
+  [base, themes.loading, themes.layers, ontology],
 );
 
 {spec && <Workspace spec={spec} />}
@@ -113,15 +114,47 @@ const spec = useMemo(
 `themes.loading` is true until the core is loaded and the saved themes are read. A graph that opened
 before would start in one theme and change to the default one.
 
-- `themes.choose`, `copy`, `rename`, `remove`, `setDefault` and `add` do what their names say. If one
+- `themes.choose`, `save`, `copy`, `rename`, `remove`, `setDefault` and `add` do what their names say. If one
   does nothing, `themes.problem` says why. `add` takes the text of a file; the file is
-  `JSON.stringify(themes.current.theme)`.
+  `JSON.stringify(themes.whole())`.
 - `layerSpecs` puts the theme over what your page sets itself. For each setting of a class the later
   layer wins, on the class or on one above it. The result is an ordinary display spec.
 - `themes.opened.setAside` lists what the ontology has no place for, such as the style of a class that
   is gone. The rest is used, and the saved theme keeps all of it.
 - `browserThemes` keeps themes on the device. To share them in a team, give your own `ThemeStore`.
 - `theme` of the canvas, light or dark, wins over the color set that a theme names.
+
+### Changing how the graph looks
+
+With `editing`, a class or relationship in the legend opens. A reader sets its color, icon, shape, size
+or label there, or the width and style of its line:
+
+```tsx
+<GraphLegend
+  graph={arena.graph}
+  ontology={ontology}
+  editing={{
+    spec, // what is drawn, with the changes in it
+    edits: themes.edits,
+    onEdit: themes.edit,
+    onSelect: (ids) => setSelected(new Set("nodes" in ids ? ids.nodes : [])),
+    edgeOf: (id) => edgesById.get(id),
+  }}
+/>
+```
+
+- A change is on screen at once and is not saved. `themes.modified` says that there are some,
+  `themes.save` puts them in the theme, `themes.copy` saves them as a new one, and `themes.discard`
+  drops them. `drafts` keeps them over a reload.
+- A theme of `provided` cannot take changes: offer `copy`.
+- `themes.choose` drops the changes. Ask first if `themes.modified`.
+- `save` and `rename` read the store first. Changes go on top of what someone else has saved since.
+- For undo, put `themes.look` in the `view` of `useGraphArena`, and give it to `themes.recall` in
+  `onView`. That goes back over a save too: the graph looks as it did, and `modified` says that the
+  saved theme differs.
+- A change on a class is on its subclasses too, unless they have a setting of their own. The legend
+  says which class a setting is from. `styleSettings` in `@cgv/core` gives the same to an editor of
+  your own, and `editStyle` makes the changes.
 
 ## The context menu
 
@@ -274,7 +307,7 @@ graph or its `layout` changes.
 
 | From the resolver | Drawn as |
 |---|---|
-| `color`, `borderColor`, `opacity` | Fill and border, premultiplied for sigma's blending |
+| `color`, `borderColor`, `opacity` | Fill and border, premultiplied for sigma's blending. A class with a color of its own and no `borderColor` gets a border of a darker shade, or a lighter one in `dark` |
 | `shape` | Circle, square, diamond, hexagon or triangle ([shapeProgram.ts](src/shapeProgram.ts)) |
 | `icon` | Inside the shape, dark or light, whichever stands out more. Not on a node too small to read it on |
 | `size`, `x`, `y`, `label`, `hidden` | As given |

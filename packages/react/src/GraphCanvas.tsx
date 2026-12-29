@@ -8,7 +8,7 @@
 
 import type { RefusalInfo, ThemeMode } from "@cgv/core";
 import { MultiDirectedGraph } from "graphology";
-import { forwardRef, useEffect, useImperativeHandle, useRef, type CSSProperties } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, type CSSProperties } from "react";
 import Sigma from "sigma";
 
 import { fitState, focusState } from "./camera.js";
@@ -36,8 +36,8 @@ export interface GraphCanvasProps extends InteractionCallbacks {
    * selection. Escape gives up the box. Without this, such a drag pans.
    */
   onSelectBox?: (ids: string[]) => void;
-  /** The selected edge's id, drawn thicker and in the selection's colour. */
-  selectedEdge?: string | null;
+  /** The selected edge's id, or the ids of several; drawn thicker and in the selection's colour. */
+  selectedEdge?: string | ReadonlySet<string> | null;
   /** Nodes held in place, such as `useGraphArena`'s `pinned`; drawn with a dot in the middle. */
   pinned?: ReadonlySet<string>;
   /**
@@ -210,8 +210,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   boxRef.current = onSelectBox;
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
-  const selectedEdgeRef = useRef(selectedEdge);
-  selectedEdgeRef.current = selectedEdge;
+  const selectedEdges = useMemo<ReadonlySet<string>>(() => (typeof selectedEdge === "string" ? new Set([selectedEdge]) : selectedEdge ?? new Set()), [selectedEdge]);
+  const selectedEdgesRef = useRef(selectedEdges);
+  selectedEdgesRef.current = selectedEdges;
   const pinnedRef = useRef(pinned);
   pinnedRef.current = pinned;
   /** What the pointer is on, with its neighbours. */
@@ -296,7 +297,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         return out;
       },
       edgeReducer: (edge, data) => {
-        if (edge === selectedEdgeRef.current) {
+        if (selectedEdgesRef.current.has(edge)) {
           edgeScale = sigmaRef.current?.scaleSize(1) || 1;
           return { ...data, color: chrome().selected, size: Math.max(data.size, SELECTED_EDGE / edgeScale), zIndex: 2 };
         }
@@ -310,12 +311,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     renderer.on("afterRender", labels.draw);
     // Its width is in pixels, so it has to be worked out again when the scale has changed.
     renderer.on("afterRender", () => {
-      const edge = selectedEdgeRef.current;
+      const edges = [...selectedEdgesRef.current].filter((edge) => graph.hasEdge(edge));
       // While many nodes are dropped, sigma looks at an empty graph (see dropUnseen).
-      if (edge === null || renderer.getGraph() !== graph || !graph.hasEdge(edge)) return;
+      if (edges.length === 0 || renderer.getGraph() !== graph) return;
       // Not for every small step of a view that is easing: each costs another drawing.
       if (Math.abs(renderer.scaleSize(1) / edgeScale - 1) < SCALE_SLACK) return;
-      renderer.refresh({ partialGraph: { edges: [edge] }, skipIndexation: true, schedule: true });
+      renderer.refresh({ partialGraph: { edges }, skipIndexation: true, schedule: true });
     });
     applyTheme(renderer, current.columns.theme);
     sigmaRef.current = renderer;
@@ -575,7 +576,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   useEffect(() => {
     if (graphRef.current) chosenRef.current = chosenIn(graphRef.current, selected);
     sigmaRef.current?.refresh();
-  }, [selected, selectedEdge, pinned]);
+  }, [selected, selectedEdges, pinned]);
 
   useImperativeHandle(ref, () => ({
     fitAll: () => {

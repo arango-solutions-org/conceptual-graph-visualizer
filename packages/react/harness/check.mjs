@@ -1309,6 +1309,142 @@ for (const which of ["worker", "allowed"]) {
   await page.close();
 }
 
+{
+  const { page, errors } = await open("worker", "arena.html");
+  const settled = () => page.waitForFunction(() => window.__cgvArena?.settled && window.__cgvArena.nodes > 1, null, { timeout: 30000 });
+  const holds = (what, given) => page.waitForFunction(what, given, { timeout: 5000 }).then(() => true, () => false);
+  const legend = page.getByLabel("Graph legend");
+  const card = page.getByRole("region", { name: "Theme" });
+  const row = (name) => legend.getByRole("button", { name: new RegExp(`^${name}( \\(.*\\))?\\s*[\\d,]+`) });
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const becomes = (name) => holds((n) => document.querySelector(".theme select")?.selectedOptions[0].textContent === n, name);
+  /** The colors that the legend shows for the classes in its rows. */
+  const fills = () => legend.evaluate((box) => Object.fromEntries([...box.querySelectorAll("button[aria-expanded] > span:first-child")].map((at) => [at.nextElementSibling.firstChild.textContent, at.querySelector("path")?.getAttribute("fill")])));
+  const shows = (name, color) => holds(([n, c]) => [...document.querySelectorAll("[aria-label='Graph legend'] button[aria-expanded] > span:first-child")].some((at) => at.nextElementSibling.firstChild.textContent === n && at.querySelector("path, line")?.getAttribute(at.querySelector("path") ? "fill" : "stroke") === c), [name, color]);
+  /** What a slider or a color picker does: some steps on the way, then the choice. */
+  const settle = (label, ...values) => legend.getByLabel(label, { exact: true }).evaluate((input, all) => {
+    const put = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    for (const value of all) { put.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); }
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }, values);
+  await settled();
+  page.setDefaultTimeout(8000);
+  const places = () => page.evaluate(() => JSON.stringify(window.__cgvArena.positions()));
+  const [before, first, plain] = [await places(), await card.getByRole("combobox").evaluate((select) => select.selectedOptions[0].textContent.replace(" (default)", "")), await fills()];
+
+  await row("Customer account").click();
+  await shot(page, "15-legend-open");
+  await settle("Color", "#112233", "#445566", "#ff0000");
+  check((await shows("Customer account", "#ff0000")) && (await shows("Tier one customer", "#ff0000")), "legend: a color set on a class is on its subclass too");
+  check((await shows("Vendor account", plain["Vendor account"])) && (await row("Customer account").innerText()).includes("(edited)"), "legend: the other classes keep theirs, and the class is marked as edited");
+  check(await becomes(`${first} (default, edited)`), "legend: the theme is marked as edited");
+  await row("Tier one customer").click();
+  check((await legend.getByText("From Customer account", { exact: true }).count()) === 1, "legend: a class says which one its color is from");
+  await legend.getByRole("button", { name: "Hexagon", exact: true }).click();
+  await settle("Size", "20", "30");
+  check(await holds(() => [...document.querySelectorAll("[aria-label='Graph legend'] button[aria-pressed='true']")].some((at) => at.title === "Hexagon")), "legend: a shape is chosen");
+  await legend.getByRole("button", { name: /^Icon: / }).click();
+  await legend.getByRole("button", { name: "star", exact: true }).click();
+  check((await legend.getByRole("button", { name: "Icon: star", exact: true }).count()) === 1, "legend: an icon is chosen");
+  await shot(page, "15-legend-edited");
+  await legend.getByRole("button", { name: /^Select / }).click();
+  const tier = Number((await row("Tier one customer").innerText()).match(/([\d,]+)\s*$/)[1].replace(",", ""));
+  check(await holds((n) => window.__cgvArena.selected.length === n, tier), "legend: all nodes of a class are selected");
+  await row("Transfers to").click();
+  await settle("Width", "4", "6");
+  await legend.getByRole("button", { name: "Dotted", exact: true }).click();
+  await legend.getByLabel("Label", { exact: true }).selectOption("Amount");
+  await legend.getByRole("button", { name: /^Select / }).click();
+  const links = Number((await row("Transfers to").innerText()).match(/([\d,]+)\s*$/)[1].replace(",", ""));
+  check(await holds((n) => window.__cgvArena.selectedEdges === n && window.__cgvArena.selected.length === 0, links), "legend: all edges of a relationship are selected");
+  await shot(page, "15-legend-relationship");
+  check((await places()) === before, "legend: no change moves a node");
+  await button("Switch to dark mode").click();
+  await shot(page, "15-legend-dark");
+  await button("Switch to light mode").click();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await row("Transfers to").scrollIntoViewIfNeeded();
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "legend: the open editor fits a page of 360 pixels");
+  await shot(page, "15-legend-narrow");
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await page.reload();
+  check((await becomes(`${first} (default, edited)`)) && (await shows("Customer account", "#ff0000")), "legend: changes that are not saved are there after a reload");
+  await settled();
+  await row("Customer account").click();
+  await legend.getByRole("button", { name: "Revert", exact: true }).click();
+  check((await shows("Customer account", plain["Customer account"])) && (await row("Transfers to").innerText()).includes("(edited)"), "legend: one class goes back to the theme, and the other changes stay");
+  await button("Undo").click();
+  check(await shows("Customer account", "#ff0000"), "legend: undo takes that back");
+  await settle("Color", "#00aa00", "#0000ff");
+  await shows("Customer account", "#0000ff");
+  await button("Undo").click();
+  check(await shows("Customer account", "#ff0000"), "legend: a change of color is one step of undo");
+
+  await card.getByRole("combobox").selectOption("Restyled by hand");
+  check((await card.getByRole("alertdialog", { name: "Changes not saved" }).count()) === 1 && (await becomes(`${first} (default, edited)`)), "legend: another theme is not chosen before the changes are saved or dropped");
+  await shot(page, "15-legend-leave");
+  await card.getByRole("button", { name: "Discard", exact: true }).click();
+  check(await becomes("Restyled by hand"), "legend: the changes are dropped if asked");
+  await button("Undo").click();
+  check((await becomes(`${first} (default, edited)`)) && (await shows("Customer account", "#ff0000")), "legend: undo brings back the theme and its changes");
+  await button("Save as new theme").click();
+  await card.getByRole("textbox", { name: "Name" }).fill("Red");
+  await button("Save copy").click();
+  check((await becomes("Red")) && (await shows("Customer account", "#ff0000")), "legend: the changes are saved as a new theme, which looks the same");
+  await settle("Color", "#00aa00");
+  await shows("Customer account", "#00aa00");
+  await button("Save changes").click();
+  check((await becomes("Red")) && (await shows("Customer account", "#00aa00")), "legend: changes to a theme of one's own are saved in it");
+  await button("Undo").click();
+  await button("Undo").click();
+  check((await shows("Customer account", "#ff0000")) && (await becomes("Red (edited)")), "legend: undo goes behind the last save, and says that the theme is saved otherwise");
+  await button("Discard").click();
+  check((await shows("Customer account", "#00aa00")) && (await becomes("Red")), "legend: and discarding goes back to what is saved");
+
+  /** What another tab does to the saved themes. */
+  const elsewhere = (change) => page.evaluate((text) => {
+    const key = Object.keys(localStorage).find((each) => each.startsWith("cgv-themes:"));
+    const saved = JSON.parse(localStorage.getItem(key));
+    new Function("saved", text)(saved);
+    localStorage.setItem(key, JSON.stringify(saved));
+  }, change);
+  const theme = (name) => card.getByRole("button", { name, exact: true });
+  const rename = async (name) => {
+    await theme("Rename theme").click();
+    await card.getByRole("textbox", { name: "Name" }).fill(name);
+    await theme("Rename").click();
+  };
+  await elsewhere('saved.themes[0].spec.styles.classes.VendorAccount = { color: "#123456" }');
+  await rename("Crimson");
+  check((await becomes("Crimson")) && (await shows("Vendor account", "#123456")), "legend: a rename keeps what another tab has saved since, and shows it");
+  await settle("Color", "#aa00aa");
+  await shows("Customer account", "#aa00aa");
+  await elsewhere('saved.themes[0].spec.styles.classes.VendorAccount = { color: "#654321" }');
+  await button("Save changes").click();
+  check((await becomes("Crimson")) && (await shows("Vendor account", "#654321")) && (await shows("Customer account", "#aa00aa")), "legend: changes are saved on top of what another tab has saved since");
+  await elsewhere('saved.themes = []');
+  await rename("Gone");
+  check((await card.getByRole("alert").filter({ hasText: "deleted elsewhere" }).count()) === 1 && (await becomes("Crimson (deleted)")), "legend: a theme that another tab deleted is not saved again by a rename");
+  await card.getByRole("button", { name: "Cancel", exact: true }).click();
+  await elsewhere('const spec = { specVersion: "1.0", ontologyRef: { system: "external", ontology_id: "harness-accounts", version: "v1" } }; saved.themes = [{ themeVersion: "1.0", spec: { ...spec, id: "restyled", label: "Twin", styles: { classes: { Account: { color: "#0000aa", borderColor: "#0000aa" } } } } }, { themeVersion: "1.0", spec: { ...spec, id: "odd", label: 7, styles: {} } }]');
+  await page.reload();
+  await settled();
+  check((await card.getByRole("combobox").locator("option", { hasText: "odd" }).count()) === 1, "legend: a saved theme whose name is no text does not stop the page");
+  await card.getByRole("combobox").selectOption("Twin");
+  check((await becomes("Twin")) && (await shows("Vendor account", "#0000aa")), "legend: a saved theme with the id of one of the page's own can be chosen");
+  await theme("Delete theme").click();
+  await theme("Delete").click();
+  await becomes(first + " (default)");
+  await page.reload();
+  await settled();
+  check((await card.getByRole("combobox").locator("option", { hasText: "Twin" }).count()) === 0, "legend: and deleted");
+  await page.reload();
+  check(!(await page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("cgv-theme-draft:")))), "legend: nothing is kept for later once there are no changes");
+  check(errors.length === 0, `legend: no console errors${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : ""}`);
+  await page.close();
+}
+
 await browser.close();
 server.close();
 console.log(failures.length ? `\n${failures.length} check(s) failed` : "\nAll browser checks passed");

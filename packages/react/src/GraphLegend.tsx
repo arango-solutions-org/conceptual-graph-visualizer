@@ -1,65 +1,77 @@
 // The legend beside the canvas: each class on screen with its colour and shape, then the
 // unknown and unclassed counts so grey is always explained, then the relationships and the
-// rules that changed something.
+// rules that changed something. With `editing`, a class or relationship opens to be changed.
 
-import type { LineStyle, NodeShape, OntologyModel, ThemeMode } from "@cgv/core";
-import type { CSSProperties, ReactNode } from "react";
+import { editStyle, getLegalPropertiesForClass, hasStyle, styleSettings, type DisplaySpec, type GraphEdge, type OntologyModel, type SpecLayer, type StyleSetting, type ThemeMode } from "@cgv/core";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 
 import type { ResolvedGraph } from "./graph.js";
 import { CHROME } from "./chrome.js";
-import { inkOn } from "./color.js";
-import { ICONS } from "./icons.js";
-import { countText, legendRows } from "./legend.js";
+import { useCoreReady } from "./core.js";
+import { countText, edgesDrawnAs, legendRows, nodesDrawnAs } from "./legend.js";
+import { ClassEditor, EditorButtons, RelationshipEditor } from "./LegendEditor.js";
+import { LineSwatch, ShapeSwatch } from "./swatches.js";
+
+export { ShapeSwatch } from "./swatches.js";
+
+export interface LegendEditing {
+  /** What is drawn now, with `edits` in it. */
+  spec: DisplaySpec;
+  /** The changes so far, such as `useThemes` keeps: the last layer of `spec`. */
+  edits: SpecLayer;
+  /** A class or relationship was changed, or set back. */
+  onEdit: (change: (edits: SpecLayer) => SpecLayer) => void;
+  /** Someone asked for all nodes of a class, or all edges of a relationship, that are drawn. */
+  onSelect?: (ids: { nodes: string[] } | { edges: string[] }) => void;
+  /** An edge as you hold it. The graph of `useGraphArena` has the ids of its edges only. */
+  edgeOf?: (id: string) => GraphEdge | undefined;
+}
 
 export interface GraphLegendProps {
-  /** From `useConceptualGraph`. Null renders nothing. */
+  /** From `useConceptualGraph` or `useGraphArena`. Null renders nothing. */
   graph: ResolvedGraph | null;
   /** Gives classes and properties their labels; without it their IRIs are shown. */
   ontology?: OntologyModel | null;
+  /** Lets the reader change how classes and relationships look. Needs `ontology`. */
+  editing?: LegendEditing;
   className?: string;
   style?: CSSProperties;
 }
 
-const SHAPE_PATHS: Record<NodeShape, string> = {
-  circle: "M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13Z",
-  square: "M2.5 2.5h11v11h-11Z",
-  diamond: "M8 1l7 7l-7 7l-7-7Z",
-  hexagon: "M4.5 2h7l3.5 6l-3.5 6h-7l-3.5-6Z",
-  triangle: "M8 1.5l6.9 12h-13.8Z",
-};
-
-/** A class's shape, colours and icon, as the canvas draws them. With an icon it is larger, to be read. */
-export function ShapeSwatch({ shape, color, borderColor, opacity, icon }: { shape: NodeShape; color: string; borderColor: string; opacity: number; icon?: string | null }) {
-  const drawing = icon && Object.hasOwn(ICONS, icon) ? ICONS[icon] : undefined;
-  const size = drawing ? 24 : 16;
-  const place = shape === "triangle" ? "translate(5 6.5) scale(0.25)" : "translate(3.5 3.5) scale(0.375)";
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden style={{ flex: "none" }}>
-      <g opacity={opacity}>
-        <path d={SHAPE_PATHS[shape] ?? SHAPE_PATHS.circle} fill={color} stroke={borderColor} strokeWidth={drawing ? 1 : 1.5} />
-        {drawing && <path d={drawing} transform={place} fill="none" stroke={inkOn(color)} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />}
-      </g>
-    </svg>
-  );
-}
-
-const DASHES: Record<LineStyle, string | undefined> = { solid: undefined, dashed: "5 3", dotted: "1.5 3" };
-
-function LineSwatch({ color, width, lineStyle, opacity }: { color: string; width: number; lineStyle: LineStyle; opacity: number }) {
-  return (
-    <svg width="24" height="16" viewBox="0 0 24 16" aria-hidden style={{ flex: "none" }}>
-      <line x1="1" y1="8" x2="23" y2="8" stroke={color} strokeWidth={Math.min(Math.max(width, 1), 6)}
-        strokeDasharray={DASHES[lineStyle]} strokeLinecap="round" opacity={opacity} />
-    </svg>
-  );
-}
-
-function Row({ swatch, title, count, children }: { swatch: ReactNode; title?: string; count: string; children: ReactNode }) {
-  return (
-    <li title={title} style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 0" }}>
+function Row({ swatch, title, count, open, onToggle, edited = false, theme, editor, children }: {
+  swatch: ReactNode;
+  title?: string;
+  count: string;
+  /** With `onToggle`, the row is a button that opens `editor`. */
+  open?: boolean;
+  onToggle?: () => void;
+  edited?: boolean;
+  theme: ThemeMode;
+  editor?: ReactNode;
+  children: ReactNode;
+}) {
+  const line: CSSProperties = { display: "flex", alignItems: "center", gap: 8, padding: "4px 0" };
+  const parts = (
+    <>
       <span style={{ display: "flex", justifyContent: "center", width: 24, flex: "none" }}>{swatch}</span>
-      <span style={{ flex: 1, minWidth: 0 }}>{children}</span>
+      <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+        {children}
+        {edited && <span style={{ color: CHROME[theme].quiet, fontSize: 13 }}> (edited)</span>}
+      </span>
       <span style={{ flex: "none", fontVariantNumeric: "tabular-nums" }}>{count}</span>
+    </>
+  );
+  if (!onToggle) return <li title={title} style={line}>{parts}</li>;
+  return (
+    <li>
+      <button type="button" title={title} aria-expanded={open} onClick={onToggle}
+        style={{ ...line, width: "100%", border: 0, borderRadius: 8, background: "transparent", color: "inherit", font: "inherit", textAlign: "left", cursor: "pointer" }}>
+        {parts}
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ flex: "none", transform: open ? "rotate(180deg)" : undefined }}>
+          <path d="M4 6l4 4l4-4" />
+        </svg>
+      </button>
+      {open && editor}
     </li>
   );
 }
@@ -73,36 +85,79 @@ function Section({ heading, children }: { heading: string; children: ReactNode }
   );
 }
 
-export function GraphLegend({ graph, ontology = null, className, style }: GraphLegendProps) {
+type Opened = { kind: "classes" | "relationships"; iri: string };
+
+export function GraphLegend({ graph, ontology = null, editing, className, style }: GraphLegendProps) {
+  const ready = useCoreReady();
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const theme: ThemeMode = graph?.columns.theme ?? "light";
+  const edgeOf = editing?.edgeOf;
+  const isOpen = (kind: Opened["kind"], iri: string) => opened?.kind === kind && opened.iri === iri;
+  const settings = useMemo(
+    () => (ready && editing && ontology && opened ? styleSettings(editing.spec, ontology, { theme, [opened.kind]: [opened.iri] }) : null),
+    [ready, editing?.spec, ontology, theme, opened],
+  );
+  /** What the edges of the open relationship have, by any of which they can be labelled. */
+  const carried = useMemo(() => {
+    if (opened?.kind !== "relationships" || !graph) return [];
+    return [...new Set(graph.view.edges.map((edge) => edgeOf?.(edge.id) ?? edge).flatMap((edge) => (edge.property === opened.iri ? Object.keys(edge.attributes ?? {}) : [])))].sort();
+  }, [graph, opened, edgeOf]);
   if (!graph) return null;
   const rows = legendRows(graph.columns.legend, ontology);
-  const theme: ThemeMode = graph.columns.theme;
   const grey = (entry: { color: string }) => (
     <ShapeSwatch shape="circle" color={entry.color} borderColor={entry.color} opacity={1} />
   );
+  const nameOf = (iri: string) => ontology?.classes.find((each) => each.iri === iri)?.label || iri;
+  const labelOf = (iri: string) => ontology?.properties.find((each) => each.iri === iri)?.label || iri;
+  const row = (kind: Opened["kind"], iri: string, count: number) => {
+    if (!editing || !ontology || !ready) return {};
+    const { edits, onEdit, onSelect } = editing;
+    const edited = hasStyle(edits, kind, iri);
+    const from = (setting: StyleSetting<unknown>) => (setting.from !== undefined && setting.from !== iri ? nameOf(setting.from) : null);
+    const buttons = (
+      <EditorButtons theme={theme}>
+        {[
+          onSelect && count > 0 ? { label: `Select ${count.toLocaleString("en-US")}`, run: () => onSelect(kind === "classes" ? { nodes: nodesDrawnAs(graph, iri) } : { edges: edgesDrawnAs(graph, iri, edgeOf) }) } : null,
+          edited ? { label: "Revert", run: () => onEdit((was) => editStyle(was, kind, iri, null)) } : null,
+        ]}
+      </EditorButtons>
+    );
+    const of = settings?.[kind][iri];
+    const about = { theme, from, children: buttons };
+    return {
+      open: isOpen(kind, iri),
+      onToggle: () => setOpened(isOpen(kind, iri) ? null : { kind, iri }),
+      edited,
+      editor: !of ? null : "shape" in of
+        ? <ClassEditor settings={of} onChange={(style) => onEdit((was) => editStyle(was, "classes", iri, style))}
+            names={getLegalPropertiesForClass(ontology, iri).filter((each) => each.kind === "datatype").map((each) => [each.iri, each.label || each.iri] as const)} {...about} />
+        : <RelationshipEditor settings={of} onChange={(style) => onEdit((was) => editStyle(was, "relationships", iri, style))}
+            names={carried.map((each) => [each, labelOf(each)] as const)} {...about} />,
+    };
+  };
   return (
     <div className={className} style={{ color: CHROME[theme].label, fontSize: 14, lineHeight: "20px", ...style }} aria-label="Graph legend">
       {(rows.classes.length > 0 || rows.unknownClass || rows.noClass) && (
         <Section heading="Classes">
           {rows.classes.map((c) => (
-            <Row key={c.iri} title={c.iri} count={countText(c)}
+            <Row key={c.iri} theme={theme} title={c.iri} count={countText(c)} {...row("classes", c.iri, c.count)}
               swatch={<ShapeSwatch shape={c.shape} color={c.color} borderColor={c.borderColor} opacity={c.opacity} icon={c.icon} />}>
               {c.label}
               {c.proposed && ` (proposed, ${Math.round(c.confidence * 100)}%)`}
             </Row>
           ))}
           {rows.unknownClass && (
-            <Row title={rows.unknownClass.classes.join("\n")} count={countText(rows.unknownClass)} swatch={grey(rows.unknownClass)}>
+            <Row theme={theme} title={rows.unknownClass.classes.join("\n")} count={countText(rows.unknownClass)} swatch={grey(rows.unknownClass)}>
               Unknown class
             </Row>
           )}
-          {rows.noClass && <Row count={countText(rows.noClass)} swatch={grey(rows.noClass)}>No class</Row>}
+          {rows.noClass && <Row theme={theme} count={countText(rows.noClass)} swatch={grey(rows.noClass)}>No class</Row>}
         </Section>
       )}
       {rows.relationships.length > 0 && (
         <Section heading="Relationships">
           {rows.relationships.map((r) => (
-            <Row key={r.property ?? ""} title={r.property ?? undefined} count={countText(r)}
+            <Row key={r.property ?? ""} theme={theme} title={r.property ?? undefined} count={countText(r)} {...(r.property === null ? {} : row("relationships", r.property, r.count))}
               swatch={<LineSwatch color={r.color} width={r.width} lineStyle={r.lineStyle} opacity={r.opacity} />}>
               {r.label}
             </Row>
@@ -112,7 +167,7 @@ export function GraphLegend({ graph, ontology = null, className, style }: GraphL
       {rows.rules.length > 0 && (
         <Section heading="Rules applied">
           {rows.rules.map((r) => (
-            <Row key={`${r.scope}:${r.id}`} title={r.id} count={String(r.count)}
+            <Row key={`${r.scope}:${r.id}`} theme={theme} title={r.id} count={String(r.count)}
               swatch={
                 r.scope === "edge"
                   ? <LineSwatch color={r.color ?? "currentColor"} width={2} lineStyle="solid" opacity={r.color ? 1 : 0.4} />
