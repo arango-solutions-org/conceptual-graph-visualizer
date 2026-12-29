@@ -88,7 +88,8 @@ h1, h2, h3 { font-weight: 500; }
 .toolbar .rule { width: 1px; height: 20px; margin: 0 4px; background: var(--border); }
 
 .question {
-  flex: none; display: grid; gap: 12px; padding: 12px;
+  /* The graph keeps some room, and the buttons can be reached. */
+  flex: none; max-height: 55%; overflow-y: auto; display: grid; align-content: start; gap: 12px; padding: 12px;
   border-bottom: 1px solid var(--border);
 }
 .question form { display: grid; gap: 8px; }
@@ -97,6 +98,18 @@ h1, h2, h3 { font-weight: 500; }
 .question label { font-weight: 500; }
 .question .note { color: var(--muted-foreground); }
 .question .missing { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--radius); background: var(--warning-subtle); color: var(--warning-text); }
+.question .problem { color: var(--destructive-text); overflow-wrap: anywhere; }
+.question .saved, .question .naming, .question .naming label, .question [role="alertdialog"] { display: grid; gap: 8px; }
+.question .naming label { gap: 4px; }
+.question .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.question .saved .row > label { flex: 0 1 360px; min-width: 0; }
+.question summary { cursor: pointer; border-radius: var(--radius); color: var(--warning-text); }
+.question ul { margin-top: 4px; padding-left: 20px; overflow-wrap: anywhere; }
+.question .input { display: grid; grid-template-columns: minmax(64px, 128px) minmax(96px, 1fr) 160px auto; align-items: center; gap: 8px; }
+.question .input > label { overflow-wrap: anywhere; }
+.question .check { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+.question .check input { width: 16px; height: 16px; accent-color: var(--primary); }
+@media (max-width: 720px) { .question .input { grid-template-columns: 1fr 1fr; } }
 .question .missing svg { width: 16px; height: 16px; flex: none; }
 .field {
   width: 100%; min-width: 0; padding: 8px 10px;
@@ -104,7 +117,7 @@ h1, h2, h3 { font-weight: 500; }
   background: var(--background); color: var(--foreground);
   font: 14px/20px var(--font-family-sans);
 }
-input.field { height: 36px; }
+input.field, select.field { height: 36px; }
 textarea.field { resize: vertical; min-height: 76px; max-height: 40vh; font: 13px/20px var(--font-family-mono); }
 .field::placeholder { color: var(--muted-foreground); }
 

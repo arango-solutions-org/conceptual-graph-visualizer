@@ -97,8 +97,8 @@ const isTheme = (value: unknown): value is Theme => isObject(value) && isObject(
 /** The name to show for a theme, which need not have been checked yet. */
 export const themeName = ({ spec: { label, id } }: Theme): string => (typeof label === "string" && label ? label : id);
 
-/** An id that no other theme or rule has. */
-export const freshId = (of: "theme" | "rule"): string => `${of}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+/** An id that no other theme, rule or query has. */
+export const freshId = (of: "theme" | "rule" | "query"): string => `${of}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** The same theme as a new one: with an id of its own, and a name if one is given. */
 export function copyTheme(theme: Theme, named?: { label: string; description?: string }): Theme {

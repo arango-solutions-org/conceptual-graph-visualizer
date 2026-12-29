@@ -12,6 +12,8 @@ With a backend also, see `graph_api`:
 - `POST /api/v1/sources/{sourceId}/expand`
 - `POST /api/v1/sources/{sourceId}/query`
 - `POST /api/v1/sources/{sourceId}/translate`
+- `POST /api/v1/templates/read`
+- `POST /api/v1/templates/write`
 """
 
 from __future__ import annotations

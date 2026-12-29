@@ -1,11 +1,12 @@
 /**
- * The graph endpoints of `services/backend`: its sources, their ontology, loading, expanding and queries.
+ * The graph endpoints of `services/backend`: its sources, their ontology, loading, expanding, queries and saved queries.
  * Only calls and types; what comes back is a `GraphView`, with its citations on its nodes and edges.
  */
 
 import { type QueryLanguage } from "./actions.js";
 import { type OntologyModel, type OntologyRef } from "./ontology.js";
 import { withCitations } from "./project.js";
+import { type QueryParts, type QueryReading } from "./queries.js";
 import { type EntityLocator, type GraphView } from "./view.js";
 
 export interface SourceRef {
@@ -42,13 +43,15 @@ export interface ExpandRequest {
   timeoutMs?: number;
 }
 
-export interface QueryRequest {
+export interface QueryOptions {
   /** SPARQL, without it. */
   language?: QueryLanguage;
-  query: string;
   limit?: number;
   timeoutMs?: number;
 }
+
+/** A query that someone wrote, or the `turtle` of a saved one with the values that it asks for. */
+export type QueryRequest = QueryOptions & ({ query: string } | { template: string; inputs?: Record<string, string | number | boolean> });
 
 /** What a question in words comes to. */
 export interface TranslatedQuestion {
@@ -82,11 +85,18 @@ export interface GraphService {
   query: (sourceId: string, request: QueryRequest) => Promise<GraphView>;
   /** The query that a question in words comes to. It is not run. */
   translate: (sourceId: string, question: string, options?: { timeoutMs?: number }) => Promise<TranslatedQuestion>;
+  /** What saved queries hold, in the order given. */
+  readQueries: (turtle: readonly string[]) => Promise<QueryReading[]>;
+  /** The form in which a query is to be kept. This keeps nothing. */
+  writeQuery: (parts: QueryParts) => Promise<QueryReading>;
 }
+
+/** As many saved queries as the backend reads at a time. */
+const READ_AT_ONCE = 100;
 
 /** `base` is where the API is, such as `/api/v1`. */
 export function graphService(base: string, fetch: Fetch): GraphService {
-  const root = `${base.replace(/\/+$/, "")}/sources`;
+  const root = base.replace(/\/+$/, "");
   const ask = async <T>(path: string, body?: unknown): Promise<T> => {
     let answer;
     try {
@@ -104,13 +114,19 @@ export function graphService(base: string, fetch: Fetch): GraphService {
       : new GraphServiceError("UNEXPECTED", "The graph service gave an answer that could not be read.", answer.status);
   };
   const draw = async (path: string, body: unknown) => withCitations(await ask<GraphView>(path, body));
-  const at = (sourceId: string) => `/${encodeURIComponent(sourceId)}`;
+  const at = (sourceId: string) => `/sources/${encodeURIComponent(sourceId)}`;
   return {
-    sources: () => ask(""),
+    sources: () => ask("/sources"),
     ontology: (sourceId) => ask(`${at(sourceId)}/ontology`),
     load: (sourceId, request = {}) => draw(`${at(sourceId)}/load`, request),
     expand: (sourceId, request) => draw(`${at(sourceId)}/expand`, request),
     query: (sourceId, request) => draw(`${at(sourceId)}/query`, request),
     translate: (sourceId, question, options = {}) => ask(`${at(sourceId)}/translate`, { question, ...options }),
+    readQueries: async (turtle) => {
+      const parts = Array.from({ length: Math.ceil(turtle.length / READ_AT_ONCE) }, (_, i) => turtle.slice(i * READ_AT_ONCE, (i + 1) * READ_AT_ONCE));
+      return (await Promise.all(parts.map((templates) => ask<QueryReading[]>("/templates/read", { templates })))).flat();
+    },
+    writeQuery: ({ iri, label, description, sparql, inputs = [], examples = [], turtle }) =>
+      ask("/templates/write", { iri, label, ...(description ? { description } : {}), sparql, inputs, examples, ...(turtle ? { turtle } : {}) }),
   };
 }

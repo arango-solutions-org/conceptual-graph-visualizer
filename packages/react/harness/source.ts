@@ -45,7 +45,12 @@ export interface ClassNode {
   empty: boolean;
 }
 
+/** A query as it is written, or as a template with the values that it asks for. */
+export type Runnable = { query: string } | { template: string; inputs: Record<string, string> };
+
 export interface Questions {
+  /** Writes and reads the queries that are saved. */
+  service: Pick<GraphService, "readQueries" | "writeQuery">;
   /** Also in words, not only in SPARQL. */
   words: boolean;
   /** A query to begin with: some instances of a class, by name. */
@@ -53,7 +58,7 @@ export interface Questions {
   /** The SPARQL that a question in words comes to. */
   translate: (question: string) => Promise<TranslatedQuestion>;
   /** Everything that a query finds. `problem` says why that is nothing, and `note` what the query lacks. */
-  run: (query: string) => Promise<Found & { problem?: RefusalInfo; note?: string }>;
+  run: (query: Runnable) => Promise<Found & { problem?: RefusalInfo; note?: string }>;
 }
 
 export interface GraphSource {
@@ -405,6 +410,7 @@ export function live(service: GraphService, listed: ListedSource, ontology: Onto
     canAsk: (id) => locator(id) !== undefined,
     act: () => [],
     ...(listed.queryLanguages?.includes("sparql") ? { questions: {
+      service,
       words: listed.takesQuestions === true,
       example: (wanted) => {
         // A class with others below it may have no instances of its own, and then cannot be asked for by name.
@@ -416,7 +422,7 @@ export function live(service: GraphService, listed: ListedSource, ontology: Onto
       },
       translate: (question) => service.translate(sourceId, question, { timeoutMs: PATIENCE }),
       run: async (query) => {
-        const view = await service.query(sourceId, { query, limit: ANSWERED, timeoutMs: PATIENCE });
+        const view = await service.query(sourceId, { ...query, limit: ANSWERED, timeoutMs: PATIENCE });
         const report: { unidentified?: SparqlProjection["report"]["unidentified"]; emptyReason?: string } = (view as Partial<SparqlProjection>).report ?? {};
         if (view.nodes.length === 0) return { ids: [], problem: nothingFound(view.meta, report.emptyReason) };
         known.addSelected(view, ontology);

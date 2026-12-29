@@ -8,7 +8,7 @@
 import "@fontsource-variable/inter";
 import "@fontsource-variable/geist-mono";
 
-import { browserDrafts, browserThemes, getNodeClasses, graphService, identityKeys, layerSpecs, resolveEffectiveClass, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type RefusalInfo, type ListedSource, type ThemeMode, type ThemeStore } from "@cgv/core";
+import { browserDrafts, browserQueries, browserThemes, getNodeClasses, graphService, identityKeys, layerSpecs, resolveEffectiveClass, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type RefusalInfo, type ListedSource, type ThemeMode, type ThemeStore } from "@cgv/core";
 import wasmUrl from "@cgv/core/cgv_core.wasm?url";
 import { CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, MessageCircleQuestion, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, Shapes, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -24,6 +24,7 @@ import {
   loadCore,
   useCoreReady,
   useGraphArena,
+  useSavedQueries,
   useThemes,
   type ArenaLayout,
   type ContextRequest,
@@ -196,6 +197,7 @@ const themeStore: ThemeStore = !saveTime ? saved : {
   },
 };
 const themeDrafts = browserDrafts(storage);
+const queryStore = browserQueries(storage);
 
 interface DemoProps {
   source: GraphSource;
@@ -343,13 +345,14 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     canvas.current?.fitAll();
   }, [source, ontology, arena.apply, delta, setSelected]);
   const [boxOpen, setBoxOpen] = useState(false);
-  const asking = useAsking<Found & Remark>(source.questions, (sparql) => source.questions!.run(sparql), showAnswer);
+  const asking = useAsking<Found & Remark>(source.questions, (query) => source.questions!.run(query), showAnswer);
+  const queries = useSavedQueries({ ontologyId: ontology.ref.ontology_id, store: queryStore, service: source.questions?.service ?? null });
   /** The example that the box was opened with, which another may replace. */
   const given = useRef("");
   const toggleAsking = () => {
     if (boxOpen) asking.cancel();
     // An empty box under a question had no answer to show. An example would look like one.
-    else if (asking.sparql.trim() === "" ? asking.words.trim() === "" : asking.sparql === given.current) {
+    else if (asking.saved === null && (asking.sparql.trim() === "" ? asking.words.trim() === "" : asking.sparql === given.current)) {
       const node = selected === null ? undefined : source.nodes.get(selected);
       given.current = source.questions!.example(node && (source.classes.has(node.id) ? node.id : node.class ?? node.classes?.[0]));
       asking.write({ sparql: given.current, answers: "" });
@@ -666,7 +669,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
             <button type="button" className="button" onClick={addAll}><Plus />{addAllLabel}</button>
           )}
         </div>
-        {boxOpen && source.questions && <QuestionBox asking={asking} inWords={source.questions.words} onClose={toggleAsking} theme={theme} />}
+        {boxOpen && source.questions && <QuestionBox asking={asking} queries={queries} inWords={source.questions.words} onClose={toggleAsking} theme={theme} />}
         <GraphStatusBanner className="banner" meta={banner} refused={problem ?? arena.refused} theme={theme} />
         <div className="canvas">
           <GraphCanvas
