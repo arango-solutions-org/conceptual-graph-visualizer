@@ -13,7 +13,7 @@ from rdflib.term import Node
 from cgv_backend.errors import BackendError
 from cgv_backend.protocol import ClassDef, OntologyModel, OntologyRef, PropertyDef, SubClassEdge
 from cgv_backend.styles import label_of, read_styles
-from cgv_backend.templates import carried_templates
+from cgv_backend.templates import BASE, carried_templates
 
 # The service reads the mapping under any of these names.
 _MAPPING = (
@@ -136,7 +136,7 @@ def _parse(turtle: str) -> Graph:
     graph = Graph()
     try:
         # What `graph.parse` does, but for the sink.
-        parser = SinkParser(_AsWritten(graph), baseURI=graph.absolutize(""), turtle=True)
+        parser = SinkParser(_AsWritten(graph), baseURI=BASE, turtle=True)
         parser.loadBuf(turtle)
     except Exception as error:  # rdflib raises several unrelated kinds
         raise BackendError(
@@ -155,8 +155,8 @@ def declared_ref(turtle: str, ref: OntologyRef) -> OntologyRef:
     except BackendError:
         return ref
     own = [iri for iri in graph.subjects(RDF.type, OWL.Ontology) if isinstance(iri, URIRef)]
-    # `<>` is read as the directory that this runs in.
-    if len(own) != 1 or own[0].startswith("file:"):
+    # `<>` is no name.
+    if len(own) != 1 or str(own[0]).startswith(("file:", BASE)):
         return ref
     said = (graph.objects(own[0], OWL.versionInfo), graph.objects(own[0], OWL.versionIRI))
     versions = [text for values in said for text in sorted(str(v).strip() for v in values) if text]

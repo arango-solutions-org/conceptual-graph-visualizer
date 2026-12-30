@@ -78,6 +78,8 @@ export function useSavedQueries({ ontologyId, store, service, theme, carried }: 
   const [unread, setUnread] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  /** The reader's own could not be listed. */
+  const [unlisted, setUnlisted] = useState(false);
   /** Counts up to read again what could not be read. */
   const [attempt, setAttempt] = useState(0);
   /** What the page is about now. What comes back for another ontology or store is dropped. */
@@ -92,9 +94,13 @@ export function useSavedQueries({ ontologyId, store, service, theme, carried }: 
     setOwn(null);
     try {
       const kept = service ? await store.list(ontologyId) : [];
-      if (reading.current === mine) setOwn(kept);
+      if (reading.current !== mine) return;
+      setOwn(kept);
+      setUnlisted(false);
     } catch (thrown) {
-      if (reading.current === mine) setProblem(messageOf(thrown));
+      if (reading.current !== mine) return;
+      setProblem(messageOf(thrown));
+      setUnlisted(true);
     }
   }, [ontologyId, store, service]);
 
@@ -103,6 +109,7 @@ export function useSavedQueries({ ontologyId, store, service, theme, carried }: 
     changing.current = null;
     setSaving(false);
     setProblem(null);
+    setUnlisted(false);
     void list();
     return () => {
       about.current = {};
@@ -111,7 +118,8 @@ export function useSavedQueries({ ontologyId, store, service, theme, carried }: 
   }, [list]);
 
   const inTheme = service && theme ? theme.all : NO_QUERIES;
-  const inOntology = service && carried ? carried : NO_QUERIES;
+  // Until the own ones are known, one that the reader has changed or taken out of the menu would look as it was.
+  const inOntology = service && carried && (own || unlisted) ? carried : NO_QUERIES;
   /** The first of an IRI goes before the others. */
   const kept = useMemo(() => [
     ...inTheme.map((query) => ({ ...query, inTheme: true, inOntology: false })),
@@ -142,7 +150,8 @@ export function useSavedQueries({ ontologyId, store, service, theme, carried }: 
       const found = readings.get(turtle);
       const place = { ...at, fixed: at.inOntology || (at.inTheme && !themeTakes) };
       // It goes by the IRI that it is kept under, or a change to it would become another one.
-      if (found?.template) top.set(iri, { ...found.template, iri, plain: found.problem ?? null, ...place, under: top.get(iri) ?? null });
+      // One that cannot be filled would run without its inputs. That of the ontology cannot be mended here.
+      if (found?.template && !(at.inOntology && found.problem !== undefined && found.template.inputs.length > 0)) top.set(iri, { ...found.template, iri, plain: found.problem ?? null, ...place, under: top.get(iri) ?? null });
       else if (!found) top.set(iri, null);
       else unreadable.unshift({ iri, problem: found.problem ?? "The saved query cannot be read.", ...place });
     }
@@ -193,6 +202,11 @@ export function useSavedQueries({ ontologyId, store, service, theme, carried }: 
     const { all, readings } = now.current;
     const before = all.find(({ iri }) => iri === parts.iri);
     const at = (before && !before.inOntology ? before.inTheme : wanted) ? themeNow() : null;
+    if (before?.inOntology && !at && !now.current.own) {
+      // There may be a copy, which this would write over.
+      void list();
+      throw new Error("Your own queries could not be read, so this is not saved. Try again.");
+    }
     const { turtle: from, ...said } = parts;
     // The classes that the parts do not mention stay, also without the text that has them.
     const offeredOn = said.offeredOn ?? before?.offeredOn;
@@ -207,7 +221,7 @@ export function useSavedQueries({ ontologyId, store, service, theme, carried }: 
     if (at) await at.put({ iri, turtle });
     else await changeOwn(() => store.put(ontologyId, { iri, turtle }), (own) => [...own.filter((each) => each.iri !== iri), { iri, turtle }]);
     return { ...template, plain: why ?? null, inTheme: at !== null, inOntology: false, fixed: false, under: before?.inOntology ? before : before?.under ?? null };
-  }), [ontologyId, store, service, change, changeOwn, themeNow, hear]);
+  }), [ontologyId, store, service, list, change, changeOwn, themeNow, hear]);
 
   const remove = useCallback(async ({ iri, inTheme, inOntology }: { iri: string; inTheme: boolean; inOntology?: boolean }) => (await change(async () => {
     if (inOntology) throw new Error("A query of the ontology cannot be deleted.");

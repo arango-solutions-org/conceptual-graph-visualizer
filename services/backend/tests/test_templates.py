@@ -442,6 +442,43 @@ def test_the_demo_ontology_carries_actions() -> None:
     assert [each.name for each in held["Risky receivers"].inputs] == ["account", "leastRisk"]
 
 
+NEAR = "SELECT ?to { $account a <https://example.org/bank#Account> ; <urn:near> ?to }"
+TAKES = "sh:path b:account ; sh:class b:Account"
+
+
+def carried(says: str) -> tuple[str, Any]:
+    text = PREFIXES + f'b:near a tq:QueryTemplate ; sh:select "{NEAR}" ; {says}'
+    [stored] = read_turtle(text, REF.ontology_ref)[0].queries or []
+    return stored.turtle, templates.read_templates([stored.turtle])[0]
+
+
+def test_what_cannot_be_written_of_a_template_does_not_stop_the_ontology() -> None:
+    _, near = carried(f"rdfs:seeAlso <http://x/{{id}}> ; sh:parameter [ {TAKES} ] .")
+    assert near.problem is None and near.template.inputs[0].class_iri == BANK + "Account"
+    _, wrong = carried("sh:parameter [ sh:path b:account ; sh:class <http://x/{id}> ] .")
+    assert wrong.problem is not None
+
+
+def test_an_input_and_a_column_can_have_an_iri() -> None:
+    turtle, near = carried(
+        f'sh:parameter b:in ; tq:returns b:out . b:in {TAKES} . b:out tq:var "to" ; sh:class b:Bank .'
+    )
+    assert near.problem is None and near.template.inputs[0].class_iri == BANK + "Account"
+    changed = near.template.model_copy(update={"label": "New"})
+    again = templates.write_template(changed)
+    assert again.problem is None and again.template is not None
+    assert [each.name for each in again.template.inputs] == ["account"]
+    assert "b:Bank" in turtle or BANK + "Bank" in turtle
+
+
+def test_the_folder_of_the_service_is_not_told() -> None:
+    turtle, near = carried(
+        f"""sh:prefixes <> ; rdfs:isDefinedBy <> ; sh:parameter [ {TAKES} ] .
+        <> a owl:Ontology ; sh:declare [ sh:prefix "c" ; sh:namespace "urn:c#" ] ."""
+    )
+    assert near.problem is None and "file:" not in turtle
+
+
 def test_an_ontology_without_templates_has_none() -> None:
     model = read_turtle(PREFIXES + "b:Account a owl:Class .", REF.ontology_ref)[0]
     assert model.queries is None and "queries" not in model.model_dump(exclude_none=True)

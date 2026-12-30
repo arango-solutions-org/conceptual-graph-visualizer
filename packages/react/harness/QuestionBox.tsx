@@ -49,7 +49,7 @@ const KINDS = [["string", "Text"], ["decimal", "Number"], ["integer", "Whole num
 
 /** The inputs of a query as it is written now. */
 const inputsOf = ({ sparql, kinds }: Pick<Text, "sparql" | "kinds">): QueryInput[] =>
-  inputNames(sparql).map((name) => ({ name, ...(kinds[name] ?? { datatype: `${XSD}string` }) }));
+  inputNames(sparql).map((name) => ({ name, ...(kinds[name]?.classIri ? {} : { datatype: `${XSD}string` }), ...kinds[name] }));
 
 const partsOf = (text: Text): Pick<QueryParts, "sparql" | "inputs" | "examples"> =>
   ({ sparql: text.sparql, inputs: inputsOf(text), examples: [...(text.question ? [text.question] : []), ...(text.saved?.examples.slice(1) ?? [])] });
@@ -72,10 +72,16 @@ const menuClass = (inputs: QueryInput[]): string | undefined => {
   return (taking.find(({ optional }) => !optional) ?? taking[0])?.classIri;
 };
 
+const isClass = (ontology: OntologyModel, iri: string) => ontology.classes.some((each) => each.iri === iri);
+/** The classes in whose menus a query is, or would be if it can take a node. */
+const onClasses = (ontology: OntologyModel, { offeredOn = [] }: QueryEntry) => offeredOn.filter((iri) => isClass(ontology, iri));
+/** What else it is on, such as a relationship. That has no menu yet, and stays with a change. */
+const onOthers = (ontology: OntologyModel, { offeredOn = [] }: QueryEntry) => offeredOn.filter((iri) => !isClass(ontology, iri));
+
 /** What a changed query is offered on: if it takes another class than before, that one. Otherwise that is not said, so it stays. */
-const offeredNow = ({ offeredOn = [], inputs: before }: QueryEntry, inputs: QueryInput[]): Pick<QueryParts, "offeredOn"> => {
+const offeredNow = (ontology: OntologyModel, query: QueryEntry, inputs: QueryInput[]): Pick<QueryParts, "offeredOn"> => {
   const now = menuClass(inputs);
-  return offeredOn.length === 0 || !now || now === menuClass(before) ? { offeredOn: undefined } : { offeredOn: [now] };
+  return onClasses(ontology, query).length === 0 || !now || now === menuClass(query.inputs) ? { offeredOn: undefined } : { offeredOn: [...onOthers(ontology, query), now] };
 };
 
 export interface Asking extends Text {
@@ -220,9 +226,6 @@ export function ValueField({ input: { name, datatype, classIri, optional = false
 
 const nameOfClass = (ontology: OntologyModel, iri: string) => ontology.classes.find((each) => each.iri === iri)?.label ?? (iri.split(/[#/]/).at(-1) || iri);
 
-/** The classes in whose menus a query is, or would be if it can take a node. It may also be on a relationship, which has none yet. */
-const onClasses = (ontology: OntologyModel, { offeredOn = [] }: QueryEntry) => offeredOn.filter((iri) => ontology.classes.some((each) => each.iri === iri));
-
 /** The value of an input, and what kind of value it is. */
 function InputRow({ input, asking, ontology, selected }: { input: QueryInput; asking: Asking; ontology: OntologyModel; selected: GraphNode | null }) {
   const { name, datatype, classIri, optional = false } = input;
@@ -358,7 +361,7 @@ export function QuestionBox({ asking, queries, ontology, selected, themeName, in
     const on = menuClass(inputsThen);
     const before = naming.task === "rename" && saved !== null && onClasses(ontology, saved).length > 0;
     // Classes that this page cannot show, or that the reader left as they were, are not said, so they stay.
-    const offeredOn = !on || before === naming.offered ? undefined : naming.offered ? [on] : [];
+    const offeredOn = !on || before === naming.offered ? undefined : [...(naming.task === "rename" && saved ? onOthers(ontology, saved) : []), ...(naming.offered ? [on] : [])];
     const named = { label: naming.label.trim(), description: naming.description.trim(), offeredOn };
     // A new name does not save what else was changed.
     void keep(naming.task === "rename" && saved ? { ...saved, ...named } : { iri: `urn:cgv:query:${freshId("query")}`, ...partsOf(asking), ...named }, naming.inTheme && queries.themeTakes)
@@ -381,7 +384,7 @@ export function QuestionBox({ asking, queries, ontology, selected, themeName, in
         {inputs.map((input) => <InputRow key={input.name} input={input} asking={asking} ontology={ontology} selected={selected} />)}
         <div className="run">
           <button type="submit" className="button secondary" disabled={busy !== null || !sparql.trim()}><Play />{busy === "sparql" ? "Running" : "Run query"}</button>
-          {saved && canChange(saved) && modified && <button type="button" className="button" disabled={waiting || !sparql.trim()} onClick={() => void keep({ iri: saved.iri, label: saved.label, ...(saved.description ? { description: saved.description } : {}), turtle: saved.turtle, ...partsOf(asking), ...offeredNow(saved, inputs) }, queries.themeTakes)}><Save />Save changes</button>}
+          {saved && canChange(saved) && modified && <button type="button" className="button" disabled={waiting || !sparql.trim()} onClick={() => void keep({ iri: saved.iri, label: saved.label, ...(saved.description ? { description: saved.description } : {}), turtle: saved.turtle, ...partsOf(asking), ...offeredNow(ontology, saved, inputs) }, queries.themeTakes)}><Save />Save changes</button>}
           <button type="button" className="button" disabled={waiting || !sparql.trim()} onClick={() => setOpen({ task: "save", label: saved ? `Copy of ${saved.label}` : question.slice(0, 200), description: saved?.description ?? "", inTheme: !saved || saved.inTheme || saved.inOntology, offered: true })}>{saved ? "Save as new" : <><Save />Save</>}</button>
           <button type="button" className="button" onClick={onClose}><X />Close</button>
           {said.missing && <p className="note missing" role="status"><TriangleAlert aria-hidden />{said.missing}</p>}

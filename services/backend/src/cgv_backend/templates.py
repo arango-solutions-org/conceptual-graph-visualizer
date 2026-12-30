@@ -44,9 +44,9 @@ from cgv_backend.protocol import (
 )
 
 BAD_TEMPLATE = "BAD_TEMPLATE"
-# Names in a template that are not whole are read against this. Without it rdflib takes the folder
+# Names in a template or an ontology that are not whole are read against this. Without it rdflib takes the folder
 # that the service runs in.
-_BASE = "https://relative.invalid/"
+BASE = "https://relative.invalid/"
 # What the inputs of a query that is written here are called in RDF: this, and their name.
 _INPUT = "urn:cgv:input#"
 # The library reads a query again for each of its inputs. This much, in characters read, takes it
@@ -77,7 +77,7 @@ def _said(error: TemplateError, template: QueryTemplate) -> str:
 
 def _load(turtle: str) -> tuple[Graph, QueryTemplate]:
     try:
-        graph = Graph().parse(data=turtle, format="turtle", publicID=_BASE)
+        graph = Graph().parse(data=turtle, format="turtle", publicID=BASE)
     except Exception as error:  # rdflib raises many kinds for a text that is not Turtle
         raise BackendError(BAD_TEMPLATE, "The saved query is not Turtle.") from error
     try:
@@ -183,18 +183,32 @@ def carried_templates(graph: Graph) -> list[StoredTemplate] | None:
     return [StoredTemplate(iri=iri, turtle=turtle) for iri, turtle in sorted(texts)] or None
 
 
+def _is_writable(triple: tuple[Node, Node, Node]) -> bool:
+    try:
+        return all(isinstance(each, BNode) or each.n3() for each in triple)
+    # What rdflib raises for an IRI with a space or a brace, which it does read.
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _alone(graph: Graph, template: Node) -> str:
-    """What an ontology says of one template, with the prefixes that it declares for it."""
+    """What an ontology says of one template, with the prefixes that it declares for it. What
+    cannot be written is left out, and if it mattered the reading of the template says so."""
     own = Graph()
+
+    def add(triple: tuple[Node, Node, Node]) -> None:
+        if _is_writable(triple):
+            own.add(triple)
+
     for prefix, namespace in graph.namespaces():
         own.bind(prefix, namespace)
     own.bind("tq", TQ)
     for triple in graph.triples((None, TQ.template, template)):
-        own.add(triple)
+        add(triple)
     pending, seen = [template], {template}
 
     def follow(triple: tuple[Node, Node, Node]) -> None:
-        own.add(triple)
+        add(triple)
         if triple[2] not in seen:
             seen.add(triple[2])
             pending.append(triple[2])
@@ -209,14 +223,15 @@ def _alone(graph: Graph, template: Node) -> str:
         for triple in graph.triples((holder, SH.declare, None)):
             follow(triple)
         for triple in graph.triples((holder, OWL.imports, None)):
-            own.add(triple)
+            add(triple)
             holders.append(triple[2])
     while pending:
         for triple in graph.triples((pending.pop(), None, None)):
-            if isinstance(triple[2], BNode):
+            # An input or a column can have an IRI of its own.
+            if isinstance(triple[2], BNode) or triple[1] in (SH.parameter, TQ.returns):
                 follow(triple)
             else:
-                own.add(triple)
+                add(triple)
     return own.serialize(format="turtle")
 
 

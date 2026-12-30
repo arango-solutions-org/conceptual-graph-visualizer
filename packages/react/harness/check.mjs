@@ -2408,7 +2408,7 @@ for (const which of ["worker", "allowed"]) {
   const near = "SELECT ?near WHERE { $account <near> ?near }";
   const query = (iri, label, more = {}) => ({ iri, turtle: JSON.stringify({ iri, label, sparql: near, inputs: [{ name: "account", classIri: "Account" }], examples: [], offeredOn: ["Account"], ...more }) });
   [sources, classes, unread] = [200, [["Account", 3]], false];
-  offered = [query("urn:near", "Near"), query("urn:far", "Far"), query("urn:edge", "On an edge", { offeredOn: ["transfersTo"] }), { iri: "urn:bad", turtle: "no Turtle" }, { iri: "", turtle: "none" }];
+  offered = [query("urn:near", "Near"), query("urn:far", "Far"), query("urn:edge", "On an edge", { offeredOn: ["transfersTo"] }), query("urn:refused", "Refused", { sparql: `${near} MINUS` }), { iri: "urn:bad", turtle: "no Turtle" }, { iri: "", turtle: "none" }];
   asked.length = 0;
   const { page, errors } = await open("worker", "arena.html?live");
   page.setDefaultTimeout(8000);
@@ -2453,8 +2453,8 @@ for (const which of ["worker", "allowed"]) {
 
   await toggle();
   check(await lists(["Saved queries", "Ontology: Far", "Ontology: Near", "Ontology: On an edge"]), "ontology actions: they are among the saved queries, under a name of their own");
-  await box.getByText("2 saved queries cannot be read", { exact: true }).click();
-  check(same((await box.locator(".saved details li").allInnerTexts()).map((each) => each.trim()), ["Ontology, urn:bad: The saved query is not Turtle.", "Ontology: The saved query is not Turtle."]) && (await box.locator(".saved details button").count()) === 0, "ontology actions: one that cannot be read is told, takes no other along, and cannot be deleted");
+  await box.getByText("3 saved queries cannot be read", { exact: true }).click();
+  check(same((await box.locator(".saved details li").allInnerTexts()).map((each) => each.trim()), ["Ontology, urn:refused: MINUS is not allowed in a template.", "Ontology, urn:bad: The saved query is not Turtle.", "Ontology: The saved query is not Turtle."]) && (await box.locator(".saved details button").count()) === 0, "ontology actions: one that cannot be read is told, takes no other along, and cannot be deleted");
   await saved.selectOption({ label: "On an edge" });
   check((await box.getByText("In the menu of").count()) === 0, "ontology actions: one on a relationship is not said to be in the menu of a node");
   await saved.selectOption({ label: "Far" });
@@ -2502,6 +2502,33 @@ for (const which of ["worker", "allowed"]) {
   check(JSON.parse(asked.at(-1).body.template).sparql.endsWith("LIMIT 5"), "ontology actions: and runs it as it was changed");
   await card.getByRole("combobox").first().selectOption({ label: "Automatic (default)" });
   check(await lists(["New query", "My queries: Close", "Ontology: Near", "Ontology: On an edge"]), "ontology actions: with another theme the ontology's is there again");
+  await saved.selectOption({ label: "On an edge" });
+  await button("Rename query").click();
+  await box.getByLabel("Show in the menu of Account nodes").check();
+  await button("Rename").click();
+  check(await lists(["New query", "My queries: Close", "My queries: On an edge", "Ontology: Near"]) && same((await kept())[1].offeredOn, ["transfersTo", "Account"]), `ontology actions: put into a menu, one stays on its relationship: ${JSON.stringify((await kept())[1]?.offeredOn)}`);
+
+  // The own ones cannot be read, and there are copies among them.
+  await page.evaluate(() => {
+    const own = JSON.parse(localStorage.getItem("cgv-queries:bank"));
+    own.push({ iri: "urn:loose", turtle: JSON.stringify({ iri: "urn:loose", label: "Loose", sparql: "SELECT ?x WHERE { ?x <is> $v }", inputs: [{ name: "v" }], examples: [] }) });
+    sessionStorage.setItem("own", JSON.stringify(own));
+    localStorage.setItem("cgv-queries:bank", "{");
+  });
+  await page.reload();
+  await openAccounts(page);
+  await toggle();
+  check(await lists(["Saved queries", "Ontology: Far", "Ontology: Near", "Ontology: On an edge"]), "ontology actions: they are there also if the reader's own cannot be read");
+  await saved.selectOption({ label: "Far" });
+  await button("Rename query").click();
+  await box.getByLabel("Name", { exact: true }).fill("Written over");
+  await page.evaluate(() => localStorage.setItem("cgv-queries:bank", sessionStorage.getItem("own")));
+  await button("Rename").click();
+  check(await box.getByText("Your own queries could not be read, so this is not saved. Try again.", { exact: true }).waitFor({ timeout: 5000 }).then(() => true, () => false) && same((await kept()).map(({ label }) => label), ["Close", "On an edge", "Loose"]), "ontology actions: then a change does not write over a copy that is not known");
+  check(await lists(["New query", "My queries: Close", "My queries: Loose", "My queries: On an edge", "Ontology: Near"]), "ontology actions: and the copies are there once they can be read");
+  await box.getByRole("button", { name: "Cancel", exact: true }).click();
+  await saved.selectOption({ label: "Loose" });
+  check((await box.getByLabel("Type of v").evaluate((list) => list.selectedOptions[0].textContent)) === "Text", "ontology actions: an input of no said type is a text");
   check(errors.length === 0, `ontology actions: no page errors ${errors.join("; ")}`);
   offered = null;
   await page.close();
