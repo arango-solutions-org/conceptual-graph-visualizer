@@ -500,6 +500,7 @@ def test_the_demo_ontology_carries_actions() -> None:
     assert {name: each.offered_on for name, each in held.items()} == {
         "Passed through": [BANK + "transfersTo"],
         "Risky accounts": [canvas],
+        "Risky accounts here": [BANK + "Bank"],
         "Risky receivers": [BANK + "Account"],
         "Senders": [BANK + "Account"],
     }

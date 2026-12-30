@@ -41,6 +41,10 @@ export interface GraphContextMenuProps {
   onChoose: (item: ContextMenuItem) => void;
   /** Chosen, dismissed, or overtaken by a scroll or a resize: take the menu away. */
   onClose: () => void;
+  /** Sets the actions apart under this heading. Without it only a line does. */
+  actionsTitle?: string;
+  /** Shown before each action. */
+  actionIcon?: ReactNode;
   /** Names what the menu is for, on its first line. */
   title?: string;
   theme?: ThemeMode;
@@ -70,7 +74,7 @@ const TICK = (
 );
 
 export function GraphContextMenu({
-  at, context, ontology, actions = NO_ACTIONS, commands = [], refine, onChoose, onClose, title, theme = "light", className, style,
+  at, context, ontology, actions = NO_ACTIONS, commands = [], refine, onChoose, onClose, actionsTitle, actionIcon, title, theme = "light", className, style,
 }: GraphContextMenuProps) {
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
@@ -92,7 +96,7 @@ export function GraphContextMenu({
   const sections: Row[][] = [
     ...own,
     listed.filter((item) => item.kind === "expand").map(rowOf),
-    listed.filter((item) => item.kind === "action").map(rowOf),
+    listed.filter((item) => item.kind === "action").map((item) => ({ ...rowOf(item), ...(actionIcon ? { icon: actionIcon } : {}), ...(actionsTitle ? { group: actionsTitle } : {}) })),
   ].filter((rows) => rows.length > 0);
   const rows = sections.flat();
   const withIcons = rows.some((row) => row.icon || row.checked !== undefined);

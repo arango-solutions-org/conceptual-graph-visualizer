@@ -899,6 +899,16 @@ for (const which of ["worker", "allowed"]) {
   check(!closed && (await sql.locator("pre").innerText()).includes("WHERE account_no = 1005") && (await sql.locator("summary").innerText()) === "SQL", `${where}: a node's source opens to its SQL`);
   check((await sources.innerText()).includes("Withheld by policy"), `${where}: a withheld source is listed without its name`);
   await shot(page, `11-arena-${which}-sources`);
+  // Another that two queries are behind. An account without a score has one.
+  let ran = [];
+  for (const id of await page.evaluate(() => window.__cgvArena.ids().filter((each) => each.startsWith("urn:cgv:Account")))) {
+    await page.evaluate((each) => window.__cgvArena.select(each), id);
+    await page.locator(".inspector").getByText(id, { exact: true }).waitFor();
+    ran = await sources.locator("li > div > div").allInnerTexts();
+    if (ran.includes("2. Risk score")) break;
+  }
+  check(ran.some((text) => /^1\. Owned by \S.*; Held at \S.*; Name$/.test(text)) && ran.includes("2. Risk score"), `${where}: of a node's queries, each says what it gave: ${JSON.stringify(ran)}`);
+  await page.evaluate((id) => window.__cgvArena.select(id), scored);
 
   // What the result leaves out is said, undone with the result, and moves nothing.
   const banner = page.getByLabel("Result status", { exact: true });
@@ -2618,6 +2628,7 @@ for (const which of ["worker", "allowed"]) {
 
   const onCanvas = await openMenu();
   check(same(onCanvas, ["Top", "Top with"]), `canvas actions: the empty canvas has its own: ${JSON.stringify(onCanvas)}`);
+  check(same(await menu.getByRole("group", { name: "Queries", exact: true }).getByRole("menuitem").allInnerTexts(), ["Top", "Top with"]), "canvas actions: they stand under a heading");
   await shot(page, "20-canvas-actions");
   await choose("Top");
   check(await reach("Bank,a1,a2,a3,a32,a50,a51") && same(queries().at(-1).nodes, {}), "canvas actions: what one finds is added to the graph");

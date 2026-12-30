@@ -19,7 +19,12 @@ from cgv_backend.adapters.arangodb.turtle import Storage, read_turtle
 from cgv_backend.adapters.sparql import SEVERAL_CLASSES, fits, iri, selects
 from cgv_backend.errors import BackendError
 from cgv_backend.identity import mint_conceptual_id
-from cgv_backend.projector import SparqlProjection, project_sparql_result, widen_fabric_query
+from cgv_backend.projector import (
+    SparqlProjection,
+    only_these,
+    project_sparql_result,
+    widen_fabric_query,
+)
 from cgv_backend.protocol import (
     PERFORMANCE_BUDGETS,
     ClassDef,
@@ -61,7 +66,7 @@ REQUESTS = 50
 REQUEST_LIMIT, ROW_LIMIT, NODE_LIMIT = REASONS = ("request limit", "row limit", "node limit")
 
 
-Citation = dict[str, str]
+Citation = dict[str, Any]
 
 
 @dataclass
@@ -92,7 +97,7 @@ class ArangoSource:
 
     def citation(self, sparql: str | None, answer: Mapping[str, Any] | None = None) -> Citation:
         """What a reader is told of a query, and of what the service ran for it."""
-        out = {"sourceId": self.ref.source_id, "kind": "arangodb"}
+        out: Citation = {"sourceId": self.ref.source_id, "kind": "arangodb"}
         if sparql is not None:
             out["sparql"] = sparql
         aql = answer.get("aql") if answer is not None and self.cite_aql else None
@@ -349,14 +354,16 @@ class _Gathering:
             self._send_batch(batch[half:])
             return
         self._some_answer = True
-        ran = self._source.citation(None, out)
+        ran: Citation = self._source.citation(None, out)
+        # It is no query of its own beside those that it ran for.
+        shared = ran | {"shared": True} if "nativeQuery" in ran else None
         answered = out.get("bindings") or []
         for asked in batch:
             rows = [row for row in answered if asked.query.binds(row)]
             # The service's own cap is one on rows.
             asked.cut = asked.reached if len(rows) > asked.limit else ROW_LIMIT if capped else None
             asked.rows = rows[: asked.limit]
-            asked.ran = ran if "nativeQuery" in ran else None
+            asked.ran = shared
 
     def project(self) -> SparqlProjection:
         """The graph of all rows so far."""
@@ -643,7 +650,7 @@ def _lacks(result: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]) -> bool
 def _only(view: SparqlProjection, ids: Collection[str], gathering: _Gathering) -> SparqlProjection:
     """The part of a view between some of its nodes, whether there is more, and what the source
     could not be asked about."""
-    nodes = [node for node in view.nodes if node.id in ids]
+    nodes = only_these(view.nodes, ids)
     kept = {node.id for node in nodes}
     edges = [edge for edge in view.edges if edge.source in kept and edge.target in kept]
     meta = view.meta or GraphViewMeta()
@@ -673,8 +680,16 @@ def _cited(view: SparqlProjection, ran: Sequence[Sequence[Citation]]) -> SparqlP
     elements: list[GraphNode | GraphEdge] = [*view.nodes, *view.edges]
     for element in elements:
         if element.provenance is not None and element.provenance.cites:
-            own = {place(record) for number in element.provenance.cites for record in ran[number]}
+            cites = element.provenance.cites
+            gave = element.provenance.gave or [{}] * len(cites)
+            own: dict[int, dict[str, Any]] = {}
+            for number, given in zip(cites, gave, strict=True):
+                for record in ran[number]:
+                    # What the service ran can be for several queries, so only those say what they gave.
+                    own.setdefault(place(record), given if "sparql" in record else {})
             element.provenance.cites = sorted(own)
+            if element.provenance.gave is not None:
+                element.provenance.gave = [own[each] for each in sorted(own)]
     return view.model_copy(update={"citations": citations})
 
 

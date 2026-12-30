@@ -32,6 +32,15 @@ test("the menu lists the host's commands, then what the ontology and the actions
   assert.deepEqual(labels({ target: "edge", edgeProperty: "transfersTo" }), ["trace"]);
 });
 
+test("the actions can stand under a heading of their own, with an icon", () => {
+  const html = renderToStaticMarkup(
+    <GraphContextMenu at={{ x: 0, y: 0 }} context={{ target: "node", nodes: [node(ID.A1)] }} ontology={conformance.ontology} actions={actions} actionsTitle="Queries" actionIcon={<i />} onChoose={() => {}} onClose={() => {}} />,
+  );
+  const [others, own] = html.split('role="group" aria-label="Queries"');
+  assert.ok(others!.includes("Expand Transfers To") && !others!.includes("<i>") && !others!.includes("audit"));
+  assert.ok(own!.includes("audit") && own!.includes("<i></i>") && !own!.includes("Expand"));
+});
+
 test("the host can leave out or disable an entry, and an empty menu is not drawn", () => {
   const context: GraphMenuContext = { target: "node", nodes: [node(ID.A1)] };
   const kept = labels(context, { refine: (item) => (item.kind === "expand" ? null : item) });

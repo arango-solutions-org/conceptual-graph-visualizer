@@ -23462,6 +23462,13 @@
       "domain": [
        "Account"
       ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
      }
     ]
    },
@@ -23562,6 +23569,13 @@
       "domain": [
        "Account"
       ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
      }
     ]
    },
@@ -23616,6 +23630,13 @@
      {
       "iri": "heldAt",
       "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
       "domain": [
        "Account"
       ]
@@ -23685,6 +23706,13 @@
      {
       "iri": "heldAt",
       "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
       "domain": [
        "Account"
       ]
@@ -23789,6 +23817,13 @@
       "domain": [
        "Account"
       ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
      }
     ]
    },
@@ -23864,6 +23899,13 @@
       "domain": [
        "Account"
       ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
      }
     ]
    },
@@ -23931,6 +23973,13 @@
      {
       "iri": "heldAt",
       "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
       "domain": [
        "Account"
       ]
@@ -24005,6 +24054,13 @@
      {
       "iri": "heldAt",
       "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
       "domain": [
        "Account"
       ]
@@ -24091,6 +24147,13 @@
       "domain": [
        "Account"
       ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
      }
     ]
    },
@@ -24152,6 +24215,13 @@
       "domain": [
        "Account"
       ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
      }
     ]
    },
@@ -24207,6 +24277,13 @@
      {
       "iri": "heldAt",
       "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
       "domain": [
        "Account"
       ]
@@ -24273,6 +24350,13 @@
      {
       "iri": "heldAt",
       "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
       "domain": [
        "Account"
       ]
@@ -24354,6 +24438,13 @@
       "domain": [
        "Account"
       ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
      }
     ]
    },
@@ -24387,6 +24478,846 @@
    ],
    "/ok/properties/0/state": "null",
    "/ok/properties/0/iri": "name"
+  }
+ },
+ {
+  "name": "detail: each of two queries says what it gave, and by which key they are joined",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "locator": {
+     "classIri": "Account",
+     "keys": {
+      "number": 7
+     }
+    },
+    "provenance": {
+     "citations": [
+      {
+       "sourceId": "bank",
+       "sparql": "SELECT ?a ?n",
+       "gave": {
+        "properties": [
+         "number"
+        ],
+        "relationships": [
+         {
+          "property": "heldAt",
+          "count": 1,
+          "node": "b"
+         }
+        ]
+       }
+      },
+      {
+       "sourceId": "bank",
+       "nativeQuery": "FOR a IN accounts RETURN a",
+       "nativeLanguage": "AQL",
+       "shared": true
+      },
+      {
+       "sourceId": "bank",
+       "sparql": "SELECT ?n ?name ?risk",
+       "gave": {
+        "properties": [
+         "number",
+         "riskScore",
+         "name",
+         "urn:x#more"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/joinedOn": [
+    {
+     "iri": "number",
+     "label": "Account number"
+    }
+   ],
+   "/ok/citations": [
+    {
+     "sourceId": "bank",
+     "sparql": "SELECT ?a ?n",
+     "step": 1,
+     "relationships": [
+      {
+       "iri": "heldAt",
+       "label": "Held at",
+       "count": 1,
+       "node": "b"
+      }
+     ]
+    },
+    {
+     "sourceId": "bank",
+     "nativeQuery": "FOR a IN accounts RETURN a",
+     "nativeLanguage": "AQL",
+     "shared": true
+    },
+    {
+     "sourceId": "bank",
+     "sparql": "SELECT ?n ?name ?risk",
+     "step": 2,
+     "properties": [
+      {
+       "iri": "name",
+       "label": "Name"
+      },
+      {
+       "iri": "riskScore",
+       "label": "Risk score"
+      },
+      {
+       "iri": "urn:x#more",
+       "label": "more"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "detail: a query that gave only the key says so, and one query is joined with nothing",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "locator": {
+     "classIri": "Account",
+     "keys": {
+      "number": 7
+     }
+    },
+    "provenance": {
+     "citations": [
+      {
+       "sourceId": "bank",
+       "sparql": "SELECT ?a ?n",
+       "gave": {
+        "properties": [
+         "number"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/joinedOn": null,
+   "/ok/citations/0/properties": [
+    {
+     "iri": "number",
+     "label": "Account number"
+    }
+   ]
+  }
+ },
+ {
+  "name": "detail: the same query twice is one, with what either gave",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "provenance": {
+     "citations": [
+      {
+       "sourceId": "bank",
+       "sparql": "SELECT ?a ?n",
+       "gave": {
+        "properties": [
+         "riskScore"
+        ]
+       }
+      },
+      {
+       "sourceId": "bank",
+       "sparql": "SELECT ?a ?n",
+       "gave": {
+        "properties": [
+         "name"
+        ],
+        "relationships": [
+         {
+          "property": "heldAt",
+          "incoming": true,
+          "count": 3
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/joinedOn": null,
+   "/ok/citations": [
+    {
+     "sourceId": "bank",
+     "sparql": "SELECT ?a ?n",
+     "properties": [
+      {
+       "iri": "name",
+       "label": "Name"
+      },
+      {
+       "iri": "riskScore",
+       "label": "Risk score"
+      }
+     ],
+     "relationships": [
+      {
+       "iri": "heldAt",
+       "label": "Held at",
+       "incoming": true,
+       "count": 3
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "detail: queries that did not all give the key are not joined on it",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "locator": {
+     "classIri": "Account",
+     "keys": {
+      "number": 7
+     }
+    },
+    "provenance": {
+     "citations": [
+      {
+       "sourceId": "bank",
+       "sparql": "SELECT ?n ?name ?risk",
+       "gave": {
+        "properties": [
+         "number",
+         "riskScore",
+         "name",
+         "urn:x#more"
+        ]
+       }
+      },
+      {
+       "sourceId": "bank",
+       "sparql": "SELECT ?a ?n",
+       "gave": {
+        "relationships": [
+         {
+          "property": "heldAt",
+          "incoming": true,
+          "count": 3
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/joinedOn": null,
+   "/ok/citations/0/step": 1,
+   "/ok/citations/1/step": 2,
+   "/ok/citations/1/properties": null
+  }
+ },
+ {
+  "name": "detail: the same query twice names no node if it found two, and counts no fewer than either",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "provenance": {
+     "citations": [
+      {
+       "sourceId": "bank",
+       "sparql": "SELECT ?a ?n",
+       "gave": {
+        "relationships": [
+         {
+          "property": "heldAt",
+          "count": 1,
+          "node": "b"
+         }
+        ]
+       }
+      },
+      {
+       "sourceId": "bank",
+       "sparql": "SELECT ?a ?n",
+       "gave": {
+        "relationships": [
+         {
+          "property": "heldAt",
+          "count": 1,
+          "node": "c"
+         }
+        ]
+       }
+      },
+      {
+       "sourceId": "bank",
+       "sparql": "SELECT ?a ?n",
+       "gave": {
+        "relationships": [
+         {
+          "property": "heldAt",
+          "count": 1,
+          "node": "b"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/citations": [
+    {
+     "sourceId": "bank",
+     "sparql": "SELECT ?a ?n",
+     "relationships": [
+      {
+       "iri": "heldAt",
+       "label": "Held at",
+       "count": 2
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "detail: the same query twice with many links the second time",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "provenance": {
+     "citations": [
+      {
+       "sourceId": "bank",
+       "sparql": "SELECT ?a ?n",
+       "gave": {
+        "relationships": [
+         {
+          "property": "heldAt",
+          "count": 1,
+          "node": "b"
+         }
+        ]
+       }
+      },
+      {
+       "sourceId": "bank",
+       "sparql": "SELECT ?a ?n",
+       "gave": {
+        "relationships": [
+         {
+          "property": "heldAt",
+          "count": 500
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/citations": [
+    {
+     "sourceId": "bank",
+     "sparql": "SELECT ?a ?n",
+     "relationships": [
+      {
+       "iri": "heldAt",
+       "label": "Held at",
+       "count": 500
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "detail: queries that are only known as the store ran them are numbered too",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "locator": {
+     "classIri": "Account",
+     "keys": {
+      "number": 7
+     }
+    },
+    "provenance": {
+     "citations": [
+      {
+       "sourceId": "crm",
+       "nativeQuery": "SELECT 1"
+      },
+      {
+       "sourceId": "risk",
+       "nativeQuery": "SELECT 2"
+      },
+      {
+       "sourceId": "notes"
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/joinedOn": null,
+   "/ok/citations/0/step": 1,
+   "/ok/citations/1/step": 2,
+   "/ok/citations/2/step": null
+  }
+ },
+ {
+  "name": "detail: what a withheld query gave is not told, nor what cannot be read",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "provenance": {
+     "citations": [
+      {
+       "sourceId": "bank",
+       "sparql": "SELECT ?n ?name ?risk",
+       "withheld": true,
+       "gave": {
+        "properties": [
+         "name"
+        ]
+       }
+      },
+      {
+       "sourceId": "bank",
+       "sparql": "SELECT ?a ?n",
+       "gave": {
+        "properties": 7,
+        "relationships": [
+         {
+          "count": 2
+         },
+         3
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/citations": [
+    {
+     "withheld": true
+    },
+    {
+     "sourceId": "bank",
+     "sparql": "SELECT ?a ?n"
+    }
+   ]
   }
  },
  {
@@ -24427,6 +25358,13 @@
      {
       "iri": "heldAt",
       "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
       "domain": [
        "Account"
       ]
@@ -24519,6 +25457,13 @@
       "domain": [
        "Account"
       ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
      }
     ]
    },
@@ -24588,6 +25533,13 @@
       "domain": [
        "Account"
       ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
      }
     ]
    },
@@ -24641,6 +25593,13 @@
      {
       "iri": "heldAt",
       "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
       "domain": [
        "Account"
       ]
@@ -26637,20 +27596,25 @@
    "sourceId": "bank-eu"
   },
   "expect": {
-   "/ok/nodes/0/provenance": {
-    "source": "bank-eu",
-    "cites": [
-     0,
-     2
+   "/ok/nodes/0/provenance/cites": [
+    0,
+    2
+   ],
+   "/ok/nodes/2/provenance/cites": [
+    1,
+    2
+   ],
+   "/ok/nodes/0/provenance/gave/1": {
+    "relationships": [
+     {
+      "property": "https://example.org/bank#hasCustomer",
+      "count": 1,
+      "node": "urn:cgv:https%3A%2F%2Fexample.org%2Fbank%23Customer:https%3A%2F%2Fexample.org%2Fbank%23customerId=C-1"
+     }
     ]
    },
-   "/ok/nodes/2/provenance": {
-    "source": "bank-eu",
-    "cites": [
-     1,
-     2
-    ]
-   },
+   "/ok/nodes/0/provenance/source": "bank-eu",
+   "/ok/edges/0/provenance/gave": null,
    "/ok/edges/0/provenance": {
     "source": "bank-eu",
     "cites": [
@@ -45519,12 +46483,10 @@
    "/ok/nodes/0/id": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1",
    "/ok/nodes/0/provenance": null,
    "/ok/nodes/0/locator/sourceId": null,
-   "/ok/nodes/1/provenance": {
-    "source": "postgresql:crm",
-    "cites": [
-     0
-    ]
-   }
+   "/ok/nodes/1/provenance/cites": [
+    0
+   ],
+   "/ok/nodes/1/provenance/source": "postgresql:crm"
   },
   "input": {
    "ontology": {
@@ -54931,27 +55893,21 @@
   "op": "projectCdfEnvelope",
   "expect": {
    "/ok/nodes/0/id": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-1",
-   "/ok/nodes/0/provenance": {
-    "source": "postgresql:crm",
-    "cites": [
-     0,
-     2
-    ]
-   },
-   "/ok/nodes/1/provenance": {
-    "source": "postgresql:crm",
-    "cites": [
-     0,
-     2
-    ]
-   },
+   "/ok/nodes/0/provenance/cites": [
+    0,
+    2
+   ],
+   "/ok/nodes/1/provenance/cites": [
+    0,
+    2
+   ],
+   "/ok/nodes/0/provenance/source": "postgresql:crm",
+   "/ok/nodes/0/provenance/gave/0/properties/1": "urn:arango-sparql:concept#accountName",
+   "/ok/nodes/0/provenance/gave/1/relationships/0/node": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Account:urn%3Aarango-sparql%3Aconcept%23accountId=A-2",
    "/ok/nodes/2/id": "urn:cgv:urn%3Aarango-sparql%3Aconcept%23Contact:urn%3Aarango-sparql%3Aconcept%23contactId=P-1",
-   "/ok/nodes/2/provenance": {
-    "source": "postgresql:crm",
-    "cites": [
-     1
-    ]
-   },
+   "/ok/nodes/2/provenance/cites": [
+    1
+   ],
    "/ok/edges/0/provenance": {
     "source": "postgresql:crm",
     "cites": [
@@ -55471,6 +56427,253 @@
        "source_id": "postgresql:crm",
        "kind": "postgresql",
        "native_query": "SELECT region"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "fabric: an answer with a citation that cannot be read does not say what the other query gave",
+  "op": "projectCdfEnvelope",
+  "expect": {
+   "/ok/nodes/0/provenance": {
+    "source": "postgresql:crm",
+    "cites": [
+     0
+    ]
+   },
+   "/ok/citations/1": null
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "companies",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "urn:arango-sparql:concept#Account",
+      "label": "Account",
+      "keyFields": [
+       "urn:arango-sparql:concept#accountId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#accountName"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Document",
+      "label": "Document",
+      "keyFields": [
+       "urn:arango-sparql:concept#documentId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#title"
+     },
+     {
+      "iri": "urn:arango-sparql:concept#Contact",
+      "label": "Contact",
+      "keyFields": [
+       "urn:arango-sparql:concept#contactId"
+      ],
+      "labelProperty": "urn:arango-sparql:concept#fullName"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "urn:arango-sparql:concept#accountId",
+      "label": "accountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account",
+       "urn:arango-sparql:concept#Document",
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#accountName",
+      "label": "accountName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#region",
+      "label": "region",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccountId",
+      "label": "parentAccountId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentId",
+      "label": "documentId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#title",
+      "label": "title",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#contactId",
+      "label": "contactId",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#fullName",
+      "label": "fullName",
+      "kind": "datatype",
+      "domain": [
+       "urn:arango-sparql:concept#Contact"
+      ],
+      "range": [
+       "http://www.w3.org/2001/XMLSchema#string"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "label": "parentAccount",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Account"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     },
+     {
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "label": "documentsToAccounts",
+      "kind": "object",
+      "domain": [
+       "urn:arango-sparql:concept#Document"
+      ],
+      "range": [
+       "urn:arango-sparql:concept#Account"
+      ]
+     }
+    ]
+   },
+   "catalog": {
+    "conceptBase": "urn:arango-sparql:concept#",
+    "sources": [
+     {
+      "sourceId": "postgresql:crm",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Account",
+        "iri": "urn:arango-sparql:concept#Account"
+       },
+       {
+        "name": "Contact",
+        "iri": "urn:arango-sparql:concept#Contact"
+       }
+      ]
+     },
+     {
+      "sourceId": "arango:documents",
+      "joinKeys": [
+       "accountId"
+      ],
+      "concepts": [
+       {
+        "name": "Document",
+        "iri": "urn:arango-sparql:concept#Document"
+       }
+      ]
+     }
+    ],
+    "links": [
+     {
+      "relationship": "parentAccount",
+      "iri": "urn:arango-sparql:concept#parentAccount",
+      "from": "Account",
+      "fromProperty": "parentAccountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     },
+     {
+      "relationship": "documentsToAccounts",
+      "iri": "urn:arango-sparql:concept#documentsToAccounts",
+      "from": "Document",
+      "fromProperty": "accountId",
+      "to": "Account",
+      "toProperty": "accountId"
+     }
+    ]
+   },
+   "envelopes": [
+    {
+     "status": "grounded",
+     "bindings": [
+      {
+       "k": "A-1",
+       "n": "Aster Foods"
+      },
+      {
+       "k": "A-2",
+       "n": "Birch Retail"
+      }
+     ],
+     "conceptual_sparql": "PREFIX c: <urn:arango-sparql:concept#> PREFIX cdf: <urn:cdf:fn#> SELECT * WHERE { ?a a c:Account ; c:accountId ?k ; c:accountName ?n }",
+     "citations": [
+      {
+       "source_id": "postgresql:crm",
+       "kind": "postgresql"
+      },
+      {
+       "kind": "arango",
+       "native_query": "FOR a IN accounts RETURN a"
+      }
+     ],
+     "retrieval_path": [
+      {
+       "source_id": "postgresql:crm",
+       "stale": true,
+       "as_of": "2026-12-01T08:00:00+00:00"
       }
      ]
     }

@@ -91,7 +91,7 @@ export function NodePanel({ node, whole, graph, ontology, nodes, touching, known
 
   return (
     <section className="card" aria-label="Node">
-      <GraphDetailPanel element={element} ontology={ontology} graph={graph} badge={pinned ? <span className="badge">Pinned</span> : whole && <span className="badge">Class</span>}>
+      <GraphDetailPanel element={element} ontology={ontology} graph={graph} nameOf={(id) => nodes.get(id)?.label ?? id} badge={pinned ? <span className="badge">Pinned</span> : whole && <span className="badge">Class</span>}>
         <div className="actions">
           <button type="button" className="button primary" disabled={!canExpand} onClick={() => onExpand(node.id)}><Maximize2 />{whole ? "Show instances" : "Expand"}</button>
           {!whole && <button type="button" className="button secondary" disabled={onScreen === 0} onClick={() => onCollapse(node.id)}><Minimize2 />Collapse</button>}

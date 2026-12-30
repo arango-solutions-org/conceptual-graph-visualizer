@@ -54,7 +54,8 @@ view = backend.load_subgraph(bank, LoadRequest(limit=200))
 - What the source cannot be asked about, such as a class without a collection or a relationship
   that is not stored as edges, is listed in `report.unavailable`, and `meta.partial` is true.
 - The view's `citations` have the SPARQL that found what is shown, and the `provenance.cites` of a
-  node or edge the places there of its own. `ArangoSource(..., cite_aql=True)` adds the AQL that the
+  node or edge the places there of its own. For a node, `provenance.gave` has the properties and relationships
+  that each of those gave it. `ArangoSource(..., cite_aql=True)` adds the AQL that the
   database ran for it. The AQL names stored fields and collections, so it is off unless you say so. It
   is that of a whole request, which can hold several queries, and the values it was given are not
   in it.

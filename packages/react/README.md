@@ -223,6 +223,7 @@ class, then the `actions` declared for its type. For several nodes it lists what
 The menu runs no query: `onChoose` says what was chosen, and for a saved query `item.nodeInput` says
 which input takes the node. Give its `locator` to `query` in `nodes`. For an edge, give the menu the nodes that it
 links as `ends`, and `item.edgeInputs` says which inputs take them. Actions are read only.
+`actionsTitle` and `actionIcon` set the actions apart from the rest.
 
 Commands that share a `group` stand under it as a heading. For a choice of one from several, give each
 a `checked`, and the one in use gets a tick:
@@ -265,8 +266,13 @@ const element = edge ? edgesById.get(edge) : undefined;
 - A property with no value reads "Not set", and one that was not fetched "Not loaded".
 - Sources come from `provenance.citations`, which the views of `graphService` have if their source says
   what it ran, as the two adapters of the backend do. The fields read are `sourceId`, `kind`, `nativeQuery`,
-  `nativeLanguage`, `sparql`, `sourceObjects`, `rowCount`, `asOf`, `copyOf` and `withheld`, in camel
+  `nativeLanguage`, `sparql`, `shared`, `sourceObjects`, `rowCount`, `asOf`, `copyOf` and `withheld`, in camel
   or snake case. A query is headed "SQL" or "AQL" only if `nativeLanguage` says so.
+- If several queries are behind an element, each has a number and says what it gave: "1. Held at Northgate
+  Savings", "2. Name, Risk score". If every one gave the node's key, the panel says that they are joined
+  on it. A query that the source ran for several of these is `shared` and stands below them, without a
+  number. This comes from `gave` in each citation, which `graphService` fills. For the names of other
+  nodes, give the panel `nameOf`.
 - Of a citation marked `withheld`, nothing but that is shown. Beside one, `source` and `copyOf` are
   shown only if another citation names the same source.
 - Whatever you send has still reached the browser, and an open citation's query and `sourceObjects`

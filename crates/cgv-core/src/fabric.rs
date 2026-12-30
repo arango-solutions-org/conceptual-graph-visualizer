@@ -21,7 +21,7 @@ use crate::detail::is_withheld;
 use crate::identity::Rounded;
 use crate::ontology::{Ontology, OntologyIndex};
 use crate::project::{
-    self, bound, holds, key_rule, Held, KeyRule, Pattern, ProjectIn, Projection, Row, Term, RDF_TYPE,
+    self, bound, holds, key_rule, Held, KeyRule, Pattern, ProjectIn, Projection, Row, Said, Term, RDF_TYPE,
 };
 use crate::sparql::{self, Equal, Group, More, Node};
 
@@ -1236,12 +1236,16 @@ pub fn project(input: EnvelopeIn, rounded: &Rounded) -> Answer {
     // What another source ran, or this one for an answer without the element, says nothing of it.
     let provenance = |id: &Value, source: &str| {
         let own = id.as_str().and_then(|id| answers.get(id)).into_iter().flatten();
-        let cites: Vec<usize> = own.filter_map(|number| ran.get(&(source, *number))).flatten().copied().collect();
-        if cites.is_empty() {
-            json!({ "source": source })
-        } else {
-            json!({ "source": source, "cites": cites })
-        }
+        let places = |number: &usize| ran.get(&(source, *number)).into_iter().flatten().copied();
+        let told = own.flat_map(|(number, said)| {
+            // Of an answer from several queries nobody says which gave what, and a link between two
+            // sources is in none. What the fabric computes is in no query either.
+            // Also not if one of those cannot be read.
+            let alone = !withheld && envelopes[*number].citations.len() == 1;
+            let said = if alone { said.without(FUNCTIONS) } else { Said::default() };
+            places(number).map(move |place| (place, said.clone()))
+        });
+        project::cited(source, told)
     };
     for node in &mut nodes {
         let source = source_of(&index, &catalog, &cited, withheld, &classes_of(node));
@@ -1282,6 +1286,19 @@ pub fn project(input: EnvelopeIn, rounded: &Rounded) -> Answer {
             edge["synthetic"] = json!(true);
         } else if let Some(source) = one_source {
             edge["provenance"] = provenance(&edge["id"], source);
+        }
+    }
+    // The fabric made these links, by comparing values. They are in no query of a source.
+    let made: BTreeSet<(&str, &str)> = edges
+        .iter()
+        .filter(|edge| edge["synthetic"] == json!(true))
+        .flat_map(|edge| ["source", "target"].map(|end| (edge[end].as_str(), edge["property"].as_str())))
+        .filter_map(|(end, property)| Some((end?, property?)))
+        .collect();
+    for node in &mut nodes {
+        let id = node["id"].as_str().unwrap_or_default().to_string();
+        if let Some(provenance) = node.get_mut("provenance") {
+            project::forget_links(provenance, |property| made.contains(&(id.as_str(), property)));
         }
     }
 

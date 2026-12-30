@@ -15,6 +15,15 @@ export interface ProvenanceInfo {
   citations?: ReadonlyArray<Record<string, unknown>>;
   /** The places of its citations in the list that came with the view. `withCitations` puts them in `citations`. */
   cites?: readonly number[];
+  /** What each of `cites` gave this element, in the same order. `withCitations` puts it in the citation. */
+  gave?: readonly GaveInfo[];
+}
+
+/** What one query gave a node, by IRI, so that a reader can tell what each of several was for. */
+export interface GaveInfo {
+  properties?: readonly string[];
+  /** To how many others, and to which if it is one. `incoming` ones lead to the node. */
+  relationships?: ReadonlyArray<{ property: string; incoming?: boolean; count: number; node?: string }>;
 }
 
 /**

@@ -72,7 +72,8 @@ describe("graphService", () => {
     const ontology: OntologyModel = { ref: { system: "external", ontology_id: "o", version: "1" }, classes: [], subClassEdges: [], properties: [] };
     const service = graphService("", answering(200, { nodes, edges, citations }).fetch);
     for (const view of [await service.load("x"), await service.expand("x", { seeds: [] }), await service.query("x", { query: "" })]) {
-      assert.deepEqual(view.nodes.map((node) => describeNode(node, ontology).citations), [citations, [own, citations[1]], []]);
+      const steps = citations.map((citation, i) => ({ ...citation, step: i + 1 }));
+      assert.deepEqual(view.nodes.map((node) => describeNode(node, ontology).citations), [steps, [own, citations[1]], []]);
       assert.deepEqual(describeEdge(view.edges[0]!, ontology).citations, [citations[1]]);
       // Views are kept together, and a place counts in its own view only.
       assert.ok(![...view.nodes, ...view.edges].some(({ provenance }) => provenance && "cites" in provenance));
@@ -81,6 +82,14 @@ describe("graphService", () => {
       assert.deepEqual(withCitations(view), view);
     }
     assert.deepEqual(nodes[0]!.provenance.cites, [0, 1]);
+
+    // What each query gave a node goes with it, and only there.
+    const gave = [{ properties: ["name"] }, {}];
+    const told = withCitations({ nodes: [{ id: "a", label: "A", provenance: { cites: [0, 1], gave } }], edges: [], citations });
+    assert.deepEqual(told.nodes[0]!.provenance, { citations: [{ ...citations[0], gave: gave[0] }, citations[1]] });
+    assert.equal(told.nodes[0]!.provenance!.citations![1], citations[1]);
+    const read = describeNode(told.nodes[0]!, ontology).citations[0]!;
+    assert.deepEqual(read.properties, [{ iri: "name", label: "name" }]);
   });
 
   it("raises what the backend says went wrong", async () => {

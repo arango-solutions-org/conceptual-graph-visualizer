@@ -10,7 +10,7 @@ import "@fontsource-variable/geist-mono";
 
 import { browserDrafts, browserQueries, browserThemes, getNodeClasses, graphService, identityKeys, layerSpecs, queryActions, resolveEffectiveClass, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type EdgeEnd, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type QueryInput, type RefusalInfo, type ListedSource, type ThemeMode, type ThemeStore } from "@cgv/core";
 import wasmUrl from "@cgv/core/cgv_core.wasm?url";
-import { CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, MessageCircleQuestion, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, Shapes, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
+import { CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, MessageCircleQuestion, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, Search, Shapes, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -759,6 +759,8 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
             ontology={ontology}
             actions={actions}
             commands={commandsFor()}
+            actionsTitle={source.questions ? "Queries" : "Actions"}
+            actionIcon={<Search size={16} />}
             refine={refine}
             onChoose={(item) => void choose(item)}
             onClose={() => setMenu(null)}
