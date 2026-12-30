@@ -354,6 +354,16 @@ def test_a_comment_can_stand_before_the_star() -> None:
     assert answer.status_code == 200 and "?bank" in text[: text.index("{")]
 
 
+def test_the_same_query_is_written_the_same_each_time() -> None:
+    names = [f"n{i}" for i in range(12)]
+    asked = " ".join(f"?b <urn:of> ${name} ." for name in names)
+    parts = {"sparql": f"SELECT ?b {{ {asked} }}", "inputs": [{"name": name} for name in names]}
+    written = write(**ACTION | parts).json()
+    turtle = written["template"]["turtle"]
+    assert re.findall(r"input#(n[0-9]+)>", turtle) == sorted(names)
+    assert write(**written["template"]).json() == written
+
+
 def test_an_input_that_no_node_can_take_is_told() -> None:
     either = (
         "{ ?b <urn:near> ?a FILTER(?a = $account) } UNION { ?b <urn:far> ?a FILTER(?a = $account) }"
