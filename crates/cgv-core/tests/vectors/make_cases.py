@@ -860,6 +860,11 @@ detail("the same query twice is one, with what either gave", {"/ok/joinedOn": No
        node={"id": "a", "label": "A", "provenance": {"citations": [
            {**BY_BANK, "gave": {"properties": ["riskScore"]}},
            {**BY_BANK, "gave": {"properties": ["name"], "relationships": [{"property": "heldAt", "incoming": True, "count": 3}]}}]}})
+detail("queries that did not all give the key are not joined on it",
+       {"/ok/joinedOn": None, "/ok/citations/0/step": 1, "/ok/citations/1/step": 2, "/ok/citations/1/properties": None},
+       node={"id": "a", "label": "A", "locator": {"classIri": "Account", "keys": {"number": 7}}, "provenance": {"citations": [
+           TWO_QUERIES[2], {**BY_BANK, "gave": {"relationships": [{"property": "heldAt", "incoming": True, "count": 3}]}}]}})
+
 def links(*found):
     return [{**BY_BANK, "gave": {"relationships": [{"property": "heldAt", **each}]}} for each in found]
 
@@ -870,7 +875,7 @@ detail("the same query twice with many links the second time",
        {"/ok/citations": [{**BY_BANK, "relationships": [{"iri": "heldAt", "label": "Held at", "count": 500}]}]},
        node={"id": "a", "label": "A", "provenance": {"citations": links({"count": 1, "node": "b"}, {"count": 500})}})
 detail("queries that are only known as the store ran them are numbered too",
-       {"/ok/joinedOn": [{"iri": "number", "label": "Account number"}], "/ok/citations/0/step": 1, "/ok/citations/1/step": 2, "/ok/citations/2/step": None},
+       {"/ok/joinedOn": None, "/ok/citations/0/step": 1, "/ok/citations/1/step": 2, "/ok/citations/2/step": None},
        node={"id": "a", "label": "A", "locator": {"classIri": "Account", "keys": {"number": 7}}, "provenance": {"citations": [
            {"sourceId": "crm", "nativeQuery": "SELECT 1"}, {"sourceId": "risk", "nativeQuery": "SELECT 2"}, {"sourceId": "notes"}]}})
 detail("what a withheld query gave is not told, nor what cannot be read", {"/ok/citations": [{"withheld": True}, BY_BANK]},
@@ -1587,6 +1592,9 @@ fabrics("a node does not cite what another source ran for the same answer",
         {"/ok/nodes/0/id": account_id("A-1"), "/ok/nodes/0/provenance": {**CRM, "cites": [1, 2]}, "/ok/nodes/1/id": document_id("D-1"),
          "/ok/nodes/1/provenance": {"source": "arango:documents", "cites": [0]}, "/ok/edges/0/provenance": None},
         {**TITLES, "citations": [*TITLES["citations"], {**RAN, "native_query": "SELECT account"}, {**RAN, "native_query": "SELECT region"}]})
+fabrics("an answer with a citation that cannot be read does not say what the other query gave",
+        {"/ok/nodes/0/provenance": {**CRM, "cites": [0]}, "/ok/citations/1": None},
+        {**NAMES, "citations": [*NAMES["citations"], {"kind": "arango", "native_query": "FOR a IN accounts RETURN a"}]})
 fabrics("a node of a source that is cited for another answer only has nothing to cite",
         {"/ok/nodes/2/id": concept_id("Contact", "contactId", "P-1"), "/ok/nodes/2/provenance": CRM}, NAMES, {**PEOPLE, "citations": []})
 NOT_ALLOWED = {"status": "refused", "bindings": [], "refusal_reason": "Not allowed.", "withheld_sources": ["withheld"]}

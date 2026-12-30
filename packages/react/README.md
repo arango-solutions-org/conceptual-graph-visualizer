@@ -266,11 +266,12 @@ const element = edge ? edgesById.get(edge) : undefined;
 - A property with no value reads "Not set", and one that was not fetched "Not loaded".
 - Sources come from `provenance.citations`, which the views of `graphService` have if their source says
   what it ran, as the two adapters of the backend do. The fields read are `sourceId`, `kind`, `nativeQuery`,
-  `nativeLanguage`, `sparql`, `sourceObjects`, `rowCount`, `asOf`, `copyOf` and `withheld`, in camel
+  `nativeLanguage`, `sparql`, `shared`, `sourceObjects`, `rowCount`, `asOf`, `copyOf` and `withheld`, in camel
   or snake case. A query is headed "SQL" or "AQL" only if `nativeLanguage` says so.
 - If several queries are behind an element, each has a number and says what it gave: "1. Held at Northgate
-  Savings", "2. Name, Risk score". Their answers are one node because they have the same key, and the panel
-  names it. This comes from `gave` in each citation, which `graphService` fills. For the names of other
+  Savings", "2. Name, Risk score". If every one gave the node's key, the panel says that they are joined
+  on it. A query that the source ran for several of these is `shared` and stands below them, without a
+  number. This comes from `gave` in each citation, which `graphService` fills. For the names of other
   nodes, give the panel `nameOf`.
 - Of a citation marked `withheld`, nothing but that is shown. Beside one, `source` and `copyOf` are
   shown only if another citation names the same source.

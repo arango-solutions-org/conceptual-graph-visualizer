@@ -1240,7 +1240,8 @@ pub fn project(input: EnvelopeIn, rounded: &Rounded) -> Answer {
         let told = own.flat_map(|(number, said)| {
             // Of an answer from several queries nobody says which gave what, and a link between two
             // sources is in none. What the fabric computes is in no query either.
-            let alone = !withheld && answered.iter().filter(|of| *of == number).count() == 1;
+            // Also not if one of those cannot be read.
+            let alone = !withheld && envelopes[*number].citations.len() == 1;
             let said = if alone { said.without(FUNCTIONS) } else { Said::default() };
             places(number).map(move |place| (place, said.clone()))
         });

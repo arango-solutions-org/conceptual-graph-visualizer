@@ -89,7 +89,7 @@ export interface NodeDetail extends ElementFacts {
   classes: Array<{ iri: string; label: string; known: boolean }>;
   /** The id was made up for this view and does not name the thing elsewhere. */
   ephemeral: boolean;
-  /** Of a node that several queries are behind: the keys by which their answers are one node. */
+  /** Of a node that several queries are behind: its keys, if every one of them gave those. A store can also say by its own id that two answers are about one node, and then this is not there. */
   joinedOn?: Array<{ iri: string; label: string }>;
   review?: string;
   check?: string;

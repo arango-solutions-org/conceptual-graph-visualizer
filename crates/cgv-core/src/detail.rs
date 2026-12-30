@@ -264,6 +264,9 @@ pub struct Citation {
     /// The relationships that it found this node by, or from it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     relationships: Vec<Found>,
+    /// It gave every key of the node.
+    #[serde(skip)]
+    keyed: bool,
     /// A policy keeps the source from this reader. Nothing else is then passed on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     withheld: bool,
@@ -333,6 +336,7 @@ impl Citation {
             step: None,
             properties: Vec::new(),
             relationships: Vec::new(),
+            keyed: false,
             withheld: false,
         };
         let shared = citation.native_query.is_some() && fields.get("shared") == Some(&Value::Bool(true));
@@ -379,6 +383,7 @@ impl Citation {
     /// Puts its properties in order, without the keys if it gave more than those.
     fn tidy(&mut self, names: &Names) {
         let is_key = |one: &Named| names.keys.contains(&one.iri.as_str());
+        self.keyed = names.keys.iter().all(|key| self.properties.iter().any(|one| one.iri == *key));
         if !self.relationships.is_empty() || !self.properties.iter().all(is_key) {
             self.properties.retain(|one| !is_key(one));
         }
@@ -512,7 +517,8 @@ pub enum Detail {
         classes: Vec<ClassLine>,
         /// The id was made up for this view and does not name the thing elsewhere.
         ephemeral: bool,
-        /// Of a node that several queries are behind: the keys by which their answers are one node.
+        /// Of a node that several queries are behind: its keys, if every one of them gave those. A store
+        /// can also say by its own id that two answers are about one node, and then this is empty.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         joined_on: Vec<Named>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -598,9 +604,10 @@ pub fn describe_node(ontology: &Ontology, node: NodeIn) -> Detail {
     let keys = node.locator["keys"].as_object().into_iter().flat_map(|keys| keys.keys()).map(String::as_str);
     let names = Names { ontology, keys: keys.collect() };
     let facts = facts(ontology, node.attributes.as_ref(), node.attribute_state.as_ref(), &node.provenance, &names);
-    let several = facts.citations.iter().any(|citation| citation.step.is_some());
+    let steps: Vec<&Citation> = facts.citations.iter().filter(|citation| citation.step.is_some()).collect();
+    let joined = !steps.is_empty() && steps.iter().all(|citation| citation.keyed);
     Detail::Node {
-        joined_on: if several { names.keys.iter().map(|key| names.named(key)).collect() } else { Vec::new() },
+        joined_on: if joined { names.keys.iter().map(|key| names.named(key)).collect() } else { Vec::new() },
         label: node.label.filter(|label| !label.is_empty()).unwrap_or_else(|| node.id.clone()),
         id: node.id,
         classes,

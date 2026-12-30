@@ -1,7 +1,7 @@
 // What is known about one node or edge, and where it came from. Read only: anything to do with
 // the element is the host's, passed as `children`.
 
-import { describeEdge, describeNode, type Citation, type GraphEdge, type GraphNode, type NodeShape, type OntologyModel, type PropertyDetail, type ThemeMode } from "@cgv/core";
+import { describeEdge, describeNode, type Citation, type GraphEdge, type GraphNode, type NodeDetail, type NodeShape, type OntologyModel, type PropertyDetail, type ThemeMode } from "@cgv/core";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 
 import { CHROME, type Chrome } from "./chrome.js";
@@ -101,6 +101,13 @@ function Step({ citation, nameOf, colors }: { citation: Citation; nameOf: ((node
   );
 }
 
+/** How several queries come to be about one node. Undefined if it is not known what each gave. */
+function joinText({ joinedOn, citations }: NodeDetail): string | undefined {
+  if (joinedOn) return `Joined on ${joinedOn.map(({ label }) => label).join(", ")}`;
+  const steps = citations.filter(({ step }) => step !== undefined);
+  return steps.length > 0 && steps.every(({ properties, relationships }) => properties || relationships) ? "Each found this node" : undefined;
+}
+
 /** The citations by source, each source where it comes first. A withheld one stays on its own. */
 function bySource(citations: readonly Citation[]): Citation[][] {
   const groups: Citation[][] = [];
@@ -115,6 +122,9 @@ function bySource(citations: readonly Citation[]): Citation[][] {
 
 function Source({ citations, nameOf, colors }: { citations: Citation[]; nameOf: ((nodeId: string) => string) | undefined; colors: Chrome }) {
   const { withheld, sourceId, kind } = citations[0]!;
+  // What it ran can be for several of the queries, so it stands apart from each.
+  const ran = citations.filter(({ shared }) => shared);
+  const numbered = citations.some(({ step }) => step !== undefined);
   if (withheld) return <li style={{ padding: "8px 0", borderTop: `1px solid ${colors.line}`, color: colors.quiet }}>Withheld by policy</li>;
   return (
     <li style={{ padding: "8px 0", borderTop: `1px solid ${colors.line}` }}>
@@ -122,7 +132,13 @@ function Source({ citations, nameOf, colors }: { citations: Citation[]; nameOf: 
         <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{sourceId ?? "Unnamed source"}</span>
         {kind && <span style={{ ...SMALL, color: colors.quiet }}>{kind}</span>}
       </div>
-      {citations.map((citation, i) => <Step key={i} citation={citation} nameOf={nameOf} colors={colors} />)}
+      {citations.filter(({ shared }) => !shared).map((citation, i) => <Step key={i} citation={citation} nameOf={nameOf} colors={colors} />)}
+      {ran.length > 0 && (
+        <div style={numbered ? { marginTop: 8 } : {}}>
+          {numbered && <div>As the source ran them</div>}
+          {ran.map((citation, i) => <Step key={i} citation={citation} nameOf={nameOf} colors={colors} />)}
+        </div>
+      )}
     </li>
   );
 }
@@ -163,6 +179,7 @@ export function GraphDetailPanel({
     );
   }
   const { properties, citations, unreadCitations } = detail;
+  const joined = detail.kind === "node" ? joinText(detail) : undefined;
   const row: CSSProperties = { display: "flex", justifyContent: "space-between", gap: 16, padding: "6px 0", borderTop: `1px solid ${colors.line}` };
   const term: CSSProperties = { flex: "none", maxWidth: "50%", color: colors.quiet, overflowWrap: "anywhere" };
   const value: CSSProperties = { margin: 0, minWidth: 0, textAlign: "right", overflowWrap: "anywhere", fontVariantNumeric: "tabular-nums" };
@@ -216,7 +233,7 @@ export function GraphDetailPanel({
             {detail.source && !citations.some(({ sourceId }) => sourceId === detail.source) && <Source citations={[{ sourceId: detail.source }]} nameOf={nameOf} colors={colors} />}
             {bySource(citations).map((some, i) => <Source key={i} citations={some} nameOf={nameOf} colors={colors} />)}
           </ul>
-          {detail.kind === "node" && detail.joinedOn && <div style={{ ...SMALL, color: colors.quiet }}>Joined on {detail.joinedOn.map(({ label }) => label).join(", ")}</div>}
+          {joined && <div style={{ ...SMALL, color: colors.quiet }}>{joined}</div>}
           {unreadCitations > 0 && (
             <div style={{ ...SMALL, color: colors.quiet }}>{unreadCitations === 1 ? "1 citation could not be read" : `${unreadCitations} citations could not be read`}</div>
           )}

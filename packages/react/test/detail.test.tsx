@@ -106,7 +106,8 @@ test("of several queries, the panel says in which order they stand, what each ga
     id: "a", label: "A", locator: { classIri: "Account", keys: { name: "A" } }, provenance: {
       citations: [
         { ...found, gave: { properties: ["name"], relationships: [{ property: "transfersTo", count: 1, node: "b" }, { property: "transfersTo", incoming: true, count: 1, node: "c" }, { property: "ownedBy", count: 1200 }] } },
-        { sourceId: "crm", sparql: "SELECT ?c" },
+        { sourceId: "crm", sparql: "SELECT ?c", gave: { properties: ["name"] } },
+        { sourceId: "bank", kind: "arangodb", nativeQuery: "FOR a", nativeLanguage: "AQL", shared: true },
         { ...read, gave: { properties: ["name", "riskScore"] } },
       ],
     },
@@ -115,8 +116,13 @@ test("of several queries, the panel says in which order they stand, what each ga
   assert.deepEqual(from(panel(element, { nameOf: (id) => id.toUpperCase() })), [
     "Sources", "bank", "arangodb",
     "1. Transfers To B; Transfers To, from C; ownedBy, 1,200 links out", "SPARQL", "SELECT ?a", "3. Risk Score", "SPARQL", "SELECT ?n",
-    "crm", "2. Query", "SPARQL", "SELECT ?c", "Joined on name",
+    "As the source ran them", "AQL", "FOR a", "crm", "2. name", "SPARQL", "SELECT ?c", "Joined on name",
   ]);
+  // One that did not give the key was joined in another way.
+  const citations = [{ ...found, gave: { properties: ["riskScore"] } }, { ...read, gave: { properties: ["name"] } }];
+  assert.equal(from(panel({ ...element, provenance: { citations } })).at(-1), "Each found this node");
+  // Nobody says that a query found the node if it is not known what it gave.
+  assert.equal(from(panel({ ...element, provenance: { citations: [citations[0]!, { sourceId: "crm", sparql: "SELECT ?c" }] } })).at(-1), "SELECT ?c");
   // Without names, an id says nothing to a reader.
   assert.ok(from(panel(element)).includes("1. Transfers To, 1 link out; Transfers To, 1 link in; ownedBy, 1,200 links out"));
 });
