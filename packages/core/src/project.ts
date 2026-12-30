@@ -158,15 +158,18 @@ export function projectCdfEnvelope(
 /**
  * The view with each element's citations in its `provenance.citations`, where `describeNode` and
  * `describeEdge` read them. They come as places in one list, since many elements share a query; here
- * they share the record.
+ * they share the record, unless what it `gave` each is known.
  */
 export function withCitations<V extends GraphView & { citations?: ReadonlyArray<Record<string, unknown>> }>(view: V): V {
   const all = view.citations;
   if (!all) return view;
   const cite = <E extends GraphNode | GraphEdge>(element: E): E => {
     if (!element.provenance?.cites) return element;
-    const { cites, citations = [], ...provenance } = element.provenance;
-    const own = cites.flatMap((place) => all[place] ?? []);
+    const { cites, gave, citations = [], ...provenance } = element.provenance;
+    const own = cites.flatMap((place, i) => {
+      const [record, given] = [all[place], gave?.[i]];
+      return !record ? [] : given && (given.properties || given.relationships) ? { ...record, gave: given } : record;
+    });
     return { ...element, provenance: { ...provenance, citations: [...citations, ...own] } };
   };
   return { ...view, nodes: view.nodes.map(cite), edges: view.edges.map(cite) };

@@ -51,6 +51,12 @@ export interface Citation {
   asOf?: string;
   rowCount?: number;
   copyOf?: string;
+  /** Its number, if several queries are behind the element. What a store ran for several of them at once has none. */
+  step?: number;
+  /** The properties that it gave this element. Of its keys only if it gave nothing else, since every query about it has them. */
+  properties?: Array<{ iri: string; label: string }>;
+  /** The relationships by which it found this node, or others from it: how many, and the other node if it is one. `incoming` ones lead to this node. */
+  relationships?: Array<{ iri: string; label: string; incoming?: true; count: number; node?: string }>;
   /** A policy keeps the source from this reader; nothing else is then set. */
   withheld?: true;
 }
@@ -81,6 +87,8 @@ export interface NodeDetail extends ElementFacts {
   classes: Array<{ iri: string; label: string; known: boolean }>;
   /** The id was made up for this view and does not name the thing elsewhere. */
   ephemeral: boolean;
+  /** Of a node that several queries are behind: the keys by which their answers are one node. */
+  joinedOn?: Array<{ iri: string; label: string }>;
   review?: string;
   check?: string;
 }

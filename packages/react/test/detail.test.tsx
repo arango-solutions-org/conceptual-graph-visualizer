@@ -100,6 +100,27 @@ test("the panel lists each source with its queries, and tells nothing of a withh
   assert.doesNotMatch(html, /salaries|hr</);
 });
 
+test("of several queries, the panel says in which order they stand, what each gave, and how they are joined", () => {
+  const [found, read] = [{ sourceId: "bank", kind: "arangodb", sparql: "SELECT ?a" }, { sourceId: "bank", kind: "arangodb", sparql: "SELECT ?n" }];
+  const element: GraphNode = {
+    id: "a", label: "A", locator: { classIri: "Account", keys: { name: "A" } }, provenance: {
+      citations: [
+        { ...found, gave: { properties: ["name"], relationships: [{ property: "transfersTo", count: 1, node: "b" }, { property: "transfersTo", incoming: true, count: 1, node: "c" }, { property: "ownedBy", count: 1200 }] } },
+        { sourceId: "crm", sparql: "SELECT ?c" },
+        { ...read, gave: { properties: ["name", "riskScore"] } },
+      ],
+    },
+  };
+  const from = (html: string) => text(html).slice(text(html).indexOf("Sources"));
+  assert.deepEqual(from(panel(element, { nameOf: (id) => id.toUpperCase() })), [
+    "Sources", "bank", "arangodb",
+    "1. Transfers To B; Transfers To, from C; ownedBy, 1,200 links", "SPARQL", "SELECT ?a", "3. Risk Score", "SPARQL", "SELECT ?n",
+    "crm", "2. Query", "SPARQL", "SELECT ?c", "Joined on name",
+  ]);
+  // Without names, an id says nothing to a reader.
+  assert.ok(from(panel(element)).includes("1. Transfers To, 1 link; Transfers To, 1 link; ownedBy, 1,200 links"));
+});
+
 test("the panel does not name a withheld source, wherever else it is named", () => {
   const html = panel({ id: "a", label: "A", provenance: { source: "hr-salaries", citations: [{ source_id: "hr-salaries", withheld: true }, { source_id: "mirror", copy_of: "hr-salaries" }] } });
   assert.doesNotMatch(html, /hr-salaries/);

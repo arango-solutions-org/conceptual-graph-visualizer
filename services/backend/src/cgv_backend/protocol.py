@@ -123,6 +123,8 @@ class ProvenanceInfo(BaseModel):
     citations: list[dict[str, Any]] | None = None
     # The places of its citations in the list that comes with the view.
     cites: list[int] | None = None
+    # What each of those gave this element, in the same order.
+    gave: list[dict[str, Any]] | None = None
 
 
 class EntityLocator(BaseModel):

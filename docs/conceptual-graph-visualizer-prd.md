@@ -304,7 +304,8 @@ the layout unless the user asks.
   multi-select intersection, opened from a right-click on a node or an edge.
   What it offers is a core rule (`contextMenu`).
 - `<GraphDetailPanel/>` — read-only detail and the SQL or AQL citations on
-  the element's provenance.
+  the element's provenance. Of several queries, each says what it gave the
+  node, and the panel names the key that joins them.
 - `<GraphStatusBanner/>` — partial leg, withheld source, stale `as_of`, and
   refusal. A refusal is visible. The canvas does not draw an empty success.
   `GraphView.meta` carries these as `partial`, `failedSources`, `withheldSources`

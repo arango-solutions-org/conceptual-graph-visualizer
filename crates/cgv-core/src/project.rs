@@ -133,13 +133,72 @@ enum Kind {
 type Values = BTreeMap<String, BTreeMap<String, Value>>;
 /// By subject, property and object.
 type Links = BTreeMap<(String, String, String), Link>;
-/// The answers that something was read from, if the patterns say.
-pub(crate) type Answers = BTreeSet<usize>;
+/// The answers that something was read from, if the patterns say, and what each said of it.
+pub(crate) type Answers = BTreeMap<usize, Said>;
+
+/// What one answer says of a node, so that a reader can tell what each of several queries was for.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub(crate) struct Said {
+    properties: BTreeSet<String>,
+    /// By relationship, and whether it leads to the node: to how many others, and to which if it is one.
+    relationships: BTreeMap<(String, bool), (usize, Option<String>)>,
+}
+
+impl Said {
+    fn linked(&mut self, property: &str, incoming: bool, other: &str) {
+        let (count, only) = self.relationships.entry((property.to_string(), incoming)).or_default();
+        *count += 1;
+        *only = (*count == 1).then(|| other.to_string());
+    }
+
+    /// Without what a prefix names.
+    pub(crate) fn without(&self, prefix: &str) -> Self {
+        let mut rest = self.clone();
+        rest.properties.retain(|iri| !iri.starts_with(prefix));
+        rest.relationships.retain(|(iri, _), _| !iri.starts_with(prefix));
+        rest
+    }
+
+    fn json(&self) -> Value {
+        let mut out = json!({});
+        if !self.properties.is_empty() {
+            out["properties"] = json!(self.properties);
+        }
+        if !self.relationships.is_empty() {
+            let one = |((property, incoming), (count, only)): (&(String, bool), &(usize, Option<String>))| {
+                let mut one = json!({ "property": property, "count": count });
+                if *incoming {
+                    one["incoming"] = json!(true);
+                }
+                if let Some(node) = only {
+                    one["node"] = json!(node);
+                }
+                one
+            };
+            out["relationships"] = self.relationships.iter().map(one).collect();
+        }
+        out
+    }
+}
+
+/// The provenance of an element: its source, the places of what ran for it, and what each of those
+/// said of it, in the same order.
+pub(crate) fn cited(source: &str, said: impl IntoIterator<Item = (usize, Said)>) -> Value {
+    let (cites, said): (Vec<usize>, Vec<Said>) = said.into_iter().unzip();
+    let mut out = json!({ "source": source });
+    if !cites.is_empty() {
+        out["cites"] = json!(cites);
+    }
+    if said.iter().any(|said| *said != Said::default()) {
+        out["gave"] = said.iter().map(Said::json).collect();
+    }
+    out
+}
 
 #[derive(Default)]
 struct Link {
     said: Values,
-    answers: Answers,
+    answers: BTreeSet<usize>,
 }
 
 fn attributes(values: &Values) -> Map<String, Value> {
@@ -342,6 +401,15 @@ impl<'a> Reader<'a> {
         self.entities.entry(id.to_string()).or_default()
     }
 
+    /// An entity that a pattern's answer is about.
+    fn answered(&mut self, id: &str, pattern: &Pattern) -> &mut Entity {
+        let entity = self.note(id);
+        if let Some(answer) = pattern.answer {
+            entity.answers.entry(answer).or_default();
+        }
+        entity
+    }
+
     /// What a pattern says of a row for which it holds.
     fn read(&mut self, pattern: &Pattern, row: &Row) {
         let predicate = match &pattern.predicate {
@@ -353,7 +421,7 @@ impl<'a> Reader<'a> {
             Term::Literal(_) => return,
         };
         let Some(subject) = self.entity(&pattern.subject, row) else { return };
-        self.note(&subject).answers.extend(pattern.answer);
+        self.answered(&subject, pattern);
         let kind = self.kind(pattern, &predicate);
         if kind == Kind::Type {
             let class = match &pattern.object {
@@ -383,9 +451,7 @@ impl<'a> Reader<'a> {
         if kind == Kind::Relationship {
             let Some(object) = self.entity(&pattern.object, row) else { return };
             let class = self.implied(|p| &p.range, &predicate);
-            let end = self.note(&object);
-            end.implied.extend(class);
-            end.answers.extend(pattern.answer);
+            self.answered(&object, pattern).implied.extend(class);
             let link = self.links.entry((subject, predicate, object)).or_default();
             link.answers.extend(pattern.answer);
             for (property, name) in &pattern.carries {
@@ -415,7 +481,11 @@ impl<'a> Reader<'a> {
             self.note(&subject).unloaded.insert(predicate);
             return;
         }
-        self.note(&subject).values.entry(predicate).or_default().insert(value.to_string(), value);
+        let entity = self.note(&subject);
+        if let Some(said) = pattern.answer.and_then(|answer| entity.answers.get_mut(&answer)) {
+            said.properties.insert(predicate.clone());
+        }
+        entity.values.entry(predicate).or_default().insert(value.to_string(), value);
     }
 
     /// The value a constant stands for, if the property's range says how to read its text.
@@ -617,7 +687,9 @@ pub fn project(input: ProjectIn, rounded: &Rounded) -> Projection {
                 draft.entity.asserted.extend(entity.asserted);
                 draft.entity.implied.extend(entity.implied);
                 draft.entity.unloaded.extend(entity.unloaded);
-                draft.entity.answers.extend(entity.answers);
+                for (answer, said) in entity.answers {
+                    draft.entity.answers.entry(answer).or_default().properties.extend(said.properties);
+                }
                 for (property, values) in entity.values {
                     draft.entity.values.entry(property).or_default().extend(values);
                 }
@@ -633,6 +705,14 @@ pub fn project(input: ProjectIn, rounded: &Rounded) -> Projection {
         }
     }
     let links = joined;
+    for ((subject, property, object), Link { answers, .. }) in &links {
+        for (end, incoming, other) in [(subject, false, object), (object, true, subject)] {
+            let Some(draft) = drafts.get_mut(end) else { continue };
+            for answer in answers {
+                draft.entity.answers.entry(*answer).or_default().linked(property, incoming, other);
+            }
+        }
+    }
 
     let report = Report {
         rows: rows.len(),
@@ -671,12 +751,7 @@ pub fn project(input: ProjectIn, rounded: &Rounded) -> Projection {
     }
 
     let provenance = |answers: &Answers| {
-        let source = source_id.as_ref()?;
-        Some(if answers.is_empty() {
-            json!({ "source": source })
-        } else {
-            json!({ "source": source, "cites": answers })
-        })
+        Some(cited(source_id.as_ref()?, answers.iter().map(|(answer, said)| (*answer, said.clone()))))
     };
     let mut expected: BTreeMap<Vec<String>, Vec<&str>> = BTreeMap::new();
     let nodes = drafts
@@ -784,9 +859,7 @@ pub fn project(input: ProjectIn, rounded: &Rounded) -> Projection {
         .iter()
         .map(|((source, property, target), Link { said, answers })| {
             let id = mint_conceptual_edge_id(property, source, target, None);
-            if !answers.is_empty() {
-                read_from.insert(id.clone(), answers.clone());
-            }
+            let answers: Answers = answers.iter().map(|answer| (*answer, Said::default())).collect();
             let mut edge = json!({
                 "id": id,
                 "source": source,
@@ -799,8 +872,11 @@ pub fn project(input: ProjectIn, rounded: &Rounded) -> Projection {
             if !said.is_empty() {
                 edge["attributes"] = Value::Object(attributes(said));
             }
-            if let Some(provenance) = provenance(answers) {
+            if let Some(provenance) = provenance(&answers) {
                 edge["provenance"] = provenance;
+            }
+            if !answers.is_empty() {
+                read_from.insert(id, answers);
             }
             edge
         })

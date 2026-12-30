@@ -150,8 +150,8 @@ def links(view: GraphView) -> list[tuple[str, str, str]]:
 
 
 def known(node: GraphNode) -> dict[str, Any]:
-    """All of a node but the places of its citations, which count in its own view only."""
-    return node.model_dump(exclude={"provenance": {"cites"}})
+    """All of a node but its citations, which count in its own view only, and what each gave it."""
+    return node.model_dump(exclude={"provenance": {"cites", "gave"}})
 
 
 def test_it_is_a_conceptual_backend(backends: Backends) -> None:

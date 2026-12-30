@@ -673,8 +673,16 @@ def _cited(view: SparqlProjection, ran: Sequence[Sequence[Citation]]) -> SparqlP
     elements: list[GraphNode | GraphEdge] = [*view.nodes, *view.edges]
     for element in elements:
         if element.provenance is not None and element.provenance.cites:
-            own = {place(record) for number in element.provenance.cites for record in ran[number]}
+            cites = element.provenance.cites
+            gave = element.provenance.gave or [{}] * len(cites)
+            own: dict[int, dict[str, Any]] = {}
+            for number, given in zip(cites, gave, strict=True):
+                for record in ran[number]:
+                    # What the service ran can be for several queries, so only those say what they gave.
+                    own.setdefault(place(record), given if "sparql" in record else {})
             element.provenance.cites = sorted(own)
+            if element.provenance.gave is not None:
+                element.provenance.gave = [own[each] for each in sorted(own)]
     return view.model_copy(update={"citations": citations})
 
 

@@ -679,6 +679,29 @@ def test_each_node_and_edge_cites_the_sparql_that_found_it() -> None:
         assert f"<{edge.property}>" in texts[place]
 
 
+@pytest.mark.parametrize("cite_aql", [False, True])
+def test_a_node_says_what_each_of_its_queries_gave(cite_aql: bool) -> None:
+    asked = service(answering_aql(line), LINE)
+    host = ArangoSparqlBackend([ArangoSource(REF, asked, cite_aql=cite_aql)])
+    seed = EntityLocator(classIri=NS + "C1", keys={NS + "k1": "K-1"})
+    view = host.expand_nodes(REF, ExpandRequest(seeds=[seed]))
+    [node] = [n for n in view.nodes if n.primary_class == NS + "C1"]
+    assert node.provenance is not None and node.provenance.gave is not None
+    cites = node.provenance.cites or []
+    assert len(cites) == len(node.provenance.gave)
+    found = set()
+    for place, gave in zip(cites, node.provenance.gave, strict=True):
+        sparql = view.citations[place].get("sparql")
+        if sparql is None:  # what the service ran, for several queries at once
+            assert gave == {}
+            continue
+        links = [each["property"] for each in gave.get("relationships", [])]
+        assert all(f"<{iri}>" in sparql for iri in [*gave.get("properties", []), *links])
+        found.update(links)
+    linked = {e.property for e in view.edges if node.id in (e.source, e.target)}
+    assert found == linked and linked
+
+
 def test_what_ran_for_nothing_that_is_shown_is_not_cited() -> None:
     view = backend(answering_aql(line), LINE).load_subgraph(REF, LoadRequest(limit=1))
     assert len(view.nodes) == 1
@@ -1160,7 +1183,9 @@ def test_a_neighbour_behind_a_parent_without_a_key_is_the_loaded_node() -> None:
     whole = {n.id: n for n in asked.load_subgraph(REF, LoadRequest()).nodes}
     view = asked.expand_nodes(REF, ExpandRequest(seeds=[account("A-0")]))
     assert sorted(n.label for n in view.nodes) == ["A-0", "T-1"]
-    assert all(whole[n.id] == n for n in view.nodes)
+    # Not in what the queries of each found of it.
+    but = {"provenance"}
+    assert all(whole[n.id].model_dump(exclude=but) == n.model_dump(exclude=but) for n in view.nodes)
 
 
 def test_a_shared_neighbour_does_not_crowd_out_another() -> None:

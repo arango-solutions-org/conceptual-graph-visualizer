@@ -61,11 +61,14 @@ function partySource(id: string, type: string): ProvenanceInfo {
   return { citations: [cite("reference", "arangodb", "AQL", "parties", `FOR p IN parties\n  FILTER p._key == "${id}"\n  RETURN { name: p.name }`, `SELECT ?name WHERE {\n  ?party a :${type} ; :id "${id}" ; :name ?name\n}`)] };
 }
 
-function accountSource(number: number, scored: boolean): ProvenanceInfo {
+function accountSource(number: number, scored: boolean, owner?: string, bank?: string): ProvenanceInfo {
+  // What each query gave the account itself.
+  const links = [["ownedBy", owner], ["heldAt", bank]].flatMap(([property, node]) => (node ? [{ property, count: 1, node }] : []));
+  const given = links.length > 0 ? [{ gave: { properties: ["name"], relationships: links } }, { gave: { properties: ["riskScore"] } }] : [{}, {}];
   return {
     citations: [
-      cite("crm", "postgres", "SQL", "account", `SELECT name, owner_id, bank_id\nFROM account\nWHERE account_no = ${number}`, `SELECT ?name ?owner ?bank WHERE {\n  ?account :number ${number} ; :name ?name ;\n    :ownedBy ?owner ; :heldAt ?bank\n}`),
-      ...(scored ? [cite("risk", "arangodb", "AQL", "risk_scores", `FOR r IN risk_scores\n  FILTER r.account == ${number}\n  RETURN r.score`, `SELECT ?score WHERE {\n  ?account :number ${number} ; :riskScore ?score\n}`)] : []),
+      { ...given[0], ...cite("crm", "postgres", "SQL", "account", `SELECT name, owner_id, bank_id\nFROM account\nWHERE account_no = ${number}`, `SELECT ?name ?owner ?bank WHERE {\n  ?account :number ${number} ; :name ?name ;\n    :ownedBy ?owner ; :heldAt ?bank\n}`) },
+      ...(scored ? [{ ...given[1], ...cite("risk", "arangodb", "AQL", "risk_scores", `FOR r IN risk_scores\n  FILTER r.account == ${number}\n  RETURN r.score`, `SELECT ?score WHERE {\n  ?account :number ${number} ; :riskScore ?score\n}`) }] : []),
       ...(number % 5 === 0 ? [{ source_id: "withheld", kind: "withheld", sparql: "", row_count: 0 }] : []),
     ],
   };
@@ -111,10 +114,11 @@ export function makeView(size: number, seed = 11): GraphView {
     if (scored < 0.75) node.attributes!.riskScore = Math.round(random() ** 2 * 100) / 100;
     else if (scored < 0.9) node.attributes!.riskScore = null;
     else node.attributeState = { riskScore: "partial" }; // not loaded yet, which is not the same as absent
-    node.provenance = accountSource(1000 + i, scored < 0.75);
+    const [owner, bank] = [pick(personIds), pick(bankIds)];
+    node.provenance = accountSource(1000 + i, scored < 0.75, owner, bank);
     nodes.push(node);
-    edges.push({ id: `urn:cgv:edge:ownedBy:${i}`, source: id, target: pick(personIds), property: "ownedBy", provenance: accountSource(1000 + i, false) });
-    edges.push({ id: `urn:cgv:edge:heldAt:${i}`, source: id, target: pick(bankIds), property: "heldAt", provenance: accountSource(1000 + i, false) });
+    edges.push({ id: `urn:cgv:edge:ownedBy:${i}`, source: id, target: owner, property: "ownedBy", provenance: accountSource(1000 + i, false) });
+    edges.push({ id: `urn:cgv:edge:heldAt:${i}`, source: id, target: bank, property: "heldAt", provenance: accountSource(1000 + i, false) });
     return id;
   });
   for (let i = 0; i < Math.round(accounts * 0.9); i++) {

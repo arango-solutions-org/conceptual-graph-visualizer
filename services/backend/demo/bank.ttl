@@ -51,6 +51,15 @@ SELECT ?to ?risk WHERE {
   $account a :Account ; :transfersTo ?to . ?to a :Account ; :riskScore ?risk . FILTER(?risk >= $leastRisk)
 }""" .
 
+:Bank tq:template :riskyAccountsHere .
+:riskyAccountsHere a tq:QueryTemplate ; rdfs:label "Risky accounts here" ;
+    sh:description "The accounts with at least this risk score that are held at a bank." ;
+    sh:parameter [ sh:path :bank ; sh:class :Bank ] , [ sh:path :leastRisk ; sh:datatype xsd:decimal ] ;
+    sh:select """PREFIX : <https://example.org/bank#>
+SELECT ?account ?risk WHERE {
+  $bank a :Bank . ?account a :Account ; :heldAt $bank ; :riskScore ?risk . FILTER(?risk >= $leastRisk)
+}""" .
+
 :transfersTo tq:template :passedThrough .
 :passedThrough a tq:QueryTemplate ; rdfs:label "Passed through" ;
     sh:description "The accounts through which one also sent to the other." ;

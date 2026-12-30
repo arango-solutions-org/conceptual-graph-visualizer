@@ -838,6 +838,31 @@ detail("the spelling that fits is read, and a state that is not text is passed o
        {"/ok/citations": [{"sourceId": "crm", "rowCount": 3}], "/ok/properties/0/state": "null", "/ok/properties/0/iri": "name"},
        node={"id": "a", "label": "A", "attributes": {"name": None}, "attributeState": {"name": None},
              "provenance": {"citations": [{"sourceId": 5, "source_id": "crm", "rowCount": -1, "row_count": 3}]}})
+DETAIL_ONTOLOGY["properties"].append({"iri": "number", "label": "Account number", "domain": ["Account"]})
+BY_BANK, BY_NUMBER = {"sourceId": "bank", "sparql": "SELECT ?a ?n"}, {"sourceId": "bank", "sparql": "SELECT ?n ?name ?risk"}
+TWO_QUERIES = [
+    {**BY_BANK, "gave": {"properties": ["number"], "relationships": [{"property": "heldAt", "count": 1, "node": "b"}]}},
+    {"sourceId": "bank", "nativeQuery": "FOR a IN accounts RETURN a", "nativeLanguage": "AQL"},
+    {**BY_NUMBER, "gave": {"properties": ["number", "riskScore", "name", "urn:x#more"]}}]
+detail("each of two queries says what it gave, and by which key they are joined",
+       {"/ok/joinedOn": [{"iri": "number", "label": "Account number"}], "/ok/citations": [
+           {**BY_BANK, "step": 1, "relationships": [{"iri": "heldAt", "label": "Held at", "count": 1, "node": "b"}]},
+           TWO_QUERIES[1],
+           {**BY_NUMBER, "step": 2, "properties": [{"iri": "name", "label": "Name"}, {"iri": "riskScore", "label": "Risk score"}, {"iri": "urn:x#more", "label": "more"}]}]},
+       node={"id": "a", "label": "A", "locator": {"classIri": "Account", "keys": {"number": 7}}, "provenance": {"citations": TWO_QUERIES}})
+detail("a query that gave only the key says so, and one query is joined with nothing",
+       {"/ok/joinedOn": None, "/ok/citations/0/properties": [{"iri": "number", "label": "Account number"}]},
+       node={"id": "a", "label": "A", "locator": {"classIri": "Account", "keys": {"number": 7}},
+             "provenance": {"citations": [{**BY_BANK, "gave": {"properties": ["number"]}}]}})
+detail("the same query twice is one, with what either gave", {"/ok/joinedOn": None, "/ok/citations": [
+           {**BY_BANK, "properties": [{"iri": "name", "label": "Name"}, {"iri": "riskScore", "label": "Risk score"}],
+            "relationships": [{"iri": "heldAt", "label": "Held at", "incoming": True, "count": 3}]}]},
+       node={"id": "a", "label": "A", "provenance": {"citations": [
+           {**BY_BANK, "gave": {"properties": ["riskScore"]}},
+           {**BY_BANK, "gave": {"properties": ["name"], "relationships": [{"property": "heldAt", "incoming": True, "count": 3}]}}]}})
+detail("what a withheld query gave is not told, nor what cannot be read", {"/ok/citations": [{"withheld": True}, BY_BANK]},
+       node={"id": "a", "label": "A", "provenance": {"citations": [
+           {**BY_NUMBER, "withheld": True, "gave": {"properties": ["name"]}}, {**BY_BANK, "gave": {"properties": 7, "relationships": [{"count": 2}, 3]}}]}})
 detail("provenance as text", {"/ok/unreadCitations": 1}, node={"id": "a", "label": "A", "provenance": "crm"})
 cases.append({"name": "detail: a label that is not text is passed over", "op": "describeElement",
               "input": {"ontology": {"ref": TAXONOMY["ref"], "classes": [{"iri": "Account", "label": {"en": "Account"}}]},
@@ -942,7 +967,10 @@ projected("only what is behind the table's rows",
           {"/ok/nodes/0/label": "Rainy day", "/ok/nodes/2": None, "/ok/edges/1": None, "/ok/report/rows": 1},
           ROWS_4, ACCOUNTS, rows=[{"name": "Rainy day"}])
 projected("patterns that say which query they are of give each node and edge its citations",
-          {"/ok/nodes/0/provenance": {"source": "bank-eu", "cites": [0, 2]}, "/ok/nodes/2/provenance": {"source": "bank-eu", "cites": [1, 2]},
+          {"/ok/nodes/0/provenance/cites": [0, 2], "/ok/nodes/2/provenance/cites": [1, 2],
+           # What each query gave, in the order of `cites`: here one the values, the other the link.
+           "/ok/nodes/0/provenance/gave/1": {"relationships": [{"property": BANK + "hasCustomer", "count": 1, "node": bank_id("Customer", "customerId", "C-1")}]},
+           "/ok/nodes/0/provenance/source": "bank-eu", "/ok/edges/0/provenance/gave": None,
            "/ok/edges/0/provenance": {"source": "bank-eu", "cites": [2]}},
           ROWS_4, [{**each, "answer": 2 if each.get("kind") == "relationship" else int(each["subject"] == {"var": "customer"})} for each in ACCOUNTS], sourceId="bank-eu")
 projected("a tenant and a source",
@@ -1355,7 +1383,7 @@ TWO_HOLDERS = {**FABRIC_CATALOG, "sources": [*FABRIC_CATALOG["sources"], {"sourc
 READ = [{"source_id": "postgresql:crm", "kind": "postgresql"}, {"source_id": "withheld", "kind": "withheld"}]
 fabric("with a source withheld, what two sources hold is credited to neither",
        {"/ok/nodes/0/id": account_id("A-1"), "/ok/nodes/0/provenance": None, "/ok/nodes/0/locator/sourceId": None,
-        "/ok/nodes/1/provenance": {"source": "postgresql:crm", "cites": [0]}},
+        "/ok/nodes/1/provenance/cites": [0], "/ok/nodes/1/provenance/source": "postgresql:crm"},
        answered("?a a c:Account ; c:accountId ?k . ?p a c:Contact ; c:contactId ?c", [{"k": "A-1", "c": "P-1"}], citations=READ,
                 withheld_sources=["withheld"]), TWO_HOLDERS)
 # A citation can also be marked, with the source's own name and query still in it.
@@ -1536,8 +1564,10 @@ PEOPLE = answered("?p a c:Contact ; c:contactId ?c", [{"c": "P-1"}], citations=[
 CHILDREN = answered(PARENT, [{"k": "A-2", "j": "A-1"}], citations=[{**RAN, "native_query": "SELECT parent"}])
 CRM = {"source": "postgresql:crm"}
 fabrics("a node and an edge cite the queries of the answers that they are in",
-        {"/ok/nodes/0/id": account_id("A-1"), "/ok/nodes/0/provenance": {**CRM, "cites": [0, 2]}, "/ok/nodes/1/provenance": {**CRM, "cites": [0, 2]},
-         "/ok/nodes/2/id": concept_id("Contact", "contactId", "P-1"), "/ok/nodes/2/provenance": {**CRM, "cites": [1]},
+        {"/ok/nodes/0/id": account_id("A-1"), "/ok/nodes/0/provenance/cites": [0, 2], "/ok/nodes/1/provenance/cites": [0, 2],
+         "/ok/nodes/0/provenance/source": "postgresql:crm", "/ok/nodes/0/provenance/gave/0/properties/1": CONCEPT + "accountName",
+         "/ok/nodes/0/provenance/gave/1/relationships/0/node": account_id("A-2"),
+         "/ok/nodes/2/id": concept_id("Contact", "contactId", "P-1"), "/ok/nodes/2/provenance/cites": [1],
          "/ok/edges/0/provenance": {**CRM, "cites": [2]}, "/ok/edges/1": None, "/ok/citations/2/nativeQuery": "SELECT parent"},
         NAMES, PEOPLE, CHILDREN)
 fabrics("a node does not cite what another source ran for the same answer",

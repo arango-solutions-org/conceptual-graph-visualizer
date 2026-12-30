@@ -12,6 +12,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::ontology::Ontology;
+use crate::project::local_name;
 use crate::resolve::{attribute_state, State};
 
 /// A refusal counts with either of its two parts.
@@ -191,6 +192,9 @@ pub struct NodeIn {
     check: Option<String>,
     #[serde(default)]
     identity_kind: Option<String>,
+    /// What finds it again. Its keys are what the queries behind it have in common.
+    #[serde(default)]
+    locator: Value,
     #[serde(default)]
     attributes: Option<Map<String, Value>>,
     #[serde(default, deserialize_with = "states_or_none")]
@@ -247,9 +251,41 @@ pub struct Citation {
     /// The source this one is a copy of.
     #[serde(skip_serializing_if = "Option::is_none")]
     copy_of: Option<String>,
+    /// Its number, if several queries are behind the element. What a store ran for several of them at
+    /// once has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    step: Option<usize>,
+    /// The properties that it gave this element, in the ontology's order. Of its keys only if it gave
+    /// nothing else, since every query about it has them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    properties: Vec<Named>,
+    /// The relationships that it found this node by, or from it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    relationships: Vec<Found>,
     /// A policy keeps the source from this reader. Nothing else is then passed on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     withheld: bool,
+}
+
+/// A property with its label.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Named {
+    iri: String,
+    label: String,
+}
+
+/// What one query found between a node and others.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Found {
+    iri: String,
+    label: String,
+    /// It leads to this node.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    incoming: bool,
+    count: u64,
+    /// The node at the other end, if there is one only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    node: Option<String>,
 }
 
 /// Whether a citation says that a policy keeps its source from this reader. Anything but a plain no
@@ -291,14 +327,68 @@ impl Citation {
             as_of: text("asOf", "as_of"),
             row_count: get("rowCount", "row_count", Value::is_u64).and_then(Value::as_u64),
             copy_of: text("copyOf", "copy_of"),
+            step: None,
+            properties: Vec::new(),
+            relationships: Vec::new(),
             withheld: false,
         };
         (citation != Self::default()).then_some(citation)
     }
+
+    /// Adds what a record says that its query gave the element, as `project` writes it in `gave`.
+    fn gave(&mut self, record: &Value, names: &Names) {
+        let gave = &record["gave"];
+        let listed = |field: &str| gave[field].as_array().into_iter().flatten();
+        for iri in listed("properties").filter_map(Value::as_str) {
+            if !self.properties.iter().any(|one| one.iri == iri) {
+                self.properties.push(names.named(iri));
+            }
+        }
+        for one in listed("relationships") {
+            let Some(iri) = one["property"].as_str() else { continue };
+            let incoming = one["incoming"] == Value::Bool(true);
+            if !self.relationships.iter().any(|found| found.iri == iri && found.incoming == incoming) {
+                self.relationships.push(Found {
+                    iri: iri.to_string(),
+                    label: names.named(iri).label,
+                    incoming,
+                    count: one["count"].as_u64().unwrap_or(1),
+                    node: one["node"].as_str().map(str::to_string),
+                });
+            }
+        }
+    }
+
+    fn is_step(&self) -> bool {
+        self.sparql.is_some() || !self.properties.is_empty() || !self.relationships.is_empty()
+    }
+
+    /// Puts its properties in order, without the keys if it gave more than those.
+    fn tidy(&mut self, names: &Names) {
+        let is_key = |one: &Named| names.keys.contains(&one.iri.as_str());
+        if !self.relationships.is_empty() || !self.properties.iter().all(is_key) {
+            self.properties.retain(|one| !is_key(one));
+        }
+        let place = |one: &Named| names.ontology.properties.iter().position(|p| p.iri == one.iri);
+        self.properties.sort_by_cached_key(|one| (place(one).unwrap_or(usize::MAX), one.iri.clone()));
+    }
+}
+
+/// The names of what an element has, and the keys that it is found by.
+struct Names<'a> {
+    ontology: &'a Ontology,
+    keys: Vec<&'a str>,
+}
+
+impl Names<'_> {
+    fn named(&self, iri: &str) -> Named {
+        let label = property_label(self.ontology, iri);
+        Named { iri: iri.to_string(), label: label.unwrap_or_else(|| local_name(iri).to_string()) }
+    }
 }
 
 /// What an element's provenance says: its source, its citations, and how much could not be read.
-fn provenance(value: &Value) -> (Option<String>, Vec<Citation>, usize) {
+fn provenance(value: &Value, names: &Names) -> (Option<String>, Vec<Citation>, usize) {
     let mut unread = 0;
     if !value.is_null() && !value.is_object() {
         unread += 1;
@@ -322,29 +412,49 @@ fn provenance(value: &Value) -> (Option<String>, Vec<Citation>, usize) {
         Some(_) => (&[], false),
     };
     unread += usize::from(!whole);
-    let mut read: Vec<Citation> = Vec::new();
+    let mut read: Vec<(Citation, &Value)> = Vec::new();
     for one in given {
         match Citation::read(one) {
-            Some(citation) => read.push(citation),
+            Some(citation) => read.push((citation, one)),
             None => unread += 1,
         }
     }
     // Beside a withheld citation, or citations that may hold one, a name that no open citation
     // gives may be the withheld one's.
-    if !whole || read.iter().any(|citation| citation.withheld) {
-        let open: BTreeSet<String> = read.iter().filter_map(|citation| citation.source_id.clone()).collect();
+    if !whole || read.iter().any(|(citation, _)| citation.withheld) {
+        let open: BTreeSet<String> = read.iter().filter_map(|(citation, _)| citation.source_id.clone()).collect();
         source = source.filter(|name| open.contains(name));
-        for citation in &mut read {
+        for (citation, _) in &mut read {
             citation.copy_of = citation.copy_of.take().filter(|name| open.contains(name));
         }
     }
-    let mut citations: Vec<Citation> = Vec::new();
-    for citation in read {
+    let mut kept: Vec<(Citation, Vec<&Value>)> = Vec::new();
+    for (citation, record) in read {
         if citation == Citation::default() {
             unread += 1;
-        } else if citation.withheld || !citations.contains(&citation) {
-            // Several withheld sources stay several; the same query twice is one.
-            citations.push(citation);
+            continue;
+        }
+        // Several withheld sources stay several; the same query twice is one.
+        let twin = if citation.withheld { None } else { kept.iter_mut().find(|(other, _)| *other == citation) };
+        match twin {
+            Some((_, records)) => records.push(record),
+            None => kept.push((citation, vec![record])),
+        }
+    }
+    let told = |(mut citation, records): (Citation, Vec<&Value>)| {
+        if !citation.withheld {
+            for record in records {
+                citation.gave(record, names);
+            }
+            citation.tidy(names);
+        }
+        citation
+    };
+    let mut citations: Vec<Citation> = kept.into_iter().map(told).collect();
+    let mut steps: Vec<&mut Citation> = citations.iter_mut().filter(|citation| citation.is_step()).collect();
+    if steps.len() > 1 {
+        for (i, citation) in steps.iter_mut().enumerate() {
+            citation.step = Some(i + 1);
         }
     }
     (source, citations, unread)
@@ -389,6 +499,9 @@ pub enum Detail {
         classes: Vec<ClassLine>,
         /// The id was made up for this view and does not name the thing elsewhere.
         ephemeral: bool,
+        /// Of a node that several queries are behind: the keys by which their answers are one node.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        joined_on: Vec<Named>,
         #[serde(skip_serializing_if = "Option::is_none")]
         review: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -419,6 +532,7 @@ fn facts(
     attributes: Option<&Map<String, Value>>,
     states: Option<&BTreeMap<String, String>>,
     provenance_in: &Value,
+    names: &Names,
 ) -> Facts {
     let mut keys: BTreeSet<&str> = BTreeSet::new();
     keys.extend(attributes.iter().flat_map(|a| a.keys()).map(String::as_str));
@@ -454,7 +568,7 @@ fn facts(
         })
         .collect();
 
-    let (source, citations, unread_citations) = provenance(provenance_in);
+    let (source, citations, unread_citations) = provenance(provenance_in, names);
     Facts { properties, source, citations, unread_citations }
 }
 
@@ -468,14 +582,19 @@ pub fn describe_node(ontology: &Ontology, node: NodeIn) -> Detail {
         let label = known.and_then(|class| class.label.clone()).filter(|label| !label.is_empty());
         classes.push(ClassLine { label: label.unwrap_or_else(|| iri.clone()), known: known.is_some(), iri });
     }
+    let keys = node.locator["keys"].as_object().into_iter().flat_map(|keys| keys.keys()).map(String::as_str);
+    let names = Names { ontology, keys: keys.collect() };
+    let facts = facts(ontology, node.attributes.as_ref(), node.attribute_state.as_ref(), &node.provenance, &names);
+    let several = facts.citations.iter().any(|citation| citation.step.is_some());
     Detail::Node {
+        joined_on: if several { names.keys.iter().map(|key| names.named(key)).collect() } else { Vec::new() },
         label: node.label.filter(|label| !label.is_empty()).unwrap_or_else(|| node.id.clone()),
         id: node.id,
         classes,
         ephemeral: node.identity_kind.as_deref() == Some("ephemeral"),
         review: node.review,
         check: node.check,
-        facts: facts(ontology, node.attributes.as_ref(), node.attribute_state.as_ref(), &node.provenance),
+        facts,
     }
 }
 
@@ -491,6 +610,12 @@ pub fn describe_edge(ontology: &Ontology, edge: EdgeIn) -> Detail {
         label,
         property: edge.property,
         synthetic: edge.synthetic.unwrap_or(false),
-        facts: facts(ontology, edge.attributes.as_ref(), edge.attribute_state.as_ref(), &edge.provenance),
+        facts: facts(
+            ontology,
+            edge.attributes.as_ref(),
+            edge.attribute_state.as_ref(),
+            &edge.provenance,
+            &Names { ontology, keys: Vec::new() },
+        ),
     }
 }

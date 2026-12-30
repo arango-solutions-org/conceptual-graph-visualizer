@@ -111,7 +111,8 @@ sources are in `meta`, where `graphStatus` reads them.
 
 `citations` has what each source ran. A node or edge has the places of its own in `provenance.cites`: what
 its source ran for the answers that it is in, not what was asked about others. `withCitations(view)` puts
-them in `provenance.citations`, where `describeNode` and `describeEdge` read them. Do so for each answer
+them in `provenance.citations`, where `describeNode` and `describeEdge` read them. For a node, `provenance.gave`
+has what each of those gave it, in the same order. An answer that several sources ran for does not say. Do so for each answer
 before you put several together. `graphService` has done it already.
 
 Several answers go in as an array and come out as one graph. `widenFabricQuery(ontology, sparql, catalog)`
