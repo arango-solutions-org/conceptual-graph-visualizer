@@ -4,6 +4,7 @@
  * Subclass reasoning and class precedence live in the Rust core; those are typed calls here.
  */
 
+import { type StoredQuery } from "./queries.js";
 import { type DisplaySpec } from "./spec.js";
 import { call } from "./wasm.js";
 
@@ -69,6 +70,8 @@ export interface OntologyModel {
    * parts of it may be wrong: `ontologyLook` gives those that can be used.
    */
   styles?: Pick<DisplaySpec["styles"], "classes" | "relationships" | "rules">;
+  /** The queries that the ontology carries. One that is `offeredOn` a class is an action on its nodes. Not all may be usable: `readQueries` says why. */
+  queries?: StoredQuery[];
 }
 
 export interface ClassResolutionResult {

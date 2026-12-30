@@ -89,6 +89,28 @@ in one namespace:
 - For an ontology from elsewhere, `read_styles` takes an `rdflib` graph. The catalog of a data fabric
   carries no styles.
 
+### What the ontology lets a reader ask
+
+The Turtle can carry queries, and say in which menus they are. Each is a template of
+[ontology-query-templates](https://github.com/arango-solutions-org/ontology-query-templates):
+
+```turtle
+@prefix tq: <https://arango.ai/ns/ontology-query-templates#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+
+:Account tq:template :senders .
+
+:senders a tq:QueryTemplate ; rdfs:label "Senders" ;
+    sh:parameter [ sh:path :account ; sh:class :Account ] ;
+    sh:select """PREFIX : <https://example.org/bank#>
+SELECT ?from WHERE { ?from a :Account ; :transfersTo $account . $account a :Account }""" .
+```
+
+They are the `queries` of the `OntologyModel`, each with its `iri` and as a `turtle` of its own.
+`POST /api/v1/templates/read` says what each holds, or why it cannot be used. A template needs an IRI. For an
+ontology from elsewhere, `carried_templates` takes an `rdflib` graph. The catalog of a data fabric
+carries none.
+
 ## A graph from a data fabric
 
 `CdfFederationAdapter` asks a running contextual data fabric, which joins several sources and decides

@@ -19,7 +19,7 @@ export interface QueryInput {
 }
 
 export interface QueryParts {
-  /** Its id. An absolute IRI, without a "#". */
+  /** Its id. An absolute IRI. */
   iri: string;
   label: string;
   description?: string;

@@ -13,6 +13,7 @@ from rdflib.term import Node
 from cgv_backend.errors import BackendError
 from cgv_backend.protocol import ClassDef, OntologyModel, OntologyRef, PropertyDef, SubClassEdge
 from cgv_backend.styles import label_of, read_styles
+from cgv_backend.templates import carried_templates
 
 # The service reads the mapping under any of these names.
 _MAPPING = (
@@ -207,5 +208,6 @@ def read_turtle(turtle: str, ref: OntologyRef) -> tuple[OntologyModel, Storage]:
             for iri, kind in properties
         ],
         styles=read_styles(graph, map(str, objects)),
+        queries=carried_templates(graph),
     )
     return ontology, storage

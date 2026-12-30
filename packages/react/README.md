@@ -173,7 +173,7 @@ each one applies to, and can be added, changed, moved, turned off and deleted:
 ```tsx
 const queryStore = browserQueries(localStorage);
 
-const queries = useSavedQueries({ ontologyId: ontology.ref.ontology_id, store: queryStore, service, theme: themes.queries });
+const queries = useSavedQueries({ ontologyId: ontology.ref.ontology_id, store: queryStore, service, theme: themes.queries, carried: ontology.queries });
 const save = () => queries.save({ iri: `urn:cgv:query:${freshId("query")}`, label: "Risky accounts", sparql, inputs }, queries.themeTakes);
 ```
 
@@ -186,6 +186,10 @@ const save = () => queries.save({ iri: `urn:cgv:query:${freshId("query")}`, labe
 - With `theme`, the queries of the theme in use are listed too, marked `inTheme`. `save` puts a new query in
   the theme if its second argument is true, and one that is there already stays where it is. In a theme of
   `provided` the queries are `fixed`: they can only be saved as new ones.
+- With `carried`, those of the ontology are listed too, marked `inOntology`. They cannot be deleted. To `save` a
+  change to one keeps a copy with its IRI, which goes before it: in the theme, or as the reader's own. With
+  `offeredOn: []` that takes it out of the menu. The copy has the ontology's in `under`, and once the copy is
+  deleted that is back.
 - A query is no part of a theme's look. Saving one in a theme does not save the unsaved changes to its
   styles, and undo does not take it back. A copy or an exported file of the theme has its queries.
 - `browserQueries` keeps the reader's own on the device. To share them in a team, give your own `QueryStore`.

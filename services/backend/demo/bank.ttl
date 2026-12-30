@@ -7,6 +7,9 @@
 @prefix phys: <https://arango.solutions/phys#> .
 # How things look, for the visualizer. A theme lies on top of it.
 @prefix cgv: <https://arango.ai/ns/conceptual-graph-visualizer#> .
+# What can be asked of a node, from its menu.
+@prefix tq: <https://arango.ai/ns/ontology-query-templates#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
 
 :Party a owl:Class ; phys:mappingStyle "UNION" ; owl:hasKey ( :partyId ) .
 :Person a owl:Class ; rdfs:subClassOf :Party ;
@@ -34,6 +37,19 @@
 :highRisk a cgv:Rule ; rdfs:label "High risk" ;
     cgv:when [ cgv:property :riskScore ; cgv:op ">=" ; cgv:value 0.8 ] ;
     cgv:apply [ cgv:borderColor "semantic.bad" ; cgv:size 18 ] .
+
+:Account tq:template :senders , :riskyReceivers .
+:senders a tq:QueryTemplate ; rdfs:label "Senders" ; sh:description "The accounts that sent to an account." ;
+    sh:parameter [ sh:path :account ; sh:class :Account ] ;
+    sh:select """PREFIX : <https://example.org/bank#>
+SELECT ?from WHERE { ?from a :Account ; :transfersTo $account . $account a :Account }""" .
+:riskyReceivers a tq:QueryTemplate ; rdfs:label "Risky receivers" ;
+    sh:description "The accounts with at least this risk score that an account sent to." ;
+    sh:parameter [ sh:path :account ; sh:class :Account ] , [ sh:path :leastRisk ; sh:datatype xsd:decimal ] ;
+    sh:select """PREFIX : <https://example.org/bank#>
+SELECT ?to ?risk WHERE {
+  $account a :Account ; :transfersTo ?to . ?to a :Account ; :riskScore ?risk . FILTER(?risk >= $leastRisk)
+}""" .
 
 :ownedBy a owl:ObjectProperty ; rdfs:label "Owned by" ; rdfs:domain :Account ; rdfs:range :Party ;
     phys:edgeCollectionName "ownedBy" .
