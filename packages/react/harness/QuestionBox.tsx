@@ -349,7 +349,7 @@ function SavedQueryRow({ asking, queries, ontology, themeName, open, setOpen }: 
       {saved?.description && <p className="note">{saved.description}</p>}
       {places.length > 0 && <p className="note">In the menu of {list.format(places)}.</p>}
       {on.length > 0 && !targets.includes("node") && unfit.length > 0 && <p className="note">Not in a menu: the query uses {list.format(unfit)} where a node cannot go.</p>}
-      {saved?.plain && <p className="note">Plain query. {saved.plain}</p>}
+      {saved?.plain && <p className="note">Plain query{saved.offeredOn?.length ? ", so in no menu" : ""}. {saved.plain}</p>}
       {open?.task === "leave" && (
         <div role="alertdialog" aria-label="Changes not saved" onKeyDown={cancelled}>
           <p>{saved ? `Discard the changes to "${saved.label}"?` : "Discard this query?"}</p>
@@ -395,6 +395,8 @@ export function QuestionBox({ asking, queries, ontology, selected, themeName, in
   const waiting = busy !== null || queries.saving;
   const naming = open?.task === "save" || open?.task === "rename" ? open : null;
   const namedInputs = naming?.task === "rename" && saved ? saved.inputs : withEnds(inputs);
+  /** A query that no menu can offer, as far as is known before it is saved. */
+  const plain = naming?.task === "rename" && saved?.plain ? saved : null;
   const offerable = naming && menuClass(namedInputs);
   const edges = naming ? edgeOptions(ontology, fitting(ontology, namedInputs), [naming.menus.edge, ...(naming.task === "rename" && saved ? [menusOf(ontology, saved).edge] : [])]) : [];
   const menu = (part: Partial<Menus>) => naming && setOpen({ ...naming, menus: { ...naming.menus, ...part } });
@@ -455,7 +457,7 @@ export function QuestionBox({ asking, queries, ontology, selected, themeName, in
             <Select label="Keep in" value={naming.inTheme ? "theme" : "own"} options={[["theme", `Theme "${themeName}"`], ["own", OWN]]} onChange={(place) => setOpen({ ...naming, inTheme: place === "theme" })} />
           )}
           {offerable && <label className="check"><input type="checkbox" checked={naming.menus.node} onChange={(event) => menu({ node: event.target.checked })} />Show in the menu of {nameOfClass(ontology, offerable)} nodes</label>}
-          <label className="check"><input type="checkbox" checked={naming.menus.canvas} onChange={(event) => menu({ canvas: event.target.checked })} />Show in the menu of the empty canvas</label>
+          {(!plain || menusOf(ontology, plain).canvas) && <label className="check"><input type="checkbox" checked={naming.menus.canvas} onChange={(event) => menu({ canvas: event.target.checked })} />Show in the menu of the empty canvas</label>}
           {edges.length > 1 && <Select label="Show in the menu of edges" value={naming.menus.edge} options={edges} onChange={(edge) => menu({ edge })} />}
           <div className="row">
             <button type="submit" className="button small secondary" disabled={waiting || !naming.label.trim()}>{naming.task === "rename" ? "Rename" : "Save query"}</button>

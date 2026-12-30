@@ -29,7 +29,9 @@ from pydantic import ValidationError
 from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SH, SKOS, XSD
 from rdflib.plugins.sparql import prepareQuery
-from rdflib.term import Node, Variable
+from rdflib.plugins.sparql.algebra import traverse
+from rdflib.plugins.sparql.parserutils import CompValue
+from rdflib.term import Node
 
 from cgv_backend.adapters.sparql import naming
 from cgv_backend.errors import BackendError
@@ -61,15 +63,13 @@ _ENDS: Mapping[URIRef, End] = {
 _MOST_WORK = 50_000
 # The variable of a node that goes into a query, before the library makes it one of its own.
 _NODE = "node"
+_ANY = URIRef("urn:cgv:any")
 # Stands for the variables of all nodes, until they are known.
 _NODES = "cgv_all_nodes"
 Find = Callable[[EntityLocator, str], str]
 # Held around each call that parses SPARQL. The parser below rdflib finds out on its first texts how to
 # call its own functions. Two threads that do so at once leave it broken until the process ends.
 _PARSING = Lock()
-# What of a query's algebra only shapes the rows of the one part within it.
-_AROUND = {"Project", "Distinct", "Reduced", "Slice", "OrderBy", "Extend", "Filter"}
-_AROUND |= {"AggregateJoin", "Group"}
 _TOO_MUCH = "The saved query holds more than can be read here."
 
 
@@ -147,7 +147,7 @@ def _read(turtle: str, most: int = _MOST_WORK) -> tuple[TemplateReading, int]:
         # To look costs as much as the check did. Without it the input may take one.
         if problem is None and each.class_iri and work + _work(template) <= most:
             work += _work(template)
-            each.no_node = None if _takes_node(template, known[each.name]) else True
+            each.no_node = True if _tried(template, known[each.name]) is None else None
     return TemplateReading(template=saved, problem=problem), work
 
 
@@ -349,49 +349,51 @@ def _finds(name: str, template: QueryTemplate, node: EntityLocator, find: Find) 
         raise BackendError("BAD_INPUT", f"The input {name} does not take a node.")
     if not node.keys or any(value is None for value in node.keys.values()):
         raise BackendError("BAD_INPUT", f"The node for {name} has no key to find it by.")
-    if not _takes_node(template, wanted):
+    tried = _tried(template, wanted)
+    if tried is None:
         raise BackendError("BAD_INPUT", f"The query uses {name} where a node cannot go.")
     pattern = find(node, str(wanted.class_iri))
-    for class_iri in _said_of(template, name):
+    if _says_it_beside(tried, wanted.class_iri):
         # Said twice, a database looks for it twice. Of a class in several parts, planning that
         # can take longer than any answer.
-        pattern = pattern.removeprefix(f"?{_NODE} a <{class_iri}> . ")
+        pattern = pattern.removeprefix(f"?{_NODE} a <{wanted.class_iri}> . ")
     return _finder(name, wanted.class_iri, pattern)
 
 
-def _said_of(template: QueryTemplate, name: str) -> set[str]:
-    """The classes that a query says an input is of, in whatever it finds."""
+def _says_it_beside(tried: str, class_iri: URIRef) -> bool:
+    """Whether a query of `_tried` itself says the class of the node, in the very group where the
+    finder stands. That can also be a query within the query, which then has to say it too."""
+    groups: list[set[tuple[Node, ...]]] = []
+
+    def look(part: object) -> None:
+        if isinstance(part, CompValue) and part.name == "BGP":
+            groups.append(set(part.triples))
+
     with _PARSING:
-        part = prepareQuery(template.sparql).algebra.p
-    found: set[str] = set()
-    parts = [part]
-    while parts:
-        part = parts.pop()
-        if part.name == "BGP":
-            said = part.triples
-            found |= {str(o) for s, p, o in said if s == Variable(name) and p == RDF.type}
-        elif part.name == "Join":
-            parts += [part.p1, part.p2]
-        elif part.name in ("LeftJoin", "Minus"):
-            parts.append(part.p1)
-        elif part.name in _AROUND:
-            parts.append(part.p)
-    return found
+        traverse(prepareQuery(tried).algebra, visitPre=look)
+    return any(
+        (node, RDF.type, class_iri) in group
+        for group in groups
+        for node, _, said in group
+        if said == _ANY
+    )
 
 
-def _takes_node(template: QueryTemplate, wanted: Parameter) -> bool:
-    """Whether the library lets a node take the place of an input. It cannot be within another
-    group than what finds it, such as a branch of a UNION."""
+def _tried(template: QueryTemplate, wanted: Parameter) -> str | None:
+    """The query with a node of the class `_ANY` in the place of an input, or none if the library
+    does not let it. It cannot be within another group than what finds it, such as a branch of a
+    UNION."""
     if wanted.class_iri is None:
-        return False
+        return None
     # The others are left out, whatever they want.
     others = tuple(replace(each, optional=each.name != wanted.name) for each in template.parameters)
-    finder = _finder(wanted.name, wanted.class_iri, f"?{_NODE} a <urn:cgv:any> .")
+    finder = _finder(wanted.name, wanted.class_iri, f"?{_NODE} a <{_ANY}> .")
     try:
-        _compiled(_with_columns(replace(template, parameters=others)), {}, {wanted.name: finder})
+        return _compiled(
+            _with_columns(replace(template, parameters=others)), {}, {wanted.name: finder}
+        )
     except BackendError:
-        return False
-    return True
+        return None
 
 
 def fill_template(turtle: str, inputs: Mapping[str, InputValue]) -> str:

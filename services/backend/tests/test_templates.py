@@ -387,11 +387,22 @@ def test_the_class_of_a_node_is_said_once() -> None:
     whole = (
         "?bank c:since ?y . { $account a c:Account } OPTIONAL { ?bank c:near ?b } FILTER(?y > 1)"
     )
-    assert said(whole, "ORDER BY ?bank LIMIT 5") == 1
+    assert said(whole.replace("{ $account a c:Account }", "$account a c:Account .")) == 1
+    # Not in the same group, so what finds the node says it too.
+    assert said(whole, "ORDER BY ?bank LIMIT 5") == 2
     # What the query says only of some rows does not find the node.
     assert said("$account c:heldAt ?bank OPTIONAL { $account a c:Account ; c:near ?b }") == 2
     # Another class than the one that finds it.
     assert said("$account a c:Bank ; c:heldAt ?bank") == 1
+
+
+def test_a_query_that_finds_the_node_for_a_count_says_its_class() -> None:
+    # The library puts that into a query of its own, where nothing else says it.
+    asked = f"""PREFIX c: <{BANK}> SELECT ?bank (COUNT(*) AS ?n) WHERE {{
+  $account a c:Account ; c:heldAt ?bank }} GROUP BY ?bank"""
+    answer, text = starting(asked, "account")
+    assert answer.status_code == 200, answer.json()
+    assert f"SELECT ?node WHERE {{ ?node a <{BANK}Account> . ?node <" in text
 
 
 def test_a_query_of_nodes_only_selects_them() -> None:
