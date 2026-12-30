@@ -412,19 +412,21 @@ def fill_from_nodes(
     if refusal := _refusal(template):
         raise BackendError("BAD_INPUT", refusal)
     finds = {name: _finds(name, template, nodes[name], find) for name in sorted(nodes)}
-    query = _compiled(_with_columns(template), inputs, finds)
+    query = _compiled(_with_columns(template, bool(finds)), inputs, finds)
     # The library gives each a name that the query does not have yet.
     made = rf"[?$](oqt[0-9]+_{_NODE})\b"
     names = sorted(set(re.findall(made, query)) - set(re.findall(made, template.sparql)))
     return query.replace(f"?{_NODES}", " ".join(f"?{name}" for name in names)), names
 
 
-def _with_columns(template: QueryTemplate) -> QueryTemplate:
+def _with_columns(template: QueryTemplate, nodes: bool = True) -> QueryTemplate:
     """The template with its columns by name. With `SELECT *` the library adds no node to it."""
     inputs = {each.name for each in template.parameters}
     with _PARSING:
         columns = [str(each) for each in prepareQuery(template.sparql).algebra.PV]
     own = [name for name in columns if name not in inputs]
+    if not own and not nodes:
+        return template
     # All of them can be inputs. Then the nodes are what there is to select.
     return replace(template, select=naming(template.select, own or [_NODES]))
 

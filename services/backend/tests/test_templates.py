@@ -292,6 +292,13 @@ def test_an_action_that_starts_from_nothing_also_selects_keys() -> None:
     assert "partyId" in asked(nodes={}) and "$" not in asked(nodes={})
     # The Ask box runs a query as it is written.
     assert "partyId" not in asked()
+    # One of inputs only has nothing to name in the place of its star.
+    inputs = [{"name": name, "classIri": BANK + "Account"} for name in ("a", "b")]
+    star = {"sparql": f"SELECT * {{ $a <{BANK}near> $b }}", "inputs": inputs}
+    turtle = write(**ACTION | star).json()["template"]["turtle"]
+    text = asked(nodes={}, inputs={"a": "urn:v", "b": "urn:w"})
+    assert text.split() == ["SELECT", "*", "{", "<urn:v>", f"<{BANK}near>", "<urn:w>", "}"]
+    turtle = write(**PLAIN | {"sparql": sparql}).json()["template"]["turtle"]
     # A source that knows no nodes runs it too.
     assert run(turtle)[0].status_code == 200
     body = {"template": turtle, "nodes": {}}

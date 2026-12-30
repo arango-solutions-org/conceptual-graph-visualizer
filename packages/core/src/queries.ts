@@ -45,7 +45,8 @@ export interface SavedQuery extends QueryParts {
 /**
  * A saved query as actions for `buildContextMenu`, with its IRI as the id: one for nodes, one for edges and one
  * for the canvas. The menu offers each only on what the query is attached to. There is none for nodes if no input
- * takes one, and none for edges if none takes an end. Do not offer a query that is no template: it cannot be filled.
+ * takes one, and none for edges if none takes an end. One for an end that can take no node switches the action off
+ * there, unless it is optional. Do not offer a query that is no template: it cannot be filled.
  */
 export function queryActions({ iri, label, description, inputs, offeredOn = [], turtle }: SavedQuery): ConceptualActionDef[] {
   if (offeredOn.length === 0) return [];
@@ -54,7 +55,7 @@ export function queryActions({ iri, label, description, inputs, offeredOn = [], 
   return targets.map((target) => ({
     id: iri, label, ...(description ? { description } : {}), target, applicableTypes: offeredOn, readOnly: true,
     query: { language: "sparql", template: turtle },
-    parameters: inputs.map(({ name, datatype, classIri, optional, noNode, end }) => ({ name, type: classIri ?? datatype ?? "", ...(classIri && !noNode ? { classIri, ...(end ? { end } : {}) } : {}), required: !optional })),
+    parameters: inputs.map(({ name, datatype, classIri, optional, noNode, end }) => ({ name, type: classIri ?? datatype ?? "", ...(classIri && !noNode ? { classIri } : {}), ...(end ? { end } : {}), required: !optional })),
   }));
 }
 

@@ -2566,6 +2566,7 @@ for (const which of ["worker", "allowed"]) {
     query("urn:above", "Through with", "SELECT ?x WHERE { $targetNode <near> ?x . FILTER(?x > $least) }", [to, { name: "least", datatype: decimal }], ["transfersTo"]),
     query("urn:bank", "To a bank", "SELECT ?x WHERE { $targetNode <near> ?x }", [{ name: "targetNode", classIri: "Bank" }], ["transfersTo"]),
     query("urn:other", "Of another", "SELECT ?x WHERE { $targetNode <near> ?x }", [to], ["refersTo"]),
+    query("urn:both", "Both", "SELECT ?x WHERE { $targetNode <near> ?x }", [to], ["refersTo", "transfersTo"]),
     query("urn:top", "Top", "SELECT ?top WHERE { ?top <is> ?x }", [], [CANVAS]),
     query("urn:least", "Top with", "SELECT ?top WHERE { ?top <risk> ?x . FILTER(?x > $least) }", [{ name: "least", datatype: decimal }], [CANVAS, "Account"]),
   ];
@@ -2651,6 +2652,19 @@ for (const which of ["worker", "allowed"]) {
   await page.keyboard.press("Escape");
   check((await openMenu()).includes("Mine"), "canvas actions: and still in the other");
   await page.keyboard.press("Escape");
+  await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  // Its input is for a class that no relationship here links.
+  await saved.selectOption({ label: "To a bank" });
+  await button("Rename query").click();
+  check((await edges.inputValue()) === "transfersTo" && same(await edges.locator("option").allTextContents(), ["None", "Transfers to"]), "edge actions: the form shows a relationship that a query is on also if it does not fit");
+  await button("Cancel").click();
+  await saved.selectOption({ label: "Both" });
+  await button("Rename query").click();
+  check(same(await edges.locator("option").allTextContents(), ["None", "Transfers to, Refers to", "Refers to", "Transfers to"]) && (await edges.locator("option:checked").textContent()) === "Transfers to, Refers to", "edge actions: and all of them if it is on several");
+  await edges.selectOption({ label: "None" });
+  await button("Rename").click();
+  const both = async () => (await kept()).find(({ iri }) => iri === "urn:both");
+  check(await holds(() => localStorage.getItem("cgv-queries:bank").includes("urn:both")) && same((await both()).offeredOn, []), `edge actions: none takes it out of every one: ${JSON.stringify((await both())?.offeredOn)}`);
   check(errors.length === 0, `edge actions: no page errors ${errors.join("; ")}`);
   offered = null;
   await page.close();

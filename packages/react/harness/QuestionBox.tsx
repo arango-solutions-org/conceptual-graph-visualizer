@@ -75,14 +75,14 @@ const menuClass = (inputs: QueryInput[]): string | undefined => {
 const isClass = (ontology: OntologyModel, iri: string) => ontology.classes.some((each) => each.iri === iri);
 /** The classes in whose menus a query is, or would be if it can take a node. */
 const onClasses = (ontology: OntologyModel, { offeredOn = [] }: QueryEntry) => offeredOn.filter((iri) => isClass(ontology, iri));
-/** What else it is on, such as a relationship. That has no menu yet, and stays with a change. */
+/** What else it is on, such as a relationship. That stays with a change of the query. */
 const onOthers = (ontology: OntologyModel, { offeredOn = [] }: QueryEntry) => offeredOn.filter((iri) => !isClass(ontology, iri));
 
 /** In whose menus a query is: nodes of the class that it takes, the empty canvas, and the edges of a relationship. */
 interface Menus {
   node: boolean;
   canvas: boolean;
-  /** Its IRI, or none. */
+  /** Their IRIs, with a space between them, or none. */
   edge: string;
 }
 const NO_MENU: Menus = { node: false, canvas: false, edge: "" };
@@ -92,13 +92,19 @@ const onRelationships = (ontology: OntologyModel, { offeredOn = [] }: QueryEntry
 const menusOf = (ontology: OntologyModel, query: QueryEntry): Menus => ({
   node: onClasses(ontology, query).length > 0,
   canvas: (query.offeredOn ?? []).some((iri) => isCanvas(ontology, iri)),
-  edge: onRelationships(ontology, query)[0]?.iri ?? "",
+  edge: onRelationships(ontology, query).map(({ iri }) => iri).join(" "),
 });
 /** What a query is on after a change of its menus. Not said if there is none, so what this page cannot show stays. */
 const offeredAfter = (ontology: OntologyModel, was: string[], before: Menus, now: Menus, taken: string | undefined): string[] | undefined => {
   if (before.node === now.node && before.canvas === now.canvas && before.edge === now.edge) return undefined;
-  const kept = was.filter((iri) => (before.node === now.node || !isClass(ontology, iri)) && (before.canvas === now.canvas || !isCanvas(ontology, iri)) && (before.edge === now.edge || iri !== before.edge));
-  return [...kept, ...(now.node && !before.node && taken ? [taken] : []), ...(now.canvas && !before.canvas ? [CANVAS] : []), ...(now.edge && now.edge !== before.edge ? [now.edge] : [])];
+  const kept = was.filter((iri) => (before.node === now.node || !isClass(ontology, iri)) && (before.canvas === now.canvas || !isCanvas(ontology, iri)) && (before.edge === now.edge || !before.edge.split(" ").includes(iri)));
+  return [...kept, ...(now.node && !before.node && taken ? [taken] : []), ...(now.canvas && !before.canvas ? [CANVAS] : []), ...(now.edge && now.edge !== before.edge ? now.edge.split(" ") : [])];
+};
+/** What a form can put a query on, with what it is on now, whether that fits or not. */
+const edgeOptions = (ontology: OntologyModel, along: Array<{ iri: string; label: string }>, current: string[]) => {
+  const label = (edge: string) => relationships(ontology).filter(({ iri }) => edge.split(" ").includes(iri)).map((each) => each.label).join(", ");
+  const others = [...new Set(current)].filter((edge) => edge && !along.some(({ iri }) => iri === edge));
+  return [["", "None"], ...others.map((edge) => [edge, label(edge)] as const), ...along.map(({ iri, label }) => [iri, label] as const)] as const;
 };
 
 /** The inputs of a query that is not saved yet as they will be read: two names stand for the ends of an edge. */
@@ -390,7 +396,7 @@ export function QuestionBox({ asking, queries, ontology, selected, themeName, in
   const naming = open?.task === "save" || open?.task === "rename" ? open : null;
   const namedInputs = naming?.task === "rename" && saved ? saved.inputs : withEnds(inputs);
   const offerable = naming && menuClass(namedInputs);
-  const along = naming ? fitting(ontology, namedInputs) : [];
+  const edges = naming ? edgeOptions(ontology, fitting(ontology, namedInputs), [naming.menus.edge, ...(naming.task === "rename" && saved ? [menusOf(ontology, saved).edge] : [])]) : [];
   const menu = (part: Partial<Menus>) => naming && setOpen({ ...naming, menus: { ...naming.menus, ...part } });
   const submit = (how: () => void) => (event: FormEvent) => {
     event.preventDefault();
@@ -450,7 +456,7 @@ export function QuestionBox({ asking, queries, ontology, selected, themeName, in
           )}
           {offerable && <label className="check"><input type="checkbox" checked={naming.menus.node} onChange={(event) => menu({ node: event.target.checked })} />Show in the menu of {nameOfClass(ontology, offerable)} nodes</label>}
           <label className="check"><input type="checkbox" checked={naming.menus.canvas} onChange={(event) => menu({ canvas: event.target.checked })} />Show in the menu of the empty canvas</label>
-          {along.length > 0 && <Select label="Show in the menu of edges" value={naming.menus.edge} options={[["", "None"], ...along.map(({ iri, label }) => [iri, label] as const)]} onChange={(edge) => menu({ edge })} />}
+          {edges.length > 1 && <Select label="Show in the menu of edges" value={naming.menus.edge} options={edges} onChange={(edge) => menu({ edge })} />}
           <div className="row">
             <button type="submit" className="button small secondary" disabled={waiting || !naming.label.trim()}>{naming.task === "rename" ? "Rename" : "Save query"}</button>
             <button type="button" className="button small" onClick={() => setOpen(null)}>Cancel</button>

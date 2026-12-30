@@ -31,6 +31,11 @@ describe("saved queries", () => {
     assert.deepEqual(at({ offeredOn: ["sends"], inputs: ends }, edge), [{ ...said, edgeInputs: { source: "sourceNode", target: "targetNode" } }]);
     assert.deepEqual(at({ offeredOn: ["sends"], inputs: ends }, { ...edge, edgeProperty: "owns" }), []);
     assert.deepEqual(at({ offeredOn: ["sends"] }, edge), []);
+    // Nothing could fill an input for an end that can take no node, and it is never asked for.
+    const [from, to] = [ends[0]!, { ...ends[1]!, noNode: true }];
+    assert.equal(at({ offeredOn: ["sends"], inputs: [from, to] }, edge)[0]!.disabled, true);
+    assert.deepEqual(at({ offeredOn: ["sends"], inputs: [from, { ...to, optional: true }] }, edge), [{ ...said, edgeInputs: { source: "sourceNode" } }]);
+    assert.deepEqual(at({ offeredOn: ["sends"], inputs: [to] }, edge), []);
     assert.equal(at({ offeredOn: ["sends"], inputs: ends }, { ...edge, ends: { source: node("Bank"), target: node("Bank") } })[0]!.disabled, true);
 
     for (const canvas of [CANVAS, "urn:bank"]) assert.deepEqual(at({ offeredOn: [canvas] }, { target: "canvas" }), [said]);
