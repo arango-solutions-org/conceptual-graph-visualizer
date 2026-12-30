@@ -457,6 +457,21 @@ def test_what_cannot_be_written_of_a_template_does_not_stop_the_ontology() -> No
     assert near.problem is None and near.template.inputs[0].class_iri == BANK + "Account"
     _, wrong = carried("sh:parameter [ sh:path b:account ; sh:class <http://x/{id}> ] .")
     assert wrong.problem is not None
+    odd = '"NaN"^^<http://www.w3.org/2001/XMLSchema#decimal>'
+    turtle, odd_one = carried(f"sh:order {odd} , 1 ; sh:parameter [ {TAKES} ] .")
+    assert (turtle, odd_one.problem) == ("", "A saved query is one query template.")
+
+
+def test_a_template_can_declare_prefixes_on_itself() -> None:
+    text = (
+        PREFIXES
+        + """
+    b:near a tq:QueryTemplate ; sh:prefixes b:near ; owl:imports b:names ;
+        sh:select "SELECT ?a { ?a a c:Account }" .
+    b:names owl:imports b:near ; sh:declare [ sh:prefix "c" ; sh:namespace "urn:c#" ] ."""
+    )
+    [stored] = read_turtle(text, REF.ontology_ref)[0].queries or []
+    assert templates.read_templates([stored.turtle])[0].problem is None
 
 
 def test_an_input_and_a_column_can_have_an_iri() -> None:

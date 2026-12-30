@@ -207,6 +207,10 @@ export function useSavedQueries({ ontologyId, store, service, theme, carried }: 
       void list();
       throw new Error("Your own queries could not be read, so this is not saved. Try again.");
     }
+    // It cannot be read, or it would be the one to change.
+    if (before?.inOntology && (at ? now.current.theme?.all : now.current.own)?.some(({ iri }) => iri === parts.iri)) {
+      throw new Error("There is a copy that cannot be read. Delete it to save this one.");
+    }
     const { turtle: from, ...said } = parts;
     // The classes that the parts do not mention stay, also without the text that has them.
     const offeredOn = said.offeredOn ?? before?.offeredOn;

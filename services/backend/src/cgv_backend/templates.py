@@ -214,12 +214,13 @@ def _alone(graph: Graph, template: Node) -> str:
             pending.append(triple[2])
 
     # Where the prefixes are declared, only the declarations are about the template.
-    holders = list(graph.objects(template, SH.prefixes))
+    # That can be the template itself.
+    holders, visited = list(graph.objects(template, SH.prefixes)), set[Node]()
     while holders:
         holder = holders.pop()
-        if holder in seen:
+        if holder in visited:
             continue
-        seen.add(holder)
+        visited.add(holder)
         for triple in graph.triples((holder, SH.declare, None)):
             follow(triple)
         for triple in graph.triples((holder, OWL.imports, None)):
@@ -232,7 +233,11 @@ def _alone(graph: Graph, template: Node) -> str:
                 follow(triple)
             else:
                 add(triple)
-    return own.serialize(format="turtle")
+    try:
+        return own.serialize(format="turtle")
+    # It sorts what it writes, and some values cannot be compared, such as a decimal that is none.
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def _cleared(parts: SavedTemplate) -> tuple[Graph, dict[str, URIRef]]:

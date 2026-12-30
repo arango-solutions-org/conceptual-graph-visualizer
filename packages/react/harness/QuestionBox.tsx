@@ -95,6 +95,8 @@ export interface Asking extends Text {
   open: (query: QueryEntry | null) => void;
   /** The query that was in the box with this IRI, or with null a new one, is this saved query now, or none. */
   settle: (iri: string | null, saved: QueryEntry | null) => void;
+  /** The saved query in the box with this IRI gives way to this one, unless its text is no longer `sparql`. */
+  replace: (iri: string, query: QueryEntry, sparql: string) => void;
   busy: "words" | "sparql" | null;
   said: Remark;
   run: () => void;
@@ -102,6 +104,12 @@ export interface Asking extends Text {
   /** Drops the question that has no answer yet. Its answer is not shown when it comes. */
   cancel: () => void;
 }
+
+/** The box with a saved query in it. */
+const textOf = (query: QueryEntry): Text => {
+  const question = query.examples[0] ?? "";
+  return { words: question, sparql: query.sparql, answers: question || null, question, saved: query, kinds: Object.fromEntries(query.inputs.map(({ name, ...kind }) => [name, kind])), values: {}, nodes: {} };
+};
 
 /** What is being asked. It outlives the box, which can be closed. */
 export function useAsking<T extends Remark>(questions: Questions | undefined, there: QueryEntry[], find: (query: Runnable) => Promise<T>, show: (found: T) => Promise<void>): Asking {
@@ -158,15 +166,13 @@ export function useAsking<T extends Remark>(questions: Questions | undefined, th
     unsaved: modified || (saved === null && (text.answers === null || written.saved !== null) && text.sparql.trim() !== ""),
     write: (part) => setText((was) => ({ ...was, ...part })),
     open: (query) => {
-      const question = query?.examples[0] ?? "";
       // An answer on its way is to what was in the box before.
       latest.current += 1;
       setBusy(null);
       setSaid({});
-      setText(query
-        ? { words: question, sparql: query.sparql, answers: question || null, question, saved: query, kinds: Object.fromEntries(query.inputs.map(({ name, ...kind }) => [name, kind])), values: {}, nodes: {} }
-        : EMPTY);
+      setText(query ? textOf(query) : EMPTY);
     },
+    replace: (iri, query, sparql) => setText((was) => (was.saved?.iri === iri && was.sparql === sparql ? textOf(query) : was)),
     settle: (iri, now) => setText((was) => ((there.some((each) => each.iri === was.saved?.iri) ? was.saved!.iri : null) === iri ? { ...was, saved: now } : was)),
     busy,
     said,
@@ -309,12 +315,12 @@ function SavedQueryRow({ asking, queries, ontology, themeName, open, setOpen }: 
       )}
       {open?.task === "delete" && saved && (
         <div role="alertdialog" aria-label={under ? "Revert query" : "Delete query"} onKeyDown={cancelled}>
-          <p>{under ? `Replace "${saved.label}" with the one in ${under.inOntology ? "the ontology" : `"${OWN}"`}?` : `Delete "${saved.label}"?`} This cannot be undone.</p>
+          <p>{under ? `Replace "${saved.label}" with the one in ${under.inOntology ? "the ontology" : `"${OWN}"`}?` : `Delete "${saved.label}"?`}{under && modified ? " What you changed since you saved is lost too." : ""} This cannot be undone.</p>
           <div className="row">
             <button type="button" autoFocus className="button small destructive" onClick={() => {
               setOpen(null);
               // What it says stays in the box, as a query that is not saved, unless another takes its place.
-              void queries.remove(saved).then((done) => { if (done) (under ? asking.open(under) : asking.settle(saved.iri, null)); });
+              void queries.remove(saved).then((done) => { if (done) (under ? asking.replace(saved.iri, under, asking.sparql) : asking.settle(saved.iri, null)); });
             }}>{under ? <><RotateCcw />Revert</> : <><Trash2 />Delete</>}</button>
             <button type="button" className="button small" onClick={() => setOpen(null)}>Cancel</button>
           </div>
