@@ -80,7 +80,7 @@
     "name": "validate: rule label removed"
   },
   {
-    "answer": "{\"ok\":{\"valid\":false,\"errors\":[{\"path\":\"/styles/rules/0/when/value/$ref\",\"code\":\"NON_CANONICAL_CONTROL_REF\",\"message\":\"JSON Pointer control reference \\\"#/controls/t\\\" is not allowed; use canonical { \\\"$control\\\": \\\"t\\\" }.\",\"suggestion\":\"{ \\\"$control\\\": \\\"t\\\" }\"}],\"warnings\":[]}}",
+    "answer": "{\"ok\":{\"valid\":false,\"errors\":[{\"path\":\"/styles/rules/0/when/value/$ref\",\"code\":\"NON_CANONICAL_CONTROL_REF\",\"message\":\"JSON Pointer control reference \\\"#/controls/t\\\" is not allowed; use canonical { \\\"$control\\\": \\\"t\\\" }.\",\"suggestion\":\"{ \\\"$control\\\": \\\"t\\\" }\"}],\"warnings\":[{\"path\":\"/styles/rules/0/when/value\",\"code\":\"CONDITION_VALUE\",\"message\":\"\\\">=\\\" compares with one value, and this is not one.\"}]}}",
     "name": "validate: control reference written as $ref"
   },
   {
@@ -1398,6 +1398,14 @@
   {
     "answer": "{\"ok\":{\"layer\":{\"styles\":{\"classes\":{\"Account\":{\"hoverInfoAttributes\":[\"tier\"],\"size\":12}},\"relationships\":{\"transfersTo\":{\"width\":2}}}},\"setAside\":[{\"path\":\"/styles/classes/Account/color\",\"code\":\"SCHEMA_TYPE\",\"message\":\"Account: [\\\"#112233\\\",\\\"#445566\\\"] is not of type \\\"string\\\".\"},{\"path\":\"/styles/classes/Account/colour\",\"code\":\"SCHEMA_ADDITIONAL_PROPERTY\",\"message\":\"Account: \\\"colour\\\" is not a property the spec schema allows here.\"},{\"path\":\"/styles/classes/Account/hoverInfoAttributes/0\",\"code\":\"UNKNOWN_PROPERTY\",\"message\":\"Account: Property \\\"gone\\\" is not declared in the ontology.\"},{\"path\":\"/styles/classes/Gone~1Account\",\"code\":\"UNKNOWN_CLASS\",\"message\":\"Class \\\"Gone/Account\\\" does not exist in ontology \\\"account-taxonomy\\\".\",\"suggestion\":\"Did you mean \\\"Account\\\"?\"},{\"path\":\"/styles/relationships/transfersTo/lineStyle\",\"code\":\"SCHEMA_ENUM\",\"message\":\"Transfers To: \\\"wavy\\\" is not one of \\\"solid\\\" | \\\"dashed\\\" | \\\"dotted\\\".\"}],\"warnings\":[]}}",
     "name": "ontology look: a class does without the setting that is wrong, and a class that is gone without all"
+  },
+  {
+    "answer": "{\"ok\":{\"layer\":{\"styles\":{\"rules\":[{\"apply\":{\"size\":20},\"class\":\"CustomerAccount\",\"id\":\"in\",\"label\":\"in\",\"scope\":\"node\",\"when\":{\"op\":\"in\",\"property\":\"tier\",\"value\":[\"1\",\"2\"]}}]}},\"setAside\":[{\"path\":\"/styles/rules/0/when/value\",\"code\":\"CONDITION_VALUE\",\"message\":\"Rule \\\"!=\\\": \\\"!=\\\" compares with one value, and this is not one.\"},{\"path\":\"/styles/rules/2/when/value\",\"code\":\"CONDITION_VALUE\",\"message\":\"Rule \\\"in one\\\": \\\"in\\\" needs a list of values. The rule does nothing.\"}],\"warnings\":[]}}",
+    "name": "ontology look: a rule compares with a list only if it asks for one of several"
+  },
+  {
+    "answer": "{\"ok\":{\"layer\":{\"styles\":{\"classes\":{\"Account\":{\"hoverInfoAttributes\":[\"tier\"]}}}},\"setAside\":[{\"path\":\"/styles/classes/CustomerAccount/hoverInfoAttributes/0\",\"code\":\"UNKNOWN_PROPERTY\",\"message\":\"Customer Account: Property \\\"gone\\\" is not declared in the ontology.\"}],\"warnings\":[]}}",
+    "name": "ontology look: a class of which no property to show is known shows what the class above does"
   },
   {
     "answer": "{\"ok\":{\"layer\":{\"styles\":{}},\"setAside\":[{\"path\":\"/styles/defaults\",\"code\":\"ONTOLOGY_STYLE\",\"message\":\"An ontology carries no \\\"defaults\\\".\"},{\"path\":\"/styles/rules\",\"code\":\"SCHEMA_TYPE\",\"message\":\"{} is not of type \\\"array\\\".\"}],\"warnings\":[]}}",

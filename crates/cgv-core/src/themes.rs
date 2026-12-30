@@ -13,7 +13,7 @@ use serde_json::{json, Map, Value};
 
 use crate::ontology::{Ontology, OntologyIndex};
 use crate::resolve::run_order;
-use crate::validate::{diag, join, validate_spec, Diagnostic};
+use crate::validate::{diag, join, validate_spec, Diagnostic, CONDITION_VALUE};
 
 const THEME_VERSION: &str = "1.0";
 
@@ -351,7 +351,12 @@ fn take_unknown_names(spec: &mut Value, ontology: &Ontology, places: &[usize]) -
         if let Some(Value::Array(shown)) = style.get_mut("hoverInfoAttributes") {
             let path = join(path, "hoverInfoAttributes");
             let mut at = 0..;
+            let all = shown.len();
             shown.retain(|value| !is_gone(value, format!("{path}/{}", at.next().unwrap_or(0))));
+            // An empty list would hide what the class above shows.
+            if shown.is_empty() && all > 0 {
+                style.remove("hoverInfoAttributes");
+            }
         }
     };
     if let Some(Value::Object(styles)) = spec.pointer_mut("/styles/classes") {
@@ -522,7 +527,9 @@ pub fn ontology_look(ontology: &Ontology) -> OntologyLook {
     let mut result = validate_spec(&spec, Some(ontology));
     for _ in 0..ROUNDS {
         let mut gone: BTreeSet<String> = BTreeSet::new();
-        for error in &result.errors {
+        // A theme is drawn with such a rule, as someone can mend it there.
+        let unfit = result.warnings.iter().filter(|warning| warning.code == CONDITION_VALUE);
+        for error in result.errors.iter().chain(unfit) {
             // Of a rule nothing can be left out, but a class can do without one of its settings.
             let part = first(if error.path.starts_with("/styles/rules/") { 3 } else { 4 }, &error.path);
             if part.starts_with("/styles/") {

@@ -28,15 +28,20 @@ def label_of(graph: Graph, iri: URIRef) -> str:
     return labels[0] if labels else re.split(r"[#/:]", str(iri).rstrip("#/:"))[-1]
 
 
+def _is_finite(value: float) -> bool:
+    try:
+        return math.isfinite(value)
+    except OverflowError:  # an integer
+        return False
+
+
 def _value(graph: Graph, node: Node, depth: int) -> Any:
     if isinstance(node, Literal):
         value = node.toPython()
         if isinstance(value, Decimal):
             value = float(value)
-        is_plain = isinstance(value, (bool, int)) or (
-            isinstance(value, float) and math.isfinite(value)
-        )
-        return value if is_plain else str(node)
+        # A number that no double can hold is not JSON for everyone who reads it.
+        return value if isinstance(value, (int, float)) and _is_finite(value) else str(node)
     if depth == 0:
         return None
     if node == RDF.nil or (node, RDF.first, None) in graph:

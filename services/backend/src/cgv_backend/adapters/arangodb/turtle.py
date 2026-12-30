@@ -5,8 +5,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from rdflib import OWL, RDF, RDFS, SKOS, Graph, URIRef
+from rdflib import OWL, RDF, RDFS, SKOS, Graph, Literal, URIRef
 from rdflib.collection import Collection
+from rdflib.plugins.parsers.notation3 import RDFSink, SinkParser
 from rdflib.term import Node
 
 from cgv_backend.errors import BackendError
@@ -122,10 +123,20 @@ def _storage(graph: Graph) -> Storage:
     )
 
 
+class _AsWritten(RDFSink):
+    """Keeps the text of a value. `rdflib` would make `+00:00` of the `Z` of a time and drop its
+    `.000`, and a rule in the ontology is compared with the text that the data has."""
+
+    def newLiteral(self, s: str, dt: URIRef | None, lang: str | None) -> Literal:
+        return Literal(s, lang=None if dt else lang, datatype=dt, normalize=False)
+
+
 def _parse(turtle: str) -> Graph:
     graph = Graph()
     try:
-        graph.parse(data=turtle, format="turtle")
+        # What `graph.parse` does, but for the sink.
+        parser = SinkParser(_AsWritten(graph), baseURI=graph.absolutize(""), turtle=True)
+        parser.loadBuf(turtle)
     except Exception as error:  # rdflib raises several unrelated kinds
         raise BackendError(
             "BAD_ONTOLOGY", "The ontology is not valid Turtle.", detail=str(error)

@@ -350,8 +350,12 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
     if (made === was) return true;
     // Rules that ended up as they were are no change, such as one that was made and deleted.
     const { withoutRules = [], ruleOrder = [] } = made;
-    const rules = (layer: SpecLayer) => textOf(layerSpecs([{ ...opened.spec!, styles: {} }, carried.layer, opened.spec!, { ruleOrder: [], ...layer }], ontology).styles.rules ?? []);
-    const same = hasRules(made) && rules({ styles: { rules: made.styles?.rules ?? [] }, withoutRules, ruleOrder }) === rules({});
+    const rules = (layer: SpecLayer) => layerSpecs([{ ...opened.spec!, styles: {} }, carried.layer, opened.spec!, { ruleOrder: [], ...layer }], ontology).styles.rules ?? [];
+    const isAsBefore = () => {
+      const [before, after] = [rules({}), rules({ styles: { rules: made.styles?.rules ?? [] }, withoutRules, ruleOrder })];
+      return before.length === after.length && before.every((rule, i) => isSameRule(rule, after[i]!));
+    };
+    const same = hasRules(made) && isAsBefore();
     const next = same ? editRules(made, [], null) : made;
     // Changes that wait since an earlier version of the ontology may not fit it. They do not count here.
     const errors = (layer: SpecLayer) => {
@@ -425,8 +429,8 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
     const { rules, ...styles } = spec.styles;
     if (!rules) return { ...theme, spec };
     // One that was set back to what the ontology says is left to the ontology, which may change it.
-    const changed = new Set(edits.styles?.rules?.map(({ id }) => id));
-    const own = rules.filter((rule) => !changed.has(rule.id) || !carried?.layer.styles?.rules?.some((below) => below.id === rule.id && isSameRule(below, rule)));
+    const setBack = new Set(edits.styles?.rules?.filter((rule) => carried?.layer.styles?.rules?.some((below) => isSameRule(below, rule))).map(({ id }) => id));
+    const own = rules.filter((rule) => !setBack.has(rule.id));
     return { ...theme, spec: { ...spec, styles: { ...styles, ...(own.length > 0 ? { rules: own } : {}) } } };
   }, [edits, ontology, carried]);
   const whole = useCallback(() => folded(current.theme), [folded, current.theme]);

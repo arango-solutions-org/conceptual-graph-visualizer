@@ -1713,6 +1713,12 @@ carried("a class does without the setting that is wrong, and a class that is gon
     "/ok/setAside/3/path": "/styles/classes/Gone~1Account", "/ok/setAside/4/path": "/styles/relationships/transfersTo/lineStyle", "/ok/setAside/5": None},
     {"classes": {"Account": {"size": 12, "color": ["#112233", "#445566"], "colour": "#112233", "hoverInfoAttributes": ["gone", "tier"]}, "Gone/Account": {"size": 3}},
      "relationships": {"transfersTo": {"width": 2, "lineStyle": "wavy"}}})
+carried("a rule compares with a list only if it asks for one of several", {
+    "/ok/layer/styles/rules/0/id": "in", "/ok/layer/styles/rules/1": None, "/ok/setAside/0/path": "/styles/rules/0/when/value", "/ok/setAside/1/path": "/styles/rules/2/when/value", "/ok/setAside/2": None, "/ok/warnings": []},
+    {"rules": [{**TIER_ONE, "id": op, "label": op, "when": {"property": "tier", "op": op.split()[0], "value": value}} for op, value in [("!=", ["1", "2"]), ("in", ["1", "2"]), ("in one", "1")]]})
+carried("a class of which no property to show is known shows what the class above does", {
+    "/ok/layer/styles/classes": {"Account": {"hoverInfoAttributes": ["tier"]}}, "/ok/setAside/0/path": "/styles/classes/CustomerAccount/hoverInfoAttributes/0", "/ok/setAside/1": None},
+    {"classes": {"Account": {"hoverInfoAttributes": ["tier"]}, "CustomerAccount": {"hoverInfoAttributes": ["gone"]}}})
 carried("it carries classes, relationships and rules only", {
     "/ok/layer": {"styles": {}}, "/ok/setAside/0/path": "/styles/defaults", "/ok/setAside/1/path": "/styles/rules", "/ok/setAside/2": None}, {"defaults": {"nodeSize": 3}, "rules": {}, "classes": None})
 carried("styles that are no styles", {"/ok/layer": {"styles": {}}, "/ok/setAside/0/path": "/styles", "/ok/setAside/1": None}, "blue")

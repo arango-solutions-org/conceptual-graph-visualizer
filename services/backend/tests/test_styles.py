@@ -128,6 +128,11 @@ RULE = 'cgv:when [ cgv:property :score ; cgv:op "notNull" ] ; cgv:apply [ cgv:si
         (f':Account cgv:rule :r . :r cgv:label "R" ; {RULE} .', "cgv:label"),
         (":Account cgv:rule :r . _:a cgv:apply _:a . :r cgv:when _:a .", "apply"),
         (":Account cgv:size 1e400 .", "size"),
+        (f":Account cgv:size 1{'0' * 400} .", "size"),
+        (
+            ':Account cgv:rule :r . :r cgv:when [ cgv:property :score ; cgv:op "!=" ; cgv:value 1 , 2 ] ; cgv:apply [ cgv:size 20 ] .',
+            '"!=" compares with one value',
+        ),
         (":Account cgv:hoverInfoAttributes _:l . _:l <http://www.w3.org/1999/02/22-rdf-syntax-ns#first> :score ; <http://www.w3.org/1999/02/22-rdf-syntax-ns#rest> _:l .", "hoverInfoAttributes"),
     ],
 )  # fmt: skip
@@ -142,6 +147,15 @@ def test_what_cannot_be_used_is_reported_and_the_rest_is_used(turtle: str, messa
 def test_the_same_ontology_reads_the_same_each_time() -> None:
     turtle = f':Account cgv:rule [ {RULE} ; rdfs:label "B" ] , [ {RULE} ; rdfs:label "A" ] .'
     assert all(read(turtle) == read(turtle) for _ in range(5))
+
+
+@pytest.mark.parametrize("time", ["2020-01-01T00:00:00Z", "2020-01-01T00:00:00.000Z"])
+def test_a_time_is_compared_as_it_is_written(time: str) -> None:
+    found = read(
+        f':Account cgv:rule :r . :r cgv:when [ cgv:property :opened ; cgv:op "=" ; '
+        f'cgv:value "{time}"^^xsd:dateTime ] ; cgv:apply [ cgv:size 20 ] .'
+    )
+    assert found and found["rules"][0]["when"]["value"] == time
 
 
 def test_the_demo_ontology_carries_a_look() -> None:

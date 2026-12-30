@@ -688,6 +688,9 @@ fn is_empty(value: &Value) -> bool {
     }
 }
 
+/// The code of the warning that a rule compares with a list where one value belongs, or the reverse.
+pub(crate) const CONDITION_VALUE: &str = "CONDITION_VALUE";
+
 /// Warns of what a spec may say and `resolve` does not act on, so that no setting is dropped in silence.
 fn without_effect(spec: &Value, warnings: &mut Report) {
     for slot in SLOTS {
@@ -697,6 +700,7 @@ fn without_effect(spec: &Value, warnings: &mut Report) {
         }
     }
 
+    let mut unfit = Vec::new();
     let mut ignored = |path: String, message: String, suggestion: Option<&str>| {
         warnings.add(|| diag(path, "SETTING_WITHOUT_EFFECT", message, suggestion.map(str::to_string)));
     };
@@ -756,6 +760,21 @@ fn without_effect(spec: &Value, warnings: &mut Report) {
             let hint = "Give a \"value\", or use \"isNull\" or \"notNull\".";
             ignored(format!("/styles/rules/{i}/when/value"), message.into(), Some(hint));
         }
+        if let (Some(op), Some(value)) =
+            (text("/when/op"), rule.pointer("/when/value").filter(|value| !value.is_null()))
+        {
+            let message = match value {
+                Value::Array(_) if op == "in" => None,
+                _ if op == "in" => Some("\"in\" needs a list of values. The rule does nothing.".to_string()),
+                Value::Array(_) | Value::Object(_) if needs_value(op) => {
+                    Some(format!("\"{op}\" compares with one value, and this is not one."))
+                }
+                _ => None,
+            };
+            if let Some(message) = message {
+                unfit.push(diag(format!("/styles/rules/{i}/when/value"), CONDITION_VALUE, message, None));
+            }
+        }
         let missing = format!("/styles/rules/{i}/when/missing");
         match text("/when/missing/policy") {
             Some("hideAboveZero") => {
@@ -775,6 +794,9 @@ fn without_effect(spec: &Value, warnings: &mut Report) {
         if rule.pointer("/when/missing/report") == Some(&Value::Bool(false)) {
             ignored(missing + "/report", "Missing values are always counted in this version.".into(), None);
         }
+    }
+    for each in unfit {
+        warnings.add(|| each);
     }
 }
 

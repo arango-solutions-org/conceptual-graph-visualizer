@@ -2330,7 +2330,7 @@ for (const which of ["worker", "allowed"]) {
 {
   const rule = (id, label, value, size, more = {}) => ({ id: `urn:${id}`, label, scope: "node", class: "Account", when: { property: "number", op: ">=", value }, apply: { size }, ...more });
   [sources, classes] = [200, [["Account", 3]]];
-  carried = { classes: { Account: { shape: "square" }, Gone: { size: 3 } }, rules: [rule("large", "Large", 2, 30), rule("wrong", "Wrong", 2, "big"), rule("all", "All", 1, 12, { priority: 20 })] };
+  carried = { classes: { Account: { shape: "square" }, Gone: { size: 3 } }, rules: [rule("large", "Large", 2, 30, { enabled: true }), rule("wrong", "Wrong", 2, "big"), rule("all", "All", 1, 12, { priority: 20 })] };
   asked.length = 0;
   const { page, errors } = await open("worker", "arena.html?live");
   page.setDefaultTimeout(8000);
@@ -2376,6 +2376,17 @@ for (const which of ["worker", "allowed"]) {
   await card.getByRole("button", { name: "Save copy", exact: true }).click();
   check((await themed("Mine")) && (await become(changed)), "ontology look: and keeps it in a saved theme");
   check(JSON.stringify(await stored()) === '[["urn:large","Larger",true]]', `ontology look: the theme has that rule only: ${JSON.stringify(await stored())}`);
+  // The theme's copy has a label that this version of the ontology lacks.
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((each) => each.startsWith("cgv-themes:"));
+    const kept = JSON.parse(localStorage.getItem(key));
+    kept.themes[0].spec.styles.rules[0].apply.labelAttribute = "gone";
+    localStorage.setItem(key, JSON.stringify(kept));
+  });
+  await page.reload();
+  await card.getByRole("combobox").selectOption({ label: "Mine" });
+  await openAccounts(page);
+  await become(changed);
   await openRule("Larger");
   await press("Revert");
   check(await become(first), "ontology look: it goes back to what the ontology says");
