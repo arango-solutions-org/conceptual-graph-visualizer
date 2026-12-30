@@ -4,7 +4,7 @@
  * the library of that name. This is their shape, and the place where they are kept.
  */
 
-import { type ConceptualActionDef } from "./actions.js";
+import { type ConceptualActionDef, type EdgeEnd } from "./actions.js";
 import { type TextStorage } from "./theme.js";
 
 /** What a query asks for before it runs, `$name` in its text: a value of a datatype, or an instance of a class. */
@@ -16,6 +16,8 @@ export interface QueryInput {
   optional?: boolean;
   /** Said of a query that was read: it uses this input where no node can go, only an IRI. */
   noNode?: boolean;
+  /** Said of a query that was read: from an edge, it takes the node at this end. In a new query that is the input for a class called `$sourceNode` or `$targetNode`. */
+  end?: EdgeEnd;
 }
 
 export interface QueryParts {
@@ -27,7 +29,7 @@ export interface QueryParts {
   inputs?: QueryInput[];
   /** Questions in words that it answers. */
   examples?: string[];
-  /** The classes on whose instances it is offered as an action. A change without it leaves them as they are. */
+  /** What it is offered on as an action: classes for their instances, relationships for their edges, and `CANVAS`. A change without it leaves this as it is. */
   offeredOn?: string[];
   /** Of a saved query that these parts change, the form that it has now. What else that holds is kept. */
   turtle?: string;
@@ -41,16 +43,19 @@ export interface SavedQuery extends QueryParts {
 }
 
 /**
- * A saved query as an action for `buildContextMenu`, with its IRI as the id. Null for one that is attached
- * to no class, or that has no input for a node. Do not offer one that is no template: it cannot be filled.
+ * A saved query as actions for `buildContextMenu`, with its IRI as the id: one for nodes, one for edges and one
+ * for the canvas. The menu offers each only on what the query is attached to. There is none for nodes if no input
+ * takes one, and none for edges if none takes an end. Do not offer a query that is no template: it cannot be filled.
  */
-export function queryAction({ iri, label, description, inputs, offeredOn = [], turtle }: SavedQuery): ConceptualActionDef | null {
-  if (offeredOn.length === 0 || !inputs.some(({ classIri, noNode }) => classIri && !noNode)) return null;
-  return {
-    id: iri, label, ...(description ? { description } : {}), target: "node", applicableTypes: offeredOn, readOnly: true,
+export function queryActions({ iri, label, description, inputs, offeredOn = [], turtle }: SavedQuery): ConceptualActionDef[] {
+  if (offeredOn.length === 0) return [];
+  const taking = inputs.filter(({ classIri, noNode }) => classIri && !noNode);
+  const targets = [...(taking.length > 0 ? ["node" as const] : []), ...(taking.some(({ end }) => end) ? ["edge" as const] : []), "canvas" as const];
+  return targets.map((target) => ({
+    id: iri, label, ...(description ? { description } : {}), target, applicableTypes: offeredOn, readOnly: true,
     query: { language: "sparql", template: turtle },
-    parameters: inputs.map(({ name, datatype, classIri, optional, noNode }) => ({ name, type: classIri ?? datatype ?? "", ...(classIri && !noNode ? { classIri } : {}), required: !optional })),
-  };
+    parameters: inputs.map(({ name, datatype, classIri, optional, noNode, end }) => ({ name, type: classIri ?? datatype ?? "", ...(classIri && !noNode ? { classIri, ...(end ? { end } : {}) } : {}), required: !optional })),
+  }));
 }
 
 export interface QueryReading {

@@ -95,7 +95,7 @@ not the build order.
 | 3 | `project_cdf_envelope` and `CdfFederationAdapter`: dashed `synthetic: true` edges for CDF value-based `joinKeys` / `manifest.links`, mapping of `cdf:pageRank`, `cdf:component`, and `cdf:shortestPath`, progressive per-leg delta streaming, and the four standard lenses. **Projector and adapter done; streaming and lenses open.** | Old Phase 6, pulled forward. |
 | 4 | `@cgv/react` object-centric workspace: `<GraphContextMenu/>`, `<GraphDetailPanel/>` with SQL/AQL citations, `<GraphStatusBanner/>`, edge picking, drag-to-pin sync, `"arango"` theme. **Done.** | Old Phase 2, plus the federation chrome. |
 | 5 | Standalone BYOC container. **Not started.** | Old Phase 3. The stock theme lifter of old Phase 5 is dropped (§7). |
-| 6 | Themes and what they hold: icons, the editable legend, saved SPARQL queries, and contextual actions and rules attached to the ontology. **Icons, themes of styles, the editable legend, saved queries, actions on nodes, also those that the ontology carries, and rules with a property condition done; the rest open. Built before Phase 5.** | New. |
+| 6 | Themes and what they hold: icons, the editable legend, saved SPARQL queries, and contextual actions and rules attached to the ontology. **Icons, themes of styles, the editable legend, saved queries, actions on nodes, edges and the empty canvas, also those that the ontology carries, and rules with a property condition done; the rest open. Built before Phase 5.** | New. |
 | — | `(binding → effect)` execution, expression grammar, client analytics, `describe` verbalization. Schema slots stay in spec 1.0. Execution stays unscheduled. | Old Phase 8. |
 
 Phase 6 is built in this order: icons; then themes that hold styles only, with
@@ -493,8 +493,8 @@ ex:accountContracts
 
 - **Where it is offered.** An action on a class is offered on its instances and
   on those of its subclasses. An action on a relationship is offered on its
-  edges. An action attached to the ontology itself is offered on the empty
-  canvas. A template attached to nothing is only a saved query (`CGV-FR-13`).
+  edges. An action attached to the ontology itself, or to `cgv:Canvas`, is offered
+  on the empty canvas. A template attached to nothing is only a saved query (`CGV-FR-13`).
   With several nodes selected, an action is offered if every one allows it.
 - **Inputs from a node.** An input whose `sh:path` is a property of the class
   takes the node's value for it, from its `locator` first, written as the
@@ -505,9 +505,9 @@ ex:accountContracts
   with a plan: a template that finds the instance by its declared key goes in
   first. The CDF adapter refuses sub-queries, so the two are joined flat (the
   library's `inline_flat`). An action that cannot be is disabled there.
-- **Inputs from an edge.** Two paths of their own, not names, mark the inputs
-  that take the nodes at its source and its target. A property called `source`
-  stays a property. Any other input takes the edge's value for its `sh:path`.
+- **Inputs from an edge.** Two paths of their own, `cgv:sourceNode` and
+  `cgv:targetNode`, mark the inputs that take the nodes at its source and its
+  target. A property that is only called `sourceNode` stays a property. Any other input takes the edge's value for its `sh:path`.
 - **Inputs that cannot be filled.** An input that stands for the selection is
   never asked for. If the node has no key, or the value is masked, was not read
   or does not fit the datatype, the action is disabled, with the reason. An
@@ -529,8 +529,8 @@ the ontology becomes one, and `applicableTypes` is the classes it is attached
 to. Automatic templates, which the library makes for each class, may be offered
 too, without repeating the menu's own expand entries.
 
-**Done for nodes, from saved queries and from the ontology; the rest open.** What
-is there:
+**Done for nodes, edges and the empty canvas, from saved queries and from the
+ontology; the rest open.** What is there:
 
 - **In the ontology.** `queries` of the `OntologyModel` has each template that the
   ontology carries, as a Turtle text of its own with the prefixes it is declared
@@ -543,7 +543,14 @@ is there:
   `tq:template` triples in its own Turtle, as `offeredOn`. So an action goes
   where its theme goes. The Ask box offers a query that takes a node in the menu of
   its class, and the reader can turn that off.
-- **Offering.** `queryAction` turns a saved query into a `ConceptualActionDef`.
+- **On an edge.** The library names an input after its path, so a query for an edge
+  has `$sourceNode`, `$targetNode` or both. One that takes neither end is not
+  offered there. If a node is not of the class of its input, the action is switched
+  off, or without that input if it is optional.
+- **On the empty canvas.** `cgv:Canvas` also works for an ontology without a name,
+  and in a theme. Nothing fills an input there, so all are asked for.
+- **Offering.** `queryActions` turns a saved query into `ConceptualActionDef`s, one for
+  each kind of menu.
   `cgv-core` decides which input takes the nodes, and says why an action is
   switched off: no input fits, or more than ten nodes are selected.
   A query on a class that has no input for a node is not offered, nor is one that
@@ -560,7 +567,7 @@ Still open, in this repository:
 - the actions of an ontology behind a data fabric. Its catalog does not carry
   them;
 - inputs that take a node's value by their `sh:path`, which is not looked at yet;
-- actions on edges and on the empty canvas;
+- inputs that take the value of an edge by their `sh:path`;
 - a `masked` state in `attributeState`. Masked values are reported for a whole
   answer, not for a node. The resolver, the arena and the detail panel have to
   know the state too, or a withheld value would read as one that is not set. No
@@ -571,8 +578,7 @@ Still open, in this repository:
 - a try against a running data fabric.
 
 And in the library, or around it: a display name (`rdfs:label` until then,
-falling back to the description), the order of a template's inputs, the two
-paths for the ends of an edge, a template attached to more than one class, and
+falling back to the description), the order of a template's inputs, a template attached to more than one class, and
 loading that reports a bad template instead of stopping at it.
 
 ### CGV-FR-15 — Phase 6 rules attached to the ontology

@@ -193,7 +193,7 @@ const save = () => queries.save({ iri: `urn:cgv:query:${freshId("query")}`, labe
 - A query is no part of a theme's look. Saving one in a theme does not save the unsaved changes to its
   styles, and undo does not take it back. A copy or an exported file of the theme has its queries.
 - `browserQueries` keeps the reader's own on the device. To share them in a team, give your own `QueryStore`.
-- A query is `offeredOn` classes: on their instances it is an action of the menu below.
+- A query is `offeredOn` classes, relationships or the `CANVAS`: there it is an action of the menu below.
 
 ## The context menu
 
@@ -221,7 +221,8 @@ const node = menu?.target === "node" ? nodesById.get(menu.id) : undefined;
 It lists your `commands`, then an expand entry for each relationship the ontology gives the node's
 class, then the `actions` declared for its type. For several nodes it lists what all of them allow.
 The menu runs no query: `onChoose` says what was chosen, and for a saved query `item.nodeInput` says
-which input takes the node. Give its `locator` to `query` in `nodes`. Actions are read only.
+which input takes the node. Give its `locator` to `query` in `nodes`. For an edge, give the menu the nodes that it
+links as `ends`, and `item.edgeInputs` says which inputs take them. Actions are read only.
 
 Commands that share a `group` stand under it as a heading. For a choice of one from several, give each
 a `checked`, and the one in use gets a tick:

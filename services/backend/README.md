@@ -106,6 +106,22 @@ The Turtle can carry queries, and say in which menus they are. Each is a templat
 SELECT ?from WHERE { ?from a :Account ; :transfersTo $account . $account a :Account }""" .
 ```
 
+A query on a relationship is in the menu of its edges. Its inputs for the nodes at the two ends have the paths
+`cgv:sourceNode` and `cgv:targetNode`. One on `cgv:Canvas`, or on the ontology itself, is in the menu of the empty
+canvas:
+
+```turtle
+@prefix cgv: <https://arango.ai/ns/conceptual-graph-visualizer#> .
+
+:transfersTo tq:template :passedThrough .
+cgv:Canvas tq:template :riskyAccounts .
+
+:passedThrough a tq:QueryTemplate ; rdfs:label "Passed through" ;
+    sh:parameter [ sh:path cgv:sourceNode ; sh:class :Account ] , [ sh:path cgv:targetNode ; sh:class :Account ] ;
+    sh:select """PREFIX : <https://example.org/bank#>
+SELECT ?through WHERE { $sourceNode :transfersTo ?through . ?through :transfersTo $targetNode }""" .
+```
+
 They are the `queries` of the `OntologyModel`, each with its `iri` and as a `turtle` of its own.
 `POST /api/v1/templates/read` says what each holds, or why it cannot be used. A template needs an IRI. For an
 ontology from elsewhere, `carried_templates` takes an `rdflib` graph. The catalog of a data fabric
@@ -203,11 +219,12 @@ a saved query, send its `turtle` to `/write` too: what else that holds, such as 
 
 An input with a `classIri` takes an instance: its IRI in `inputs`, or in `nodes` the `locator` of a node
 of the graph. The node is then found by its keys, and the query also selects the keys of what it is
-about, so that its answer can be drawn around the node. How is for the backend to say: one that
-implements `NodeBackend` takes nodes. A reading gives an input `noNode` if the query uses it where no
+about, so that its answer can be drawn around the node. An empty `nodes` adds the keys too, for an action
+that starts from nothing. How is for the backend to say: one that implements `NodeBackend` takes nodes. A reading gives an input `noNode` if the query uses it where no
 node can go, such as in a branch of a `UNION`. A query that is
-`offeredOn` some classes is an action on their instances. In the Turtle that is `tq:template` on the
-class.
+`offeredOn` some classes is an action on their instances, and on relationships one on their edges. In the
+Turtle that is `tq:template` on each. An input for a class that is called `$sourceNode` or `$targetNode` takes
+that end of an edge, and a reading says so in `end`.
 
 ArangoDB's service reads at most 10,000 rows for a graph. For a query with a LIMIT, the rows that
 this leaves out are asked for again by one of their values.

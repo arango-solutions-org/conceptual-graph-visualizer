@@ -59,8 +59,8 @@ export interface Questions {
   translate: (question: string) => Promise<TranslatedQuestion>;
   /** Everything that a query finds. `problem` says why that is nothing, and `note` what the query lacks. */
   run: (query: Runnable) => Promise<Found & { problem?: RefusalInfo; note?: string }>;
-  /** What an action finds from some nodes. It runs once for each of them, in the place of its input `takes`. */
-  act: (action: { template: string; inputs: Record<string, string>; nodes: Record<string, string>; takes: string }, ids: readonly string[]) => Promise<Found & { problem?: RefusalInfo; note?: string }>;
+  /** What an action finds. It runs once for `each`, the nodes that go into its inputs by name. */
+  act: (action: { template: string; inputs: Record<string, string>; nodes: Record<string, string> }, each: ReadonlyArray<Record<string, string>>) => Promise<Found & { problem?: RefusalInfo; note?: string }>;
 }
 
 export interface GraphSource {
@@ -348,13 +348,13 @@ export function live(service: GraphService, listed: ListedSource, ontology: Onto
     // A refusal is of the instances themselves, so theirs is the one to keep.
     return { ids, missing, meta: { ...merged(notes, said), linksMissing } };
   };
-  const run: Questions["run"] = async (query) => {
+  const find = async (query: Runnable, isAction: boolean): ReturnType<Questions["run"]> => {
     const located = Object.entries(("template" in query && query.nodes) || {}).map(([name, id]) => {
       const at = locator(id);
       if (!at) throw new Error(`"${known.nodes.get(id)?.label ?? id}" has no key to find it by.`);
       return [name, at] as const;
     });
-    const view = await service.query(sourceId, { ...("template" in query ? { template: query.template, inputs: query.inputs, ...(located.length > 0 ? { nodes: Object.fromEntries(located) } : {}) } : query), limit: ANSWERED, timeoutMs: PATIENCE });
+    const view = await service.query(sourceId, { ...("template" in query ? { template: query.template, inputs: query.inputs, ...(isAction || located.length > 0 ? { nodes: Object.fromEntries(located) } : {}) } : query), limit: ANSWERED, timeoutMs: PATIENCE });
     const report: { unidentified?: SparqlProjection["report"]["unidentified"]; emptyReason?: string } = (view as Partial<SparqlProjection>).report ?? {};
     if (view.nodes.length === 0) {
       // Beside the answers to other nodes, which sources gave none still counts. A refusal is the problem itself.
@@ -371,14 +371,15 @@ export function live(service: GraphService, listed: ListedSource, ontology: Onto
       ...(lacking.length > 0 ? { note: `To expand these nodes, also select ${list.format(lacking)}.` } : {}),
     };
   };
-  const act: Questions["act"] = async ({ takes, nodes, ...query }, ids) => {
+  const run: Questions["run"] = (query) => find(query, false);
+  const act: Questions["act"] = async ({ nodes, ...query }, each) => {
     const answers: Awaited<ReturnType<Questions["run"]>>[] = [];
     const failures: unknown[] = [];
-    for (let i = 0; i < ids.length; i += AT_ONCE) {
-      const some = await Promise.allSettled(ids.slice(i, i + AT_ONCE).map((id) => run({ ...query, nodes: { ...nodes, [takes]: id } })));
-      for (const each of some) {
-        if (each.status === "fulfilled") answers.push(each.value);
-        else failures.push(each.reason);
+    for (let i = 0; i < each.length; i += AT_ONCE) {
+      const some = await Promise.allSettled(each.slice(i, i + AT_ONCE).map((from) => find({ ...query, nodes: { ...nodes, ...from } }, true)));
+      for (const one of some) {
+        if (one.status === "fulfilled") answers.push(one.value);
+        else failures.push(one.reason);
       }
     }
     // What was found from the others is still shown.

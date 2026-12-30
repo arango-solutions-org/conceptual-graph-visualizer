@@ -2,7 +2,7 @@
 // becomes SPARQL that can be read and changed. A query can be saved with a name, and one that has
 // inputs asks for their values. The answer takes the place of the graph.
 
-import { freshId, getNodeClasses, inputNames, isSubclassOf, queryAction, type GraphNode, type OntologyModel, type QueryInput, type QueryParts, type RefusalInfo, type ThemeMode } from "@cgv/core";
+import { CANVAS, freshId, getNodeClasses, inputNames, isSubclassOf, queryActions, type GraphNode, type OntologyModel, type QueryInput, type QueryParts, type RefusalInfo, type ThemeMode } from "@cgv/core";
 import { Crosshair, Pencil, Play, RotateCcw, Save, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
@@ -77,6 +77,44 @@ const isClass = (ontology: OntologyModel, iri: string) => ontology.classes.some(
 const onClasses = (ontology: OntologyModel, { offeredOn = [] }: QueryEntry) => offeredOn.filter((iri) => isClass(ontology, iri));
 /** What else it is on, such as a relationship. That has no menu yet, and stays with a change. */
 const onOthers = (ontology: OntologyModel, { offeredOn = [] }: QueryEntry) => offeredOn.filter((iri) => !isClass(ontology, iri));
+
+/** In whose menus a query is: nodes of the class that it takes, the empty canvas, and the edges of a relationship. */
+interface Menus {
+  node: boolean;
+  canvas: boolean;
+  /** Its IRI, or none. */
+  edge: string;
+}
+const NO_MENU: Menus = { node: false, canvas: false, edge: "" };
+const isCanvas = (ontology: OntologyModel, iri: string) => iri === CANVAS || iri === ontology.iri;
+const relationships = (ontology: OntologyModel) => ontology.properties.filter(({ kind }) => kind === "object");
+const onRelationships = (ontology: OntologyModel, { offeredOn = [] }: QueryEntry) => relationships(ontology).filter(({ iri }) => offeredOn.includes(iri));
+const menusOf = (ontology: OntologyModel, query: QueryEntry): Menus => ({
+  node: onClasses(ontology, query).length > 0,
+  canvas: (query.offeredOn ?? []).some((iri) => isCanvas(ontology, iri)),
+  edge: onRelationships(ontology, query)[0]?.iri ?? "",
+});
+/** What a query is on after a change of its menus. Not said if there is none, so what this page cannot show stays. */
+const offeredAfter = (ontology: OntologyModel, was: string[], before: Menus, now: Menus, taken: string | undefined): string[] | undefined => {
+  if (before.node === now.node && before.canvas === now.canvas && before.edge === now.edge) return undefined;
+  const kept = was.filter((iri) => (before.node === now.node || !isClass(ontology, iri)) && (before.canvas === now.canvas || !isCanvas(ontology, iri)) && (before.edge === now.edge || iri !== before.edge));
+  return [...kept, ...(now.node && !before.node && taken ? [taken] : []), ...(now.canvas && !before.canvas ? [CANVAS] : []), ...(now.edge && now.edge !== before.edge ? [now.edge] : [])];
+};
+
+/** The inputs of a query that is not saved yet as they will be read: two names stand for the ends of an edge. */
+const withEnds = (inputs: QueryInput[]): QueryInput[] => inputs.map(({ end: _, ...input }) => ({
+  ...input, ...(input.classIri && input.name === "sourceNode" ? { end: "source" } : input.classIri && input.name === "targetNode" ? { end: "target" } : {}),
+}));
+/** The relationships whose edges can fill the inputs for their ends. */
+const fitting = (ontology: OntologyModel, inputs: QueryInput[]) => {
+  const ends = inputs.filter(({ end, noNode }) => end && !noNode);
+  const meets = (sides: string[], iri: string) => sides.length === 0 || sides.some((side) => isSubclassOf(ontology, side, iri) || isSubclassOf(ontology, iri, side));
+  return ends.length === 0 ? [] : relationships(ontology).filter(({ domain, range }) => ends.every(({ end, classIri }) => meets(end === "source" ? domain : range, classIri!)))
+    .sort((a, b) => a.label.localeCompare(b.label));
+};
+
+/** The relationship, if there is one to choose. */
+const only = (those: Array<{ iri: string }>) => (those.length === 1 ? those[0]!.iri : "");
 
 /** What a changed query is offered on: if it takes another class than before, that one. Otherwise that is not said, so it stays. */
 const offeredNow = (ontology: OntologyModel, query: QueryEntry, inputs: QueryInput[]): Pick<QueryParts, "offeredOn"> => {
@@ -264,7 +302,7 @@ const canChange = ({ fixed, inOntology }: QueryEntry) => !fixed || inOntology;
 const intoView = (opened: HTMLElement | null) => opened?.scrollIntoView({ block: "nearest" });
 
 /** What is being done with a saved query and wants an answer first. */
-type Open = { task: "save" | "rename"; label: string; description: string; /** Where a new one goes. */ inTheme: boolean; /** In the menu of the nodes that it takes. */ offered: boolean } | { task: "delete" } | { task: "leave"; /** The query to open, or the question to ask. */ then: QueryEntry | null | "ask" };
+type Open = { task: "save" | "rename"; label: string; description: string; /** Where a new one goes. */ inTheme: boolean; menus: Menus } | { task: "delete" } | { task: "leave"; /** The query to open, or the question to ask. */ then: QueryEntry | null | "ask" };
 
 function SavedQueryRow({ asking, queries, ontology, themeName, open, setOpen }: { ontology: OntologyModel; asking: Asking; queries: SavedQueries; themeName: string; open: Open | null; setOpen: (open: Open | null) => void }) {
   const { saved, modified, unsaved } = asking;
@@ -280,6 +318,12 @@ function SavedQueryRow({ asking, queries, ontology, themeName, open, setOpen }: 
   }) : queries.all.map(optionOf);
   const under = saved?.under ?? null;
   const on = saved ? onClasses(ontology, saved) : [];
+  const targets = saved && saved.plain === null ? queryActions(saved).map(({ target }) => target) : [];
+  const places = !saved ? [] : [
+    ...(targets.includes("node") && on.length > 0 ? [`${list.format(on.map((iri) => nameOfClass(ontology, iri)))} nodes`] : []),
+    ...(targets.includes("edge") ? onRelationships(ontology, saved).map(({ label }) => `"${label}" edges`) : []),
+    ...(targets.includes("canvas") && menusOf(ontology, saved).canvas ? ["the empty canvas"] : []),
+  ];
   if (queries.all.length === 0 && queries.unreadable.length === 0 && !queries.problem) return null;
   return (
     <div className="saved" role="group" aria-label="Saved queries">
@@ -292,13 +336,13 @@ function SavedQueryRow({ asking, queries, ontology, themeName, open, setOpen }: 
               setOpen(unsaved ? { task: "leave", then: next } : null);
               if (!unsaved) asking.open(next);
             }} />
-          {saved && canChange(saved) && <IconButton small label="Rename query" disabled={waiting} onClick={() => setOpen({ task: "rename", label: saved.label, description: saved.description ?? "", inTheme: saved.inTheme || saved.inOntology, offered: on.length > 0 })}><Pencil /></IconButton>}
+          {saved && canChange(saved) && <IconButton small label="Rename query" disabled={waiting} onClick={() => setOpen({ task: "rename", label: saved.label, description: saved.description ?? "", inTheme: saved.inTheme || saved.inOntology, menus: menusOf(ontology, saved) })}><Pencil /></IconButton>}
           {saved && !saved.fixed && <IconButton small label={under ? "Revert query" : "Delete query"} disabled={waiting} onClick={() => setOpen({ task: "delete" })}>{under ? <RotateCcw /> : <Trash2 />}</IconButton>}
         </div>
       )}
       {saved?.description && <p className="note">{saved.description}</p>}
-      {saved && on.length > 0 && queryAction(saved) && <p className="note">In the menu of {list.format(on.map((iri) => nameOfClass(ontology, iri)))} nodes.</p>}
-      {saved && on.length > 0 && !queryAction(saved) && unfit.length > 0 && <p className="note">Not in a menu: the query uses {list.format(unfit)} where a node cannot go.</p>}
+      {places.length > 0 && <p className="note">In the menu of {list.format(places)}.</p>}
+      {on.length > 0 && !targets.includes("node") && unfit.length > 0 && <p className="note">Not in a menu: the query uses {list.format(unfit)} where a node cannot go.</p>}
       {saved?.plain && <p className="note">Plain query. {saved.plain}</p>}
       {open?.task === "leave" && (
         <div role="alertdialog" aria-label="Changes not saved" onKeyDown={cancelled}>
@@ -344,7 +388,10 @@ export function QuestionBox({ asking, queries, ontology, selected, themeName, in
   const open = asked && (asked.task === "rename" || asked.task === "delete") && (!saved || (asked.task === "rename" ? !canChange(saved) : saved.fixed)) ? null : asked;
   const waiting = busy !== null || queries.saving;
   const naming = open?.task === "save" || open?.task === "rename" ? open : null;
-  const offerable = naming && menuClass(naming.task === "rename" && saved ? saved.inputs : inputs);
+  const namedInputs = naming?.task === "rename" && saved ? saved.inputs : withEnds(inputs);
+  const offerable = naming && menuClass(namedInputs);
+  const along = naming ? fitting(ontology, namedInputs) : [];
+  const menu = (part: Partial<Menus>) => naming && setOpen({ ...naming, menus: { ...naming.menus, ...part } });
   const submit = (how: () => void) => (event: FormEvent) => {
     event.preventDefault();
     how();
@@ -363,11 +410,8 @@ export function QuestionBox({ asking, queries, ontology, selected, themeName, in
   });
   const name = () => {
     if (!naming) return;
-    const inputsThen = naming.task === "rename" && saved ? saved.inputs : inputs;
-    const on = menuClass(inputsThen);
-    const before = naming.task === "rename" && saved !== null && onClasses(ontology, saved).length > 0;
-    // Classes that this page cannot show, or that the reader left as they were, are not said, so they stay.
-    const offeredOn = !on || before === naming.offered ? undefined : [...(naming.task === "rename" && saved ? onOthers(ontology, saved) : []), ...(naming.offered ? [on] : [])];
+    const [was, before] = naming.task === "rename" && saved ? [saved.offeredOn ?? [], menusOf(ontology, saved)] : [[], NO_MENU];
+    const offeredOn = offeredAfter(ontology, was, before, naming.menus, offerable ?? undefined);
     const named = { label: naming.label.trim(), description: naming.description.trim(), offeredOn };
     // A new name does not save what else was changed.
     void keep(naming.task === "rename" && saved ? { ...saved, ...named } : { iri: `urn:cgv:query:${freshId("query")}`, ...partsOf(asking), ...named }, naming.inTheme && queries.themeTakes)
@@ -391,7 +435,7 @@ export function QuestionBox({ asking, queries, ontology, selected, themeName, in
         <div className="run">
           <button type="submit" className="button secondary" disabled={busy !== null || !sparql.trim()}><Play />{busy === "sparql" ? "Running" : "Run query"}</button>
           {saved && canChange(saved) && modified && <button type="button" className="button" disabled={waiting || !sparql.trim()} onClick={() => void keep({ iri: saved.iri, label: saved.label, ...(saved.description ? { description: saved.description } : {}), turtle: saved.turtle, ...partsOf(asking), ...offeredNow(ontology, saved, inputs) }, queries.themeTakes)}><Save />Save changes</button>}
-          <button type="button" className="button" disabled={waiting || !sparql.trim()} onClick={() => setOpen({ task: "save", label: saved ? `Copy of ${saved.label}` : question.slice(0, 200), description: saved?.description ?? "", inTheme: !saved || saved.inTheme || saved.inOntology, offered: true })}>{saved ? "Save as new" : <><Save />Save</>}</button>
+          <button type="button" className="button" disabled={waiting || !sparql.trim()} onClick={() => setOpen({ task: "save", label: saved ? `Copy of ${saved.label}` : question.slice(0, 200), description: saved?.description ?? "", inTheme: !saved || saved.inTheme || saved.inOntology, menus: { node: !withEnds(inputs).some(({ end }) => end), canvas: false, edge: only(fitting(ontology, withEnds(inputs))) } })}>{saved ? "Save as new" : <><Save />Save</>}</button>
           <button type="button" className="button" onClick={onClose}><X />Close</button>
           {said.missing && <p className="note missing" role="status"><TriangleAlert aria-hidden />{said.missing}</p>}
           {said.note && <p className="note" role="status">{said.note}</p>}
@@ -404,7 +448,9 @@ export function QuestionBox({ asking, queries, ontology, selected, themeName, in
           {(naming.task === "save" || saved?.inOntology) && queries.themeTakes && (
             <Select label="Keep in" value={naming.inTheme ? "theme" : "own"} options={[["theme", `Theme "${themeName}"`], ["own", OWN]]} onChange={(place) => setOpen({ ...naming, inTheme: place === "theme" })} />
           )}
-          {offerable && <label className="check"><input type="checkbox" checked={naming.offered} onChange={(event) => setOpen({ ...naming, offered: event.target.checked })} />Show in the menu of {nameOfClass(ontology, offerable)} nodes</label>}
+          {offerable && <label className="check"><input type="checkbox" checked={naming.menus.node} onChange={(event) => menu({ node: event.target.checked })} />Show in the menu of {nameOfClass(ontology, offerable)} nodes</label>}
+          <label className="check"><input type="checkbox" checked={naming.menus.canvas} onChange={(event) => menu({ canvas: event.target.checked })} />Show in the menu of the empty canvas</label>
+          {along.length > 0 && <Select label="Show in the menu of edges" value={naming.menus.edge} options={[["", "None"], ...along.map(({ iri, label }) => [iri, label] as const)]} onChange={(edge) => menu({ edge })} />}
           <div className="row">
             <button type="submit" className="button small secondary" disabled={waiting || !naming.label.trim()}>{naming.task === "rename" ? "Rename" : "Save query"}</button>
             <button type="button" className="button small" onClick={() => setOpen(null)}>Cancel</button>
@@ -416,13 +462,12 @@ export function QuestionBox({ asking, queries, ontology, selected, themeName, in
   );
 }
 
-/** An action that was chosen and asks for more than the nodes it runs from. */
-export function ActionForm({ query, takes, from, ontology, selected, busy, onRun, onClose }: {
-  query: QueryEntry;
-  /** The input that the nodes go into. */
-  takes: string;
-  /** What it runs from, for the reader. */
-  from: string;
+/** An action that was chosen and asks for more than it runs from. */
+export function ActionForm({ title, inputs, ontology, selected, busy, onRun, onClose }: {
+  /** The action, and what it runs from. */
+  title: string;
+  /** Those that nothing in the graph fills. */
+  inputs: QueryInput[];
   ontology: OntologyModel;
   selected: GraphNode | null;
   busy: boolean;
@@ -430,7 +475,6 @@ export function ActionForm({ query, takes, from, ontology, selected, busy, onRun
   onClose: () => void;
 }) {
   const [given, give] = useState<{ values: Record<string, string>; nodes: Record<string, Picked> }>({ values: {}, nodes: {} });
-  const inputs = query.inputs.filter(({ name }) => name !== takes);
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => form.current?.querySelector<HTMLElement>("input, select")?.focus(), []);
   return (
@@ -439,7 +483,7 @@ export function ActionForm({ query, takes, from, ontology, selected, busy, onRun
         event.preventDefault();
         onRun({ inputs: valuesOf(inputs.filter(({ name }) => !given.nodes[name]), given.values), nodes: Object.fromEntries(Object.entries(given.nodes).map(([name, { id }]) => [name, id])) });
       }}>
-        <h2>{query.label}: {from}</h2>
+        <h2>{title}</h2>
         {inputs.map((input) => <div key={input.name} className="input" role="group" aria-label={`Input ${input.name}`}><ValueField input={input} giving={{ ontology, selected, ...given, disabled: busy, give }} /></div>)}
         <div className="run">
           <button type="submit" className="button secondary" disabled={busy}><Play />{busy ? "Running" : "Run"}</button>

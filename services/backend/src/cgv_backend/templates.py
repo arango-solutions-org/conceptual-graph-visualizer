@@ -29,12 +29,13 @@ from pydantic import ValidationError
 from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SH, SKOS, XSD
 from rdflib.plugins.sparql import prepareQuery
-from rdflib.term import Node
+from rdflib.term import Node, Variable
 
 from cgv_backend.adapters.sparql import naming
 from cgv_backend.errors import BackendError
 from cgv_backend.protocol import (
     MAX_TEMPLATE_LENGTH,
+    End,
     EntityLocator,
     InputValue,
     SavedTemplate,
@@ -42,6 +43,7 @@ from cgv_backend.protocol import (
     TemplateInput,
     TemplateReading,
 )
+from cgv_backend.styles import CGV
 
 BAD_TEMPLATE = "BAD_TEMPLATE"
 # Names in a template or an ontology that are not whole are read against this. Without it rdflib takes the folder
@@ -49,6 +51,11 @@ BAD_TEMPLATE = "BAD_TEMPLATE"
 BASE = "https://relative.invalid/"
 # What the inputs of a query that is written here are called in RDF: this, and their name.
 _INPUT = "urn:cgv:input#"
+# The inputs that take the nodes at the ends of an edge. A property that is only called so is none.
+_ENDS: Mapping[URIRef, End] = {
+    URIRef(CGV + "sourceNode"): "source",
+    URIRef(CGV + "targetNode"): "target",
+}
 # The library reads a query again for each of its inputs. This much, in characters read, takes it
 # about a second.
 _MOST_WORK = 50_000
@@ -60,6 +67,9 @@ Find = Callable[[EntityLocator, str], str]
 # Held around each call that parses SPARQL. The parser below rdflib finds out on its first texts how to
 # call its own functions. Two threads that do so at once leave it broken until the process ends.
 _PARSING = Lock()
+# What of a query's algebra only shapes the rows of the one part within it.
+_AROUND = {"Project", "Distinct", "Reduced", "Slice", "OrderBy", "Extend", "Filter"}
+_AROUND |= {"AggregateJoin", "Group"}
 _TOO_MUCH = "The saved query holds more than can be read here."
 
 
@@ -160,6 +170,7 @@ def _held(turtle: str, graph: Graph, template: QueryTemplate) -> SavedTemplate:
                 datatype=each.datatype and str(each.datatype),
                 classIri=each.class_iri and str(each.class_iri),
                 optional=each.optional,
+                end=_ENDS.get(each.path) if each.class_iri else None,
             )
             for each in sorted(template.parameters, key=lambda each: (place(each.name), each.name))
         ],
@@ -260,6 +271,14 @@ def _cleared(parts: SavedTemplate) -> tuple[Graph, dict[str, URIRef]]:
     return graph, {each.name: each.path for each in template.parameters}
 
 
+def _path(each: TemplateInput, before: URIRef | None) -> URIRef:
+    """What an input stands for. The library takes its name from it."""
+    if before is not None and not before.startswith(_INPUT):
+        return before
+    end = URIRef(CGV + each.name)
+    return end if each.class_iri and end in _ENDS else URIRef(_INPUT + each.name)
+
+
 def write_template(parts: SavedTemplate) -> TemplateReading:
     """The Turtle of a query, and what the library has against it."""
     graph, paths = _cleared(parts)
@@ -276,7 +295,7 @@ def write_template(parts: SavedTemplate) -> TemplateReading:
         # The text has them in the order of these ids. `rdflib` would choose random ones.
         blank = BNode(f"input{i:06}")
         graph.add((iri, SH.parameter, blank))
-        graph.add((blank, SH.path, paths.get(each.name, URIRef(_INPUT + each.name))))
+        graph.add((blank, SH.path, _path(each, paths.get(each.name))))
         if each.datatype:
             graph.add((blank, SH.datatype, URIRef(each.datatype)))
         if each.class_iri:
@@ -332,7 +351,32 @@ def _finds(name: str, template: QueryTemplate, node: EntityLocator, find: Find) 
         raise BackendError("BAD_INPUT", f"The node for {name} has no key to find it by.")
     if not _takes_node(template, wanted):
         raise BackendError("BAD_INPUT", f"The query uses {name} where a node cannot go.")
-    return _finder(name, wanted.class_iri, find(node, str(wanted.class_iri)))
+    pattern = find(node, str(wanted.class_iri))
+    for class_iri in _said_of(template, name):
+        # Said twice, a database looks for it twice. Of a class in several parts, planning that
+        # can take longer than any answer.
+        pattern = pattern.removeprefix(f"?{_NODE} a <{class_iri}> . ")
+    return _finder(name, wanted.class_iri, pattern)
+
+
+def _said_of(template: QueryTemplate, name: str) -> set[str]:
+    """The classes that a query says an input is of, in whatever it finds."""
+    with _PARSING:
+        part = prepareQuery(template.sparql).algebra.p
+    found: set[str] = set()
+    parts = [part]
+    while parts:
+        part = parts.pop()
+        if part.name == "BGP":
+            said = part.triples
+            found |= {str(o) for s, p, o in said if s == Variable(name) and p == RDF.type}
+        elif part.name == "Join":
+            parts += [part.p1, part.p2]
+        elif part.name in ("LeftJoin", "Minus"):
+            parts.append(part.p1)
+        elif part.name in _AROUND:
+            parts.append(part.p)
+    return found
 
 
 def _takes_node(template: QueryTemplate, wanted: Parameter) -> bool:

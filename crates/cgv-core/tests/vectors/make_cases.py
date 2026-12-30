@@ -1578,21 +1578,22 @@ legal("those of the class and of the classes above it, by IRI", "TierOneCustomer
 legal("not those of a class below it", "Account", ["Zone", "riskScore", "transfersTo"])
 legal("a class that is not in the ontology has those without a domain", "Unlisted", ["Zone"])
 
+CANVAS = "https://arango.ai/ns/conceptual-graph-visualizer#Canvas"
 def act(action, target, types, **more):
     return {"id": action, "label": action, "target": target, "applicableTypes": types, **more}
 ACTIONS = [
     act("vendor check", "node", ["VendorAccount"]), act("audit", "node", ["Account"], databaseLocal=True), act("compare", "selection", []),
     act("either", "node", ["TierOneCustomer", "VendorAccount"]),
     act("trace", "edge", ["transfersTo"]), act("Explain", "edge", []), act("owner", "edge", ["ownedBy"]),
-    act("zoom", "canvas", []), act("Refresh", "canvas", []), act("export", "canvas", ["Account"]), act("elsewhere", "legend", []),
+    act("zoom", "canvas", []), act("Refresh", "canvas", []), act("export", "canvas", [CANVAS]), act("of a class", "canvas", ["Account"]), act("elsewhere", "legend", []),
 ]
 def offered(action, **more):
     return {"kind": "action", "id": action, "label": action, **more}
 def along(iri, label, reason=None):
     return {"kind": "expand", "id": f"expand:{iri}", "label": f"Expand {label}", "propertyIri": iri, "disabled": reason is not None,
             **({} if reason is None else {"disabledReason": reason})}
-def menu(name, context, want, actions=ACTIONS):
-    cases.append({"name": f"menu: {name}", "op": "contextMenu", "input": {"ontology": MENU_ONTOLOGY, "actions": actions, "context": context},
+def menu(name, context, want, actions=ACTIONS, ontology=MENU_ONTOLOGY):
+    cases.append({"name": f"menu: {name}", "op": "contextMenu", "input": {"ontology": ontology, "actions": actions, "context": context},
                   "expect": {"/ok": want}})
 def chosen(*classes):
     return {"target": "node", "nodes": [{"classes": list(c)} if isinstance(c, tuple) else {"class": c} for c in classes]}
@@ -1633,6 +1634,27 @@ menu("several nodes go into an input that takes all of them", chosen("TierOneCus
 menu("an action that takes a node runs for ten and no more", chosen(*["Account"] * 11),
      [ZONE, TRANSFERS, taken("one", "account", disabled=True, disabledReason="It runs for at most 10 nodes at once."), offered("no instance")], [TAKING[0], TAKING[4]])
 menu("and for ten", chosen(*["Account"] * 10), [ZONE, TRANSFERS, taken("one", "account")], TAKING[:1])
+ITSELF = [act("on itself", "canvas", ["https://example.org/bank"]), act("on another", "canvas", ["https://example.org/other"])]
+menu("the canvas has the actions on the ontology itself", {"target": "canvas"}, [offered("on itself")], ITSELF, {**MENU_ONTOLOGY, "iri": "https://example.org/bank"})
+menu("an ontology without a name has none on itself", {"target": "canvas"}, [], ITSELF)
+def ends(action, *parameters):
+    return act(action, "edge", ["transfersTo"], parameters=[{"name": n, "classIri": c, "required": r, **({"end": e} if e else {})} for n, c, r, e in parameters])
+def linked(source, target):
+    return {"target": "edge", "edgeProperty": "transfersTo", "ends": {"source": {"class": source}, "target": {"class": target}}}
+def into(action, **inputs):
+    return offered(action, edgeInputs=inputs)
+ENDS = [
+    ends("both", ("from", "Account", True, "source"), ("to", "Account", True, "target")),
+    ends("customer only", ("to", "CustomerAccount", True, "target")),
+    ends("may lack one", ("from", "Account", True, "source"), ("to", "CustomerAccount", False, "target"), ("other", "Account", True, None)),
+    ends("neither", ("account", "Account", True, None)),
+]
+menu("the nodes of an edge go into the inputs for them", linked("VendorAccount", "TierOneCustomer"),
+     [into("both", source="from", target="to"), into("customer only", target="to"), into("may lack one", source="from", target="to"), offered("neither")], ENDS)
+menu("a node of an edge that is of another class than the input for it", linked("TierOneCustomer", "VendorAccount"),
+     [into("both", source="from", target="to"), offered("customer only", **NOT_TAKEN), into("may lack one", source="from"), offered("neither")], ENDS)
+menu("an edge whose nodes are not said", {"target": "edge", "edgeProperty": "transfersTo"},
+     [offered("both", **NOT_TAKEN), offered("customer only", **NOT_TAKEN), offered("may lack one", **NOT_TAKEN), offered("neither")], ENDS)
 
 # Themes and layers. The ontology of the base cases with one class of two parents.
 LAYERED = copy.deepcopy(ONTOLOGY)

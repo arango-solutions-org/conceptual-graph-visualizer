@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from ontology_query_templates import QueryTemplate, check_template, load_templates
 from rdflib import Graph, URIRef
-from rdflib.namespace import SH
+from rdflib.namespace import RDF, SH
 from test_graph_api import REF, MadeUp, client
 
 from cgv_backend import templates
@@ -20,6 +20,7 @@ from cgv_backend.adapters.arangodb.queries import one_node
 from cgv_backend.adapters.arangodb.turtle import read_turtle
 from cgv_backend.projector import widen_fabric_query
 from cgv_backend.protocol import EntityLocator, OntologyModel, SourceRef
+from cgv_backend.styles import CGV
 
 XSD = "http://www.w3.org/2001/XMLSchema#"
 RISKY = """PREFIX c: <https://example.org/bank#>
@@ -277,6 +278,26 @@ def test_a_node_goes_into_an_input_by_its_keys() -> None:
     assert "?bank_partyId" in head and head.count("?") == 4
 
 
+def test_an_action_that_starts_from_nothing_also_selects_keys() -> None:
+    sparql = f"SELECT ?bank WHERE {{ ?a a <{BANK}Account> ; <{BANK}heldAt> ?bank . ?bank a <{BANK}Bank> }}"
+    turtle = write(**PLAIN | {"sparql": sparql}).json()["template"]["turtle"]
+
+    def asked(**more: Any) -> str:
+        backend = Banked([REF])
+        body = {"template": turtle} | more
+        answer = client(backend).post("/api/v1/sources/bank/query", json=body)
+        assert answer.status_code == 200, answer.json()
+        return str(backend.asked[0][2])
+
+    assert "partyId" in asked(nodes={}) and "$" not in asked(nodes={})
+    # The Ask box runs a query as it is written.
+    assert "partyId" not in asked()
+    # A source that knows no nodes runs it too.
+    assert run(turtle)[0].status_code == 200
+    body = {"template": turtle, "nodes": {}}
+    assert client(MadeUp([REF])).post("/api/v1/sources/bank/query", json=body).status_code == 200
+
+
 def test_a_key_that_is_not_of_its_kind_is_compared_as_text() -> None:
     assert "STR(" in act({"accountId": 12, "branch": 7})[1]
     large = act({"accountId": "a", "branch": "90071992547409931"})[1]
@@ -344,6 +365,26 @@ def test_a_variable_that_looks_like_a_node_is_none() -> None:
     for name in ("other", "my_node", "oqt1_node", "oqt7_node"):
         answer, text = starting(asked.replace("NAME", name), "account")
         assert answer.status_code == 200 and f"{name}_accountId" not in text
+
+
+def test_the_class_of_a_node_is_said_once() -> None:
+    # A database can plan for longer than it has to answer when each is said twice.
+    def said(where: str, tail: str = "") -> int:
+        asked = f"PREFIX c: <{BANK}> SELECT DISTINCT ?bank WHERE {{ {where} }} {tail}"
+        answer, text = starting(asked, "account")
+        assert answer.status_code == 200, answer.json()
+        return len(re.findall(rf"_node (?:a|<{RDF.type}>) (?:c:|<{BANK}>?)Account", text))
+
+    assert said("$account a c:Account ; c:heldAt ?bank") == 1
+    assert said("$account c:heldAt ?bank") == 1
+    whole = (
+        "?bank c:since ?y . { $account a c:Account } OPTIONAL { ?bank c:near ?b } FILTER(?y > 1)"
+    )
+    assert said(whole, "ORDER BY ?bank LIMIT 5") == 1
+    # What the query says only of some rows does not find the node.
+    assert said("$account c:heldAt ?bank OPTIONAL { $account a c:Account ; c:near ?b }") == 2
+    # Another class than the one that finds it.
+    assert said("$account a c:Bank ; c:heldAt ?bank") == 1
 
 
 def test_a_query_of_nodes_only_selects_them() -> None:
@@ -437,8 +478,15 @@ def test_the_demo_ontology_carries_actions() -> None:
     said = templates.read_templates(each.turtle for each in carried)
     assert all(each.template and each.problem is None for each in said)
     held = {each.template.label: each.template for each in said if each.template}
-    assert sorted(held) == ["Risky receivers", "Senders"]
-    assert all(each.offered_on == [BANK + "Account"] for each in held.values())
+    canvas = CGV + "Canvas"
+    assert {name: each.offered_on for name, each in held.items()} == {
+        "Passed through": [BANK + "transfersTo"],
+        "Risky accounts": [canvas],
+        "Risky receivers": [BANK + "Account"],
+        "Senders": [BANK + "Account"],
+    }
+    ends = [(each.name, each.end) for each in held["Passed through"].inputs]
+    assert ends == [("sourceNode", "source"), ("targetNode", "target")]
     assert [each.name for each in held["Risky receivers"].inputs] == ["account", "leastRisk"]
 
 
@@ -492,6 +540,33 @@ def test_the_folder_of_the_service_is_not_told() -> None:
         <> a owl:Ontology ; sh:declare [ sh:prefix "c" ; sh:namespace "urn:c#" ] ."""
     )
     assert near.problem is None and "file:" not in turtle
+
+
+def test_the_inputs_for_the_ends_of_an_edge_are_marked_by_their_path() -> None:
+    inputs = [{"name": name, "classIri": BANK + "Account"} for name in ("sourceNode", "targetNode")]
+    sparql = f"SELECT ?x {{ $sourceNode <{BANK}near> ?x . ?x <{BANK}near> $targetNode }}"
+    made = write(**PLAIN | {"sparql": sparql, "inputs": inputs}).json()["template"]
+    assert [each["end"] for each in made["inputs"]] == ["source", "target"]
+    assert write(**made).json()["template"]["inputs"] == made["inputs"]
+    # Neither a value nor a property of that name is an end.
+    text = [{"name": "sourceNode", "datatype": XSD + "string"}]
+    plain = write(**PLAIN | {"sparql": "SELECT ?x { ?x <urn:n> $sourceNode }", "inputs": text})
+    assert "end" not in plain.json()["template"]["inputs"][0]
+    own = """sh:parameter [ sh:path b:sourceNode ; sh:class b:Account ] ."""
+    turtle, _ = carried(own)
+    turtle = turtle.replace("$account", "$sourceNode")
+    named = read(turtle).json()[0]["template"]
+    assert "end" not in named["inputs"][0]
+    assert "end" not in write(**named).json()["template"]["inputs"][0]
+
+
+def test_the_name_of_an_ontology_is_told() -> None:
+    def name(text: str) -> str | None:
+        return read_turtle(PREFIXES + text, REF.ontology_ref)[0].iri
+
+    assert name("<urn:bank> a owl:Ontology .") == "urn:bank"
+    assert name("<urn:bank> a owl:Ontology . <urn:other> a owl:Ontology .") is None
+    assert name("b:Account a owl:Class .") is None
 
 
 def test_an_ontology_without_templates_has_none() -> None:

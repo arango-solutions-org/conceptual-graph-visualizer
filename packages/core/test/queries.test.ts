@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { browserQueries, buildContextMenu, inputNames, queryAction } from "../src/node.js";
+import { browserQueries, buildContextMenu, CANVAS, inputNames, queryActions, type ContextMenuContext, type SavedQuery } from "../src/node.js";
 
 function storage(entries: Record<string, string> = {}) {
   const held = new Map(Object.entries(entries));
@@ -9,19 +9,31 @@ function storage(entries: Record<string, string> = {}) {
 }
 
 describe("saved queries", () => {
-  it("are actions on the classes that they are offered on", () => {
+  it("are actions on what they are offered on", () => {
     const query = { iri: "urn:1", label: "Owners", sparql: "SELECT ?o", turtle: "T", examples: [], inputs: [{ name: "since", datatype: "date", optional: true }, { name: "account", classIri: "Account" }] };
-    assert.equal(queryAction(query), null);
-    assert.equal(queryAction({ ...query, offeredOn: [] }), null);
-    // With no input for a node there is nothing that the menu could do.
-    assert.equal(queryAction({ ...query, inputs: query.inputs.slice(0, 1), offeredOn: ["Account"] }), null);
-    assert.equal(queryAction({ ...query, inputs: [{ name: "account", classIri: "Account", noNode: true }], offeredOn: ["Account"] }), null);
-    const action = queryAction({ ...query, offeredOn: ["Account"] })!;
-    assert.deepEqual(action.parameters, [{ name: "since", type: "date", required: false }, { name: "account", type: "Account", classIri: "Account", required: true }]);
-    const ontology = { ref: { system: "external" as const, ontology_id: "bank", version: "1" }, classes: [{ iri: "Account", label: "Account" }, { iri: "Bank", label: "Bank" }], subClassEdges: [], properties: [] };
-    const offered = (of: string) => buildContextMenu(ontology, [action], { target: "node", nodes: [{ id: "1", label: "1", class: of }] });
-    assert.deepEqual(offered("Account"), [{ kind: "action", id: "urn:1", label: "Owners", nodeInput: "account" }]);
-    assert.deepEqual(offered("Bank"), []);
+    const ontology = { ref: { system: "external" as const, ontology_id: "bank", version: "1" }, iri: "urn:bank", classes: [{ iri: "Account", label: "Account" }, { iri: "Bank", label: "Bank" }], subClassEdges: [], properties: [] };
+    const node = (of: string) => ({ id: of, label: of, class: of });
+    const at = (more: Partial<SavedQuery>, context: ContextMenuContext) => buildContextMenu(ontology, queryActions({ ...query, ...more }), context);
+    const onNode = (of: string): ContextMenuContext => ({ target: "node", nodes: [node(of)] });
+    const said = { kind: "action", id: "urn:1", label: "Owners" };
+    assert.deepEqual(queryActions(query), []);
+    assert.deepEqual(queryActions({ ...query, offeredOn: [] }), []);
+    assert.deepEqual(queryActions({ ...query, offeredOn: ["Account"] })[0]!.parameters, [{ name: "since", type: "date", required: false }, { name: "account", type: "Account", classIri: "Account", required: true }]);
+    assert.deepEqual(at({ offeredOn: ["Account"] }, onNode("Account")), [{ ...said, nodeInput: "account" }]);
+    assert.deepEqual(at({ offeredOn: ["Account"] }, onNode("Bank")), []);
+    assert.deepEqual(at({ offeredOn: ["Account"] }, { target: "canvas" }), []);
+    // With no input for a node there is nothing that the menu of one could do.
+    assert.deepEqual(at({ offeredOn: ["Account"], inputs: query.inputs.slice(0, 1) }, onNode("Account")), []);
+    assert.deepEqual(at({ offeredOn: ["Account"], inputs: [{ name: "account", classIri: "Account", noNode: true }] }, onNode("Account")), []);
+
+    const edge: ContextMenuContext = { target: "edge", edgeProperty: "sends", ends: { source: node("Account"), target: node("Bank") } };
+    const ends = [{ name: "sourceNode", classIri: "Account", end: "source" as const }, { name: "targetNode", classIri: "Bank", end: "target" as const }];
+    assert.deepEqual(at({ offeredOn: ["sends"], inputs: ends }, edge), [{ ...said, edgeInputs: { source: "sourceNode", target: "targetNode" } }]);
+    assert.deepEqual(at({ offeredOn: ["sends"], inputs: ends }, { ...edge, edgeProperty: "owns" }), []);
+    assert.deepEqual(at({ offeredOn: ["sends"] }, edge), []);
+    assert.equal(at({ offeredOn: ["sends"], inputs: ends }, { ...edge, ends: { source: node("Bank"), target: node("Bank") } })[0]!.disabled, true);
+
+    for (const canvas of [CANVAS, "urn:bank"]) assert.deepEqual(at({ offeredOn: [canvas] }, { target: "canvas" }), [said]);
   });
 
   it("are kept by ontology, and one takes the place of the one with its IRI", async () => {
