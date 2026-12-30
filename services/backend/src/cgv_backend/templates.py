@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
+from threading import Lock
 
 from ontology_query_templates import (
     TQ,
@@ -26,8 +27,9 @@ from ontology_query_templates import (
 )
 from pydantic import ValidationError
 from rdflib import BNode, Graph, Literal, URIRef
-from rdflib.namespace import RDF, RDFS, SH, SKOS, XSD
+from rdflib.namespace import OWL, RDF, RDFS, SH, SKOS, XSD
 from rdflib.plugins.sparql import prepareQuery
+from rdflib.term import Node
 
 from cgv_backend.adapters.sparql import naming
 from cgv_backend.errors import BackendError
@@ -36,14 +38,15 @@ from cgv_backend.protocol import (
     EntityLocator,
     InputValue,
     SavedTemplate,
+    StoredTemplate,
     TemplateInput,
     TemplateReading,
 )
 
 BAD_TEMPLATE = "BAD_TEMPLATE"
-# Names in a template that are not whole are read against this. Without it rdflib takes the folder
+# Names in a template or an ontology that are not whole are read against this. Without it rdflib takes the folder
 # that the service runs in.
-_BASE = "https://relative.invalid/"
+BASE = "https://relative.invalid/"
 # What the inputs of a query that is written here are called in RDF: this, and their name.
 _INPUT = "urn:cgv:input#"
 # The library reads a query again for each of its inputs. This much, in characters read, takes it
@@ -54,6 +57,9 @@ _NODE = "node"
 # Stands for the variables of all nodes, until they are known.
 _NODES = "cgv_all_nodes"
 Find = Callable[[EntityLocator, str], str]
+# Held around each call that parses SPARQL. The parser below rdflib finds out on its first texts how to
+# call its own functions. Two threads that do so at once leave it broken until the process ends.
+_PARSING = Lock()
 _TOO_MUCH = "The saved query holds more than can be read here."
 
 
@@ -71,13 +77,15 @@ def _said(error: TemplateError, template: QueryTemplate) -> str:
 
 def _load(turtle: str) -> tuple[Graph, QueryTemplate]:
     try:
-        graph = Graph().parse(data=turtle, format="turtle", publicID=_BASE)
+        graph = Graph().parse(data=turtle, format="turtle", publicID=BASE)
     except Exception as error:  # rdflib raises many kinds for a text that is not Turtle
         raise BackendError(BAD_TEMPLATE, "The saved query is not Turtle.") from error
     try:
         found = load_templates(graph).templates
     except TemplateError as error:
         raise BackendError(BAD_TEMPLATE, "The saved query is not a query template.") from error
+    if not found and any(isinstance(each, BNode) for each in graph.objects(None, TQ.template)):
+        raise BackendError(BAD_TEMPLATE, "A query of an ontology needs an IRI.")
     if len(found) != 1:
         raise BackendError(BAD_TEMPLATE, "A saved query is one query template.")
     return graph, found[0]
@@ -91,7 +99,8 @@ def _refusal(template: QueryTemplate) -> str | None:
     if _work(template) > _MOST_WORK:
         return "The query is too long for so many inputs."
     try:
-        check_template(template)
+        with _PARSING:
+            check_template(template)
     except TemplateError as error:
         return _said(error, template)
     return None
@@ -138,7 +147,8 @@ def _held(turtle: str, graph: Graph, template: QueryTemplate) -> SavedTemplate:
         found = re.search(rf"\${re.escape(name)}\b", template.select)
         return found.start() if found else len(template.select)
 
-    label = graph.value(template.iri, RDFS.label)
+    # Of several, in as many languages, always the same one.
+    label = min(filter(None, map(str, graph.objects(template.iri, RDFS.label))), default=None)
     return SavedTemplate(
         iri=str(template.iri),
         label=str(label or template.description or template.local_name),
@@ -162,6 +172,72 @@ def _held(turtle: str, graph: Graph, template: QueryTemplate) -> SavedTemplate:
         ),
         turtle=turtle,
     )
+
+
+def carried_templates(graph: Graph) -> list[StoredTemplate] | None:
+    """The templates in an ontology, each as a text of its own, so that a bad one is a problem of its
+    own (`CGV-FR-14`). None if it has none."""
+    found = set(graph.subjects(RDF.type, TQ.QueryTemplate)) | set(graph.objects(None, TQ.template))
+    # One without an IRI cannot be used. It is there so that someone is told.
+    texts = [(str(each) if isinstance(each, URIRef) else "", _alone(graph, each)) for each in found]
+    return [StoredTemplate(iri=iri, turtle=turtle) for iri, turtle in sorted(texts)] or None
+
+
+def _is_writable(triple: tuple[Node, Node, Node]) -> bool:
+    try:
+        return all(isinstance(each, BNode) or each.n3() for each in triple)
+    # What rdflib raises for an IRI with a space or a brace, which it does read.
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _alone(graph: Graph, template: Node) -> str:
+    """What an ontology says of one template, with the prefixes that it declares for it. What
+    cannot be written is left out, and if it mattered the reading of the template says so."""
+    own = Graph()
+
+    def add(triple: tuple[Node, Node, Node]) -> None:
+        if _is_writable(triple):
+            own.add(triple)
+
+    for prefix, namespace in graph.namespaces():
+        own.bind(prefix, namespace)
+    own.bind("tq", TQ)
+    for triple in graph.triples((None, TQ.template, template)):
+        add(triple)
+    pending, seen = [template], {template}
+
+    def follow(triple: tuple[Node, Node, Node]) -> None:
+        add(triple)
+        if triple[2] not in seen:
+            seen.add(triple[2])
+            pending.append(triple[2])
+
+    # Where the prefixes are declared, only the declarations are about the template.
+    # That can be the template itself.
+    holders, visited = list(graph.objects(template, SH.prefixes)), set[Node]()
+    while holders:
+        holder = holders.pop()
+        if holder in visited:
+            continue
+        visited.add(holder)
+        for triple in graph.triples((holder, SH.declare, None)):
+            follow(triple)
+        for triple in graph.triples((holder, OWL.imports, None)):
+            add(triple)
+            holders.append(triple[2])
+    while pending:
+        for triple in graph.triples((pending.pop(), None, None)):
+            # An input or a column can have an IRI of its own.
+            if isinstance(triple[2], BNode) or triple[1] in (SH.parameter, TQ.returns):
+                follow(triple)
+            else:
+                add(triple)
+    try:
+        return own.serialize(format="turtle")
+    # It sorts what it writes, and some values cannot be compared, such as a decimal that is none.
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def _cleared(parts: SavedTemplate) -> tuple[Graph, dict[str, URIRef]]:
@@ -302,7 +378,8 @@ def fill_from_nodes(
 def _with_columns(template: QueryTemplate) -> QueryTemplate:
     """The template with its columns by name. With `SELECT *` the library adds no node to it."""
     inputs = {each.name for each in template.parameters}
-    columns = [str(each) for each in prepareQuery(template.sparql).algebra.PV]
+    with _PARSING:
+        columns = [str(each) for each in prepareQuery(template.sparql).algebra.PV]
     own = [name for name in columns if name not in inputs]
     # All of them can be inputs. Then the nodes are what there is to select.
     return replace(template, select=naming(template.select, own or [_NODES]))
@@ -317,6 +394,7 @@ def _compiled(
     try:
         plan = Plan(PlanNode(use=str(template.iri), inputs={**inputs, **found}))
         catalog = TemplateCatalog((template, *finds.values()))
-        return str(compile_plan(plan, catalog, inline_flat=True).sparql)
+        with _PARSING:
+            return str(compile_plan(plan, catalog, inline_flat=True).sparql)
     except TemplateError as error:
         raise BackendError("BAD_INPUT", _said(error, template)) from error

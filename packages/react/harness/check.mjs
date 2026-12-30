@@ -66,6 +66,8 @@ async function openAccounts(page) {
 }
 /** How the ontology says that things look, or null if it does not. */
 let carried = null;
+/** The queries that the ontology carries, or null. */
+let offered = null;
 /** What the answer about a1 says it leaves out. */
 let without = {};
 const account = (n) => ({ id: `a${n}`, label: `Account ${n}`, class: "Account", ...(carried ? { attributes: { number: n } } : {}), ...(n === 3 ? { identityKind: "ephemeral" } : { locator: { classIri: "Account", keys: { number: n }, sourceId: "bank/1" } }) });
@@ -105,6 +107,7 @@ const ANSWERS = {
     properties: [...["Transfers to", "Refers to"].map((label) => ({ iri: label === "Refers to" ? "refersTo" : "transfersTo", label, kind: "object", domain: ["Account"], range: ["Account"] })),
       ...(carried ? [{ iri: "number", label: "Number", kind: "datatype", domain: ["Account"], range: ["xsd:integer"] }] : [])],
     ...(carried ? { styles: carried } : {}),
+    ...(offered ? { queries: offered } : {}),
   }],
   "/bank%2F1/load": ({ abstractionLevel, classIris }) => {
     if (abstractionLevel === "classSummary") return uncounted ? [504, { code: "TIMEOUT", message: "The source gave no answer within 15 seconds." }] : [200, summary()];
@@ -2398,6 +2401,151 @@ for (const which of ["worker", "allowed"]) {
   check((await themed("Mine")) && JSON.stringify(await stored()) === '[["urn:all","All",false]]' && (await become("Whole class 0,Proposed 0,Large 2,All Off")), `ontology look: a theme can turn one off: ${JSON.stringify(await stored())}`);
   check(errors.length === 0, `ontology look: no page errors ${errors.join("; ")}`);
   carried = null;
+  await page.close();
+}
+
+{
+  const near = "SELECT ?near WHERE { $account <near> ?near }";
+  const query = (iri, label, more = {}) => ({ iri, turtle: JSON.stringify({ iri, label, sparql: near, inputs: [{ name: "account", classIri: "Account" }], examples: [], offeredOn: ["Account"], ...more }) });
+  [sources, classes, unread] = [200, [["Account", 3]], false];
+  offered = [query("urn:near", "Near"), query("urn:far", "Far"), query("urn:edge", "On an edge", { offeredOn: ["transfersTo"] }), query("urn:refused", "Refused", { sparql: `${near} MINUS` }), { iri: "urn:bad", turtle: "no Turtle" }, { iri: "", turtle: "none" }];
+  asked.length = 0;
+  const { page, errors } = await open("worker", "arena.html?live");
+  page.setDefaultTimeout(8000);
+  const box = page.getByLabel("Ask", { exact: true }).and(page.locator("section"));
+  const button = (name) => box.getByRole("button", { name, exact: true });
+  const [sparql, saved, dialog] = [box.getByLabel("SPARQL"), box.locator(".saved select"), box.getByRole("alertdialog")];
+  const holds = (what, given) => page.waitForFunction(what, given, { timeout: 5000 }).then(() => true, () => false);
+  const reach = (wanted) => holds((text) => window.__cgvArena?.ids().sort().join() === text && window.__cgvArena.settled, wanted);
+  const lists = (want) => holds((text) => {
+    const list = document.querySelector(".question .saved select");
+    return list && [...list.options].map((each) => (each.parentElement.label ? `${each.parentElement.label}: ` : "") + each.textContent).join() === text;
+  }, want.join());
+  const text = async (key) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "[]").map(({ iri, turtle }) => ({ iri, ...JSON.parse(turtle) })), key);
+  const kept = () => text("cgv-queries:bank");
+  const themed = () => page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((each) => each.startsWith("cgv-themes:")))).themes[0].queries.map(({ iri, turtle }) => [iri, JSON.parse(turtle).label]));
+  const menu = page.getByRole("menu");
+  const openMenu = async (id) => {
+    const where = () => page.evaluate((node) => window.__cgvArena.screen(node), id);
+    let at = await where();
+    for (let tries = 20, was = null; tries > 0 && !(was && Math.hypot(was.x - at.x, was.y - at.y) < 0.5); tries -= 1) {
+      await page.waitForTimeout(250);
+      [was, at] = [at, await where()];
+    }
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await menu.waitFor();
+  };
+  /** What the menu of a1 has of the queries here. */
+  const offers = async (want) => {
+    await openMenu("a1");
+    const found = (await menu.getByRole("menuitem").allTextContents()).filter((each) => /^(Near|Far|Close|On an edge)/.test(each));
+    await page.keyboard.press("Escape");
+    return same(found.sort(), want) || (console.log("info  the menu has", found), false);
+  };
+  const toggle = () => page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  await openAccounts(page);
+  await reach("a1,a2,a3");
+  check(await offers(["Far", "Near"]), "ontology actions: a right-click on a node offers those of its class");
+  await openMenu("a1");
+  await shot(page, "19-ontology-actions");
+  await menu.getByRole("menuitem", { name: "Near", exact: true }).click();
+  check(await reach("a1,a2,a21,a3") && asked.at(-1).body.template === offered[0].turtle && asked.at(-1).body.nodes.account.keys.number === 1, "ontology actions: one runs as the ontology has it");
+
+  await toggle();
+  check(await lists(["Saved queries", "Ontology: Far", "Ontology: Near", "Ontology: On an edge"]), "ontology actions: they are among the saved queries, under a name of their own");
+  await box.getByText("3 saved queries cannot be read", { exact: true }).click();
+  check(same((await box.locator(".saved details li").allInnerTexts()).map((each) => each.trim()), ["Ontology, urn:refused: MINUS is not allowed in a template.", "Ontology, urn:bad: The saved query is not Turtle.", "Ontology: The saved query is not Turtle."]) && (await box.locator(".saved details button").count()) === 0, "ontology actions: one that cannot be read is told, takes no other along, and cannot be deleted");
+  await saved.selectOption({ label: "On an edge" });
+  check((await box.getByText("In the menu of").count()) === 0, "ontology actions: one on a relationship is not said to be in the menu of a node");
+  await saved.selectOption({ label: "Far" });
+  check(await box.getByText("In the menu of Account nodes.").isVisible() && await button("Rename query").isVisible() && (await button("Delete query").count()) + (await button("Revert query").count()) === 0, "ontology actions: one can be renamed, and not deleted");
+  await shot(page, "19-ontology-query");
+  await button("Rename query").click();
+  check((await box.getByLabel("Keep in").count()) === 0, "ontology actions: with a theme that cannot be changed, a change is the reader's own");
+  await box.getByLabel("Show in the menu of Account nodes").uncheck();
+  await button("Rename").click();
+  check(await lists(["New query", "My queries: Far", "Ontology: Near", "Ontology: On an edge"]) && same((await kept()).map(({ iri, offeredOn }) => [iri, offeredOn]), [["urn:far", []]]), `ontology actions: a copy goes before the one of the ontology: ${JSON.stringify(await kept())}`);
+  check(await offers(["Near"]), "ontology actions: one can be taken out of the menu");
+  await page.reload();
+  await openAccounts(page);
+  await reach("a1,a2,a3");
+  check(await offers(["Near"]), "ontology actions: and stays out of it");
+  await toggle();
+  await saved.selectOption({ label: "Far" });
+  await button("Revert query").click();
+  check(await dialog.getByText('Replace "Far" with the one in the ontology? This cannot be undone.', { exact: true }).isVisible(), "ontology actions: before a copy is dropped, it is said what takes its place");
+  await shot(page, "19-ontology-revert");
+  await dialog.getByRole("button", { name: "Revert", exact: true }).click();
+  check(await lists(["New query", "Ontology: Far", "Ontology: Near", "Ontology: On an edge"]) && (await kept()).length === 0 && (await saved.evaluate((list) => list.selectedOptions[0].textContent)) === "Far", "ontology actions: then the ontology's is back, also in the box");
+  check(await offers(["Far", "Near"]), "ontology actions: and back in the menu");
+
+  const card = page.getByRole("region", { name: "Theme" });
+  await card.getByRole("button", { name: "Copy theme", exact: true }).click();
+  await card.getByRole("textbox", { name: "Name" }).fill("Mine");
+  await card.getByRole("button", { name: "Save copy", exact: true }).click();
+  await holds(() => document.querySelector(".theme select").selectedOptions[0].textContent === "Mine");
+  await saved.selectOption({ label: "Near" });
+  await sparql.fill(`${near} LIMIT 5`);
+  await button("Save changes").click();
+  check(await lists(["New query", "Mine: Near", "Ontology: Far", "Ontology: On an edge"]) && same(await themed(), [["urn:near", "Near"]]) && (await kept()).length === 0, "ontology actions: a change goes into the theme in use, if that takes it");
+  await saved.selectOption({ label: "Far" });
+  await button("Rename query").click();
+  check((await box.getByLabel("Keep in").evaluate((list) => list.selectedOptions[0].textContent)) === 'Theme "Mine"', "ontology actions: the reader chooses where a renamed one is kept");
+  await box.getByLabel("Keep in").selectOption("own");
+  await box.getByLabel("Name", { exact: true }).fill("Close");
+  await button("Rename").click();
+  check(await lists(["New query", "Mine: Near", "My queries: Close", "Ontology: On an edge"]) && (await kept())[0]?.iri === "urn:far" && same((await kept())[0].offeredOn, ["Account"]), "ontology actions: a new name leaves it in the menu");
+  check(await offers(["Close", "Near"]), "ontology actions: the menu has what goes before, once");
+  await openMenu("a1");
+  await menu.getByRole("menuitem", { name: "Near", exact: true }).click();
+  await reach("a1,a2,a21,a3");
+  check(JSON.parse(asked.at(-1).body.template).sparql.endsWith("LIMIT 5"), "ontology actions: and runs it as it was changed");
+  await card.getByRole("combobox").first().selectOption({ label: "Automatic (default)" });
+  check(await lists(["New query", "My queries: Close", "Ontology: Near", "Ontology: On an edge"]), "ontology actions: with another theme the ontology's is there again");
+  await saved.selectOption({ label: "On an edge" });
+  await button("Rename query").click();
+  await box.getByLabel("Show in the menu of Account nodes").check();
+  await button("Rename").click();
+  check(await lists(["New query", "My queries: Close", "My queries: On an edge", "Ontology: Near"]) && same((await kept())[1].offeredOn, ["transfersTo", "Account"]), `ontology actions: put into a menu, one stays on its relationship: ${JSON.stringify((await kept())[1]?.offeredOn)}`);
+
+  // The own ones cannot be read, and there are copies among them.
+  await page.evaluate(() => {
+    const own = JSON.parse(localStorage.getItem("cgv-queries:bank"));
+    own.push({ iri: "urn:loose", turtle: JSON.stringify({ iri: "urn:loose", label: "Loose", sparql: "SELECT ?x WHERE { ?x <is> $v }", inputs: [{ name: "v" }], examples: [] }) });
+    sessionStorage.setItem("own", JSON.stringify(own));
+    localStorage.setItem("cgv-queries:bank", "{");
+  });
+  await page.reload();
+  await openAccounts(page);
+  await toggle();
+  check(await lists(["Saved queries", "Ontology: Far", "Ontology: Near", "Ontology: On an edge"]), "ontology actions: they are there also if the reader's own cannot be read");
+  await saved.selectOption({ label: "Far" });
+  await button("Rename query").click();
+  await box.getByLabel("Name", { exact: true }).fill("Written over");
+  await page.evaluate(() => localStorage.setItem("cgv-queries:bank", sessionStorage.getItem("own")));
+  await button("Rename").click();
+  check(await box.getByText("Your own queries could not be read, so this is not saved. Try again.", { exact: true }).waitFor({ timeout: 5000 }).then(() => true, () => false) && same((await kept()).map(({ label }) => label), ["Close", "On an edge", "Loose"]), "ontology actions: then a change does not write over a copy that is not known");
+  check(await lists(["New query", "My queries: Close", "My queries: Loose", "My queries: On an edge", "Ontology: Near"]), "ontology actions: and the copies are there once they can be read");
+  await box.getByRole("button", { name: "Cancel", exact: true }).click();
+  await saved.selectOption({ label: "Close" });
+  await sparql.fill(`${near} LIMIT 9`);
+  await button("Revert query").click();
+  check(await dialog.getByText('Replace "Close" with the one in the ontology? What you changed since you saved is lost too. This cannot be undone.', { exact: true }).isVisible(), "ontology actions: it is said that a revert drops what is not saved");
+  await dialog.getByRole("button", { name: "Revert", exact: true }).click();
+  check(await lists(["New query", "My queries: Loose", "My queries: On an edge", "Ontology: Far", "Ontology: Near"]) && (await sparql.inputValue()) === near, "ontology actions: and then the box has what the ontology says");
+  await page.evaluate(() => localStorage.setItem("cgv-queries:bank", JSON.stringify([...JSON.parse(localStorage.getItem("cgv-queries:bank")), { iri: "urn:far", turtle: "unread" }])));
+  await page.reload();
+  await openAccounts(page);
+  await toggle();
+  await saved.selectOption({ label: "Far" });
+  await button("Rename query").click();
+  await button("Rename").click();
+  check(await box.getByText("There is a copy that cannot be read. Delete it to save this one.", { exact: true }).waitFor({ timeout: 5000 }).then(() => true, () => false) && (await page.evaluate(() => localStorage.getItem("cgv-queries:bank"))).includes('"unread"'), "ontology actions: a change does not write over a copy that cannot be read");
+  await box.getByRole("button", { name: "Cancel", exact: true }).click();
+  await saved.selectOption({ label: "Loose" });
+  check((await box.getByLabel("Type of v").evaluate((list) => list.selectedOptions[0].textContent)) === "Text", "ontology actions: an input of no said type is a text");
+  check(errors.length === 0, `ontology actions: no page errors ${errors.join("; ")}`);
+  offered = null;
   await page.close();
 }
 

@@ -4,15 +4,20 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
+import sys
+from pathlib import Path
 from typing import Any
 
 import pytest
 from ontology_query_templates import QueryTemplate, check_template, load_templates
-from rdflib import Graph
+from rdflib import Graph, URIRef
+from rdflib.namespace import SH
 from test_graph_api import REF, MadeUp, client
 
 from cgv_backend import templates
 from cgv_backend.adapters.arangodb.queries import one_node
+from cgv_backend.adapters.arangodb.turtle import read_turtle
 from cgv_backend.projector import widen_fabric_query
 from cgv_backend.protocol import EntityLocator, OntologyModel, SourceRef
 
@@ -352,6 +357,157 @@ def test_a_comment_can_stand_before_the_star() -> None:
     asked = f"SELECT # all\n DISTINCT # of them\n* {{ $account <{BANK}heldAt> ?bank }}"
     answer, text = starting(asked, "account")
     assert answer.status_code == 200 and "?bank" in text[: text.index("{")]
+
+
+# Only the first texts of a process can break the parser, so this has one of its own.
+AT_ONCE = """
+import sys, threading
+from cgv_backend.templates import fill_template, read_templates
+sys.setswitchinterval(1e-5)
+turtle, failed, start = sys.stdin.read(), [], threading.Barrier(4)
+def work(how):
+    start.wait()
+    try:
+        how()
+    except Exception as error:
+        failed.append(repr(error))
+read, fill = lambda: read_templates([turtle]), lambda: fill_template(turtle, {"least": 1})
+threads = [threading.Thread(target=work, args=[how]) for how in (read, fill, read, fill)]
+[each.start() for each in threads]
+[each.join() for each in threads]
+sys.exit("; ".join(failed) or 0)
+"""
+
+
+def test_the_first_queries_can_come_at_once() -> None:
+    sparql = "SELECT ?a WHERE { ?a a <urn:A> ; <urn:r> ?r . FILTER(?r > $least) }"
+    inputs = [{"name": "least", "datatype": XSD + "integer"}]
+    turtle = write(**PLAIN | {"sparql": sparql, "inputs": inputs}).json()["template"]["turtle"]
+    done = subprocess.run(
+        [sys.executable, "-c", AT_ONCE], input=turtle, capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stderr
+
+
+PREFIXES = f"""
+@prefix b: <{BANK}> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix tq: <https://arango.ai/ns/ontology-query-templates#> .
+"""
+ONTOLOGY = (
+    PREFIXES
+    + """
+b:Account tq:template b:near , [ a tq:QueryTemplate ] , b:nowhere . b:Bank tq:template b:near .
+b:near a tq:QueryTemplate ; rdfs:label "Near"@en , "Nah"@de ; sh:prefixes <urn:bank> ;
+    sh:parameter [ sh:path b:account ; sh:class b:Account ] ;
+    sh:select "SELECT ?to { $account a c:Account ; c:near ?to }" .
+b:all a tq:QueryTemplate ; sh:select "SELECT ?a { ?a a <https://example.org/bank#Account> }" .
+b:wrong a tq:QueryTemplate ; rdfs:label "Wrong" .
+<urn:bank> owl:imports <urn:names> . <urn:names> sh:declare [ sh:prefix "c" ; sh:namespace "https://example.org/bank#" ] .
+"""
+)
+
+
+def test_the_templates_of_an_ontology_are_saved_queries_each_by_itself() -> None:
+    model = read_turtle(ONTOLOGY, REF.ontology_ref)[0]
+    assert model.queries is not None
+    said = dict(
+        zip(
+            [each.iri.removeprefix(BANK) for each in model.queries],
+            templates.read_templates(each.turtle for each in model.queries),
+            strict=True,
+        )
+    )
+    assert list(said) == ["", "all", "near", "nowhere", "wrong"]
+    near = said["near"].template
+    assert near is not None and said["near"].problem is None
+    assert (near.label, near.offered_on) == ("Nah", [BANK + "Account", BANK + "Bank"])
+    assert "PREFIX c: <https://example.org/bank#>" in near.sparql
+    assert said["all"].template is not None and said["all"].template.offered_on == []
+    assert said[""].problem == "A query of an ontology needs an IRI."
+    for name in ("", "nowhere", "wrong"):
+        assert said[name].template is None and said[name].problem
+
+
+def test_the_demo_ontology_carries_actions() -> None:
+    turtle = (Path(__file__).parents[1] / "demo" / "bank.ttl").read_text()
+    carried = read_turtle(turtle, REF.ontology_ref)[0].queries or []
+    said = templates.read_templates(each.turtle for each in carried)
+    assert all(each.template and each.problem is None for each in said)
+    held = {each.template.label: each.template for each in said if each.template}
+    assert sorted(held) == ["Risky receivers", "Senders"]
+    assert all(each.offered_on == [BANK + "Account"] for each in held.values())
+    assert [each.name for each in held["Risky receivers"].inputs] == ["account", "leastRisk"]
+
+
+NEAR = "SELECT ?to { $account a <https://example.org/bank#Account> ; <urn:near> ?to }"
+TAKES = "sh:path b:account ; sh:class b:Account"
+
+
+def carried(says: str) -> tuple[str, Any]:
+    text = PREFIXES + f'b:near a tq:QueryTemplate ; sh:select "{NEAR}" ; {says}'
+    [stored] = read_turtle(text, REF.ontology_ref)[0].queries or []
+    return stored.turtle, templates.read_templates([stored.turtle])[0]
+
+
+def test_what_cannot_be_written_of_a_template_does_not_stop_the_ontology() -> None:
+    _, near = carried(f"rdfs:seeAlso <http://x/{{id}}> ; sh:parameter [ {TAKES} ] .")
+    assert near.problem is None and near.template.inputs[0].class_iri == BANK + "Account"
+    _, wrong = carried("sh:parameter [ sh:path b:account ; sh:class <http://x/{id}> ] .")
+    assert wrong.problem is not None
+    odd = '"NaN"^^<http://www.w3.org/2001/XMLSchema#decimal>'
+    turtle, odd_one = carried(f"sh:order {odd} , 1 ; sh:parameter [ {TAKES} ] .")
+    assert (turtle, odd_one.problem) == ("", "A saved query is one query template.")
+
+
+def test_a_template_can_declare_prefixes_on_itself() -> None:
+    text = (
+        PREFIXES
+        + """
+    b:near a tq:QueryTemplate ; sh:prefixes b:near ; owl:imports b:names ;
+        sh:select "SELECT ?a { ?a a c:Account }" .
+    b:names owl:imports b:near ; sh:declare [ sh:prefix "c" ; sh:namespace "urn:c#" ] ."""
+    )
+    [stored] = read_turtle(text, REF.ontology_ref)[0].queries or []
+    assert templates.read_templates([stored.turtle])[0].problem is None
+
+
+def test_an_input_and_a_column_can_have_an_iri() -> None:
+    turtle, near = carried(
+        f'sh:parameter b:in ; tq:returns b:out . b:in {TAKES} . b:out tq:var "to" ; sh:class b:Bank .'
+    )
+    assert near.problem is None and near.template.inputs[0].class_iri == BANK + "Account"
+    changed = near.template.model_copy(update={"label": "New"})
+    again = templates.write_template(changed)
+    assert again.problem is None and again.template is not None
+    assert [each.name for each in again.template.inputs] == ["account"]
+    assert "b:Bank" in turtle or BANK + "Bank" in turtle
+
+
+def test_the_folder_of_the_service_is_not_told() -> None:
+    turtle, near = carried(
+        f"""sh:prefixes <> ; rdfs:isDefinedBy <> ; sh:parameter [ {TAKES} ] .
+        <> a owl:Ontology ; sh:declare [ sh:prefix "c" ; sh:namespace "urn:c#" ] ."""
+    )
+    assert near.problem is None and "file:" not in turtle
+
+
+def test_an_ontology_without_templates_has_none() -> None:
+    model = read_turtle(PREFIXES + "b:Account a owl:Class .", REF.ontology_ref)[0]
+    assert model.queries is None and "queries" not in model.model_dump(exclude_none=True)
+
+
+def test_a_change_to_a_query_of_the_ontology_keeps_what_else_it_says() -> None:
+    model = read_turtle(ONTOLOGY, REF.ontology_ref)[0]
+    [stored] = [each for each in model.queries or [] if each.iri == BANK + "near"]
+    [held] = templates.read_templates([stored.turtle])
+    assert held.template is not None
+    out = templates.write_template(held.template.model_copy(update={"offered_on": []})).template
+    assert out is not None and (out.iri, out.offered_on) == (BANK + "near", [])
+    graph = Graph().parse(data=out.turtle, format="turtle")
+    assert URIRef(BANK + "account") in set(graph.objects(None, SH.path))
 
 
 def test_the_same_query_is_written_the_same_each_time() -> None:

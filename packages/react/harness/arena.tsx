@@ -346,9 +346,9 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     canvas.current?.fitAll();
   }, [source, ontology, arena.apply, delta, setSelected]);
   const [boxOpen, setBoxOpen] = useState(false);
-  const queries = useSavedQueries({ ontologyId: ontology.ref.ontology_id, store: queryStore, service: source.questions?.service ?? null, theme: themes.queries });
+  const queries = useSavedQueries({ ontologyId: ontology.ref.ontology_id, store: queryStore, service: source.questions?.service ?? null, theme: themes.queries, carried: ontology.queries });
   const asking = useAsking<Found & Remark>(source.questions, queries.all, (query) => source.questions!.run(query), showAnswer);
-  /** What the reader's saved queries let a node's menu do. One that is no template takes no node. */
+  /** What the saved queries, also those of the ontology, let a node's menu do. One that is no template takes no node. */
   const actions = useMemo(() => [...source.actions, ...queries.all.flatMap((query) => (query.plain === null ? queryAction(query) ?? [] : []))], [source, queries.all]);
   /** An action that waits for the values it asks for. */
   const [action, setAction] = useState<{ query: QueryEntry; takes: string; ids: string[] } | null>(null);

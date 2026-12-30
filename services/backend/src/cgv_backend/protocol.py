@@ -90,6 +90,13 @@ class PropertyDef(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class StoredTemplate(BaseModel):
+    """A saved query as it is kept: the IRI of an ontology query template, and its Turtle."""
+
+    iri: str
+    turtle: str
+
+
 class OntologyModel(BaseModel):
     ref: OntologyRef
     classes: list[ClassDef]
@@ -98,6 +105,9 @@ class OntologyModel(BaseModel):
     # How the ontology says that its classes and relationships look, with the names of a display
     # spec's `styles`. It is passed on as it was written: the core sets aside what cannot be used.
     styles: dict[str, Any] | None = None
+    # The query templates that the ontology carries, each with the classes that it is an action on.
+    # Whether one can be used is said when it is read, as of any saved query.
+    queries: list[StoredTemplate] | None = None
 
     model_config = {"populate_by_name": True}
 

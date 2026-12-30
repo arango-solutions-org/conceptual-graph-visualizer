@@ -95,7 +95,7 @@ not the build order.
 | 3 | `project_cdf_envelope` and `CdfFederationAdapter`: dashed `synthetic: true` edges for CDF value-based `joinKeys` / `manifest.links`, mapping of `cdf:pageRank`, `cdf:component`, and `cdf:shortestPath`, progressive per-leg delta streaming, and the four standard lenses. **Projector and adapter done; streaming and lenses open.** | Old Phase 6, pulled forward. |
 | 4 | `@cgv/react` object-centric workspace: `<GraphContextMenu/>`, `<GraphDetailPanel/>` with SQL/AQL citations, `<GraphStatusBanner/>`, edge picking, drag-to-pin sync, `"arango"` theme. **Done.** | Old Phase 2, plus the federation chrome. |
 | 5 | Standalone BYOC container. **Not started.** | Old Phase 3. The stock theme lifter of old Phase 5 is dropped (§7). |
-| 6 | Themes and what they hold: icons, the editable legend, saved SPARQL queries, and contextual actions and rules attached to the ontology. **Icons, themes of styles, the editable legend, saved queries, actions on nodes, and rules with a property condition done; the rest open. Built before Phase 5.** | New. |
+| 6 | Themes and what they hold: icons, the editable legend, saved SPARQL queries, and contextual actions and rules attached to the ontology. **Icons, themes of styles, the editable legend, saved queries, actions on nodes, also those that the ontology carries, and rules with a property condition done; the rest open. Built before Phase 5.** | New. |
 | — | `(binding → effect)` execution, expression grammar, client analytics, `describe` verbalization. Schema slots stay in spec 1.0. Execution stays unscheduled. | Old Phase 8. |
 
 Phase 6 is built in this order: icons; then themes that hold styles only, with
@@ -456,8 +456,9 @@ with the same datatypes, and that supports its SPARQL. AQL is not accepted.
   Turtle in the browser by the id of the ontology. `useSavedQueries` in
   `@cgv/react` lists, saves and deletes.
 - **In a theme.** A query is kept in the theme in use, or as the reader's own, which
-  is there with any theme. The reader chooses when saving. Of two with the same
-  IRI the theme's is used.
+  is there with any theme. The reader chooses when saving. Of those with the same
+  IRI the theme's is used, then the reader's own, then the ontology's
+  (`CGV-FR-14`).
 - **Page.** The Ask box on the demo page saves, finds, runs, changes, renames and
   deletes them.
 
@@ -528,8 +529,16 @@ the ontology becomes one, and `applicableTypes` is the classes it is attached
 to. Automatic templates, which the library makes for each class, may be offered
 too, without repeating the menu's own expand entries.
 
-**Done for nodes, from saved queries; the rest open.** What is there:
+**Done for nodes, from saved queries and from the ontology; the rest open.** What
+is there:
 
+- **In the ontology.** `queries` of the `OntologyModel` has each template that the
+  ontology carries, as a Turtle text of its own with the prefixes it is declared
+  to use. So one that is bad is told by itself. `read_turtle` fills it.
+- **Changing one of the ontology.** The ontology is not written. A change, or taking
+  it out of the menu, keeps a copy with the same IRI in the theme or as the
+  reader's own, and that goes before the ontology's. Reverting drops the copy. The
+  copy does not follow later changes to the ontology.
 - **Attaching.** A saved query, in a theme or the reader's own, holds its
   `tq:template` triples in its own Turtle, as `offeredOn`. So an action goes
   where its theme goes. The Ask box offers a query that takes a node in the menu of
@@ -548,9 +557,8 @@ too, without repeating the menu's own expand entries.
 
 Still open, in this repository:
 
-- a place in `OntologyModel` for the templates that the ontology itself carries,
-  and each backend to fill it. `read_turtle` drops them today, and the CDF
-  catalog does not carry them;
+- the actions of an ontology behind a data fabric. Its catalog does not carry
+  them;
 - inputs that take a node's value by their `sh:path`, which is not looked at yet;
 - actions on edges and on the empty canvas;
 - a `masked` state in `attributeState`. Masked values are reported for a whole
