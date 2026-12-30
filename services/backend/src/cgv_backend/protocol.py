@@ -95,6 +95,9 @@ class OntologyModel(BaseModel):
     classes: list[ClassDef]
     sub_class_edges: list[SubClassEdge] = Field(default_factory=list, alias="subClassEdges")
     properties: list[PropertyDef] = Field(default_factory=list)
+    # How the ontology says that its classes and relationships look, with the names of a display
+    # spec's `styles`. It is passed on as it was written: the core sets aside what cannot be used.
+    styles: dict[str, Any] | None = None
 
     model_config = {"populate_by_name": True}
 

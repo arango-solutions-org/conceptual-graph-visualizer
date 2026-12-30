@@ -1,4 +1,4 @@
-//! Themes, and the layers of a look (`CGV-FR-16`).
+//! Themes, the look that an ontology carries, and the layers of a look (`CGV-FR-15`, `CGV-FR-16`).
 //!
 //! A look is made of layers: what the host sets, what the ontology carries, the theme, and unsaved
 //! edits. `layer_specs` folds them into one display spec that draws the same picture, so that the
@@ -32,9 +32,9 @@ type Object = Map<String, Value>;
 ///
 /// For each setting of a class the last layer that has it wins, on the class or on one above it. How
 /// specific the class is decides only within a layer. Rules run layer by layer, and one with the id
-/// of an earlier rule replaces it. A layer can take earlier rules out, whose ids `withoutRules` lists. With
-/// `ruleOrder`, a list of ids, its rules can run among the earlier ones: a changed rule stays in its place,
-/// a new one comes last, those listed run in that order, and any other after the one that it came after.
+/// of an earlier rule replaces it in its place. A layer can take earlier rules out, whose ids `withoutRules`
+/// lists. With `ruleOrder`, a list of ids, its rules can run among the earlier ones: those listed run in that
+/// order, any other after the one that it came after, and a new one comes last.
 /// Neither is part of the result. Of anything else, the last layer that has it wins.
 pub fn layer_specs(layers: &[Value], ontology: &Ontology) -> Result<Value, String> {
     let index = OntologyIndex::new(ontology);
@@ -242,8 +242,19 @@ fn fold_rules(earlier: Option<&Value>, layer: &Object) -> Value {
         return number(placed.into_iter().map(|(_, rule)| rule).collect());
     }
 
-    let again: BTreeSet<String> = later.iter().map(|rule| id(rule).to_string()).filter(|id| !id.is_empty()).collect();
-    earlier.retain(|rule| !again.contains(id(rule)));
+    // Were it to run with the rules of this layer, a rule that is changed in a theme would win over
+    // others that it did not win over before.
+    later.retain(|rule| {
+        let place = earlier.iter_mut().find(|each| !id(rule).is_empty() && id(each) == id(rule));
+        let Some(place) = place else { return true };
+        let priority = place.get("priority").cloned();
+        *place = rule.clone();
+        if let Some(rule) = place.as_object_mut() {
+            rule.remove("priority");
+            rule.extend(priority.map(|priority| ("priority".to_string(), priority)));
+        }
+        false
+    });
     let last = earlier.iter().max_by(|a, b| order(a, b));
     let first = later.iter().min_by(|a, b| order(a, b));
     let in_turn = match (last, first) {
@@ -292,13 +303,18 @@ const MISFITS: [&str; 4] = ["UNKNOWN_CLASS", "UNKNOWN_PROPERTY", "DOMAIN_MISMATC
 /// something else.
 const ROUNDS: usize = 5;
 
+/// The first names of a path: `/styles/rules/2` for three of `/styles/rules/2/when/property`.
+fn first(names: usize, path: &str) -> &str {
+    path.match_indices('/').nth(names).map_or(path, |(end, _)| &path[..end])
+}
+
 /// The class style or the rule that a path of a spec leads into: `/styles/rules/2` of
 /// `/styles/rules/2/when/property`. Another path is a part by itself.
 fn part_of(path: &str) -> &str {
     if !path.starts_with("/styles/rules/") && !path.starts_with("/styles/classes/") {
         return path;
     }
-    path.match_indices('/').nth(3).map_or(path, |(end, _)| &path[..end])
+    first(3, path)
 }
 
 /// Where a path of the spec that is left leads to in the theme. `places` are its rules' in there.
@@ -428,32 +444,19 @@ pub fn open_theme(theme: &Value, ontology: &Ontology) -> OpenedTheme {
         (0..spec.pointer("/styles/rules").and_then(Value::as_array).map_or(0, Vec::len)).collect();
     let mut result = validate_spec(&spec, Some(ontology));
     for _ in 0..ROUNDS {
-        let mut rules: BTreeSet<usize> = BTreeSet::new();
-        let mut classes: BTreeSet<&str> = BTreeSet::new();
+        let mut gone: BTreeSet<String> = BTreeSet::new();
         let (misfits, wrong): (Vec<_>, Vec<_>) =
             result.errors.iter().partition(|error| MISFITS.contains(&error.code.as_str()));
         // A part with another error as well is an error, or that one would go unseen.
         let wrong: BTreeSet<&str> = wrong.iter().map(|error| part_of(&error.path)).collect();
         for error in misfits.into_iter().filter(|error| !wrong.contains(part_of(&error.path))) {
-            let part = part_of(&error.path);
-            match part.strip_prefix("/styles/rules/").and_then(|at| at.parse().ok()) {
-                Some(at) => rules.insert(at),
-                None => classes.insert(part),
-            };
+            gone.insert(part_of(&error.path).to_string());
             opened.set_aside.push(Diagnostic { path: place_in_theme(&error.path, &places), ..error.clone() });
         }
-        if rules.is_empty() && classes.is_empty() {
+        if gone.is_empty() {
             break;
         }
-        if let Some(Value::Object(styles)) = spec.pointer_mut("/styles/classes") {
-            styles.retain(|iri, _| !classes.contains(join("/styles/classes", iri).as_str()));
-        }
-        if let Some(Value::Array(all)) = spec.pointer_mut("/styles/rules") {
-            let mut keep = (0..).map(|at| !rules.contains(&at));
-            all.retain(|_| keep.next() == Some(true));
-            let mut keep = (0..).map(|at| !rules.contains(&at));
-            places.retain(|_| keep.next() == Some(true));
-        }
+        remove_parts(&mut spec, &gone, &mut places);
         result = validate_spec(&spec, Some(ontology));
     }
     opened.set_aside.extend(take_unknown_names(&mut spec, ontology, &places));
@@ -470,6 +473,130 @@ pub fn open_theme(theme: &Value, ontology: &Ontology) -> OpenedTheme {
         opened.queries.clear();
     }
     opened
+}
+
+// ---------------------------------------------------------------------------------------
+// What the ontology carries
+// ---------------------------------------------------------------------------------------
+
+/// The parts of a look that an ontology can carry (`CGV-FR-15`).
+const CARRIED: [&str; 3] = ["classes", "relationships", "rules"];
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OntologyLook {
+    /// The layer below the theme.
+    pub layer: Value,
+    /// What cannot be used, by its place in the ontology model. The rest is in `layer`.
+    pub set_aside: Vec<Diagnostic>,
+    pub warnings: Vec<Diagnostic>,
+}
+
+/// The look that an ontology carries, as a layer. Whoever reads a graph can seldom mend its ontology, so
+/// nothing in it is an error: a rule or a setting that cannot be used is set aside, and the rest is used.
+pub fn ontology_look(ontology: &Ontology) -> OntologyLook {
+    let mut set_aside = Vec::new();
+    let mut styles = Object::new();
+    match &ontology.styles {
+        Value::Null => {}
+        Value::Object(all) => {
+            for (name, part) in all.iter().filter(|(_, part)| !part.is_null()) {
+                if CARRIED.contains(&name.as_str()) {
+                    styles.insert(name.clone(), part.clone());
+                } else {
+                    let message = format!("An ontology carries no \"{name}\".");
+                    set_aside.push(diag(join("/styles", name), "ONTOLOGY_STYLE", message, None));
+                }
+            }
+        }
+        _ => set_aside.push(diag("/styles".into(), "ONTOLOGY_STYLE", "The styles are not an object.".into(), None)),
+    }
+    let mut places: Vec<usize> = (0..styles.get("rules").and_then(Value::as_array).map_or(0, Vec::len)).collect();
+    // The validator takes whole specs only. Which ontology this one is for says nothing here.
+    let mut spec = json!({
+        "specVersion": "1.0",
+        "id": "ontology",
+        "ontologyRef": { "system": "external", "ontology_id": "ontology", "version": "1" },
+        "styles": styles,
+    });
+    let mut result = validate_spec(&spec, Some(ontology));
+    for _ in 0..ROUNDS {
+        let mut gone: BTreeSet<String> = BTreeSet::new();
+        for error in &result.errors {
+            // Of a rule nothing can be left out, but a class can do without one of its settings.
+            let part = first(if error.path.starts_with("/styles/rules/") { 3 } else { 4 }, &error.path);
+            if part.starts_with("/styles/") {
+                gone.insert(part.to_string());
+                set_aside.push(carried(error, &spec, ontology, &places));
+            }
+        }
+        if gone.is_empty() {
+            break;
+        }
+        remove_parts(&mut spec, &gone, &mut places);
+        result = validate_spec(&spec, Some(ontology));
+    }
+    if !result.errors.is_empty() {
+        let message = "Too much of the look that this ontology carries cannot be used, so none of it is.";
+        set_aside.push(diag("/styles".into(), "ONTOLOGY_STYLE", message.into(), None));
+        spec["styles"] = json!({});
+        result.warnings.clear();
+    }
+    let unnamed = spec.clone();
+    for mut each in take_unknown_names(&mut spec, ontology, &[]) {
+        each.path = each.path.strip_prefix("/spec").unwrap_or(&each.path).to_string();
+        set_aside.push(carried(&each, &unnamed, ontology, &places));
+    }
+    set_aside.sort();
+    for part in ["classes", "relationships"] {
+        if let Some(Value::Object(all)) = spec["styles"].get_mut(part) {
+            all.retain(|_, style| style.as_object().is_none_or(|style| !style.is_empty()));
+        }
+    }
+    let mut warnings: Vec<_> = result.warnings.iter().map(|each| carried(each, &spec, ontology, &places)).collect();
+    warnings.sort();
+    OntologyLook { layer: json!({ "styles": spec["styles"] }), set_aside, warnings }
+}
+
+/// A finding with its place in the ontology model, which says in words what it is about.
+fn carried(found: &Diagnostic, spec: &Value, ontology: &Ontology, places: &[usize]) -> Diagnostic {
+    let part = first(3, &found.path);
+    let told = |about: String| format!("{about}: {}", found.message);
+    let (mut path, mut message) = (found.path.clone(), found.message.clone());
+    if let Some(at) = part.strip_prefix("/styles/rules/").and_then(|at| at.parse::<usize>().ok()) {
+        let place = places.get(at).copied().unwrap_or(at);
+        path = format!("/styles/rules/{place}{}", &found.path[part.len()..]);
+        let rule = spec.pointer(part);
+        let name = ["label", "id"].iter().find_map(|name| rule?.get(name)?.as_str().filter(|name| !name.is_empty()));
+        message = told(name.map_or_else(|| format!("Rule {}", place + 1), |name| format!("Rule \"{name}\"")));
+    } else if let Some(iri) = part.strip_prefix("/styles/classes/").or(part.strip_prefix("/styles/relationships/")) {
+        let iri = iri.replace("~1", "/").replace("~0", "~");
+        // Some findings name the class already.
+        if !found.message.contains(&format!("\"{iri}\"")) {
+            let class = ontology.classes.iter().find(|class| class.iri == iri).map(|class| &class.label);
+            let label =
+                class.or_else(|| ontology.properties.iter().find(|each| each.iri == iri).map(|each| &each.label));
+            message = told(label.and_then(Clone::clone).filter(|label| !label.is_empty()).unwrap_or(iri));
+        }
+    }
+    Diagnostic { path, message, ..found.clone() }
+}
+
+/// Takes out the parts that these paths lead to.
+fn remove_parts(spec: &mut Value, gone: &BTreeSet<String>, places: &mut Vec<usize>) {
+    if let Some(Value::Array(rules)) = spec.pointer_mut("/styles/rules") {
+        let is_kept = |at: usize| !gone.contains(&format!("/styles/rules/{at}"));
+        let (mut rule, mut place) = (0.., 0..);
+        rules.retain(|_| rule.next().is_some_and(is_kept));
+        places.retain(|_| place.next().is_some_and(is_kept));
+    }
+    for path in gone.iter().filter(|path| !path.starts_with("/styles/rules/")) {
+        if let Some((parent, name)) = path.rsplit_once('/') {
+            if let Some(parent) = spec.pointer_mut(parent).and_then(Value::as_object_mut) {
+                parent.remove(&name.replace("~1", "/").replace("~0", "~"));
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -589,7 +716,8 @@ mod tests {
             &[rules(json!([{ "id": "a", "priority": 99 }])), rules(json!([{ "id": "a", "label": "new" }]))],
             &ontology,
         );
-        assert_eq!(replaced.unwrap(), rules(json!([{ "id": "a", "label": "new" }])));
+        // It runs where the first one did.
+        assert_eq!(replaced.unwrap(), rules(json!([{ "id": "a", "priority": 99, "label": "new" }])));
     }
 
     #[test]

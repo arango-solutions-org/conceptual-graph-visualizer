@@ -1656,9 +1656,12 @@ layered("a later layer wins on a class above", {
 layered("a class with two parents is told which style it has", {
     "/ok/styles/classes": {"VendorAccount": {"shape": "square"}, "Sanctioned": {"shape": "triangle"}, "SanctionedVendor": {"shape": "triangle"}}},
     styled(classes={"VendorAccount": {"shape": "square"}}), styled(classes={"Sanctioned": {"shape": "triangle"}}))
-layered("rules run layer by layer, and one id replaces another", {
-    "/ok/styles/rules": [{"id": "a", "priority": 1}, {"id": "b", "label": "new", "priority": 2}, {"id": "c", "priority": 3}]},
+layered("rules run layer by layer, and one id replaces another in its place", {
+    "/ok/styles/rules": [{"id": "b", "label": "new", "priority": 1}, {"id": "a", "priority": 2}, {"id": "c", "priority": 3}]},
     styled(rules=[{"id": "b", "priority": 1}, {"id": "a", "priority": 30}]), styled(rules=[{"id": "c"}, {"id": "b", "label": "new", "priority": 2}]))
+layered("a replaced rule has the priority of the first one", {
+    "/ok/styles/rules": [{"id": "a", "label": "new"}, {"id": "b", "enabled": False, "priority": 20}, {"id": "c", "priority": 30}]},
+    styled(rules=[{"id": "a"}, {"id": "b", "priority": 20}]), styled(rules=[{"id": "c", "priority": 30}, {"id": "b", "enabled": False, "priority": 1}, {"id": "a", "label": "new", "priority": 99}]))
 layered("of everything else the last one wins", {
     "/ok/id": "theme", "/ok/layout": {"algorithm": "grid"}, "/ok/palette": {"theme": "arango", "seed": 7, "semantic": {"bad": "#aa0000", "good": "#00aa00"}},
     "/ok/styles/defaults": {"nodeSize": 8, "edgeWidth": 2}, "/ok/styles/relationships/transfersTo": {"width": 3, "lineStyle": "dotted"}},
@@ -1687,6 +1690,32 @@ layered("one that is no spec is refused", {"/error": "layer 1: /styles is not an
 
 def opened(name, expect, theme):
     cases.append({"name": f"theme: {name}", "op": "openTheme", "expect": expect, "input": {"ontology": ONTOLOGY, "theme": theme}})
+
+
+def carried(name, expect, styles=None):
+    ontology = ONTOLOGY if styles is None else {**ONTOLOGY, "styles": styles}
+    cases.append({"name": f"ontology look: {name}", "op": "ontologyLook", "expect": expect, "input": {"ontology": ontology}})
+
+
+TIER_ONE = {"id": "https://example.org/tierOne", "label": "Tier one", "scope": "node", "class": "CustomerAccount", "when": {"property": "tier", "op": "=", "value": "1"}, "apply": {"size": 20}}
+NOTHING = {"layer": {"styles": {}}, "setAside": [], "warnings": []}
+carried("an ontology that carries none", {"/ok": NOTHING})
+CARRIED = {"classes": {"Account": {"color": "#336699", "icon": "wallet"}}, "relationships": {"transfersTo": {"lineStyle": "dashed"}}, "rules": [TIER_ONE]}
+carried("all of it is used", {"/ok": {**NOTHING, "layer": {"styles": CARRIED}}}, CARRIED)
+carried("a rule that cannot be used does not take the others with it", {
+    "/ok/layer/styles/rules": [TIER_ONE], "/ok/setAside/0/path": "/styles/rules/0/when/op", "/ok/setAside/2/message": 'Rule "Tier one": ["Account","Bank"] is not of type "string".',
+    "/ok/setAside/1/path": "/styles/rules/2/id", "/ok/setAside/2/path": "/styles/rules/3/class", "/ok/setAside/3/path": "/styles/rules/4/when/property", "/ok/setAside/4": None},
+    {"rules": [{**TIER_ONE, "id": "wrong", "label": "Wrong", "when": {"property": "tier", "op": "like", "value": "1"}}, TIER_ONE, {k: v for k, v in TIER_ONE.items() if k != "id"},
+               {**TIER_ONE, "id": "two", "class": ["Account", "Bank"]}, {**TIER_ONE, "id": "old", "when": {"property": "oldScore", "op": ">", "value": 1}}]})
+carried("a class does without the setting that is wrong, and a class that is gone without all", {
+    "/ok/layer/styles/classes": {"Account": {"size": 12, "hoverInfoAttributes": ["tier"]}}, "/ok/layer/styles/relationships": {"transfersTo": {"width": 2}},
+    "/ok/setAside/0/path": "/styles/classes/Account/color", "/ok/setAside/1/path": "/styles/classes/Account/colour", "/ok/setAside/2/path": "/styles/classes/Account/hoverInfoAttributes/0",
+    "/ok/setAside/3/path": "/styles/classes/Gone~1Account", "/ok/setAside/4/path": "/styles/relationships/transfersTo/lineStyle", "/ok/setAside/5": None},
+    {"classes": {"Account": {"size": 12, "color": ["#112233", "#445566"], "colour": "#112233", "hoverInfoAttributes": ["gone", "tier"]}, "Gone/Account": {"size": 3}},
+     "relationships": {"transfersTo": {"width": 2, "lineStyle": "wavy"}}})
+carried("it carries classes, relationships and rules only", {
+    "/ok/layer": {"styles": {}}, "/ok/setAside/0/path": "/styles/defaults", "/ok/setAside/1/path": "/styles/rules", "/ok/setAside/2": None}, {"defaults": {"nodeSize": 3}, "rules": {}, "classes": None})
+carried("styles that are no styles", {"/ok/layer": {"styles": {}}, "/ok/setAside/0/path": "/styles", "/ok/setAside/1": None}, "blue")
 
 
 THEME = {"themeVersion": "1.0", "spec": {key: value for key, value in BASE.items() if key != "layout"}}

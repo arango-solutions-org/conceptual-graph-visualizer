@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { editRules, editStyle, hasRules, hasStyle, isEmptyLayer, layerSpecs, styleSettings, type DisplaySpec, type OntologyModel, type SpecLayer, type StaticRuleSpec } from "../src/node.js";
+import { editRules, editStyle, hasRules, hasStyle, isEmptyLayer, isSameRule, layerSpecs, styleSettings, type DisplaySpec, type OntologyModel, type SpecLayer, type StaticRuleSpec } from "../src/node.js";
 
 test("a change to one setting keeps the others, and taking out the last change leaves an empty layer", () => {
   const first = editStyle({}, "classes", "Account", { color: "#ff0000" });
@@ -51,4 +51,10 @@ test("rules can be changed, moved, added and taken out, and the rules below foll
   assert.deepEqual(editRules(layer, now(), null), {});
   assert.equal(editRules({}, now(), []).withoutRules?.length, 3);
   assert.ok(isEmptyLayer({ withoutRules: [], styles: {} }) && !hasRules({ withoutRules: [], ruleOrder: [] }));
+});
+
+test("two rules are the same whatever their place, and the order that their parts are written in", () => {
+  const rule: StaticRuleSpec = { id: "a", label: "A", scope: "node", when: { property: "tier", op: "in", value: [1, 2] }, apply: { size: 3, color: "#112233" } };
+  assert.ok(isSameRule(rule, { ...rule, priority: 4, enabled: true, apply: { color: "#112233", size: 3 } }));
+  for (const other of [{ enabled: false }, { label: "B" }, { class: "Bank" }, { apply: { size: 3 } }, { when: { ...rule.when, value: [2, 1] } }]) assert.ok(!isSameRule(rule, { ...rule, ...other }));
 });

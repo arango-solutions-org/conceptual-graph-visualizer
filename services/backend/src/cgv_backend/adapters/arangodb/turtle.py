@@ -3,7 +3,6 @@ only what decides which queries the service can answer."""
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 
 from rdflib import OWL, RDF, RDFS, SKOS, Graph, URIRef
@@ -12,6 +11,7 @@ from rdflib.term import Node
 
 from cgv_backend.errors import BackendError
 from cgv_backend.protocol import ClassDef, OntologyModel, OntologyRef, PropertyDef, SubClassEdge
+from cgv_backend.styles import label_of, read_styles
 
 # The service reads the mapping under any of these names.
 _MAPPING = (
@@ -19,11 +19,6 @@ _MAPPING = (
     "https://arango.solutions/phys#",
     "https://arango-schema-mapper.example.org/phys#",
 )
-
-
-def _label(graph: Graph, iri: URIRef) -> str:
-    labels = sorted(str(label) for label in graph.objects(iri, RDFS.label) if str(label))
-    return labels[0] if labels else re.split(r"[#/:]", str(iri).rstrip("#/:"))[-1]
 
 
 def _iris(graph: Graph, subject: Node, predicate: URIRef) -> list[str]:
@@ -176,7 +171,7 @@ def read_turtle(turtle: str, ref: OntologyRef) -> tuple[OntologyModel, Storage]:
         classes=[
             ClassDef(
                 iri=str(iri),
-                label=_label(graph, iri),
+                label=label_of(graph, iri),
                 keyFields=_keys(graph, iri),
                 labelProperty=names.get(str(iri)),
             )
@@ -191,7 +186,7 @@ def read_turtle(turtle: str, ref: OntologyRef) -> tuple[OntologyModel, Storage]:
         properties=[
             PropertyDef(
                 iri=str(iri),
-                label=_label(graph, iri),
+                label=label_of(graph, iri),
                 kind="object" if kind == "object" else "datatype",
                 domain=_classes(graph, iri, RDFS.domain),
                 range=_classes(graph, iri, RDFS.range),
@@ -200,5 +195,6 @@ def read_turtle(turtle: str, ref: OntologyRef) -> tuple[OntologyModel, Storage]:
             )
             for iri, kind in properties
         ],
+        styles=read_styles(graph, map(str, objects)),
     )
     return ontology, storage

@@ -2,8 +2,8 @@
 // opened is the core's `openTheme`. Where themes are kept is the host's `ThemeStore`.
 
 import {
-  copyTheme, editRules, hasRules, isEmptyLayer, layerSpecs, nameTheme, openTheme, themeName, validateSpec, withoutQuery, withoutTheme, withQueriesOf, withQuery, withTheme,
-  type OntologyModel, type OpenedTheme, type SavedThemes, type SpecLayer, type StoredQuery, type Theme, type ThemeDraft, type ThemeDrafts, type ThemeStore,
+  copyTheme, editRules, hasRules, isEmptyLayer, isSameRule, layerSpecs, nameTheme, ontologyLook, openTheme, themeName, validateSpec, withoutQuery, withoutTheme, withQueriesOf, withQuery, withTheme,
+  type OntologyLook, type OntologyModel, type OpenedTheme, type SavedThemes, type SpecLayer, type StoredQuery, type Theme, type ThemeDraft, type ThemeDrafts, type ThemeStore,
 } from "@cgv/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -69,7 +69,9 @@ export interface Themes {
   queries: ThemeQueries;
   /** Changes to the current theme that are not saved. An empty layer for none. */
   edits: SpecLayer;
-  /** What to lay over your own spec with `layerSpecs`: the current theme, then the changes. */
+  /** What the ontology itself says of the look. The theme lies on top of it. Null until the core is loaded. */
+  carried: OntologyLook | null;
+  /** What to lay over your own spec with `layerSpecs`: what the ontology carries, the current theme, then the changes. */
   layers: SpecLayer[];
   /** What is on screen differs from the saved theme. */
   modified: boolean;
@@ -244,7 +246,8 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
   const edits = chosen?.edits ?? NONE;
   const modified = behind || !isEmptyLayer(edits);
   const opened = useMemo(() => (ready ? openTheme(current.theme, ontology) : null), [ready, current.theme, ontology]);
-  const layers = useMemo(() => [opened?.spec ?? NONE, edits], [opened, edits]);
+  const carried = useMemo(() => (ready ? ontologyLook(ontology) : null), [ready, ontology]);
+  const layers = useMemo(() => [carried?.layer ?? NONE, opened?.spec ?? NONE, edits], [carried, opened, edits]);
 
   /** This page has a draft in `drafts`. One of another page is left alone. */
   const drafted = useRef(false);
@@ -341,13 +344,13 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
   }, [listed, current, use]);
 
   const edit = useCallback((change: (edits: SpecLayer) => SpecLayer): boolean => {
-    if (!opened?.spec) return false;
+    if (!opened?.spec || !carried) return false;
     const was = latest.current?.edits ?? NONE;
     const made = change(was);
     if (made === was) return true;
-    // Rules that ended up as the theme has them are no change, such as one that was made and deleted.
+    // Rules that ended up as they were are no change, such as one that was made and deleted.
     const { withoutRules = [], ruleOrder = [] } = made;
-    const rules = (layer: SpecLayer) => textOf(layerSpecs([opened.spec!, { ruleOrder: [], ...layer }], ontology).styles.rules ?? []);
+    const rules = (layer: SpecLayer) => textOf(layerSpecs([{ ...opened.spec!, styles: {} }, carried.layer, opened.spec!, { ruleOrder: [], ...layer }], ontology).styles.rules ?? []);
     const same = hasRules(made) && rules({ styles: { rules: made.styles?.rules ?? [] }, withoutRules, ruleOrder }) === rules({});
     const next = same ? editRules(made, [], null) : made;
     // Changes that wait since an earlier version of the ontology may not fit it. They do not count here.
@@ -362,7 +365,7 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
     setProblem(wrong ? wrong.message : null);
     if (!wrong) use(current.theme, next);
     return !wrong;
-  }, [opened, current.theme, ontology, use]);
+  }, [opened, carried, current.theme, ontology, use]);
 
   /**
    * Makes a change to the store, and then the same one to what is known of it. One at a time.
@@ -416,7 +419,16 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
     if (!as.spec) throw new Error(whyNot(name, as));
   }, [ontology]);
 
-  const folded = useCallback((theme: Theme): Theme => (isEmptyLayer(edits) ? theme : { ...theme, spec: layerSpecs([theme.spec, toSave(theme, edits, ontology)], ontology) }), [edits, ontology]);
+  const folded = useCallback((theme: Theme): Theme => {
+    if (isEmptyLayer(edits)) return theme;
+    const spec = layerSpecs([theme.spec, toSave(theme, edits, ontology)], ontology);
+    const { rules, ...styles } = spec.styles;
+    if (!rules) return { ...theme, spec };
+    // One that was set back to what the ontology says is left to the ontology, which may change it.
+    const changed = new Set(edits.styles?.rules?.map(({ id }) => id));
+    const own = rules.filter((rule) => !changed.has(rule.id) || !carried?.layer.styles?.rules?.some((below) => below.id === rule.id && isSameRule(below, rule)));
+    return { ...theme, spec: { ...spec, styles: { ...styles, ...(own.length > 0 ? { rules: own } : {}) } } };
+  }, [edits, ontology, carried]);
   const whole = useCallback(() => folded(current.theme), [folded, current.theme]);
   const copy = useCallback((name: ThemeName) => change(async () => {
     // A query may have been saved in it since this was asked for.
@@ -522,7 +534,7 @@ export function useThemes({ ontology, provided, store, drafts }: ThemesInput): T
   // The first look has a version too, or an undo could not go back to it.
   const shown = useMemo<Look>(() => chosen ?? { theme: current.id, version: versions.current.number(current.theme), edits: NONE }, [chosen, current]);
   return {
-    loading, all, current, opened, queries, edits, layers, modified, look: shown, defaultId: saved?.defaultId ?? null, problem,
+    loading, all, current, opened, carried, queries, edits, layers, modified, look: shown, defaultId: saved?.defaultId ?? null, problem,
     choose, edit, discard, recall, save, copy, whole, rename, remove, setDefault, add,
   };
 }

@@ -119,6 +119,8 @@ before would start in one theme and change to the default one.
   `JSON.stringify(themes.whole())`.
 - `layerSpecs` puts the theme over what your page sets itself. For each setting of a class the later
   layer wins, on the class or on one above it. The result is an ordinary display spec.
+- The first of `themes.layers` is what the ontology itself says of the look, in `ontology.styles`: class and
+  relationship styles, and rules. `themes.carried.setAside` lists what cannot be used of it, and why.
 - `themes.opened.setAside` lists what the ontology has no place for, such as the style of a class that
   is gone. The rest is used, and the saved theme keeps all of it.
 - `browserThemes` keeps themes on the device. To share them in a team, give your own `ThemeStore`.
@@ -149,6 +151,8 @@ each one applies to, and can be added, changed, moved, turned off and deleted:
 - A change is on screen at once and is not saved. `themes.modified` says that there are some,
   `themes.save` puts them in the theme, `themes.copy` saves them as a new one, and `themes.discard`
   drops them. `drafts` keeps them over a reload.
+- A rule that the ontology carries can be changed, turned off and set back, and the theme keeps the changed
+  rule in its place. It cannot be moved or deleted.
 - A theme of `provided` cannot take changes: offer `copy`.
 - `themes.choose` drops the changes. Ask first if `themes.modified`.
 - `save` and `rename` read the store first. Changes go on top of what someone else has saved since.

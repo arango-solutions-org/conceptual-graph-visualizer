@@ -2,7 +2,7 @@
 // it did, and an editor for the one that is open. What a rule can test is said by the Rust core.
 
 import {
-  editRules, freshId, hasRules, isSubclassOf, ruleTerms,
+  editRules, freshId, hasRules, isSameRule, isSubclassOf, ontologyLook, ruleTerms,
   type ComparisonOp, type MissingPolicy, type OntologyModel, type RuleSettings, type RuleTerm, type StaticRuleApply, type StaticRuleCondition, type StaticRuleSpec, type ThemeMode,
 } from "@cgv/core";
 import { useId, useMemo, useState, type ReactNode } from "react";
@@ -117,6 +117,7 @@ export function RuleSection({ graph, ontology, editing, rules, drawn, theme, ope
   const [made, setMade] = useState<string | null>(null);
   const was = useMemo(() => rules.map(({ rule }) => rule), [rules]);
   const all = useMemo(() => ruleTerms(ontology), [ontology]);
+  const carried = useMemo(() => new Map(ontologyLook(ontology).layer.styles?.rules?.map((rule) => [rule.id, rule])), [ontology]);
   const counts = useMemo(() => new Map(graph.columns.legend.rules.map((rule) => [rule.id, rule.count])), [graph]);
   const edges = useMemo(() => graph.view.edges.map((edge) => edgeOf?.(edge.id) ?? edge), [graph, edgeOf]);
   const nodes = useMemo(() => graph.view.nodes.map((node) => nodeOf?.(node.id) ?? node), [graph, nodeOf]);
@@ -169,8 +170,10 @@ export function RuleSection({ graph, ontology, editing, rules, drawn, theme, ope
       note={was.length > 1 && <p style={{ margin: 0, color: CHROME[theme].quiet, fontSize: 13, lineHeight: "18px" }}>If several apply, the last one wins.</p>}>
       {rules.map(({ rule, color, borderColor }, at) => {
         const off = rule.enabled === false;
-        const isFixed = (one: StaticRuleSpec | undefined) => one !== undefined && fixedRules.includes(one.id);
-        const fixed = isFixed(rule);
+        const fixed = fixedRules.includes(rule.id);
+        /** The rule as the ontology has it. A theme can change it and turn it off, and not move or delete it. */
+        const original = carried.get(rule.id);
+        const above = was[at - 1];
         const open = rule.id === opened && !fixed;
         return (
           <Row key={rule.id} theme={theme} title={rule.id} {...(fixed ? {} : { open, onToggle: () => onOpen(open ? null : rule.id) })}
@@ -179,12 +182,13 @@ export function RuleSection({ graph, ontology, editing, rules, drawn, theme, ope
             editor={open && (
               <RuleEditor key={rule.id} rule={rule} color={color} borderColor={borderColor} theme={theme} places={places} termsFor={termsFor} named={rule.id === made} onChange={put}
                 seen={seenBy(rule)}>
+                {original && <p style={{ margin: 0, color: CHROME[theme].quiet, fontSize: 13, lineHeight: "18px" }}>From the ontology</p>}
                 <EditorButtons theme={theme}>
                   {[
-                    { label: "Move up", disabled: at === 0 || isFixed(was[at - 1]), run: () => move(at, at - 1) },
-                    { label: "Move down", disabled: at === rules.length - 1, run: () => move(at, at + 1) },
+                    original ? null : { label: "Move up", disabled: !above || fixedRules.includes(above.id) || carried.has(above.id), run: () => move(at, at - 1) },
+                    original ? null : { label: "Move down", disabled: at === rules.length - 1, run: () => move(at, at + 1) },
                     { label: off ? "Turn on" : "Turn off", run: () => { const { enabled: _, ...on } = rule; put(off ? on : { ...on, enabled: false }); } },
-                    { label: "Delete", run: () => { onOpen(null); write(was.filter(({ id }) => id !== rule.id)); } },
+                    original ? (isSameRule(rule, original) ? null : { label: "Revert", run: () => put(original) }) : { label: "Delete", run: () => { onOpen(null); write(was.filter(({ id }) => id !== rule.id)); } },
                   ]}
                 </EditorButtons>
               </RuleEditor>

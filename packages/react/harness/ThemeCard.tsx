@@ -1,7 +1,7 @@
 // Which theme the page uses, and what can be done with it: save the changes made in the legend, copy,
 // rename, use it first, save it as a file, open one, delete.
 
-import type { Theme } from "@cgv/core";
+import type { Theme, ValidationDiagnostic } from "@cgv/core";
 import { Copy, Download, FolderOpen, Pencil, Star, Trash2 } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 
@@ -26,8 +26,19 @@ type Open = { id: string } & (
   | { task: "leave"; then: () => void }
 );
 
+/** What cannot be used, and why. */
+function Unused({ parts, one, more }: { parts: readonly ValidationDiagnostic[]; one: string; more: string }) {
+  if (parts.length === 0) return null;
+  return (
+    <details>
+      <summary>{parts.length === 1 ? one : `${parts.length.toLocaleString("en-US")} ${more}`}</summary>
+      <ul>{parts.map(({ path, code, message }) => <li key={path + code}>{message}</li>)}</ul>
+    </details>
+  );
+}
+
 export function ThemeCard({ themes }: { themes: Themes }) {
-  const { all, current, opened, defaultId, modified, problem } = themes;
+  const { all, current, opened, carried, defaultId, modified, problem } = themes;
   const [asked, setOpen] = useState<Open | null>(null);
   // Undo can bring another theme in the meantime.
   const open = asked?.id === current.id ? asked : null;
@@ -123,12 +134,8 @@ export function ThemeCard({ themes }: { themes: Themes }) {
         </div>
       )}
       {problem && <p className="problem" role="alert">{problem}</p>}
-      {setAside.length > 0 && (
-        <details>
-          <summary>{setAside.length === 1 ? "1 part does not fit" : `${setAside.length.toLocaleString("en-US")} parts do not fit`}</summary>
-          <ul>{setAside.map(({ path, code, message }) => <li key={path + code}>{message}</li>)}</ul>
-        </details>
-      )}
+      <Unused parts={setAside} one="1 part does not fit" more="parts do not fit" />
+      <Unused parts={carried?.setAside ?? []} one="1 style of the ontology is not used" more="styles of the ontology are not used" />
     </section>
   );
 }

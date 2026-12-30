@@ -20,6 +20,9 @@ pub struct Ontology {
     pub sub_class_edges: Vec<SubClassEdge>,
     #[serde(default)]
     pub properties: Vec<PropertyDef>,
+    /// How the ontology says that its classes and relationships look, as it says it. `ontology_look` checks it.
+    #[serde(default)]
+    pub styles: Value,
 }
 
 #[derive(Debug, Clone, Deserialize)]
