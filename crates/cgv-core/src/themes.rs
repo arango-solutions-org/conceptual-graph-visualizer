@@ -405,6 +405,25 @@ fn take_queries(queries: Option<&Value>, set_aside: &mut Vec<Diagnostic>) -> Vec
     found
 }
 
+/// Turns off what the ontology now has under these ids. A theme has a copy of a rule that it turns off. When
+/// the ontology changes the rule, the copy may not fit any more, and the rule is still to be off.
+fn turn_off(spec: &mut Value, ids: &BTreeSet<String>, ontology: &Ontology) {
+    if ids.is_empty() {
+        return;
+    }
+    let Some(Value::Array(rules)) = spec.pointer_mut("/styles/rules") else { return };
+    let carried = ontology_look(ontology).layer;
+    for rule in carried.pointer("/styles/rules").and_then(Value::as_array).into_iter().flatten() {
+        if let (Some(id), Some(own)) = (rule["id"].as_str(), rule.as_object()) {
+            if ids.contains(id) && rules.iter().all(|each| each["id"] != id) {
+                let mut own = own.clone();
+                own.insert("enabled".into(), false.into());
+                rules.push(own.into());
+            }
+        }
+    }
+}
+
 /// Checks a theme against an ontology that need not be the version it was made for.
 pub fn open_theme(theme: &Value, ontology: &Ontology) -> OpenedTheme {
     let mut opened = OpenedTheme {
@@ -448,6 +467,8 @@ pub fn open_theme(theme: &Value, ontology: &Ontology) -> OpenedTheme {
     let mut places: Vec<usize> =
         (0..spec.pointer("/styles/rules").and_then(Value::as_array).map_or(0, Vec::len)).collect();
     let mut result = validate_spec(&spec, Some(ontology));
+    // The rules that the theme turns off and that do not fit.
+    let mut off: BTreeSet<String> = BTreeSet::new();
     for _ in 0..ROUNDS {
         let mut gone: BTreeSet<String> = BTreeSet::new();
         let (misfits, wrong): (Vec<_>, Vec<_>) =
@@ -455,6 +476,10 @@ pub fn open_theme(theme: &Value, ontology: &Ontology) -> OpenedTheme {
         // A part with another error as well is an error, or that one would go unseen.
         let wrong: BTreeSet<&str> = wrong.iter().map(|error| part_of(&error.path)).collect();
         for error in misfits.into_iter().filter(|error| !wrong.contains(part_of(&error.path))) {
+            let rule = spec.pointer(part_of(&error.path)).filter(|_| error.path.starts_with("/styles/rules/"));
+            if let Some(id) = rule.filter(|rule| rule["enabled"] == false).and_then(|rule| rule["id"].as_str()) {
+                off.insert(id.to_string());
+            }
             gone.insert(part_of(&error.path).to_string());
             opened.set_aside.push(Diagnostic { path: place_in_theme(&error.path, &places), ..error.clone() });
         }
@@ -465,6 +490,7 @@ pub fn open_theme(theme: &Value, ontology: &Ontology) -> OpenedTheme {
         result = validate_spec(&spec, Some(ontology));
     }
     opened.set_aside.extend(take_unknown_names(&mut spec, ontology, &places));
+    turn_off(&mut spec, &off, ontology);
     opened.queries = take_queries(parts.get("queries"), &mut opened.set_aside);
     opened.set_aside.sort();
 

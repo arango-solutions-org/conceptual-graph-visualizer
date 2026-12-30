@@ -21,6 +21,13 @@ _RULE = URIRef(CGV + "rule")
 # A spec is no deeper than a rule, its condition, the handling of missing values, and a list. An
 # ontology can go round in circles.
 _DEPTH = 5
+# The most that one class or rule can say. Nodes that refer to each other can be read in more ways
+# than there is time for, also in a small ontology.
+_MOST = 10_000
+
+
+class _TooMuchError(Exception):
+    pass
 
 
 def label_of(graph: Graph, iri: URIRef) -> str:
@@ -35,31 +42,47 @@ def _is_finite(value: float) -> bool:
         return False
 
 
-def _value(graph: Graph, node: Node, depth: int) -> Any:
-    if isinstance(node, Literal):
-        value = node.toPython()
-        if isinstance(value, Decimal):
-            value = float(value)
-        # A number that no double can hold is not JSON for everyone who reads it.
-        return value if isinstance(value, (int, float)) and _is_finite(value) else str(node)
-    if depth == 0:
-        return None
-    if node == RDF.nil or (node, RDF.first, None) in graph:
-        try:
-            return [_value(graph, item, depth - 1) for item in graph.items(node)]
-        except ValueError:  # a list that contains itself
+class _Reader:
+    """Reads what one class, relationship or rule says."""
+
+    def __init__(self, graph: Graph) -> None:
+        self.graph = graph
+        self.left = _MOST
+
+    def value(self, node: Node, depth: int) -> Any:
+        self.left -= 1
+        if self.left < 0:
+            raise _TooMuchError
+        if isinstance(node, Literal):
+            value = node.toPython()
+            if isinstance(value, Decimal):
+                value = float(value)
+            # A number that no double can hold is not JSON for everyone who reads it.
+            return value if isinstance(value, (int, float)) and _is_finite(value) else str(node)
+        if depth == 0:
             return None
-    return _settings(graph, node, depth - 1) if isinstance(node, BNode) else str(node)
+        if node == RDF.nil or (node, RDF.first, None) in self.graph:
+            try:
+                return [self.value(item, depth - 1) for item in self.graph.items(node)]
+            except ValueError:  # a list that contains itself
+                return None
+        return self.settings(node, depth - 1) if isinstance(node, BNode) else str(node)
+
+    def settings(self, node: Node, depth: int = _DEPTH) -> dict[str, Any]:
+        """What `node` says in the terms of a display spec. Several values of a name are a list."""
+        said: dict[str, list[Any]] = {}
+        for predicate, value in self.graph.predicate_objects(node):
+            if str(predicate).startswith(CGV) and predicate != _RULE:
+                name = str(predicate).removeprefix(CGV)
+                said.setdefault(name, []).append(self.value(value, depth))
+        return {name: _one_or_all(values) for name, values in sorted(said.items())}
 
 
-def _settings(graph: Graph, node: Node, depth: int = _DEPTH) -> dict[str, Any]:
-    """What `node` says in the terms of a display spec. Several values of one name are a list."""
-    said: dict[str, list[Any]] = {}
-    for predicate, value in graph.predicate_objects(node):
-        if str(predicate).startswith(CGV) and predicate != _RULE:
-            name = str(predicate).removeprefix(CGV)
-            said.setdefault(name, []).append(_value(graph, value, depth))
-    return {name: _one_or_all(values) for name, values in sorted(said.items())}
+def _settings(graph: Graph, node: Node) -> dict[str, Any]:
+    try:
+        return _Reader(graph).settings(node)
+    except _TooMuchError:
+        return {"tooMuch": f"It says more than {_MOST} things."}
 
 
 def _one_or_all(values: list[Any]) -> Any:

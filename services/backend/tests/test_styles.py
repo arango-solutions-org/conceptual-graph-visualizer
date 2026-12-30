@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 
 import cgv_core_rs
@@ -130,6 +131,10 @@ RULE = 'cgv:when [ cgv:property :score ; cgv:op "notNull" ] ; cgv:apply [ cgv:si
         (":Account cgv:size 1e400 .", "size"),
         (f":Account cgv:size 1{'0' * 400} .", "size"),
         (
+            ':Account cgv:rule :r . :r cgv:when [ cgv:property :opened ; cgv:op ">=" ; cgv:value "2020-01-01"^^xsd:date ] ; cgv:apply [ cgv:size 20 ] .',
+            "compares numbers only",
+        ),
+        (
             ':Account cgv:rule :r . :r cgv:when [ cgv:property :score ; cgv:op "!=" ; cgv:value 1 , 2 ] ; cgv:apply [ cgv:size 20 ] .',
             '"!=" compares with one value',
         ),
@@ -147,6 +152,16 @@ def test_what_cannot_be_used_is_reported_and_the_rest_is_used(turtle: str, messa
 def test_the_same_ontology_reads_the_same_each_time() -> None:
     turtle = f':Account cgv:rule [ {RULE} ; rdfs:label "B" ] , [ {RULE} ; rdfs:label "A" ] .'
     assert all(read(turtle) == read(turtle) for _ in range(5))
+
+
+def test_nodes_that_refer_to_each_other_do_not_take_long() -> None:
+    names = [f"_:n{i}" for i in range(40)]
+    tangle = " ".join(f"{name} cgv:when {' , '.join(names)} ." for name in names)
+    started = perf_counter()
+    seen = look(f":Account cgv:when _:n0 ; cgv:size 3 . :Bank cgv:size 4 . {tangle}")
+    assert perf_counter() - started < 5
+    assert seen["layer"]["styles"]["classes"] == {NS + "Bank": {"size": 4}}
+    assert [each["path"].rsplit("/")[-1] for each in seen["setAside"]] == ["tooMuch"]
 
 
 @pytest.mark.parametrize("time", ["2020-01-01T00:00:00Z", "2020-01-01T00:00:00.000Z"])

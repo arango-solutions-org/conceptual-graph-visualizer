@@ -688,7 +688,7 @@ fn is_empty(value: &Value) -> bool {
     }
 }
 
-/// The code of the warning that a rule compares with a list where one value belongs, or the reverse.
+/// The code of the warning that a rule compares with a value of a kind that its operator cannot take.
 pub(crate) const CONDITION_VALUE: &str = "CONDITION_VALUE";
 
 /// Warns of what a spec may say and `resolve` does not act on, so that no setting is dropped in silence.
@@ -768,6 +768,9 @@ fn without_effect(spec: &Value, warnings: &mut Report) {
                 _ if op == "in" => Some("\"in\" needs a list of values. The rule does nothing.".to_string()),
                 Value::Array(_) | Value::Object(_) if needs_value(op) => {
                     Some(format!("\"{op}\" compares with one value, and this is not one."))
+                }
+                _ if matches!(op, ">" | ">=" | "<" | "<=") && !value.is_number() => {
+                    Some(format!("\"{op}\" compares numbers only. The rule does nothing."))
                 }
                 _ => None,
             };

@@ -62909,14 +62909,15 @@
   }
  },
  {
-  "name": "ontology look: a rule compares with a list only if it asks for one of several",
+  "name": "ontology look: a rule compares with a list only if it asks for one of several, and orders numbers only",
   "op": "ontologyLook",
   "expect": {
    "/ok/layer/styles/rules/0/id": "in",
    "/ok/layer/styles/rules/1": null,
    "/ok/setAside/0/path": "/styles/rules/0/when/value",
    "/ok/setAside/1/path": "/styles/rules/2/when/value",
-   "/ok/setAside/2": null,
+   "/ok/setAside/2/path": "/styles/rules/3/when/value",
+   "/ok/setAside/3": null,
    "/ok/warnings": []
   },
   "input": {
@@ -63044,6 +63045,20 @@
         "property": "tier",
         "op": "in",
         "value": "1"
+       },
+       "apply": {
+        "size": 20
+       }
+      },
+      {
+       "id": ">=",
+       "label": ">=",
+       "scope": "node",
+       "class": "CustomerAccount",
+       "when": {
+        "property": "tier",
+        "op": ">=",
+        "value": "2020-01-01"
        },
        "apply": {
         "size": 20
@@ -63506,6 +63521,202 @@
          },
          "borderColor": "semantic.bad"
         }
+       }
+      ]
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "theme: a rule of the ontology that it turns off stays off when the ontology changes it",
+  "op": "openTheme",
+  "expect": {
+   "/ok/errors": [],
+   "/ok/spec/styles/rules": [
+    {
+     "id": "https://example.org/tierOne",
+     "label": "Tier one",
+     "scope": "node",
+     "class": "CustomerAccount",
+     "when": {
+      "property": "tier",
+      "op": "=",
+      "value": "1"
+     },
+     "apply": {
+      "size": 20
+     },
+     "enabled": false
+    }
+   ],
+   "/ok/setAside/1/path": "/spec/styles/rules/1/when/property",
+   "/ok/setAside/2": null
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "tier",
+      "label": "Customer Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "string"
+      ],
+      "nullable": false
+     },
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     }
+    ],
+    "styles": {
+     "rules": [
+      {
+       "id": "https://example.org/tierOne",
+       "label": "Tier one",
+       "scope": "node",
+       "class": "CustomerAccount",
+       "when": {
+        "property": "tier",
+        "op": "=",
+        "value": "1"
+       },
+       "apply": {
+        "size": 20
+       }
+      }
+     ]
+    }
+   },
+   "theme": {
+    "themeVersion": "1.0",
+    "spec": {
+     "specVersion": "1.0",
+     "id": "spec-account-risk",
+     "label": "Account Risk View",
+     "ontologyRef": {
+      "system": "aoe",
+      "ontology_id": "account-taxonomy",
+      "version": "v1.0.0"
+     },
+     "palette": {
+      "mode": "treeColors",
+      "theme": "dark",
+      "seed": 42
+     },
+     "styles": {
+      "classes": {
+       "Account": {
+        "color": "#4e79a7",
+        "shape": "circle",
+        "icon": "user"
+       },
+       "CustomerAccount": {
+        "shape": "square",
+        "labelAttribute": "name"
+       }
+      },
+      "relationships": {
+       "transfersTo": {
+        "color": "#9aa0a6",
+        "width": 2,
+        "lineStyle": "solid"
+       }
+      },
+      "rules": [
+       {
+        "id": "https://example.org/tierOne",
+        "label": "Tier one",
+        "scope": "node",
+        "class": "CustomerAccount",
+        "when": {
+         "property": "oldScore",
+         "op": ">",
+         "value": 1
+        },
+        "apply": {
+         "size": 20
+        },
+        "enabled": false
+       },
+       {
+        "id": "own",
+        "label": "Tier one",
+        "scope": "node",
+        "class": "CustomerAccount",
+        "when": {
+         "property": "oldScore",
+         "op": ">",
+         "value": 1
+        },
+        "apply": {
+         "size": 20
+        },
+        "enabled": false
        }
       ]
      }

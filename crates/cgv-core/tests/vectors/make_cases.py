@@ -1713,9 +1713,9 @@ carried("a class does without the setting that is wrong, and a class that is gon
     "/ok/setAside/3/path": "/styles/classes/Gone~1Account", "/ok/setAside/4/path": "/styles/relationships/transfersTo/lineStyle", "/ok/setAside/5": None},
     {"classes": {"Account": {"size": 12, "color": ["#112233", "#445566"], "colour": "#112233", "hoverInfoAttributes": ["gone", "tier"]}, "Gone/Account": {"size": 3}},
      "relationships": {"transfersTo": {"width": 2, "lineStyle": "wavy"}}})
-carried("a rule compares with a list only if it asks for one of several", {
-    "/ok/layer/styles/rules/0/id": "in", "/ok/layer/styles/rules/1": None, "/ok/setAside/0/path": "/styles/rules/0/when/value", "/ok/setAside/1/path": "/styles/rules/2/when/value", "/ok/setAside/2": None, "/ok/warnings": []},
-    {"rules": [{**TIER_ONE, "id": op, "label": op, "when": {"property": "tier", "op": op.split()[0], "value": value}} for op, value in [("!=", ["1", "2"]), ("in", ["1", "2"]), ("in one", "1")]]})
+carried("a rule compares with a list only if it asks for one of several, and orders numbers only", {
+    "/ok/layer/styles/rules/0/id": "in", "/ok/layer/styles/rules/1": None, "/ok/setAside/0/path": "/styles/rules/0/when/value", "/ok/setAside/1/path": "/styles/rules/2/when/value", "/ok/setAside/2/path": "/styles/rules/3/when/value", "/ok/setAside/3": None, "/ok/warnings": []},
+    {"rules": [{**TIER_ONE, "id": op, "label": op, "when": {"property": "tier", "op": op.split()[0], "value": value}} for op, value in [("!=", ["1", "2"]), ("in", ["1", "2"]), ("in one", "1"), (">=", "2020-01-01")]]})
 carried("a class of which no property to show is known shows what the class above does", {
     "/ok/layer/styles/classes": {"Account": {"hoverInfoAttributes": ["tier"]}}, "/ok/setAside/0/path": "/styles/classes/CustomerAccount/hoverInfoAttributes/0", "/ok/setAside/1": None},
     {"classes": {"Account": {"hoverInfoAttributes": ["tier"]}, "CustomerAccount": {"hoverInfoAttributes": ["gone"]}}})
@@ -1734,6 +1734,11 @@ OLD["spec"]["styles"]["rules"] = [
     {"id": "tier", "label": "Tier", "scope": "node", "class": "CustomerAccount", "when": {"property": "tier", "op": "=", "value": "1"}, "apply": {"size": 20}},
     {"id": "score", "label": "Score", "scope": "node", "when": {"property": "oldScore", "op": ">", "value": 1}, "apply": {"size": 30}}]
 opened("one that fits", {"/ok/errors": [], "/ok/setAside": [], "/ok/spec/id": BASE["id"]}, THEME)
+OFF = copy.deepcopy(THEME)
+OFF["spec"]["styles"]["rules"] = [{**TIER_ONE, "enabled": False, "when": {"property": "oldScore", "op": ">", "value": 1}}, {**TIER_ONE, "id": "own", "enabled": False, "when": {"property": "oldScore", "op": ">", "value": 1}}]
+cases.append({"name": "theme: a rule of the ontology that it turns off stays off when the ontology changes it", "op": "openTheme",
+              "expect": {"/ok/errors": [], "/ok/spec/styles/rules": [{**TIER_ONE, "enabled": False}], "/ok/setAside/1/path": "/spec/styles/rules/1/when/property", "/ok/setAside/2": None},
+              "input": {"ontology": {**ONTOLOGY, "styles": {"rules": [TIER_ONE]}}, "theme": OFF}})
 opened("parts that do not fit are set aside, by their place in the theme", {
     "/ok/errors": [], "/ok/spec/layout": None, "/ok/spec/styles/rules/0/id": "tier", "/ok/spec/styles/rules/1": None,
     "/ok/spec/styles/classes/Closed~1Account": None, "/ok/spec/styles/classes/Account/icon": "user",

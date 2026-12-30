@@ -616,6 +616,10 @@ relationships.** What is there:
   the target of `CGV-NFR-1`.
 - **A data fabric.** Its catalog carries no styles or rules, so there the ontology
   adds nothing yet.
+- **Turning a rule on again.** A theme has a copy of each rule that it turns off.
+  If the ontology has changed the rule since, turning it on brings back the copy,
+  and the legend offers to revert it. A copy that no longer fits still keeps the
+  rule off.
 - **Moving a rule of the ontology,** or putting one of the theme before it. A theme
   has no way to say this.
 
