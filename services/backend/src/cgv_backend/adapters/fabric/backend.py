@@ -22,7 +22,12 @@ from cgv_backend.adapters.fabric.service import FabricService
 from cgv_backend.adapters.sparql import large_number
 from cgv_backend.errors import BackendError
 from cgv_backend.identity import mint_conceptual_edge_id, mint_conceptual_id
-from cgv_backend.projector import FabricProjection, project_cdf_envelope, widen_fabric_query
+from cgv_backend.projector import (
+    FabricProjection,
+    only_these,
+    project_cdf_envelope,
+    widen_fabric_query,
+)
 from cgv_backend.protocol import (
     PERFORMANCE_BUDGETS,
     ConceptualActionDef,
@@ -333,7 +338,7 @@ def _share(sizes: Sequence[int], limit: int) -> list[int]:
 def _only(view: FabricProjection, ids: Collection[str], gathering: _Gathering) -> FabricProjection:
     """The part of a view between some of its nodes, whether there is more, and what the fabric
     could not be asked about."""
-    nodes = [node for node in view.nodes if node.id in ids]
+    nodes = only_these(view.nodes, ids)
     kept = {node.id for node in nodes}
     edges = [edge for edge in view.edges if edge.source in kept and edge.target in kept]
     meta = view.meta or GraphViewMeta()

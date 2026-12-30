@@ -6,13 +6,13 @@ from the same rows. These are the typed calls.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from cgv_backend._core import call
-from cgv_backend.protocol import GraphView, OntologyModel, RefusalInfo
+from cgv_backend.protocol import GraphNode, GraphView, OntologyModel, RefusalInfo
 
 
 class UnidentifiedEntities(BaseModel):
@@ -138,6 +138,22 @@ def project_cdf_envelope(
         },
     )
     return FabricProjection.model_validate(out)
+
+
+def only_these(nodes: Iterable[GraphNode], ids: Collection[str]) -> list[GraphNode]:
+    """Some of the nodes of a view. What their queries gave them does not name one that is gone."""
+    kept = [node for node in nodes if node.id in ids]
+    there = {node.id for node in kept}
+    for node in kept:
+        for gave in (node.provenance and node.provenance.gave) or []:
+            if "relationships" in gave:
+                gave["relationships"] = [
+                    each
+                    if each.get("node") in there
+                    else {name: value for name, value in each.items() if name != "node"}
+                    for each in gave["relationships"]
+                ]
+    return kept
 
 
 class WidenedQuery(BaseModel):

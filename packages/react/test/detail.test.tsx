@@ -93,9 +93,9 @@ test("the panel lists each source with its queries, and tells nothing of a withh
   });
   const lines = text(html);
   assert.deepEqual(lines.slice(lines.indexOf("Sources")), [
-    "Sources", "crm", "postgres", "account, 1 row, as of 2026-11-30", "SQL", "SELECT 1", "SPARQL", "SELECT ?a",
+    "Sources", "crm", "postgres", "1. Query", "account, 1 row, as of 2026-11-30", "SQL", "SELECT 1", "SPARQL", "SELECT ?a",
     // The language is not guessed from the query.
-    "ledger", "Native query", "FOR t IN transfers RETURN t", "Withheld by policy", "1 citation could not be read",
+    "ledger", "2. Query", "Native query", "FOR t IN transfers RETURN t", "Withheld by policy", "1 citation could not be read",
   ]);
   assert.doesNotMatch(html, /salaries|hr</);
 });
@@ -114,11 +114,16 @@ test("of several queries, the panel says in which order they stand, what each ga
   const from = (html: string) => text(html).slice(text(html).indexOf("Sources"));
   assert.deepEqual(from(panel(element, { nameOf: (id) => id.toUpperCase() })), [
     "Sources", "bank", "arangodb",
-    "1. Transfers To B; Transfers To, from C; ownedBy, 1,200 links", "SPARQL", "SELECT ?a", "3. Risk Score", "SPARQL", "SELECT ?n",
+    "1. Transfers To B; Transfers To, from C; ownedBy, 1,200 links out", "SPARQL", "SELECT ?a", "3. Risk Score", "SPARQL", "SELECT ?n",
     "crm", "2. Query", "SPARQL", "SELECT ?c", "Joined on name",
   ]);
   // Without names, an id says nothing to a reader.
-  assert.ok(from(panel(element)).includes("1. Transfers To, 1 link; Transfers To, 1 link; ownedBy, 1,200 links"));
+  assert.ok(from(panel(element)).includes("1. Transfers To, 1 link out; Transfers To, 1 link in; ownedBy, 1,200 links out"));
+});
+
+test("two sources without a name stay two", () => {
+  const lines = text(panel({ id: "a", label: "A", provenance: { citations: [{ nativeQuery: "SELECT 1", nativeLanguage: "SQL" }, { nativeQuery: "FOR a IN b RETURN a", nativeLanguage: "AQL" }] } }));
+  assert.equal(lines.filter((line) => line === "Unnamed source").length, 2);
 });
 
 test("the panel does not name a withheld source, wherever else it is named", () => {

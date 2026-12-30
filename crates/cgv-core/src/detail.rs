@@ -251,8 +251,10 @@ pub struct Citation {
     /// The source this one is a copy of.
     #[serde(skip_serializing_if = "Option::is_none")]
     copy_of: Option<String>,
-    /// Its number, if several queries are behind the element. What a store ran for several of them at
-    /// once has none.
+    /// It is what a store ran for some of the other queries here, so it is none of its own.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    shared: bool,
+    /// Its number, if several queries are behind the element. A `shared` one has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     step: Option<usize>,
     /// The properties that it gave this element, in the ontology's order. Of its keys only if it gave
@@ -327,12 +329,14 @@ impl Citation {
             as_of: text("asOf", "as_of"),
             row_count: get("rowCount", "row_count", Value::is_u64).and_then(Value::as_u64),
             copy_of: text("copyOf", "copy_of"),
+            shared: false,
             step: None,
             properties: Vec::new(),
             relationships: Vec::new(),
             withheld: false,
         };
-        (citation != Self::default()).then_some(citation)
+        let shared = citation.native_query.is_some() && fields.get("shared") == Some(&Value::Bool(true));
+        (citation != Self::default()).then_some(Self { shared, ..citation })
     }
 
     /// Adds what a record says that its query gave the element, as `project` writes it in `gave`.
@@ -347,20 +351,29 @@ impl Citation {
         for one in listed("relationships") {
             let Some(iri) = one["property"].as_str() else { continue };
             let incoming = one["incoming"] == Value::Bool(true);
-            if !self.relationships.iter().any(|found| found.iri == iri && found.incoming == incoming) {
-                self.relationships.push(Found {
-                    iri: iri.to_string(),
-                    label: names.named(iri).label,
-                    incoming,
-                    count: one["count"].as_u64().unwrap_or(1),
-                    node: one["node"].as_str().map(str::to_string),
-                });
+            let count = one["count"].as_u64().unwrap_or(1);
+            let node = one["node"].as_str().map(str::to_string);
+            let same = |found: &&mut Found| found.iri == iri && found.incoming == incoming;
+            let Some(found) = self.relationships.iter_mut().find(same) else {
+                let label = names.named(iri).label;
+                self.relationships.push(Found { iri: iri.to_string(), label, incoming, count, node });
+                continue;
+            };
+            if (found.count, &found.node) != (count, &node) {
+                // Two that are named are two. Of more, nobody says how many are in both.
+                let both_named = found.node.is_some() && node.is_some();
+                found.count = if both_named { 2 } else { found.count.max(count) };
+                found.node = None;
             }
         }
     }
 
     fn is_step(&self) -> bool {
-        self.sparql.is_some() || !self.properties.is_empty() || !self.relationships.is_empty()
+        !self.shared && (self.sparql.is_some() || self.native_query.is_some() || self.gives())
+    }
+
+    fn gives(&self) -> bool {
+        !self.properties.is_empty() || !self.relationships.is_empty()
     }
 
     /// Puts its properties in order, without the keys if it gave more than those.

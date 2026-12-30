@@ -702,6 +702,25 @@ def test_a_node_says_what_each_of_its_queries_gave(cite_aql: bool) -> None:
     assert found == linked and linked
 
 
+def test_what_a_query_gave_names_no_node_that_is_left_out() -> None:
+    seed = EntityLocator(classIri=NS + "C1", keys={NS + "k1": "K-1"})
+    source = backend(answering_aql(line), LINE)
+    named = []
+    for limit in (1, 200):
+        view = source.expand_nodes(REF, ExpandRequest(seeds=[seed], limit=limit))
+        there = {node.id for node in view.nodes}
+        links = [
+            link
+            for node in view.nodes
+            for gave in (node.provenance and node.provenance.gave) or []
+            for link in gave.get("relationships", [])
+        ]
+        assert links and all(link["count"] == 1 for link in links)
+        assert all(link["node"] in there for link in links if "node" in link)
+        named.append(all("node" in link for link in links))
+    assert named == [False, True]
+
+
 def test_what_ran_for_nothing_that_is_shown_is_not_cited() -> None:
     view = backend(answering_aql(line), LINE).load_subgraph(REF, LoadRequest(limit=1))
     assert len(view.nodes) == 1

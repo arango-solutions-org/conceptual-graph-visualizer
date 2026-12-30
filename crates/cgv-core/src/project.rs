@@ -195,6 +195,21 @@ pub(crate) fn cited(source: &str, said: impl IntoIterator<Item = (usize, Said)>)
     out
 }
 
+/// Leaves some relationships out of what the queries behind an element gave it.
+pub(crate) fn forget_links(provenance: &mut Value, forget: impl Fn(&str) -> bool) {
+    let Some(gave) = provenance.get_mut("gave").and_then(Value::as_array_mut) else { return };
+    for one in gave.iter_mut().filter_map(Value::as_object_mut) {
+        let Some(links) = one.get_mut("relationships").and_then(Value::as_array_mut) else { continue };
+        links.retain(|link| !link["property"].as_str().is_some_and(&forget));
+        if links.is_empty() {
+            one.remove("relationships");
+        }
+    }
+    if gave.iter().all(|one| one.as_object().is_some_and(Map::is_empty)) {
+        provenance.as_object_mut().map(|fields| fields.remove("gave"));
+    }
+}
+
 #[derive(Default)]
 struct Link {
     said: Values,

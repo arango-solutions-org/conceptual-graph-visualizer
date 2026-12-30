@@ -1287,6 +1287,19 @@ pub fn project(input: EnvelopeIn, rounded: &Rounded) -> Answer {
             edge["provenance"] = provenance(&edge["id"], source);
         }
     }
+    // The fabric made these links, by comparing values. They are in no query of a source.
+    let made: BTreeSet<(&str, &str)> = edges
+        .iter()
+        .filter(|edge| edge["synthetic"] == json!(true))
+        .flat_map(|edge| ["source", "target"].map(|end| (edge[end].as_str(), edge["property"].as_str())))
+        .filter_map(|(end, property)| Some((end?, property?)))
+        .collect();
+    for node in &mut nodes {
+        let id = node["id"].as_str().unwrap_or_default().to_string();
+        if let Some(provenance) = node.get_mut("provenance") {
+            project::forget_links(provenance, |property| made.contains(&(id.as_str(), property)));
+        }
+    }
 
     let mut report = json!(report);
     report["unbound"] = json!(unbound);

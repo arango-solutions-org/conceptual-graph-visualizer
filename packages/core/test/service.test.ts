@@ -72,7 +72,8 @@ describe("graphService", () => {
     const ontology: OntologyModel = { ref: { system: "external", ontology_id: "o", version: "1" }, classes: [], subClassEdges: [], properties: [] };
     const service = graphService("", answering(200, { nodes, edges, citations }).fetch);
     for (const view of [await service.load("x"), await service.expand("x", { seeds: [] }), await service.query("x", { query: "" })]) {
-      assert.deepEqual(view.nodes.map((node) => describeNode(node, ontology).citations), [citations, [own, citations[1]], []]);
+      const steps = citations.map((citation, i) => ({ ...citation, step: i + 1 }));
+      assert.deepEqual(view.nodes.map((node) => describeNode(node, ontology).citations), [steps, [own, citations[1]], []]);
       assert.deepEqual(describeEdge(view.edges[0]!, ontology).citations, [citations[1]]);
       // Views are kept together, and a place counts in its own view only.
       assert.ok(![...view.nodes, ...view.edges].some(({ provenance }) => provenance && "cites" in provenance));

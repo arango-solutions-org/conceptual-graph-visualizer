@@ -24561,7 +24561,8 @@
       {
        "sourceId": "bank",
        "nativeQuery": "FOR a IN accounts RETURN a",
-       "nativeLanguage": "AQL"
+       "nativeLanguage": "AQL",
+       "shared": true
       },
       {
        "sourceId": "bank",
@@ -24603,7 +24604,8 @@
     {
      "sourceId": "bank",
      "nativeQuery": "FOR a IN accounts RETURN a",
-     "nativeLanguage": "AQL"
+     "nativeLanguage": "AQL",
+     "shared": true
     },
     {
      "sourceId": "bank",
@@ -24823,6 +24825,311 @@
      ]
     }
    ]
+  }
+ },
+ {
+  "name": "detail: the same query twice names no node if it found two, and counts no fewer than either",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "provenance": {
+     "citations": [
+      {
+       "sourceId": "bank",
+       "sparql": "SELECT ?a ?n",
+       "gave": {
+        "relationships": [
+         {
+          "property": "heldAt",
+          "count": 1,
+          "node": "b"
+         }
+        ]
+       }
+      },
+      {
+       "sourceId": "bank",
+       "sparql": "SELECT ?a ?n",
+       "gave": {
+        "relationships": [
+         {
+          "property": "heldAt",
+          "count": 1,
+          "node": "c"
+         }
+        ]
+       }
+      },
+      {
+       "sourceId": "bank",
+       "sparql": "SELECT ?a ?n",
+       "gave": {
+        "relationships": [
+         {
+          "property": "heldAt",
+          "count": 1,
+          "node": "b"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/citations": [
+    {
+     "sourceId": "bank",
+     "sparql": "SELECT ?a ?n",
+     "relationships": [
+      {
+       "iri": "heldAt",
+       "label": "Held at",
+       "count": 2
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "detail: the same query twice with many links the second time",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "provenance": {
+     "citations": [
+      {
+       "sourceId": "bank",
+       "sparql": "SELECT ?a ?n",
+       "gave": {
+        "relationships": [
+         {
+          "property": "heldAt",
+          "count": 1,
+          "node": "b"
+         }
+        ]
+       }
+      },
+      {
+       "sourceId": "bank",
+       "sparql": "SELECT ?a ?n",
+       "gave": {
+        "relationships": [
+         {
+          "property": "heldAt",
+          "count": 500
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/citations": [
+    {
+     "sourceId": "bank",
+     "sparql": "SELECT ?a ?n",
+     "relationships": [
+      {
+       "iri": "heldAt",
+       "label": "Held at",
+       "count": 500
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "detail: queries that are only known as the store ran them are numbered too",
+  "op": "describeElement",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "Bank"
+     }
+    ],
+    "subClassEdges": [],
+    "properties": [
+     {
+      "iri": "name",
+      "label": "Name",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "riskScore",
+      "label": "Risk score",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "heldAt",
+      "label": "Held at",
+      "domain": [
+       "Account"
+      ]
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "domain": [
+       "Account"
+      ]
+     }
+    ]
+   },
+   "node": {
+    "id": "a",
+    "label": "A",
+    "locator": {
+     "classIri": "Account",
+     "keys": {
+      "number": 7
+     }
+    },
+    "provenance": {
+     "citations": [
+      {
+       "sourceId": "crm",
+       "nativeQuery": "SELECT 1"
+      },
+      {
+       "sourceId": "risk",
+       "nativeQuery": "SELECT 2"
+      },
+      {
+       "sourceId": "notes"
+      }
+     ]
+    }
+   }
+  },
+  "expect": {
+   "/ok/joinedOn": [
+    {
+     "iri": "number",
+     "label": "Account number"
+    }
+   ],
+   "/ok/citations/0/step": 1,
+   "/ok/citations/1/step": 2,
+   "/ok/citations/2/step": null
   }
  },
  {

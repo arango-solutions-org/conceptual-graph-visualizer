@@ -842,7 +842,7 @@ DETAIL_ONTOLOGY["properties"].append({"iri": "number", "label": "Account number"
 BY_BANK, BY_NUMBER = {"sourceId": "bank", "sparql": "SELECT ?a ?n"}, {"sourceId": "bank", "sparql": "SELECT ?n ?name ?risk"}
 TWO_QUERIES = [
     {**BY_BANK, "gave": {"properties": ["number"], "relationships": [{"property": "heldAt", "count": 1, "node": "b"}]}},
-    {"sourceId": "bank", "nativeQuery": "FOR a IN accounts RETURN a", "nativeLanguage": "AQL"},
+    {"sourceId": "bank", "nativeQuery": "FOR a IN accounts RETURN a", "nativeLanguage": "AQL", "shared": True},
     {**BY_NUMBER, "gave": {"properties": ["number", "riskScore", "name", "urn:x#more"]}}]
 detail("each of two queries says what it gave, and by which key they are joined",
        {"/ok/joinedOn": [{"iri": "number", "label": "Account number"}], "/ok/citations": [
@@ -860,6 +860,19 @@ detail("the same query twice is one, with what either gave", {"/ok/joinedOn": No
        node={"id": "a", "label": "A", "provenance": {"citations": [
            {**BY_BANK, "gave": {"properties": ["riskScore"]}},
            {**BY_BANK, "gave": {"properties": ["name"], "relationships": [{"property": "heldAt", "incoming": True, "count": 3}]}}]}})
+def links(*found):
+    return [{**BY_BANK, "gave": {"relationships": [{"property": "heldAt", **each}]}} for each in found]
+
+detail("the same query twice names no node if it found two, and counts no fewer than either",
+       {"/ok/citations": [{**BY_BANK, "relationships": [{"iri": "heldAt", "label": "Held at", "count": 2}]}]},
+       node={"id": "a", "label": "A", "provenance": {"citations": links({"count": 1, "node": "b"}, {"count": 1, "node": "c"}, {"count": 1, "node": "b"})}})
+detail("the same query twice with many links the second time",
+       {"/ok/citations": [{**BY_BANK, "relationships": [{"iri": "heldAt", "label": "Held at", "count": 500}]}]},
+       node={"id": "a", "label": "A", "provenance": {"citations": links({"count": 1, "node": "b"}, {"count": 500})}})
+detail("queries that are only known as the store ran them are numbered too",
+       {"/ok/joinedOn": [{"iri": "number", "label": "Account number"}], "/ok/citations/0/step": 1, "/ok/citations/1/step": 2, "/ok/citations/2/step": None},
+       node={"id": "a", "label": "A", "locator": {"classIri": "Account", "keys": {"number": 7}}, "provenance": {"citations": [
+           {"sourceId": "crm", "nativeQuery": "SELECT 1"}, {"sourceId": "risk", "nativeQuery": "SELECT 2"}, {"sourceId": "notes"}]}})
 detail("what a withheld query gave is not told, nor what cannot be read", {"/ok/citations": [{"withheld": True}, BY_BANK]},
        node={"id": "a", "label": "A", "provenance": {"citations": [
            {**BY_NUMBER, "withheld": True, "gave": {"properties": ["name"]}}, {**BY_BANK, "gave": {"properties": 7, "relationships": [{"count": 2}, 3]}}]}})

@@ -77,7 +77,7 @@ function Query({ name, text, colors }: { name: string; text: string; colors: Chr
 /** What a query gave the element, in words: "Held at Northgate Savings", "Name, Risk score". */
 function gaveText({ properties = [], relationships = [] }: Citation, nameOf?: (nodeId: string) => string): string {
   const links = relationships.map(({ label, incoming, count, node }) => (node === undefined || !nameOf
-    ? `${label}, ${count.toLocaleString("en-US")} ${count === 1 ? "link" : "links"}`
+    ? `${label}, ${count.toLocaleString("en-US")} ${count === 1 ? "link" : "links"} ${incoming ? "in" : "out"}`
     : incoming ? `${label}, from ${nameOf(node)}` : `${label} ${nameOf(node)}`));
   return [...links, ...(properties.length > 0 ? [properties.map(({ label }) => label).join(", ")] : [])].join("; ");
 }
@@ -105,7 +105,8 @@ function Step({ citation, nameOf, colors }: { citation: Citation; nameOf: ((node
 function bySource(citations: readonly Citation[]): Citation[][] {
   const groups: Citation[][] = [];
   for (const citation of citations) {
-    const same = citation.withheld ? undefined : groups.find(([first]) => !first!.withheld && first!.sourceId === citation.sourceId && first!.kind === citation.kind);
+    // Two without a name can be two sources.
+    const same = citation.withheld || citation.sourceId === undefined ? undefined : groups.find(([first]) => !first!.withheld && first!.sourceId === citation.sourceId && first!.kind === citation.kind);
     if (same) same.push(citation);
     else groups.push([citation]);
   }

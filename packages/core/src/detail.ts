@@ -51,7 +51,9 @@ export interface Citation {
   asOf?: string;
   rowCount?: number;
   copyOf?: string;
-  /** Its number, if several queries are behind the element. What a store ran for several of them at once has none. */
+  /** It is what a store ran for some of the other queries here, so it is none of its own. */
+  shared?: true;
+  /** Its number, if several queries are behind the element. A `shared` one has none. */
   step?: number;
   /** The properties that it gave this element. Of its keys only if it gave nothing else, since every query about it has them. */
   properties?: Array<{ iri: string; label: string }>;
