@@ -14,6 +14,9 @@ use serde_json::{Number, Value};
 pub struct Ontology {
     #[serde(rename = "ref")]
     pub reference: OntologyRef,
+    /// What the ontology calls itself.
+    #[serde(default)]
+    pub iri: Option<String>,
     #[serde(default)]
     pub classes: Vec<ClassDef>,
     #[serde(default, rename = "subClassEdges")]

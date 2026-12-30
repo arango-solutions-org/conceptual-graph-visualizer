@@ -1336,6 +1336,26 @@
     "name": "menu: and for ten"
   },
   {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"on itself\",\"label\":\"on itself\"}]}",
+    "name": "menu: the canvas has the actions on the ontology itself"
+  },
+  {
+    "answer": "{\"ok\":[]}",
+    "name": "menu: an ontology without a name has none on itself"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"both\",\"label\":\"both\",\"edgeInputs\":{\"source\":\"from\",\"target\":\"to\"}},{\"kind\":\"action\",\"id\":\"customer only\",\"label\":\"customer only\",\"edgeInputs\":{\"target\":\"to\"}},{\"kind\":\"action\",\"id\":\"may lack one\",\"label\":\"may lack one\",\"edgeInputs\":{\"source\":\"from\",\"target\":\"to\"}},{\"kind\":\"action\",\"id\":\"neither\",\"label\":\"neither\"}]}",
+    "name": "menu: the nodes of an edge go into the inputs for them"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"both\",\"label\":\"both\",\"edgeInputs\":{\"source\":\"from\",\"target\":\"to\"}},{\"kind\":\"action\",\"id\":\"customer only\",\"label\":\"customer only\",\"disabled\":true,\"disabledReason\":\"Its query has no input that takes this selection.\"},{\"kind\":\"action\",\"id\":\"may lack one\",\"label\":\"may lack one\",\"edgeInputs\":{\"source\":\"from\"}},{\"kind\":\"action\",\"id\":\"neither\",\"label\":\"neither\"}]}",
+    "name": "menu: a node of an edge that is of another class than the input for it"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"both\",\"label\":\"both\",\"disabled\":true,\"disabledReason\":\"Its query has no input that takes this selection.\"},{\"kind\":\"action\",\"id\":\"customer only\",\"label\":\"customer only\",\"disabled\":true,\"disabledReason\":\"Its query has no input that takes this selection.\"},{\"kind\":\"action\",\"id\":\"may lack one\",\"label\":\"may lack one\",\"disabled\":true,\"disabledReason\":\"Its query has no input that takes this selection.\"},{\"kind\":\"action\",\"id\":\"neither\",\"label\":\"neither\"}]}",
+    "name": "menu: an edge whose nodes are not said"
+  },
+  {
     "answer": "{\"ok\":{\"styles\":{\"classes\":{\"Account\":{\"color\":\"#ff0000\"},\"CustomerAccount\":{\"size\":9}}}}}",
     "name": "layers: a later layer wins on a class above"
   },

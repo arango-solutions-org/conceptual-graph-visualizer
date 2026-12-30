@@ -99,13 +99,15 @@ class StoredTemplate(BaseModel):
 
 class OntologyModel(BaseModel):
     ref: OntologyRef
+    # What the ontology calls itself, if it has one name.
+    iri: str | None = None
     classes: list[ClassDef]
     sub_class_edges: list[SubClassEdge] = Field(default_factory=list, alias="subClassEdges")
     properties: list[PropertyDef] = Field(default_factory=list)
     # How the ontology says that its classes and relationships look, with the names of a display
     # spec's `styles`. It is passed on as it was written: the core sets aside what cannot be used.
     styles: dict[str, Any] | None = None
-    # The query templates that the ontology carries, each with the classes that it is an action on.
+    # The query templates that the ontology carries, each with what it is an action on.
     # Whether one can be used is said when it is read, as of any saved query.
     queries: list[StoredTemplate] | None = None
 
@@ -281,8 +283,9 @@ class QueryRequest(BaseModel):
     query: str | None = Field(default=None, min_length=1, max_length=MAX_QUERY_LENGTH)
     template: TemplateText | None = None
     inputs: dict[str, InputValue] = Field(default_factory=dict, max_length=50)
-    # Nodes of the graph for inputs that take an instance of a class. Each is found by its keys.
-    nodes: dict[str, EntityLocator] = Field(default_factory=dict, max_length=10)
+    # Nodes of the graph for inputs that take an instance of a class. Each is found by its keys. With
+    # it, also an empty one, the query is an action: it also selects the keys of what it finds.
+    nodes: dict[str, EntityLocator] | None = Field(default=None, max_length=10)
     limit: int = Field(default=200, ge=1, le=PERFORMANCE_BUDGETS["admission_refusal_nodes"])
     timeout_ms: int = Field(
         default=PERFORMANCE_BUDGETS["default_query_timeout_ms"],
@@ -297,15 +300,18 @@ class QueryRequest(BaseModel):
     def _is_one_query(self) -> QueryRequest:
         if (self.query is None) == (self.template is None):
             raise ValueError("give either query or template")
-        if (self.inputs or self.nodes) and self.template is None:
+        if (self.inputs or self.nodes is not None) and self.template is None:
             raise ValueError("only a template has inputs")
-        if self.inputs.keys() & self.nodes.keys():
+        if self.inputs.keys() & (self.nodes or {}).keys():
             raise ValueError("an input takes a value or a node")
         return self
 
 
 _IRI = r'^[A-Za-z][A-Za-z0-9+.\-]*:[^\x00-\x20<>"{}|\\^`]+$'
 IRI = Annotated[str, Field(max_length=500, pattern=_IRI)]
+
+
+End = Literal["source", "target"]
 
 
 class TemplateInput(BaseModel):
@@ -318,6 +324,8 @@ class TemplateInput(BaseModel):
     optional: bool = False
     # Said by a reading: the query uses it where no node can go, only an IRI.
     no_node: bool | None = Field(default=None, alias="noNode")
+    # Said by a reading: from an edge, it takes the node that this names. Its path marks it.
+    end: End | None = None
 
     model_config = {"populate_by_name": True, "extra": "forbid"}
 
@@ -334,8 +342,9 @@ class SavedTemplate(BaseModel):
     examples: list[Annotated[str, Field(max_length=MAX_QUESTION_LENGTH)]] = Field(
         default_factory=list, max_length=20
     )
-    # The classes on whose instances it is offered as an action (`tq:template`). Without it a change
-    # leaves them as they are. The length of the Turtle is what limits them.
+    # What it is offered on as an action (`tq:template`): classes for their instances, relationships
+    # for their edges, and for the empty canvas the ontology or `cgv:Canvas`. Without it a change
+    # leaves this as it is. The length of the Turtle is what limits them.
     offered_on: list[IRI] | None = Field(
         default=None, alias="offeredOn", max_length=MAX_TEMPLATE_LENGTH
     )

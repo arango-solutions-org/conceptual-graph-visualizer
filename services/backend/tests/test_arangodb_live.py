@@ -339,19 +339,20 @@ def test_a_query_finds_the_nodes_that_loading_finds(backends: Backends) -> None:
 
 
 def acting(
-    node: GraphNode, input_class: str, text: str
+    node: GraphNode, input_class: str, text: str, other: GraphNode | None = None
 ) -> Callable[[ArangoSparqlBackend], GraphView]:
-    """Runs a saved query from a node, in the place of its input `$it`."""
+    """Runs a saved query from a node, in the place of its input `$it`, and one in `$other`."""
+    given = {"it": node} | ({"other": other} if other else {})
     saved = SavedTemplate(
         iri="urn:cgv:query:1",
         label="Linked",
         sparql=f"PREFIX : <{NS}>\n{text}",
-        inputs=[TemplateInput(name="it", classIri=NS + input_class)],
+        inputs=[TemplateInput(name=name, classIri=NS + input_class) for name in given],
     )
     reading = write_template(saved)
     assert reading.template is not None and reading.template.turtle and reading.problem is None
-    assert node.locator is not None
-    turtle, nodes = reading.template.turtle, {"it": node.locator}
+    turtle = reading.template.turtle
+    nodes = {name: each.locator for name, each in given.items() if each.locator}
 
     def run(backend: ArangoSparqlBackend) -> GraphView:
         query, names = fill_from_nodes(turtle, {}, nodes, partial(backend.node_pattern, REF))
@@ -410,6 +411,14 @@ def test_an_action_of_any_form(
     node = next(n for n in same(backends, load()).nodes if n.label == label)
     view = same(backends, acting(node, input_class, text))
     assert {n.label for n in view.nodes} == found
+
+
+def test_an_action_from_both_ends_of_an_edge(backends: Backends) -> None:
+    text = """SELECT ?a WHERE { $it a :Account ; :transfersTo ?a . ?a a :Account ;
+  :transfersTo $other . $other a :Account }"""
+    named = {n.label: n for n in same(backends, load()).nodes}
+    view = same(backends, acting(named["A-0"], "Account", text, named["A-2"]))
+    assert {n.label for n in view.nodes} == {"A-0", "A-1", "A-2"}
 
 
 def test_an_action_that_wants_so_many_things_gets_them(backends: Backends) -> None:

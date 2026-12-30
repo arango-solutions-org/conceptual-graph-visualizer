@@ -62,6 +62,8 @@ export interface PropertyDef {
 
 export interface OntologyModel {
   ref: OntologyRef;
+  /** What the ontology calls itself, if it has one name. An action on that is for the empty canvas. */
+  iri?: string;
   classes: ClassDef[];
   subClassEdges: SubClassEdge[];
   properties: PropertyDef[];

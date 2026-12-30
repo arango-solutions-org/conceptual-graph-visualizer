@@ -139,15 +139,15 @@ def add_graph_api(app: FastAPI, backend_for: Callable[..., ConceptualBackend]) -
             text = body.query or ""
         elif body.language != "sparql":
             raise BackendError("UNSUPPORTED_LANGUAGE", "A saved query is in SPARQL.")
-        elif not body.nodes:
-            text = fill_template(body.template, body.inputs)
-        elif isinstance(backend, NodeBackend):
+        elif body.nodes is not None and isinstance(backend, NodeBackend):
             started = time.monotonic()
             find = partial(backend.node_pattern, source, timeout_ms=timeout_ms)
             text, nodes = fill_from_nodes(body.template, body.inputs, body.nodes, find)
             text = backend.with_keys(source, text, nodes)
             # Finding a node can mean to read the ontology first.
             timeout_ms = max(timeout_ms - int((time.monotonic() - started) * 1000), 1)
+        elif not body.nodes:
+            text = fill_template(body.template, body.inputs)
         else:
             raise BackendError("NO_NODES", "The queries of this source do not start from a node.")
         limits = {"limit": body.limit, "timeout_ms": timeout_ms}

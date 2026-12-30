@@ -7,7 +7,7 @@
 @prefix phys: <https://arango.solutions/phys#> .
 # How things look, for the visualizer. A theme lies on top of it.
 @prefix cgv: <https://arango.ai/ns/conceptual-graph-visualizer#> .
-# What can be asked of a node, from its menu.
+# What can be asked from the menu of a node, an edge or the empty canvas.
 @prefix tq: <https://arango.ai/ns/ontology-query-templates#> .
 @prefix sh: <http://www.w3.org/ns/shacl#> .
 
@@ -50,6 +50,22 @@ SELECT ?from WHERE { ?from a :Account ; :transfersTo $account . $account a :Acco
 SELECT ?to ?risk WHERE {
   $account a :Account ; :transfersTo ?to . ?to a :Account ; :riskScore ?risk . FILTER(?risk >= $leastRisk)
 }""" .
+
+:transfersTo tq:template :passedThrough .
+:passedThrough a tq:QueryTemplate ; rdfs:label "Passed through" ;
+    sh:description "The accounts through which one also sent to the other." ;
+    sh:parameter [ sh:path cgv:sourceNode ; sh:class :Account ] , [ sh:path cgv:targetNode ; sh:class :Account ] ;
+    sh:select """PREFIX : <https://example.org/bank#>
+SELECT ?through WHERE {
+  $sourceNode a :Account ; :transfersTo ?through . ?through a :Account ; :transfersTo $targetNode . $targetNode a :Account
+}""" .
+
+cgv:Canvas tq:template :riskyAccounts .
+:riskyAccounts a tq:QueryTemplate ; rdfs:label "Risky accounts" ;
+    sh:description "The accounts with at least this risk score." ;
+    sh:parameter [ sh:path :leastRisk ; sh:datatype xsd:decimal ] ;
+    sh:select """PREFIX : <https://example.org/bank#>
+SELECT ?account ?risk WHERE { ?account a :Account ; :riskScore ?risk . FILTER(?risk >= $leastRisk) }""" .
 
 :ownedBy a owl:ObjectProperty ; rdfs:label "Owned by" ; rdfs:domain :Account ; rdfs:range :Party ;
     phys:edgeCollectionName "ownedBy" .

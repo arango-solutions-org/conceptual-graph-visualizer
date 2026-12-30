@@ -8,7 +8,7 @@
 import "@fontsource-variable/inter";
 import "@fontsource-variable/geist-mono";
 
-import { browserDrafts, browserQueries, browserThemes, getNodeClasses, graphService, identityKeys, layerSpecs, queryAction, resolveEffectiveClass, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type RefusalInfo, type ListedSource, type ThemeMode, type ThemeStore } from "@cgv/core";
+import { browserDrafts, browserQueries, browserThemes, getNodeClasses, graphService, identityKeys, layerSpecs, queryActions, resolveEffectiveClass, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type EdgeEnd, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type QueryInput, type RefusalInfo, type ListedSource, type ThemeMode, type ThemeStore } from "@cgv/core";
 import wasmUrl from "@cgv/core/cgv_core.wasm?url";
 import { CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, MessageCircleQuestion, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, Shapes, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -200,6 +200,20 @@ const themeStore: ThemeStore = !saveTime ? saved : {
 const themeDrafts = browserDrafts(storage);
 const queryStore = browserQueries(storage);
 
+/** An action that was chosen. */
+interface Started {
+  query: QueryEntry;
+  /** The nodes that it runs from, by the name of their input: once for each. */
+  each: Array<Record<string, string>>;
+  /** What the reader has to say. */
+  asks: QueryInput[];
+  title: string;
+}
+
+const ENDS = ["source", "target"] as const;
+/** The nodes of an edge that an action takes. */
+const endsInto = (inputs: Partial<Record<EdgeEnd, string>>, edge: GraphEdge) => ENDS.flatMap((end) => (inputs[end] ? [edge[end]] : []));
+
 interface DemoProps {
   source: GraphSource;
   wasm: ArrayBuffer;
@@ -348,10 +362,10 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
   const [boxOpen, setBoxOpen] = useState(false);
   const queries = useSavedQueries({ ontologyId: ontology.ref.ontology_id, store: queryStore, service: source.questions?.service ?? null, theme: themes.queries, carried: ontology.queries });
   const asking = useAsking<Found & Remark>(source.questions, queries.all, (query) => source.questions!.run(query), showAnswer);
-  /** What the saved queries, also those of the ontology, let a node's menu do. One that is no template takes no node. */
-  const actions = useMemo(() => [...source.actions, ...queries.all.flatMap((query) => (query.plain === null ? queryAction(query) ?? [] : []))], [source, queries.all]);
+  /** What the saved queries, also those of the ontology, let a menu do. One that is no template cannot be filled. */
+  const actions = useMemo(() => [...source.actions, ...queries.all.flatMap((query) => (query.plain === null ? queryActions(query) : []))], [source, queries.all]);
   /** An action that waits for the values it asks for. */
-  const [action, setAction] = useState<{ query: QueryEntry; takes: string; ids: string[] } | null>(null);
+  const [action, setAction] = useState<Started | null>(null);
   /** The example that the box was opened with, which another may replace. */
   const given = useRef("");
   const toggleAsking = () => {
@@ -385,9 +399,10 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     (ids: readonly string[]) => [...new Set(ids.flatMap((id) => (source.touching.get(id) ?? []).map((edge) => (edge.source === id ? edge.target : edge.source))))],
     [source],
   );
-  /** Adds what an action finds from some nodes. */
-  const act = async (query: QueryEntry, takes: string, ids: string[], given: { inputs: Record<string, string>; nodes: Record<string, string> } = { inputs: {}, nodes: {} }) => {
-    const found = await ask(() => source.questions!.act({ template: query.turtle, takes, ...given }, ids));
+  /** Adds what an action finds. */
+  const act = async ({ query, each }: Started, given: { inputs: Record<string, string>; nodes: Record<string, string> } = { inputs: {}, nodes: {} }) => {
+    const ids = [...new Set(each.flatMap((from) => Object.values(from)))];
+    const found = await ask(() => source.questions!.act({ template: query.turtle, ...given }, each));
     if (!found) return false;
     if (found.ids.length > 0) await add([...new Set([...ids, ...found.ids])], ids, found.meta);
     if (found.problem) setProblem(found.problem);
@@ -538,9 +553,9 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
   );
   const context = useMemo<GraphMenuContext>(
     () => menuNodes.length > 0 ? { target: "node", nodes: menuNodes }
-      : menuEdge ? { target: "edge", ...(menuEdge.property ? { edgeProperty: menuEdge.property } : {}) }
+      : menuEdge ? { target: "edge", ...(menuEdge.property ? { edgeProperty: menuEdge.property } : {}), ends: { source: source.nodes.get(menuEdge.source)!, target: source.nodes.get(menuEdge.target)! } }
       : { target: "canvas" },
-    [menuNodes, menuEdge],
+    [menuNodes, menuEdge, source],
   );
   const menuGone = (menuNode && !shown.has(menuNode.id)) || (menuEdge && !(shown.has(menuEdge.source) && shown.has(menuEdge.target)));
   useEffect(() => {
@@ -557,6 +572,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
   };
   const copy = (id: string): GraphMenuCommand => ({ id: "copy", label: "Copy ID", icon: <Copy size={16} />, run: () => void navigator.clipboard?.writeText(id).catch(() => {}) });
   const nameOf = (id: string) => source.nodes.get(id)?.label ?? id;
+  const edgeTitle = (of: GraphEdge) => `${nameOf(of.source)} ${edgeDelta(of, ontology).label?.toLowerCase() || "linked to"} ${nameOf(of.target)}`;
   const pinHere = (ids: readonly string[]) => {
     const at = canvas.current?.positions();
     if (at) void arena.pinAll(Object.fromEntries(ids.flatMap((id) => { const place = at.get(id); return place ? [[id, place]] : []; })));
@@ -632,8 +648,10 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     menuNodes.flatMap(({ id }) => (source.touching.get(id) ?? []).filter((edge) => edge.source === id && edge.property === property).map((edge) => edge.target));
   const refine = (item: ContextMenuItem): ContextMenuItem | null => {
     // What the ontology offers is for instances.
-    if (menuNodes.some(({ id }) => source.classes.has(id))) return null;
-    if (item.kind === "action" && item.nodeInput && !item.disabled && !menuNodes.every(({ id }) => source.canAsk(id))) return { ...item, disabled: true, disabledReason: whyNot(menuNodes.map(({ id }) => id)) };
+    const linked = menuEdge ? [menuEdge.source, menuEdge.target] : [];
+    if ([...menuNodes.map(({ id }) => id), ...linked].some((id) => source.classes.has(id))) return null;
+    const from = item.nodeInput ? menuNodes.map(({ id }) => id) : menuEdge && item.edgeInputs ? endsInto(item.edgeInputs, menuEdge) : [];
+    if (item.kind === "action" && !item.disabled && !from.every((id) => source.canAsk(id))) return { ...item, disabled: true, disabledReason: whyNot(from.filter((id) => !source.canAsk(id))) };
     if (item.kind !== "expand" || item.disabled) return item;
     const unknown = menuNodes.filter(({ id }) => source.known(id, item.propertyIri) === "no");
     if (unknown.length > 0) return unknown.some(({ id }) => source.canAsk(id)) ? item : { ...item, disabled: true, disabledReason: whyNot(unknown.map(({ id }) => id)) };
@@ -642,17 +660,27 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     return ends.every((id) => shown.has(id)) ? { ...item, disabled: true, disabledReason: menuNodes.some(({ id }) => source.known(id, item.propertyIri) === "first") ? "It has more neighbors than can be added" : "Already shown" } : item;
   };
   const choose = async (item: ContextMenuItem) => {
-    if (menu === null || menu.target === "canvas") return;
+    if (menu === null) return;
     const from = menuEdge ? [menuEdge.target] : menuNodes.map((node) => node.id);
     if (item.kind === "expand") {
       const found = await ask(() => source.around(from, item.propertyIri));
       if (found) await add([...from, ...found.ids], from, found.meta);
-    } else if (item.nodeInput) {
-      const query = queries.all.find(({ iri }) => iri === item.id);
-      if (!query) return;
-      if (query.inputs.length > 1) setAction({ query, takes: item.nodeInput, ids: from });
-      else await act(query, item.nodeInput, from);
-    } else {
+      return;
+    }
+    const query = queries.all.find(({ iri }) => iri === item.id);
+    if (query) {
+      const { nodeInput, edgeInputs = {} } = item;
+      const start: Started = nodeInput ? {
+        query, each: from.map((id) => ({ [nodeInput]: id })), asks: query.inputs.filter(({ name }) => name !== nodeInput),
+        title: `${query.label}: ${from.length === 1 ? nameOf(from[0]!) : `${from.length} nodes`}`,
+      } : menuEdge ? {
+        query, each: [Object.fromEntries(ENDS.flatMap((end) => (edgeInputs[end] ? [[edgeInputs[end], menuEdge[end]]] : [])))],
+        // One for a node that does not fit is left out.
+        asks: query.inputs.filter(({ end }) => !end), title: `${query.label}: ${edgeTitle(menuEdge)}`,
+      } : { query, each: [{}], asks: query.inputs, title: query.label };
+      if (start.asks.length > 0) setAction(start);
+      else await act(start);
+    } else if (menu.target !== "canvas") {
       await add([...new Set((menuEdge ? [menuEdge.id] : from).flatMap((id) => source.act(item.id, id)))], from);
     }
   };
@@ -692,9 +720,8 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
           )}
         </div>
         {boxOpen && source.questions && <QuestionBox asking={asking} queries={queries} ontology={ontology} selected={selectedNode} themeName={themes.current.name} inWords={source.questions.words} onClose={toggleAsking} theme={theme} />}
-        {action && <ActionForm key={action.query.iri + action.ids.join()} {...action} ontology={ontology} selected={selectedNode} busy={waiting > 0} onClose={() => setAction(null)}
-          from={action.ids.length === 1 ? nameOf(action.ids[0]!) : `${action.ids.length} nodes`}
-          onRun={(given) => void act(action.query, action.takes, action.ids, given).then((done) => { if (done) setAction((now) => (now === action ? null : now)); })} />}
+        {action && <ActionForm key={action.query.iri + JSON.stringify(action.each)} title={action.title} inputs={action.asks} ontology={ontology} selected={selectedNode} busy={waiting > 0} onClose={() => setAction(null)}
+          onRun={(given) => void act(action, given).then((done) => { if (done) setAction((now) => (now === action ? null : now)); })} />}
         <GraphStatusBanner className="banner" meta={banner} refused={problem ?? arena.refused} theme={theme} />
         <div className="canvas">
           <GraphCanvas
@@ -738,7 +765,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
             theme={theme}
             {...(menuNodes.length > 1 ? { title: `${menuNodes.length.toLocaleString("en-US")} nodes` }
               : menuNode ? { title: menuNode.label }
-              : menuEdge ? { title: `${nameOf(menuEdge.source)} ${edgeDelta(menuEdge, ontology).label?.toLowerCase() || "linked to"} ${nameOf(menuEdge.target)}` } : {})}
+              : menuEdge ? { title: edgeTitle(menuEdge) } : {})}
           />
         )}
         {arena.error && <Failure text={`The graph stopped: ${arena.error.message}`} />}

@@ -145,6 +145,11 @@ def _parse(turtle: str) -> Graph:
     return graph
 
 
+def _own_names(graph: Graph) -> list[URIRef]:
+    own = graph.subjects(RDF.type, OWL.Ontology)
+    return sorted(iri for iri in own if isinstance(iri, URIRef))
+
+
 def declared_ref(turtle: str, ref: OntologyRef) -> OntologyRef:
     """`ref` with the name and version that an ontology gives itself, so that two sources of one
     ontology say the same. For a file that someone wrote: one that was inferred from a database is
@@ -154,7 +159,7 @@ def declared_ref(turtle: str, ref: OntologyRef) -> OntologyRef:
         graph = _parse(turtle)
     except BackendError:
         return ref
-    own = [iri for iri in graph.subjects(RDF.type, OWL.Ontology) if isinstance(iri, URIRef)]
+    own = _own_names(graph)
     # `<>` is no name.
     if len(own) != 1 or str(own[0]).startswith(("file:", BASE)):
         return ref
@@ -178,8 +183,11 @@ def read_turtle(turtle: str, ref: OntologyRef) -> tuple[OntologyModel, Storage]:
     properties += [(iri, "datatype") for iri in of_type(OWL.DatatypeProperty) if iri not in objects]
     storage = _storage(graph)
     names = _names(graph, known)
+    # A file of several does not say which of them it is.
+    own = _own_names(graph)
     ontology = OntologyModel(
         ref=ref,
+        iri=str(own[0]) if len(own) == 1 else None,
         classes=[
             ClassDef(
                 iri=str(iri),

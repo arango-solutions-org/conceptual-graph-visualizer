@@ -52,7 +52,8 @@ export interface QueryOptions {
 
 /**
  * A query that someone wrote, or the `turtle` of a saved one with the values that it asks for. `nodes` are
- * for inputs that take an instance of a class: the `locator` of a node of the graph.
+ * for inputs that take an instance of a class: the `locator` of a node of the graph. With `nodes`, also an empty
+ * one, it runs as an action: the answer has the keys of what it finds, so that more can be asked about that.
  */
 export type QueryRequest = QueryOptions & ({ query: string } | { template: string; inputs?: Record<string, string | number | boolean>; nodes?: Record<string, EntityLocator> });
 

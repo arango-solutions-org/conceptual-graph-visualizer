@@ -29,12 +29,15 @@ from pydantic import ValidationError
 from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SH, SKOS, XSD
 from rdflib.plugins.sparql import prepareQuery
+from rdflib.plugins.sparql.algebra import traverse
+from rdflib.plugins.sparql.parserutils import CompValue
 from rdflib.term import Node
 
 from cgv_backend.adapters.sparql import naming
 from cgv_backend.errors import BackendError
 from cgv_backend.protocol import (
     MAX_TEMPLATE_LENGTH,
+    End,
     EntityLocator,
     InputValue,
     SavedTemplate,
@@ -42,6 +45,7 @@ from cgv_backend.protocol import (
     TemplateInput,
     TemplateReading,
 )
+from cgv_backend.styles import CGV
 
 BAD_TEMPLATE = "BAD_TEMPLATE"
 # Names in a template or an ontology that are not whole are read against this. Without it rdflib takes the folder
@@ -49,11 +53,17 @@ BAD_TEMPLATE = "BAD_TEMPLATE"
 BASE = "https://relative.invalid/"
 # What the inputs of a query that is written here are called in RDF: this, and their name.
 _INPUT = "urn:cgv:input#"
+# The inputs that take the nodes at the ends of an edge. A property that is only called so is none.
+_ENDS: Mapping[URIRef, End] = {
+    URIRef(CGV + "sourceNode"): "source",
+    URIRef(CGV + "targetNode"): "target",
+}
 # The library reads a query again for each of its inputs. This much, in characters read, takes it
 # about a second.
 _MOST_WORK = 50_000
 # The variable of a node that goes into a query, before the library makes it one of its own.
 _NODE = "node"
+_ANY = URIRef("urn:cgv:any")
 # Stands for the variables of all nodes, until they are known.
 _NODES = "cgv_all_nodes"
 Find = Callable[[EntityLocator, str], str]
@@ -137,7 +147,7 @@ def _read(turtle: str, most: int = _MOST_WORK) -> tuple[TemplateReading, int]:
         # To look costs as much as the check did. Without it the input may take one.
         if problem is None and each.class_iri and work + _work(template) <= most:
             work += _work(template)
-            each.no_node = None if _takes_node(template, known[each.name]) else True
+            each.no_node = True if _tried(template, known[each.name]) is None else None
     return TemplateReading(template=saved, problem=problem), work
 
 
@@ -160,6 +170,7 @@ def _held(turtle: str, graph: Graph, template: QueryTemplate) -> SavedTemplate:
                 datatype=each.datatype and str(each.datatype),
                 classIri=each.class_iri and str(each.class_iri),
                 optional=each.optional,
+                end=_ENDS.get(each.path) if each.class_iri else None,
             )
             for each in sorted(template.parameters, key=lambda each: (place(each.name), each.name))
         ],
@@ -260,6 +271,14 @@ def _cleared(parts: SavedTemplate) -> tuple[Graph, dict[str, URIRef]]:
     return graph, {each.name: each.path for each in template.parameters}
 
 
+def _path(each: TemplateInput, before: URIRef | None) -> URIRef:
+    """What an input stands for. The library takes its name from it."""
+    if before is not None and not before.startswith(_INPUT):
+        return before
+    end = URIRef(CGV + each.name)
+    return end if each.class_iri and end in _ENDS else URIRef(_INPUT + each.name)
+
+
 def write_template(parts: SavedTemplate) -> TemplateReading:
     """The Turtle of a query, and what the library has against it."""
     graph, paths = _cleared(parts)
@@ -276,7 +295,7 @@ def write_template(parts: SavedTemplate) -> TemplateReading:
         # The text has them in the order of these ids. `rdflib` would choose random ones.
         blank = BNode(f"input{i:06}")
         graph.add((iri, SH.parameter, blank))
-        graph.add((blank, SH.path, paths.get(each.name, URIRef(_INPUT + each.name))))
+        graph.add((blank, SH.path, _path(each, paths.get(each.name))))
         if each.datatype:
             graph.add((blank, SH.datatype, URIRef(each.datatype)))
         if each.class_iri:
@@ -330,24 +349,51 @@ def _finds(name: str, template: QueryTemplate, node: EntityLocator, find: Find) 
         raise BackendError("BAD_INPUT", f"The input {name} does not take a node.")
     if not node.keys or any(value is None for value in node.keys.values()):
         raise BackendError("BAD_INPUT", f"The node for {name} has no key to find it by.")
-    if not _takes_node(template, wanted):
+    tried = _tried(template, wanted)
+    if tried is None:
         raise BackendError("BAD_INPUT", f"The query uses {name} where a node cannot go.")
-    return _finder(name, wanted.class_iri, find(node, str(wanted.class_iri)))
+    pattern = find(node, str(wanted.class_iri))
+    if _says_it_beside(tried, wanted.class_iri):
+        # Said twice, a database looks for it twice. Of a class in several parts, planning that
+        # can take longer than any answer.
+        pattern = pattern.removeprefix(f"?{_NODE} a <{wanted.class_iri}> . ")
+    return _finder(name, wanted.class_iri, pattern)
 
 
-def _takes_node(template: QueryTemplate, wanted: Parameter) -> bool:
-    """Whether the library lets a node take the place of an input. It cannot be within another
-    group than what finds it, such as a branch of a UNION."""
+def _says_it_beside(tried: str, class_iri: URIRef) -> bool:
+    """Whether a query of `_tried` itself says the class of the node, in the very group where the
+    finder stands. That can also be a query within the query, which then has to say it too."""
+    groups: list[set[tuple[Node, ...]]] = []
+
+    def look(part: object) -> None:
+        if isinstance(part, CompValue) and part.name == "BGP":
+            groups.append(set(part.triples))
+
+    with _PARSING:
+        traverse(prepareQuery(tried).algebra, visitPre=look)
+    return any(
+        (node, RDF.type, class_iri) in group
+        for group in groups
+        for node, _, said in group
+        if said == _ANY
+    )
+
+
+def _tried(template: QueryTemplate, wanted: Parameter) -> str | None:
+    """The query with a node of the class `_ANY` in the place of an input, or none if the library
+    does not let it. It cannot be within another group than what finds it, such as a branch of a
+    UNION."""
     if wanted.class_iri is None:
-        return False
+        return None
     # The others are left out, whatever they want.
     others = tuple(replace(each, optional=each.name != wanted.name) for each in template.parameters)
-    finder = _finder(wanted.name, wanted.class_iri, f"?{_NODE} a <urn:cgv:any> .")
+    finder = _finder(wanted.name, wanted.class_iri, f"?{_NODE} a <{_ANY}> .")
     try:
-        _compiled(_with_columns(replace(template, parameters=others)), {}, {wanted.name: finder})
+        return _compiled(
+            _with_columns(replace(template, parameters=others)), {}, {wanted.name: finder}
+        )
     except BackendError:
-        return False
-    return True
+        return None
 
 
 def fill_template(turtle: str, inputs: Mapping[str, InputValue]) -> str:
@@ -368,19 +414,21 @@ def fill_from_nodes(
     if refusal := _refusal(template):
         raise BackendError("BAD_INPUT", refusal)
     finds = {name: _finds(name, template, nodes[name], find) for name in sorted(nodes)}
-    query = _compiled(_with_columns(template), inputs, finds)
+    query = _compiled(_with_columns(template, bool(finds)), inputs, finds)
     # The library gives each a name that the query does not have yet.
     made = rf"[?$](oqt[0-9]+_{_NODE})\b"
     names = sorted(set(re.findall(made, query)) - set(re.findall(made, template.sparql)))
     return query.replace(f"?{_NODES}", " ".join(f"?{name}" for name in names)), names
 
 
-def _with_columns(template: QueryTemplate) -> QueryTemplate:
+def _with_columns(template: QueryTemplate, nodes: bool = True) -> QueryTemplate:
     """The template with its columns by name. With `SELECT *` the library adds no node to it."""
     inputs = {each.name for each in template.parameters}
     with _PARSING:
         columns = [str(each) for each in prepareQuery(template.sparql).algebra.PV]
     own = [name for name in columns if name not in inputs]
+    if not own and not nodes:
+        return template
     # All of them can be inputs. Then the nodes are what there is to select.
     return replace(template, select=naming(template.select, own or [_NODES]))
 

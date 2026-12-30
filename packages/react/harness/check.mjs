@@ -91,7 +91,9 @@ let down = false;
 /** Saved queries, with JSON in the place of Turtle. */
 function reading(text) {
   if (!text.startsWith("{")) return { problem: "The saved query is not Turtle." };
-  return { template: { ...JSON.parse(text), turtle: text }, ...(text.includes("MINUS") ? { problem: "MINUS is not allowed in a template." } : {}) };
+  const { inputs, ...held } = JSON.parse(text);
+  const end = ({ name, classIri }) => (classIri && name === "sourceNode" ? { end: "source" } : classIri && name === "targetNode" ? { end: "target" } : {});
+  return { template: { ...held, inputs: inputs.map((each) => ({ ...each, ...end(each) })), turtle: text }, ...(text.includes("MINUS") ? { problem: "MINUS is not allowed in a template." } : {}) };
 }
 const ANSWERS = {
   "/api/v1/templates/write": async ({ turtle, ...parts }) => {
@@ -127,6 +129,11 @@ const ANSWERS = {
       if (down && number === 2) return [504, { code: "TIMEOUT", message: "The source gave no answer within 15 seconds." }];
       return view([number, number + 20], [transfer(number, number + 20)]);
     }
+    if (nodes?.sourceNode || nodes?.targetNode) {
+      const [from, to] = [nodes.sourceNode, nodes.targetNode].map((node) => node?.keys.number ?? 0);
+      return view([1, 2, 30 + from + to], [transfer(1, 30 + from + to), transfer(30 + from + to, 2)]);
+    }
+    if (query.includes("?top")) return view([50, 51], [transfer(50, 51)]);
     if (query.includes("?slow")) return new Promise((resolve) => setTimeout(resolve, 1500, view([7, 8], [])));
     if (query.includes("?above")) return [200, { nodes: [{ id: "s1", label: "DE, 7", class: "Account", attributes: { land: "DE", number: 7 }, attributeState: { name: "partial" }, locator: { classIri: "Account", keys: { land: "DE", number: 7 } } }], edges: [], meta: { abstractionLevel: "instance" } }];
     if (query.includes("?below")) return [200, { nodes: [{ id: "s1", label: "Nest egg", class: "Savings", attributes: { land: "DE", number: 7, name: "Nest egg" }, locator: { classIri: "Savings", keys: { land: "DE", number: 7 } } }], edges: [], meta: { abstractionLevel: "instance" } }];
@@ -2545,6 +2552,134 @@ for (const which of ["worker", "allowed"]) {
   await saved.selectOption({ label: "Loose" });
   check((await box.getByLabel("Type of v").evaluate((list) => list.selectedOptions[0].textContent)) === "Text", "ontology actions: an input of no said type is a text");
   check(errors.length === 0, `ontology actions: no page errors ${errors.join("; ")}`);
+  offered = null;
+  await page.close();
+}
+
+{
+  const query = (iri, label, sparql, inputs, offeredOn) => ({ iri, turtle: JSON.stringify({ iri, label, sparql, inputs, examples: [], offeredOn }) });
+  const [CANVAS, decimal] = ["https://arango.ai/ns/conceptual-graph-visualizer#Canvas", "http://www.w3.org/2001/XMLSchema#decimal"];
+  const [from, to] = ["sourceNode", "targetNode"].map((name) => ({ name, classIri: "Account" }));
+  [sources, classes, unread] = [200, [["Account", 3], ["Bank", 1]], false];
+  offered = [
+    query("urn:through", "Through", "SELECT ?x WHERE { $sourceNode <near> ?x . ?x <near> $targetNode }", [from, to], ["transfersTo"]),
+    query("urn:above", "Through with", "SELECT ?x WHERE { $targetNode <near> ?x . FILTER(?x > $least) }", [to, { name: "least", datatype: decimal }], ["transfersTo"]),
+    query("urn:bank", "To a bank", "SELECT ?x WHERE { $targetNode <near> ?x }", [{ name: "targetNode", classIri: "Bank" }], ["transfersTo"]),
+    query("urn:other", "Of another", "SELECT ?x WHERE { $targetNode <near> ?x }", [to], ["refersTo"]),
+    query("urn:both", "Both", "SELECT ?x WHERE { $targetNode <near> ?x }", [to], ["refersTo", "transfersTo"]),
+    query("urn:top", "Top", "SELECT ?top WHERE { ?top <is> ?x }", [], [CANVAS]),
+    query("urn:least", "Top with", "SELECT ?top WHERE { ?top <risk> ?x . FILTER(?x > $least) }", [{ name: "least", datatype: decimal }], [CANVAS, "Account"]),
+  ];
+  asked.length = 0;
+  const { page, errors } = await open("worker", "arena.html?live");
+  page.setDefaultTimeout(8000);
+  const box = page.getByLabel("Ask", { exact: true }).and(page.locator("section"));
+  const button = (name) => box.getByRole("button", { name, exact: true });
+  const [sparql, saved, menu, form] = [box.getByLabel("SPARQL"), box.locator(".saved select"), page.getByRole("menu"), page.getByRole("region", { name: "Action" })];
+  const holds = (what, given) => page.waitForFunction(what, given, { timeout: 5000 }).then(() => true, () => false);
+  const reach = (wanted) => holds((text) => window.__cgvArena?.ids().sort().join() === text && window.__cgvArena.settled, wanted);
+  const queries = () => asked.filter(({ path }) => path.endsWith("/query")).map(({ body }) => body);
+  const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem("cgv-queries:bank") ?? "[]").map(({ turtle }) => JSON.parse(turtle)));
+  /** Opens the menu between two nodes, or on the empty canvas, and says which actions it has. */
+  const openMenu = async (...ids) => {
+    const where = () => page.evaluate((nodes) => {
+      const frame = document.querySelector(".canvas").getBoundingClientRect();
+      if (nodes.length === 0) return { x: frame.left + 12, y: frame.bottom - 12 };
+      const at = nodes.map((node) => window.__cgvArena.screen(node));
+      return { x: (at[0].x + at[1].x) / 2, y: (at[0].y + at[1].y) / 2 };
+    }, ids);
+    let at = await where();
+    for (let tries = 20, was = null; tries > 0 && !(was && Math.hypot(was.x - at.x, was.y - at.y) < 0.5); tries -= 1) {
+      await page.waitForTimeout(250);
+      [was, at] = [at, await where()];
+    }
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await menu.waitFor();
+    return menu.getByRole("menuitem").evaluateAll((all) => all.filter((each) => /^(Through|To a|Of an|Top|Mine)/.test(each.textContent)).map((each) => each.textContent + (each.ariaDisabled === "true" ? ` (${each.title})` : "")));
+  };
+  const choose = (name) => menu.getByRole("menuitem", { name, exact: true }).click();
+  await openAccounts(page);
+  await reach("Bank,a1,a2,a3");
+  const onEdge = await openMenu("a1", "a2");
+  check(same(onEdge, ["Through", "Through with", "To a bank (Its query has no input that takes this selection.)"]), `edge actions: the menu of an edge has those of its relationship, and says why one cannot run: ${JSON.stringify(onEdge)}`);
+  await shot(page, "20-edge-actions");
+  await choose("Through");
+  check(await reach("Bank,a1,a2,a3,a33") && same(Object.entries(queries().at(-1).nodes).map(([name, { keys }]) => [name, keys.number]).sort(), [["sourceNode", 1], ["targetNode", 2]]), "edge actions: one takes the nodes at both ends, and what it finds is added");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  check(await reach("Bank,a1,a2,a3"), "edge actions: undo takes it back in one step");
+  await openMenu("a1", "a2");
+  const before = queries().length;
+  await choose("Through with");
+  check(await form.getByRole("heading", { name: "Through with: Account 1 transfers to Account 2" }).isVisible() && (await form.getByRole("group").count()) === 1 && queries().length === before, "edge actions: one that asks for more says what it runs from, and asks for the rest only");
+  await shot(page, "20-edge-form");
+  await form.getByLabel("least", { exact: true }).fill("0.5");
+  await form.getByRole("button", { name: "Run", exact: true }).click();
+  check(await reach("Bank,a1,a2,a3,a32") && same(Object.keys(queries().at(-1).nodes), ["targetNode"]) && same(queries().at(-1).inputs, { least: "0.5" }), "edge actions: then it runs with that and the one end that it takes");
+
+  const onCanvas = await openMenu();
+  check(same(onCanvas, ["Top", "Top with"]), `canvas actions: the empty canvas has its own: ${JSON.stringify(onCanvas)}`);
+  await shot(page, "20-canvas-actions");
+  await choose("Top");
+  check(await reach("Bank,a1,a2,a3,a32,a50,a51") && same(queries().at(-1).nodes, {}), "canvas actions: what one finds is added to the graph");
+  await openMenu();
+  await choose("Top with");
+  check(await form.getByRole("heading", { name: "Top with", exact: true }).isVisible() && (await form.getByRole("group").count()) === 1, "canvas actions: one with an input asks for it");
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  await saved.selectOption({ label: "Through" });
+  check(await box.getByText('In the menu of "Transfers to" edges.', { exact: true }).isVisible(), "edge actions: the Ask box says in which menu a query is");
+  await saved.selectOption({ label: "Top with" });
+  check(await box.getByText("In the menu of the empty canvas.", { exact: true }).isVisible(), "canvas actions: and leaves out one where nothing fills the query");
+  await saved.selectOption({ label: "New query" });
+  await sparql.fill("SELECT ?mine WHERE { $sourceNode <near> ?mine . ?mine <near> $targetNode }");
+  for (const name of ["sourceNode", "targetNode"]) await box.getByLabel(`Type of ${name}`).selectOption({ label: "Account" });
+  await button("Save").click();
+  await box.getByLabel("Name", { exact: true }).fill("Mine");
+  const edges = box.getByLabel("Show in the menu of edges");
+  check(!(await box.getByLabel("Show in the menu of Account nodes").isChecked()) && !(await box.getByLabel("Show in the menu of the empty canvas").isChecked()) && same(await edges.locator("option").allTextContents(), ["None", "Refers to", "Transfers to"]), "edge actions: a query that takes the ends of an edge can be put on the relationships that fit");
+  await edges.selectOption({ label: "Transfers to" });
+  await box.getByLabel("Show in the menu of the empty canvas").check();
+  await shot(page, "20-edge-save");
+  await button("Save query").click();
+  check(await box.getByText('In the menu of "Transfers to" edges and the empty canvas.', { exact: true }).waitFor().then(() => true, () => false) && same((await kept())[0].offeredOn, [CANVAS, "transfersTo"]), `edge actions: and is in the menus that the reader chose: ${JSON.stringify((await kept())[0]?.offeredOn)}`);
+  await button("Rename query").click();
+  await edges.selectOption({ label: "Refers to" });
+  await button("Rename").click();
+  check(await holds(() => localStorage.getItem("cgv-queries:bank").includes("refersTo")) && same((await kept())[0].offeredOn, [CANVAS, "refersTo"]), "edge actions: a change of one menu leaves the others");
+  await button("Close").click();
+  check(!(await openMenu("a1", "a2")).includes("Mine"), "edge actions: it is gone from the menu that it was taken out of");
+  await page.keyboard.press("Escape");
+  check((await openMenu()).includes("Mine"), "canvas actions: and still in the other");
+  await page.keyboard.press("Escape");
+  await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  // Its input is for a class that no relationship here links.
+  await saved.selectOption({ label: "To a bank" });
+  await button("Rename query").click();
+  check((await edges.inputValue()) === "transfersTo" && same(await edges.locator("option").allTextContents(), ["None", "Transfers to"]), "edge actions: the form shows a relationship that a query is on also if it does not fit");
+  await button("Cancel").click();
+  await saved.selectOption({ label: "Both" });
+  await button("Rename query").click();
+  check(same(await edges.locator("option").allTextContents(), ["None", "Transfers to, Refers to", "Refers to", "Transfers to"]) && (await edges.locator("option:checked").textContent()) === "Transfers to, Refers to", "edge actions: and all of them if it is on several");
+  await edges.selectOption({ label: "None" });
+  await button("Rename").click();
+  const both = async () => (await kept()).find(({ iri }) => iri === "urn:both");
+  check(await holds(() => localStorage.getItem("cgv-queries:bank").includes("urn:both")) && same((await both()).offeredOn, []), `edge actions: none takes it out of every one: ${JSON.stringify((await both())?.offeredOn)}`);
+  await saved.selectOption({ label: "New query" });
+  await sparql.fill("SELECT ?refused WHERE { ?refused <near> ?x MINUS { ?x <near> 1 } }");
+  await button("Save").click();
+  await box.getByLabel("Name", { exact: true }).fill("Mine too");
+  await box.getByLabel("Show in the menu of the empty canvas").check();
+  await button("Save query").click();
+  check(await box.getByText("Plain query, so in no menu. MINUS is not allowed in a template.", { exact: true }).waitFor().then(() => true, () => false), "canvas actions: a query that no menu can offer says so");
+  await button("Rename query").click();
+  await box.getByLabel("Show in the menu of the empty canvas").uncheck();
+  await button("Rename").click();
+  await box.getByText("Plain query. MINUS is not allowed in a template.", { exact: true }).waitFor();
+  await button("Rename query").click();
+  check((await box.getByLabel("Show in the menu of the empty canvas").count()) === 0, "canvas actions: and cannot be put into one");
+  await button("Cancel").click();
+  check(errors.length === 0, `edge actions: no page errors ${errors.join("; ")}`);
   offered = null;
   await page.close();
 }
