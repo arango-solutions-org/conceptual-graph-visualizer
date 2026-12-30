@@ -25,8 +25,8 @@ export type SpecLayer = Partial<Omit<DisplaySpec, "styles">> & {
   /** The ids of rules in the layers below that are to go. It is no part of the result. */
   withoutRules?: string[];
   /**
-   * The ids of rules, of this layer and those below, in the order they are to run. With it, a changed
-   * rule keeps its place, and one that is not named runs after the one before it. No part of the result.
+   * The ids of rules, of this layer and those below, in the order they are to run. One that is not named
+   * runs after the one before it. No part of the result.
    */
   ruleOrder?: string[];
 };
@@ -42,6 +42,20 @@ export interface OpenedTheme {
   warnings: ValidationDiagnostic[];
 }
 
+/** What an ontology says of its look. */
+export interface OntologyLook {
+  /** The layer between your own spec and the theme. It has no styles if the ontology carries none. */
+  layer: SpecLayer;
+  /** Parts that cannot be used, by their place in the ontology model, and why. The rest is in `layer`. */
+  setAside: ValidationDiagnostic[];
+  warnings: ValidationDiagnostic[];
+}
+
+/** The class styles, relationship styles and rules that an ontology carries, for `layerSpecs`. */
+export function ontologyLook(ontology: OntologyModel): OntologyLook {
+  return call("ontologyLook", { ontology });
+}
+
 /**
  * Checks a theme, of any origin, against an ontology that need not be the version it was made
  * for. Draw with the `spec` of the answer, not with the theme's own.
@@ -54,7 +68,7 @@ export function openTheme(theme: unknown, ontology: OntologyModel): OpenedTheme 
  * One spec that looks as the layers do. The first lies at the bottom: what the host sets, then
  * what the ontology carries, the theme, and unsaved edits. For each setting of a class the last
  * layer that has it wins, on the class or on one above it. Rules run layer by layer, and one with the
- * id of an earlier rule replaces it.
+ * id of an earlier rule replaces it in its place.
  *
  * The first layer has what a spec must have. Folding edits into a theme's spec saves them.
  */

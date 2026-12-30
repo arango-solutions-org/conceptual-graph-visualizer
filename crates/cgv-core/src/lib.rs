@@ -171,6 +171,11 @@ struct LayersIn {
 }
 
 #[derive(Deserialize)]
+struct OntologyIn {
+    ontology: ontology::Ontology,
+}
+
+#[derive(Deserialize)]
 struct ThemeIn {
     theme: Value,
     ontology: ontology::Ontology,
@@ -251,6 +256,10 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
         "openTheme" => {
             let t: ThemeIn = parse(input)?;
             text(&themes::open_theme(&t.theme, &t.ontology))
+        }
+        "ontologyLook" => {
+            let o: OntologyIn = parse(input)?;
+            text(&themes::ontology_look(&o.ontology))
         }
         "graphStatus" => {
             let v: StatusIn = parse(input)?;

@@ -3,15 +3,16 @@ only what decides which queries the service can answer."""
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 
-from rdflib import OWL, RDF, RDFS, SKOS, Graph, URIRef
+from rdflib import OWL, RDF, RDFS, SKOS, Graph, Literal, URIRef
 from rdflib.collection import Collection
+from rdflib.plugins.parsers.notation3 import RDFSink, SinkParser
 from rdflib.term import Node
 
 from cgv_backend.errors import BackendError
 from cgv_backend.protocol import ClassDef, OntologyModel, OntologyRef, PropertyDef, SubClassEdge
+from cgv_backend.styles import label_of, read_styles
 
 # The service reads the mapping under any of these names.
 _MAPPING = (
@@ -19,11 +20,6 @@ _MAPPING = (
     "https://arango.solutions/phys#",
     "https://arango-schema-mapper.example.org/phys#",
 )
-
-
-def _label(graph: Graph, iri: URIRef) -> str:
-    labels = sorted(str(label) for label in graph.objects(iri, RDFS.label) if str(label))
-    return labels[0] if labels else re.split(r"[#/:]", str(iri).rstrip("#/:"))[-1]
 
 
 def _iris(graph: Graph, subject: Node, predicate: URIRef) -> list[str]:
@@ -127,10 +123,20 @@ def _storage(graph: Graph) -> Storage:
     )
 
 
+class _AsWritten(RDFSink):
+    """Keeps the text of a value. `rdflib` would make `+00:00` of the `Z` of a time and drop its
+    `.000`, and a rule in the ontology is compared with the text that the data has."""
+
+    def newLiteral(self, s: str, dt: URIRef | None, lang: str | None) -> Literal:
+        return Literal(s, lang=None if dt else lang, datatype=dt, normalize=False)
+
+
 def _parse(turtle: str) -> Graph:
     graph = Graph()
     try:
-        graph.parse(data=turtle, format="turtle")
+        # What `graph.parse` does, but for the sink.
+        parser = SinkParser(_AsWritten(graph), baseURI=graph.absolutize(""), turtle=True)
+        parser.loadBuf(turtle)
     except Exception as error:  # rdflib raises several unrelated kinds
         raise BackendError(
             "BAD_ONTOLOGY", "The ontology is not valid Turtle.", detail=str(error)
@@ -176,7 +182,7 @@ def read_turtle(turtle: str, ref: OntologyRef) -> tuple[OntologyModel, Storage]:
         classes=[
             ClassDef(
                 iri=str(iri),
-                label=_label(graph, iri),
+                label=label_of(graph, iri),
                 keyFields=_keys(graph, iri),
                 labelProperty=names.get(str(iri)),
             )
@@ -191,7 +197,7 @@ def read_turtle(turtle: str, ref: OntologyRef) -> tuple[OntologyModel, Storage]:
         properties=[
             PropertyDef(
                 iri=str(iri),
-                label=_label(graph, iri),
+                label=label_of(graph, iri),
                 kind="object" if kind == "object" else "datatype",
                 domain=_classes(graph, iri, RDFS.domain),
                 range=_classes(graph, iri, RDFS.range),
@@ -200,5 +206,6 @@ def read_turtle(turtle: str, ref: OntologyRef) -> tuple[OntologyModel, Storage]:
             )
             for iri, kind in properties
         ],
+        styles=read_styles(graph, map(str, objects)),
     )
     return ontology, storage

@@ -5,6 +5,8 @@
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 @prefix phys: <https://arango.solutions/phys#> .
+# How things look, for the visualizer. A theme lies on top of it.
+@prefix cgv: <https://arango.ai/ns/conceptual-graph-visualizer#> .
 
 :Party a owl:Class ; phys:mappingStyle "UNION" ; owl:hasKey ( :partyId ) .
 :Person a owl:Class ; rdfs:subClassOf :Party ;
@@ -26,6 +28,12 @@
 :name a owl:DatatypeProperty ; rdfs:label "Name" ; rdfs:subPropertyOf rdfs:label ;
     rdfs:domain :Party, :Account ; rdfs:range xsd:string .
 :riskScore a owl:DatatypeProperty ; rdfs:label "Risk score" ; rdfs:domain :Account ; rdfs:range xsd:decimal .
+
+:Bank cgv:shape "square" .
+:Account cgv:hoverInfoAttributes ( :accountId :riskScore ) ; cgv:rule :highRisk .
+:highRisk a cgv:Rule ; rdfs:label "High risk" ;
+    cgv:when [ cgv:property :riskScore ; cgv:op ">=" ; cgv:value 0.8 ] ;
+    cgv:apply [ cgv:borderColor "semantic.bad" ; cgv:size 18 ] .
 
 :ownedBy a owl:ObjectProperty ; rdfs:label "Owned by" ; rdfs:domain :Account ; rdfs:range :Party ;
     phys:edgeCollectionName "ownedBy" .

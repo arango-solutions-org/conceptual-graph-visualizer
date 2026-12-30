@@ -80,7 +80,7 @@
     "name": "validate: rule label removed"
   },
   {
-    "answer": "{\"ok\":{\"valid\":false,\"errors\":[{\"path\":\"/styles/rules/0/when/value/$ref\",\"code\":\"NON_CANONICAL_CONTROL_REF\",\"message\":\"JSON Pointer control reference \\\"#/controls/t\\\" is not allowed; use canonical { \\\"$control\\\": \\\"t\\\" }.\",\"suggestion\":\"{ \\\"$control\\\": \\\"t\\\" }\"}],\"warnings\":[]}}",
+    "answer": "{\"ok\":{\"valid\":false,\"errors\":[{\"path\":\"/styles/rules/0/when/value/$ref\",\"code\":\"NON_CANONICAL_CONTROL_REF\",\"message\":\"JSON Pointer control reference \\\"#/controls/t\\\" is not allowed; use canonical { \\\"$control\\\": \\\"t\\\" }.\",\"suggestion\":\"{ \\\"$control\\\": \\\"t\\\" }\"}],\"warnings\":[{\"path\":\"/styles/rules/0/when/value\",\"code\":\"CONDITION_VALUE\",\"message\":\"\\\">=\\\" compares with one value, and this is not one.\"}]}}",
     "name": "validate: control reference written as $ref"
   },
   {
@@ -1344,8 +1344,12 @@
     "name": "layers: a class with two parents is told which style it has"
   },
   {
-    "answer": "{\"ok\":{\"styles\":{\"rules\":[{\"id\":\"a\",\"priority\":1},{\"id\":\"b\",\"label\":\"new\",\"priority\":2},{\"id\":\"c\",\"priority\":3}]}}}",
-    "name": "layers: rules run layer by layer, and one id replaces another"
+    "answer": "{\"ok\":{\"styles\":{\"rules\":[{\"id\":\"b\",\"label\":\"new\",\"priority\":1},{\"id\":\"a\",\"priority\":2},{\"id\":\"c\",\"priority\":3}]}}}",
+    "name": "layers: rules run layer by layer, and one id replaces another in its place"
+  },
+  {
+    "answer": "{\"ok\":{\"styles\":{\"rules\":[{\"id\":\"a\",\"label\":\"new\"},{\"enabled\":false,\"id\":\"b\",\"priority\":20},{\"id\":\"c\",\"priority\":30}]}}}",
+    "name": "layers: a replaced rule has the priority of the first one"
   },
   {
     "answer": "{\"ok\":{\"id\":\"theme\",\"layout\":{\"algorithm\":\"grid\"},\"palette\":{\"seed\":7,\"semantic\":{\"bad\":\"#aa0000\",\"good\":\"#00aa00\"},\"theme\":\"arango\"},\"styles\":{\"defaults\":{\"edgeWidth\":2,\"nodeSize\":8},\"relationships\":{\"transfersTo\":{\"lineStyle\":\"dotted\",\"width\":3}}}}}",
@@ -1380,8 +1384,44 @@
     "name": "layers: one that is no spec is refused"
   },
   {
+    "answer": "{\"ok\":{\"layer\":{\"styles\":{}},\"setAside\":[],\"warnings\":[]}}",
+    "name": "ontology look: an ontology that carries none"
+  },
+  {
+    "answer": "{\"ok\":{\"layer\":{\"styles\":{\"classes\":{\"Account\":{\"color\":\"#336699\",\"icon\":\"wallet\"}},\"relationships\":{\"transfersTo\":{\"lineStyle\":\"dashed\"}},\"rules\":[{\"apply\":{\"size\":20},\"class\":\"CustomerAccount\",\"id\":\"https://example.org/tierOne\",\"label\":\"Tier one\",\"scope\":\"node\",\"when\":{\"op\":\"=\",\"property\":\"tier\",\"value\":\"1\"}}]}},\"setAside\":[],\"warnings\":[]}}",
+    "name": "ontology look: all of it is used"
+  },
+  {
+    "answer": "{\"ok\":{\"layer\":{\"styles\":{\"rules\":[{\"apply\":{\"size\":20},\"class\":\"CustomerAccount\",\"id\":\"https://example.org/tierOne\",\"label\":\"Tier one\",\"scope\":\"node\",\"when\":{\"op\":\"=\",\"property\":\"tier\",\"value\":\"1\"}}]}},\"setAside\":[{\"path\":\"/styles/rules/0/when/op\",\"code\":\"INVALID_OPERATOR\",\"message\":\"Rule \\\"Wrong\\\": \\\"like\\\" is not one of \\\"=\\\" | \\\"!=\\\" | \\\">\\\" | \\\">=\\\" | \\\"<\\\" | \\\"<=\\\" | \\\"in\\\" | \\\"isNull\\\" | \\\"notNull\\\".\"},{\"path\":\"/styles/rules/2/id\",\"code\":\"SCHEMA_REQUIRED\",\"message\":\"Rule \\\"Tier one\\\": Required property \\\"id\\\" is missing.\"},{\"path\":\"/styles/rules/3/class\",\"code\":\"SCHEMA_TYPE\",\"message\":\"Rule \\\"Tier one\\\": [\\\"Account\\\",\\\"Bank\\\"] is not of type \\\"string\\\".\"},{\"path\":\"/styles/rules/4/when/property\",\"code\":\"UNKNOWN_PROPERTY\",\"message\":\"Rule \\\"Tier one\\\": Property \\\"oldScore\\\" is not declared in the ontology.\",\"suggestion\":\"Did you mean \\\"riskScore\\\"?\"}],\"warnings\":[]}}",
+    "name": "ontology look: a rule that cannot be used does not take the others with it"
+  },
+  {
+    "answer": "{\"ok\":{\"layer\":{\"styles\":{\"classes\":{\"Account\":{\"hoverInfoAttributes\":[\"tier\"],\"size\":12}},\"relationships\":{\"transfersTo\":{\"width\":2}}}},\"setAside\":[{\"path\":\"/styles/classes/Account/color\",\"code\":\"SCHEMA_TYPE\",\"message\":\"Account: [\\\"#112233\\\",\\\"#445566\\\"] is not of type \\\"string\\\".\"},{\"path\":\"/styles/classes/Account/colour\",\"code\":\"SCHEMA_ADDITIONAL_PROPERTY\",\"message\":\"Account: \\\"colour\\\" is not a property the spec schema allows here.\"},{\"path\":\"/styles/classes/Account/hoverInfoAttributes/0\",\"code\":\"UNKNOWN_PROPERTY\",\"message\":\"Account: Property \\\"gone\\\" is not declared in the ontology.\"},{\"path\":\"/styles/classes/Gone~1Account\",\"code\":\"UNKNOWN_CLASS\",\"message\":\"Class \\\"Gone/Account\\\" does not exist in ontology \\\"account-taxonomy\\\".\",\"suggestion\":\"Did you mean \\\"Account\\\"?\"},{\"path\":\"/styles/relationships/transfersTo/lineStyle\",\"code\":\"SCHEMA_ENUM\",\"message\":\"Transfers To: \\\"wavy\\\" is not one of \\\"solid\\\" | \\\"dashed\\\" | \\\"dotted\\\".\"}],\"warnings\":[]}}",
+    "name": "ontology look: a class does without the setting that is wrong, and a class that is gone without all"
+  },
+  {
+    "answer": "{\"ok\":{\"layer\":{\"styles\":{\"rules\":[{\"apply\":{\"size\":20},\"class\":\"CustomerAccount\",\"id\":\"in\",\"label\":\"in\",\"scope\":\"node\",\"when\":{\"op\":\"in\",\"property\":\"tier\",\"value\":[\"1\",\"2\"]}}]}},\"setAside\":[{\"path\":\"/styles/rules/0/when/value\",\"code\":\"CONDITION_VALUE\",\"message\":\"Rule \\\"!=\\\": \\\"!=\\\" compares with one value, and this is not one.\"},{\"path\":\"/styles/rules/2/when/value\",\"code\":\"CONDITION_VALUE\",\"message\":\"Rule \\\"in one\\\": \\\"in\\\" needs a list of values. The rule does nothing.\"},{\"path\":\"/styles/rules/3/when/value\",\"code\":\"CONDITION_VALUE\",\"message\":\"Rule \\\">=\\\": \\\">=\\\" compares numbers only. The rule does nothing.\"}],\"warnings\":[]}}",
+    "name": "ontology look: a rule compares with a list only if it asks for one of several, and orders numbers only"
+  },
+  {
+    "answer": "{\"ok\":{\"layer\":{\"styles\":{\"classes\":{\"Account\":{\"hoverInfoAttributes\":[\"tier\"]}}}},\"setAside\":[{\"path\":\"/styles/classes/CustomerAccount/hoverInfoAttributes/0\",\"code\":\"UNKNOWN_PROPERTY\",\"message\":\"Customer Account: Property \\\"gone\\\" is not declared in the ontology.\"}],\"warnings\":[]}}",
+    "name": "ontology look: a class of which no property to show is known shows what the class above does"
+  },
+  {
+    "answer": "{\"ok\":{\"layer\":{\"styles\":{}},\"setAside\":[{\"path\":\"/styles/defaults\",\"code\":\"ONTOLOGY_STYLE\",\"message\":\"An ontology carries no \\\"defaults\\\".\"},{\"path\":\"/styles/rules\",\"code\":\"SCHEMA_TYPE\",\"message\":\"{} is not of type \\\"array\\\".\"}],\"warnings\":[]}}",
+    "name": "ontology look: it carries classes, relationships and rules only"
+  },
+  {
+    "answer": "{\"ok\":{\"layer\":{\"styles\":{}},\"setAside\":[{\"path\":\"/styles\",\"code\":\"ONTOLOGY_STYLE\",\"message\":\"The styles are not an object.\"}],\"warnings\":[]}}",
+    "name": "ontology look: styles that are no styles"
+  },
+  {
     "answer": "{\"ok\":{\"spec\":{\"id\":\"spec-account-risk\",\"label\":\"Account Risk View\",\"ontologyRef\":{\"ontology_id\":\"account-taxonomy\",\"system\":\"aoe\",\"version\":\"v1.0.0\"},\"palette\":{\"mode\":\"treeColors\",\"seed\":42,\"theme\":\"dark\"},\"specVersion\":\"1.0\",\"styles\":{\"classes\":{\"Account\":{\"color\":\"#4e79a7\",\"icon\":\"user\",\"shape\":\"circle\"},\"CustomerAccount\":{\"labelAttribute\":\"name\",\"shape\":\"square\"}},\"relationships\":{\"transfersTo\":{\"color\":\"#9aa0a6\",\"lineStyle\":\"solid\",\"width\":2}},\"rules\":[{\"apply\":{\"borderColor\":\"semantic.bad\",\"mode\":\"modulate\",\"modulate\":{\"amount\":0.5,\"mix\":\"semantic.bad\"}},\"class\":\"Account\",\"id\":\"high-risk\",\"label\":\"High Risk Account\",\"scope\":\"node\",\"when\":{\"missing\":{\"policy\":\"notEvaluated\"},\"op\":\">=\",\"property\":\"riskScore\",\"value\":0.8}}]}},\"setAside\":[],\"errors\":[],\"warnings\":[]}}",
     "name": "theme: one that fits"
+  },
+  {
+    "answer": "{\"ok\":{\"spec\":{\"id\":\"spec-account-risk\",\"label\":\"Account Risk View\",\"ontologyRef\":{\"ontology_id\":\"account-taxonomy\",\"system\":\"aoe\",\"version\":\"v1.0.0\"},\"palette\":{\"mode\":\"treeColors\",\"seed\":42,\"theme\":\"dark\"},\"specVersion\":\"1.0\",\"styles\":{\"classes\":{\"Account\":{\"color\":\"#4e79a7\",\"icon\":\"user\",\"shape\":\"circle\"},\"CustomerAccount\":{\"labelAttribute\":\"name\",\"shape\":\"square\"}},\"relationships\":{\"transfersTo\":{\"color\":\"#9aa0a6\",\"lineStyle\":\"solid\",\"width\":2}},\"rules\":[{\"apply\":{\"size\":20},\"class\":\"CustomerAccount\",\"enabled\":false,\"id\":\"https://example.org/tierOne\",\"label\":\"Tier one\",\"scope\":\"node\",\"when\":{\"op\":\"=\",\"property\":\"tier\",\"value\":\"1\"}}]}},\"setAside\":[{\"path\":\"/spec/styles/rules/0/when/property\",\"code\":\"UNKNOWN_PROPERTY\",\"message\":\"Property \\\"oldScore\\\" is not declared in the ontology.\",\"suggestion\":\"Did you mean \\\"riskScore\\\"?\"},{\"path\":\"/spec/styles/rules/1/when/property\",\"code\":\"UNKNOWN_PROPERTY\",\"message\":\"Property \\\"oldScore\\\" is not declared in the ontology.\",\"suggestion\":\"Did you mean \\\"riskScore\\\"?\"}],\"errors\":[],\"warnings\":[]}}",
+    "name": "theme: a rule of the ontology that it turns off stays off when the ontology changes it"
   },
   {
     "answer": "{\"ok\":{\"spec\":{\"id\":\"spec-account-risk\",\"label\":\"Account Risk View\",\"ontologyRef\":{\"ontology_id\":\"account-taxonomy\",\"system\":\"aoe\",\"version\":\"v0.9.0\"},\"palette\":{\"mode\":\"treeColors\",\"seed\":42,\"theme\":\"dark\"},\"specVersion\":\"1.0\",\"styles\":{\"classes\":{\"Account\":{\"color\":\"#4e79a7\",\"icon\":\"user\",\"shape\":\"circle\"},\"CustomerAccount\":{\"labelAttribute\":\"name\",\"shape\":\"square\"}},\"relationships\":{\"transfersTo\":{\"color\":\"#9aa0a6\",\"lineStyle\":\"solid\",\"width\":2}},\"rules\":[{\"apply\":{\"size\":20},\"class\":\"CustomerAccount\",\"id\":\"tier\",\"label\":\"Tier\",\"scope\":\"node\",\"when\":{\"op\":\"=\",\"property\":\"tier\",\"value\":\"1\"}}]}},\"setAside\":[{\"path\":\"/spec/layout\",\"code\":\"THEME_LAYOUT\",\"message\":\"A theme has no layout. Nodes keep their places.\"},{\"path\":\"/spec/styles/classes/Closed~1Account\",\"code\":\"UNKNOWN_CLASS\",\"message\":\"Class \\\"Closed/Account\\\" does not exist in ontology \\\"account-taxonomy\\\".\",\"suggestion\":\"Did you mean \\\"CustomerAccount\\\"?\"},{\"path\":\"/spec/styles/rules/0/class\",\"code\":\"UNKNOWN_CLASS\",\"message\":\"Rule class \\\"ClosedAccount\\\" does not exist in ontology.\",\"suggestion\":\"Did you mean \\\"CustomerAccount\\\"?\"},{\"path\":\"/spec/styles/rules/2/when/property\",\"code\":\"UNKNOWN_PROPERTY\",\"message\":\"Property \\\"oldScore\\\" is not declared in the ontology.\",\"suggestion\":\"Did you mean \\\"riskScore\\\"?\"}],\"errors\":[],\"warnings\":[]}}",

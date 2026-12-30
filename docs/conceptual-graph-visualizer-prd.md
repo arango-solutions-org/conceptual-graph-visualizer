@@ -79,8 +79,8 @@ Phases 1, 2, and 4 of the roadmap below, and most of Phase 3, followed from
 **Open:**
 
 - Per-leg streaming and the four lenses (`CGV-FR-8`).
-- All of Phase 5 (`CGV-FR-10`), and the rest of Phase 6 (`CGV-FR-14`,
-  `CGV-FR-15`, and what rules on the ontology add to themes).
+- All of Phase 5 (`CGV-FR-10`), and the rest of Phase 6 (`CGV-FR-14`, and
+  the query rules of `CGV-FR-15`).
 
 ## 3. Roadmap
 
@@ -95,7 +95,7 @@ not the build order.
 | 3 | `project_cdf_envelope` and `CdfFederationAdapter`: dashed `synthetic: true` edges for CDF value-based `joinKeys` / `manifest.links`, mapping of `cdf:pageRank`, `cdf:component`, and `cdf:shortestPath`, progressive per-leg delta streaming, and the four standard lenses. **Projector and adapter done; streaming and lenses open.** | Old Phase 6, pulled forward. |
 | 4 | `@cgv/react` object-centric workspace: `<GraphContextMenu/>`, `<GraphDetailPanel/>` with SQL/AQL citations, `<GraphStatusBanner/>`, edge picking, drag-to-pin sync, `"arango"` theme. **Done.** | Old Phase 2, plus the federation chrome. |
 | 5 | Standalone BYOC container. **Not started.** | Old Phase 3. The stock theme lifter of old Phase 5 is dropped (§7). |
-| 6 | Themes and what they hold: icons, the editable legend, saved SPARQL queries, and contextual actions and rules attached to the ontology. **Icons, themes of styles, the editable legend, saved queries and actions on nodes done; the rest open. Built before Phase 5.** | New. |
+| 6 | Themes and what they hold: icons, the editable legend, saved SPARQL queries, and contextual actions and rules attached to the ontology. **Icons, themes of styles, the editable legend, saved queries, actions on nodes, and rules with a property condition done; the rest open. Built before Phase 5.** | New. |
 | — | `(binding → effect)` execution, expression grammar, client analytics, `describe` verbalization. Schema slots stay in spec 1.0. Execution stays unscheduled. | Old Phase 8. |
 
 Phase 6 is built in this order: icons; then themes that hold styles only, with
@@ -590,12 +590,38 @@ An attached rule applies to subclasses, and has the same style properties and
 priorities as a rule in a spec. A rule is about appearance only. It does not
 infer facts, and does not add types or values to the graph.
 
-**Open.** Not started. The query templates vocabulary has no terms for a rule's
-condition, style or priority. They have to be defined once, for rules and for
-class styles, using the names spec 1.0 uses. A query rule also needs the
-library to fill one input with a list of nodes, and is not built before that:
-one query for each node does not fit the target of `CGV-NFR-1`. Rules reach the
-visualizer the way templates do (`CGV-FR-14`).
+**Done for property conditions, and for the styles of classes and
+relationships.** What is there:
+
+- **Terms.** The namespace `https://arango.ai/ns/conceptual-graph-visualizer#`
+  has the names of spec 1.0: a class has `cgv:color` or `cgv:icon`, a
+  relationship `cgv:lineStyle`, and a rule `cgv:when`, `cgv:apply` and
+  `cgv:priority`. `cgv:rule` attaches a rule to its class or relationship. The
+  schema of the spec is the only list of these names, so a new style property
+  needs no new term.
+- **A rule has an IRI,** which is its id, and is on one class. One without an IRI,
+  on no class or on several is not used.
+- **Reading.** `read_styles` in the backend turns the RDF into `styles` of the
+  `OntologyModel`, and decides nothing. `ontologyLook` in `cgv-core` checks it
+  with the validator of the spec. It sets aside a rule or a setting that cannot
+  be used, says why, and uses the rest: a reader can seldom mend the ontology.
+- **On the page.** The legend lists these rules. One can be changed, turned off,
+  and set back to what the ontology says. A theme holds only the ones it changes,
+  so the others follow the ontology.
+
+**Open.**
+
+- **Query rules.** They need the template library to fill one input with a list
+  of nodes, and are not built before that: one query for each node does not fit
+  the target of `CGV-NFR-1`.
+- **A data fabric.** Its catalog carries no styles or rules, so there the ontology
+  adds nothing yet.
+- **Turning a rule on again.** A theme has a copy of each rule that it turns off.
+  If the ontology has changed the rule since, turning it on brings back the copy,
+  and the legend offers to revert it. A copy that no longer fits still keeps the
+  rule off.
+- **Moving a rule of the ontology,** or putting one of the theme before it. A theme
+  has no way to say this.
 
 ### CGV-FR-16 — Phase 6 themes
 
@@ -627,7 +653,8 @@ a certain way:
   ontology makes `CustomerAccount` blue and the theme makes `Account` red,
   customer accounts are red. Rules apply after class styles, layer by layer, and
   by priority within a layer. An action or rule with the same id as one in an
-  earlier layer replaces it, and a theme can hide one.
+  earlier layer replaces it, and a theme can hide one. A replaced rule runs where
+  the first one did, or saving a small change to it could change the picture.
 - **Saving keeps the picture.** Saving folds the edits into the theme. An edit to
   a class also clears the theme's own settings that it overrode on subclasses,
   so that the saved theme looks as the screen did.
@@ -649,9 +676,8 @@ What is there:
 
 - **File format.** One JSON document: `themeVersion`, `spec`, a display spec
   without `layout`, and `queries`, each with its `iri` and its template as
-  `turtle`, which also says which classes it is an action on. Rules on the
-  ontology will be a further part, as RDF, so that they can later move into the
-  ontology as they are.
+  `turtle`, which also says which classes it is an action on. Its rules are those
+  of the spec, with the names that they have on the ontology.
   A part that a version does not know is reported, and kept.
 - **Queries are not part of the look.** One is saved in the theme at once, without
   the unsaved edits, and undo does not take it back. `openTheme` sets aside an
@@ -681,9 +707,11 @@ What is there:
   names no ontology, so two fabrics share themes unless the host tells them
   apart.
 
-Still open: a layer from
-the ontology, which nothing fills yet, and a store on a server. On the demo page the choice of light or dark wins over the
-color set that a theme names.
+- **The ontology's layer.** `useThemes` puts what the ontology carries
+  (`CGV-FR-15`) under the theme.
+
+Still open: a store on a server, and writing a theme's rules as RDF. On the demo
+page the choice of light or dark wins over the color set that a theme names.
 
 ## 6. Performance budgets
 

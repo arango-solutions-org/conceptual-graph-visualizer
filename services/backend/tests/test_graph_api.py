@@ -112,6 +112,17 @@ def test_sources_and_their_ontology() -> None:
     assert ontology["classes"] == [{"iri": "A", "label": "A"}]
 
 
+def test_a_large_number_in_a_rule_is_sent_as_in_a_view() -> None:
+    class Styled(MadeUp):
+        def get_ontology(self, source: SourceRef) -> OntologyModel:
+            when = {"property": "p", "op": "in", "value": [2**53 + 1, 7]}
+            plain = super().get_ontology(source)
+            return plain.model_copy(update={"styles": {"rules": [{"when": when}]}})
+
+    [rule] = client(Styled([REF])).get("/api/v1/sources/bank/ontology").json()["styles"]["rules"]
+    assert rule["when"]["value"] == ["9007199254740993", 7]
+
+
 def test_loading_says_all_that_the_backend_says() -> None:
     backend = MadeUp([REF])
     body = client(backend).post("/api/v1/sources/bank/load", json={"limit": 5}).json()

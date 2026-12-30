@@ -196,8 +196,9 @@ def write_template(parts: SavedTemplate) -> TemplateReading:
         graph.add((iri, SH.description, Literal(parts.description)))
     for example in parts.examples:
         graph.add((iri, SKOS.example, Literal(example)))
-    for each in parts.inputs:
-        blank = BNode()
+    for i, each in enumerate(sorted(parts.inputs, key=lambda each: each.name)):
+        # The text has them in the order of these ids. `rdflib` would choose random ones.
+        blank = BNode(f"input{i:06}")
         graph.add((iri, SH.parameter, blank))
         graph.add((blank, SH.path, paths.get(each.name, URIRef(_INPUT + each.name))))
         if each.datatype:

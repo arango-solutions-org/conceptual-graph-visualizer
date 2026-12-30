@@ -111,7 +111,9 @@ def add_graph_api(app: FastAPI, backend_for: Callable[..., ConceptualBackend]) -
     @router.get("/{source_id:path}/ontology")
     def get_ontology(source_id: str, backend: ConceptualBackend = given) -> dict[str, Any]:
         ontology = backend.get_ontology(_source(backend, source_id))
-        return ontology.model_dump(by_alias=True, exclude_none=True)
+        out = ontology.model_dump(by_alias=True, exclude_none=True)
+        # A rule compares with the values of a view, which are sent in this way.
+        return out | ({"styles": _exact(ontology.styles)} if ontology.styles else {})
 
     @router.post("/{source_id:path}/load", response_model=GraphView)
     def load(source_id: str, body: LoadRequest, backend: ConceptualBackend = given) -> JSONResponse:

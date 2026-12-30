@@ -62,6 +62,33 @@ view = backend.load_subgraph(bank, LoadRequest(limit=200))
 - A datatype property below `rdfs:label` (`rdfs:subPropertyOf`) is what a node is called.
   One without a domain is for every class. Without any, a node is called by its key.
 
+### How the ontology says things look
+
+The Turtle can say how classes and relationships look, and carry rules on them. A theme lies on top of
+it. The names are those of a display spec ([schema](../../packages/core/schema/spec-1.0.schema.json)),
+in one namespace:
+
+```turtle
+@prefix cgv: <https://arango.ai/ns/conceptual-graph-visualizer#> .
+
+:Bank cgv:shape "square" ; cgv:icon "bank" .
+:transfersTo cgv:lineStyle "dashed" .
+:Account cgv:hoverInfoAttributes ( :accountId :riskScore ) ; cgv:rule :highRisk .
+
+:highRisk a cgv:Rule ; rdfs:label "High risk" ; cgv:priority 20 ;
+    cgv:when [ cgv:property :riskScore ; cgv:op ">=" ; cgv:value 0.8 ] ;
+    cgv:apply [ cgv:color "semantic.bad" ; cgv:size 18 ] .
+```
+
+- `cgv:rule` attaches a rule to one class, with its subclasses, or to one relationship. A rule has an
+  IRI, which is its id: a theme changes the rule by that.
+- What a spec has as a list is an RDF list, also with one item. A property is given by its IRI.
+- [styles.py](src/cgv_backend/styles.py) puts this into `styles` of the `OntologyModel` as it is written.
+  The core checks it. A setting or a rule that cannot be used is left out, with the reason in
+  `setAside` of `ontologyLook`, and the rest is used.
+- For an ontology from elsewhere, `read_styles` takes an `rdflib` graph. The catalog of a data fabric
+  carries no styles.
+
 ## A graph from a data fabric
 
 `CdfFederationAdapter` asks a running contextual data fabric, which joins several sources and decides

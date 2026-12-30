@@ -4,6 +4,7 @@
  * Subclass reasoning and class precedence live in the Rust core; those are typed calls here.
  */
 
+import { type DisplaySpec } from "./spec.js";
 import { call } from "./wasm.js";
 
 export interface OntologyRef {
@@ -63,6 +64,11 @@ export interface OntologyModel {
   classes: ClassDef[];
   subClassEdges: SubClassEdge[];
   properties: PropertyDef[];
+  /**
+   * How the ontology says that its classes and relationships look, and its rules. As it was written, so
+   * parts of it may be wrong: `ontologyLook` gives those that can be used.
+   */
+  styles?: Pick<DisplaySpec["styles"], "classes" | "relationships" | "rules">;
 }
 
 export interface ClassResolutionResult {

@@ -64,9 +64,11 @@ async function openAccounts(page) {
   await page.evaluate(() => window.__cgvArena.select("Account"));
   await page.getByRole("button", { name: "Show instances", exact: true }).click();
 }
+/** How the ontology says that things look, or null if it does not. */
+let carried = null;
 /** What the answer about a1 says it leaves out. */
 let without = {};
-const account = (n) => ({ id: `a${n}`, label: `Account ${n}`, class: "Account", ...(n === 3 ? { identityKind: "ephemeral" } : { locator: { classIri: "Account", keys: { number: n }, sourceId: "bank/1" } }) });
+const account = (n) => ({ id: `a${n}`, label: `Account ${n}`, class: "Account", ...(carried ? { attributes: { number: n } } : {}), ...(n === 3 ? { identityKind: "ephemeral" } : { locator: { classIri: "Account", keys: { number: n }, sourceId: "bank/1" } }) });
 const link = (property) => (from, to) => ({ id: `${property}${from}-${to}`, source: `a${from}`, target: `a${to}`, property });
 const [transfer, refers] = [link("transfersTo"), link("refersTo")];
 const cut = { truncated: { shown: 3, reason: "node limit" } };
@@ -100,7 +102,9 @@ const ANSWERS = {
   "": () => (sources === 200 ? [200, [{ backendKind: "check", sourceId: "bank/1", displayName: "Bank", ontologyRef: { system: "external", ontology_id: "bank", version: "1" }, queryLanguages: ["sparql"], takesQuestions: true }]] : [sources, {}]),
   "/bank%2F1/ontology": () => [200, {
     ref: { system: "external", ontology_id: "bank", version: "1" }, subClassEdges: classes.some(([iri]) => iri === "Savings") ? [{ subClass: "Savings", superClass: "Account", confidence: 1 }] : [], classes: classes.map(([iri]) => ({ iri, label: iri, ...(iri === "Savings" ? { labelProperty: "name" } : {}) })),
-    properties: ["Transfers to", "Refers to"].map((label) => ({ iri: label === "Refers to" ? "refersTo" : "transfersTo", label, kind: "object", domain: ["Account"], range: ["Account"] })),
+    properties: [...["Transfers to", "Refers to"].map((label) => ({ iri: label === "Refers to" ? "refersTo" : "transfersTo", label, kind: "object", domain: ["Account"], range: ["Account"] })),
+      ...(carried ? [{ iri: "number", label: "Number", kind: "datatype", domain: ["Account"], range: ["xsd:integer"] }] : [])],
+    ...(carried ? { styles: carried } : {}),
   }],
   "/bank%2F1/load": ({ abstractionLevel, classIris }) => {
     if (abstractionLevel === "classSummary") return uncounted ? [504, { code: "TIMEOUT", message: "The source gave no answer within 15 seconds." }] : [200, summary()];
@@ -2320,6 +2324,80 @@ for (const which of ["worker", "allowed"]) {
   for (let i = 0; i < 3; i++) await undo();
   check((await drawn()) === one, "arrows: undo goes back to the first");
   check(errors.length === 0, `arrows: no page errors ${errors.join("; ")}`);
+  await page.close();
+}
+
+{
+  const rule = (id, label, value, size, more = {}) => ({ id: `urn:${id}`, label, scope: "node", class: "Account", when: { property: "number", op: ">=", value }, apply: { size }, ...more });
+  [sources, classes] = [200, [["Account", 3]]];
+  carried = { classes: { Account: { shape: "square" }, Gone: { size: 3 } }, rules: [rule("large", "Large", 2, 30, { enabled: true }), rule("wrong", "Wrong", 2, "big"), rule("all", "All", 1, 12, { priority: 20 })] };
+  asked.length = 0;
+  const { page, errors } = await open("worker", "arena.html?live");
+  page.setDefaultTimeout(8000);
+  const holds = (what, given) => page.waitForFunction(what, given, { timeout: 5000 }).then(() => true, () => false);
+  const legend = page.getByLabel("Graph legend");
+  const card = page.getByRole("region", { name: "Theme" });
+  const rules = legend.locator("section").filter({ has: page.getByRole("heading", { name: "Rules", exact: true }) });
+  const press = (name) => rules.getByRole("button", { name, exact: true }).click();
+  const has = async (name) => (await rules.getByRole("button", { name, exact: true }).count()) > 0;
+  const openRule = (name) => rules.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  const become = (want) => holds((w) => {
+    const box = [...document.querySelectorAll("[aria-label='Graph legend'] section")].find((at) => at.querySelector("h3").textContent === "Rules");
+    return box && [...box.querySelectorAll("[title]")].filter((at) => at.children.length >= 3).map((at) => `${at.children[1].textContent} ${at.children[2].textContent}`).join() === w;
+  }, want);
+  const themed = (name) => holds((n) => document.querySelector(".theme select").selectedOptions[0].textContent === n, name);
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((each) => each.startsWith("cgv-themes:")))).themes[0].spec.styles.rules?.map(({ id, label, enabled }) => [id, label, enabled ?? true]) ?? null);
+  const save = () => card.getByRole("button", { name: "Save changes", exact: true }).click();
+  await openAccounts(page);
+  const first = "Whole class 0,Proposed 0,Large 2,All 3";
+  check(await become(first), `ontology look: its rules are in the legend, below those of the page: ${await rules.innerText()}`);
+  await card.getByText("2 styles of the ontology are not used", { exact: true }).click();
+  const why = await card.locator("details li").allInnerTexts();
+  check(why.length === 2 && why.some((each) => each.startsWith('Rule "Wrong": ')) && why.some((each) => each.includes('"Gone"')), `ontology look: what cannot be used is listed with the reason: ${why.join(" | ")}`);
+  await shot(page, "18-ontology-look");
+  await legend.getByRole("button", { name: /^Account/ }).click();
+  check((await legend.getByRole("button", { name: "Square", exact: true }).getAttribute("aria-pressed")) === "true", "ontology look: a class has the shape that the ontology gives it");
+  await openRule("Large");
+  check((await rules.getByText("From the ontology", { exact: true }).count()) === 1 && !(await has("Delete")) && !(await has("Move up")) && !(await has("Revert")), "ontology look: a rule says where it is from, and cannot be deleted or moved");
+  await shot(page, "18-ontology-rule");
+  await press("Turn off");
+  check(await become("Whole class 0,Proposed 0,Large Off,All 3") && (await has("Revert")), "ontology look: a rule can be turned off");
+  await press("Turn on");
+  check((await themed("Automatic (default)")) && (await become(first)), "ontology look: turned on again, it is no change");
+  await rules.getByLabel("Name", { exact: true }).fill("Larger");
+  await rules.getByLabel("Name", { exact: true }).press("Enter");
+  const changed = "Whole class 0,Proposed 0,Larger 2,All 3";
+  check(await become(changed), "ontology look: a changed rule keeps its place");
+  await press("Add rule");
+  check((await has("Move up")) && await rules.getByRole("button", { name: "Move up", exact: true }).isDisabled(), "ontology look: a rule of the theme does not go above those of the ontology");
+  await press("Delete");
+  await card.getByRole("button", { name: "Save as new theme", exact: true }).click();
+  await card.getByLabel("Name", { exact: true }).fill("Mine");
+  await card.getByRole("button", { name: "Save copy", exact: true }).click();
+  check((await themed("Mine")) && (await become(changed)), "ontology look: and keeps it in a saved theme");
+  check(JSON.stringify(await stored()) === '[["urn:large","Larger",true]]', `ontology look: the theme has that rule only: ${JSON.stringify(await stored())}`);
+  // The theme's copy has a label that this version of the ontology lacks.
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((each) => each.startsWith("cgv-themes:"));
+    const kept = JSON.parse(localStorage.getItem(key));
+    kept.themes[0].spec.styles.rules[0].apply.labelAttribute = "gone";
+    localStorage.setItem(key, JSON.stringify(kept));
+  });
+  await page.reload();
+  await card.getByRole("combobox").selectOption({ label: "Mine" });
+  await openAccounts(page);
+  await become(changed);
+  await openRule("Larger");
+  await press("Revert");
+  check(await become(first), "ontology look: it goes back to what the ontology says");
+  await save();
+  check((await themed("Mine")) && (await stored()) === null && (await become(first)), `ontology look: which the theme then leaves to the ontology: ${JSON.stringify(await stored())}`);
+  await openRule("All");
+  await press("Turn off");
+  await save();
+  check((await themed("Mine")) && JSON.stringify(await stored()) === '[["urn:all","All",false]]' && (await become("Whole class 0,Proposed 0,Large 2,All Off")), `ontology look: a theme can turn one off: ${JSON.stringify(await stored())}`);
+  check(errors.length === 0, `ontology look: no page errors ${errors.join("; ")}`);
+  carried = null;
   await page.close();
 }
 

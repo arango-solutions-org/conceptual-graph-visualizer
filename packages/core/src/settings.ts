@@ -114,6 +114,16 @@ export function editStyle<K extends keyof Styles>(layer: SpecLayer, kind: K, iri
 /** Whether a layer changes, adds, moves or takes out rules. */
 export const hasRules = ({ styles, withoutRules, ruleOrder }: SpecLayer): boolean => [styles?.rules, withoutRules, ruleOrder].some((list) => (list?.length ?? 0) > 0);
 
+/** Whether two rules do the same. Where they run is not looked at. */
+export function isSameRule(one: StaticRuleSpec, other: StaticRuleSpec): boolean {
+  const sorted = (value: unknown): unknown =>
+    Array.isArray(value) ? value.map(sorted)
+    : typeof value === "object" && value !== null ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, each]) => [name, sorted(each)]))
+    : value;
+  const [a, b] = [one, other].map(({ priority: _, enabled, ...rule }) => JSON.stringify(sorted({ ...rule, enabled: enabled !== false })));
+  return a === b;
+}
+
 /**
  * A layer with other rules. `was` is every rule as they run now, from `styleSettings` of a spec with
  * the layer in it, and `next` is every rule as they are to run, the unchanged ones as the same objects.
