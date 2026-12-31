@@ -512,8 +512,9 @@ ex:accountContracts
 - **Inputs that cannot be filled.** An input that stands for the selection is
   never asked for. If the node has no key, or the value is masked, was not read
   or does not fit the datatype, the action is disabled, with the reason. An
-  optional input is left out if the node has no value, but not if the value was
-  only not read: the answer would be wider than the reader expects. An
+  optional input is left out if the node is known to have no value, but not if
+  the value was not read or nobody says: the answer would be wider than the
+  reader expects. An
   input that has nothing to do with the selection, such as a date, is asked for.
 - **Several nodes.** A template's input takes one value, so the action runs
   once for each node, up to a limit. The answers are added as one step of undo.

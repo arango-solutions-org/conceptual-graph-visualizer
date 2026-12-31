@@ -594,6 +594,11 @@ def test_an_input_for_a_value_can_stand_for_a_property() -> None:
         "inputs": [{"name": each["name"], "datatype": XSD + "double"} for each in (risk, most)]
     }
     assert write(**made | changed).json()["template"]["inputs"][0]["property"] == risk["property"]
+    # One that says another has that one.
+    moved = made | {"inputs": [risk | {"property": "urn:x/riskScore"}, most]}
+    assert write(**moved).json()["template"]["inputs"][0]["property"] == "urn:x/riskScore"
+    wrong = write(**made | {"inputs": [risk | {"property": BANK + "tier"}, most]})
+    assert wrong.json()["code"] == "BAD_TEMPLATE"
     # The library takes the name of an input from its property.
     other = write(
         **PLAIN | {"sparql": sparql, "inputs": [risk, most | {"property": BANK + "tier"}]}

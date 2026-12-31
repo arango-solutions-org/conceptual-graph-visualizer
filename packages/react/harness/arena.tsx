@@ -366,6 +366,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
       };
     });
     setProblem(null);
+    setNote("");
     setSelected(null);
     canvas.current?.fitAll();
   }, [source, ontology, arena.apply, delta, setSelected]);
@@ -682,7 +683,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     const query = queries.all.find(({ iri }) => iri === item.id);
     if (query) {
       const { nodeInput, edgeInputs = {}, values = [] } = item;
-      const asked = query.inputs.filter(({ name }) => name !== nodeInput && !(name in (values[0] ?? {})));
+      const asked = query.inputs.filter(({ name }) => name !== nodeInput && !Object.hasOwn(values[0] ?? {}, name));
       const start: Started = menu.target === "node" ? {
         query, each: from.map((id, i) => ({ nodes: nodeInput ? { [nodeInput]: id } : {}, inputs: givenBy(values[i]) })), asks: asked, around: from,
         title: `${query.label}: ${from.length === 1 ? nameOf(from[0]!) : `${from.length} nodes`}`,

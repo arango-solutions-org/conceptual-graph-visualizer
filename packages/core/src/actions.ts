@@ -66,7 +66,7 @@ export interface ContextMenuItem {
   edgeInputs?: Partial<Record<EdgeEnd, string>>;
   /**
    * Of an action: what each selected node in turn, or the edge, gives its parameters, by name. Null for one that is
-   * left out, because it is optional and has no value there. The reader is asked for none of these.
+   * left out, because it is optional and is known to have no value there. The reader is asked for none of these.
    */
   values?: Array<Record<string, string | null>>;
 }

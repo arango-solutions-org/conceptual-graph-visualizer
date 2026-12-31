@@ -44,7 +44,7 @@ describe("saved queries", () => {
     const has = { ...node("Account"), attributes: { score: 0.5, other: "x" } };
     assert.deepEqual(taking(own, { target: "node", nodes: [has] }), [{ ...said, values: [{ score: "0.5" }] }]);
     assert.deepEqual(taking(own, { target: "node", nodes: [{ ...node("Account"), attributeState: { score: "partial" }, locator: { classIri: "Account", keys: { score: 2 } } }] }), [{ ...said, values: [{ score: "2" }] }]);
-    assert.deepEqual(taking(own, onNode("Account")), [{ ...said, disabled: true, disabledReason: "Score is not set." }]);
+    assert.deepEqual(taking(own, onNode("Account")), [{ ...said, disabled: true, disabledReason: "Score is not known here." }]);
     assert.deepEqual(taking(own, { ...edge, attributes: { score: 3 } }), [{ ...said, values: [{ score: "3" }] }]);
     assert.deepEqual(taking({ ...own, inputs: [{ name: "least", datatype: "decimal", property: "least" }] }, onNode("Account")), []);
 

@@ -2708,6 +2708,8 @@ for (const which of ["worker", "allowed"]) {
     query("urn:above", "Riskier", "SELECT ?x WHERE { $account <near> ?x . FILTER(?x > $riskScore) }", [taker, risk]),
     query("urn:both", "Riskier with", "SELECT ?x WHERE { $account <near> ?x . FILTER(?x > $riskScore && ?x < $most) }", [taker, risk, { name: "most", datatype: decimal }]),
     query("urn:known", "Known", "SELECT ?known WHERE { ?known <risk> $riskScore }", [risk]),
+    { iri: "urn:edge", turtle: JSON.stringify({ iri: "urn:edge", label: "On an edge", sparql: "SELECT ?x WHERE { $sourceNode <near> ?x . FILTER(?x > $amount) }", inputs: [{ name: "sourceNode", classIri: "Account" }, { name: "amount", datatype: decimal, property: "amount" }], examples: [], offeredOn: ["transfersTo"] }) },
+    query("urn:value", "By its name", "SELECT ?x WHERE { $account <near> ?x . ?x <named> $valueOf }", [taker, { name: "valueOf", datatype: decimal }]),
     query("urn:own", "Own", "SELECT ?known WHERE { ?known <risk> $least }", [{ name: "least", datatype: decimal, property: "least" }]),
   ];
   asked.length = 0;
@@ -2732,11 +2734,11 @@ for (const which of ["worker", "allowed"]) {
   await openAccounts(page);
   await reach("Bank,a1,a2,a3");
   const [lacking, where] = [await openMenu("a2"), "Risk score is not loaded."];
-  check(same(lacking, ["Known", "Riskier", "Riskier with"].map((name) => `${name} (${where})`)), `own values: a query that takes a value of the node is switched off if it is not known: ${JSON.stringify(lacking)}`);
+  check(same(lacking, ["By its name", ...["Known", "Riskier", "Riskier with"].map((name) => `${name} (${where})`)]), `own values: a query that takes a value of the node is switched off if it is not known: ${JSON.stringify(lacking)}`);
   await shot(page, "21-value-unknown");
   await page.keyboard.press("Escape");
   const onFirst = await openMenu("a1");
-  check(same(onFirst, ["Known", "Riskier", "Riskier with"]), `own values: and is there if it is: ${JSON.stringify(onFirst)}`);
+  check(same(onFirst, ["By its name", "Known", "Riskier", "Riskier with"]), `own values: and is there if it is: ${JSON.stringify(onFirst)}`);
   await choose("Riskier");
   check(await reach("Bank,a1,a2,a21,a3") && same(queries().at(-1).inputs, { riskScore: "0.5" }) && same(Object.keys(queries().at(-1).nodes), ["account"]), `own values: it runs with the value, and does not ask for it: ${JSON.stringify(queries().at(-1))}`);
   await openMenu("a1");
@@ -2752,12 +2754,21 @@ for (const which of ["worker", "allowed"]) {
   await choose("Riskier");
   check(await reach("Bank,a1,a2,a21,a3,a41") && (await note.count()) === 0, "own values: that goes when another finds something");
   await openMenu("a1");
+  await choose("By its name");
+  check(await form.getByLabel("valueOf", { exact: true }).isVisible(), "own values: an input can have the name of anything");
+  await page.keyboard.press("Escape");
+  await openMenu("a1");
   await choose("Known");
   check(await note.first().waitFor().then(() => true, () => false) && same([queries().at(-1).inputs, queries().at(-1).nodes], [{ riskScore: "0.5" }, {}]), "own values: a query can take a value and no node");
 
   await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
   const saved = box.locator(".saved select");
+  await box.getByLabel("SPARQL").fill("SELECT ?known WHERE { ?known <is> 1 }");
+  await box.getByRole("button", { name: "Run query", exact: true }).click();
+  check(await reach("a1,a2") && (await note.count()) === 0, "own values: an answer in the place of the graph takes the note away");
   await saved.selectOption({ label: "Known" });
+  await box.getByRole("button", { name: "Discard", exact: true }).click({ timeout: 1000 }).catch(() => {});
+  await box.getByText("In the menu of Account nodes.", { exact: true }).waitFor();
   check(await box.getByText("In the menu of Account nodes.", { exact: true }).isVisible(), "own values: the Ask box says that it is in a menu");
   await saved.selectOption({ label: "Own" });
   check((await box.getByText("In the menu of", { exact: false }).count()) === 0, "own values: and not of one that takes nothing from a node");
@@ -2775,6 +2786,22 @@ for (const which of ["worker", "allowed"]) {
   await box.getByText("In the menu of Account nodes.", { exact: true }).waitFor();
   const kept = await page.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem("cgv-queries:bank"))[0].turtle).inputs.map(({ name, property }) => [name, property ?? null]));
   check(same(kept, [["account", null], ["riskScore", "riskScore"], ["least", null]]), `own values: and is saved so: ${JSON.stringify(kept)}`);
+  const copy = async (label, change = async () => {}) => {
+    await saved.selectOption({ label });
+    await change();
+    await box.getByRole("button", { name: "Save as new", exact: true }).click();
+    const own = await box.getByLabel(/^Fill /).evaluateAll((all) => all.map((each) => each.checked));
+    await box.getByRole("button", { name: "Save query", exact: true }).click();
+    await holds((name) => localStorage.getItem("cgv-queries:bank").includes(name), `Copy of ${label}`);
+    const { inputs, offeredOn } = await page.evaluate((name) => JSON.parse(localStorage.getItem("cgv-queries:bank")).map(({ turtle }) => JSON.parse(turtle)).find((each) => each.label === name), `Copy of ${label}`);
+    return [own, inputs.map(({ property }) => property ?? null), offeredOn];
+  };
+  const optional = await copy("Riskier", () => box.getByRole("group", { name: "Input riskScore" }).getByLabel("Optional").check());
+  check(same(optional, [[true], [null, "riskScore"], ["Account"]]), `own values: a copy that makes the input optional still takes it from the node: ${JSON.stringify(optional)}`);
+  const onlyValue = await copy("Known");
+  check(same(onlyValue, [[true], ["riskScore"], ["Account"]]), `own values: and so does one of a query that takes no node: ${JSON.stringify(onlyValue)}`);
+  const ofEdge = await copy("On an edge");
+  check(same(ofEdge.slice(0, 2), [[], [null, "amount"]]), `own values: a copy keeps what the form does not show: ${JSON.stringify(ofEdge)}`);
   check(errors.length === 0, `own values: no page errors ${errors.join("; ")}`);
   [offered, scored] = [null, false];
   await page.close();

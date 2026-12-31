@@ -73,12 +73,14 @@ const menuClass = (inputs: QueryInput[]): string | undefined => {
 };
 
 /** Whether the menu of a node, or of an edge, can fill any input of a query. */
-const takesFrom = (ontology: OntologyModel, { inputs }: QueryEntry, target: "node" | "edge") => inputs.some(({ classIri, noNode, end, property }) => (classIri
+const takesFrom = (ontology: OntologyModel, { inputs }: Pick<QueryEntry, "inputs">, target: "node" | "edge") => inputs.some(({ classIri, noNode, end, property }) => (classIri
   ? !noNode && (target === "node" || end !== undefined)
   : ontology.properties.some(({ iri, kind }) => iri === property && kind !== "object")));
 /** The inputs for a value that have the name of a property of a class, with that property. */
 const ofClass = (ontology: OntologyModel, inputs: QueryInput[], classIri: string | undefined) => (classIri === undefined ? [] : inputs.flatMap((input) => {
-  const property = input.classIri ? undefined : getLegalPropertiesForClass(ontology, classIri).find(({ iri, kind }) => kind !== "object" && iri.split(/[#/]/).at(-1) === input.name);
+  const named = input.classIri ? [] : getLegalPropertiesForClass(ontology, classIri).filter(({ iri, kind }) => kind !== "object" && iri.split(/[#/]/).at(-1) === input.name);
+  // Of two with one name, the one that it has.
+  const property = named.find(({ iri }) => iri === input.property) ?? named[0];
   return property ? [{ name: input.name, property }] : [];
 }));
 
@@ -288,20 +290,21 @@ const nameOfClass = (ontology: OntologyModel, iri: string) => ontology.classes.f
 
 /** The value of an input, and what kind of value it is. */
 function InputRow({ input, asking, ontology, selected }: { input: QueryInput; asking: Asking; ontology: OntologyModel; selected: GraphNode | null }) {
-  const { name, datatype, classIri, optional = false } = input;
+  const { name, datatype, classIri, optional = false, property } = input;
   const { values, nodes, kinds, write, busy } = asking;
   const kind = datatype?.startsWith(XSD) ? datatype.slice(XSD.length) : null;
   const classes = ontology.classes.map(({ iri }) => [iri, nameOfClass(ontology, iri)] as const).sort(([, a], [, b]) => a.localeCompare(b));
   const value = classIri ?? (KINDS.some(([each]) => each === kind) ? kind! : datatype!);
   const listed = KINDS.some(([each]) => each === value) || classes.some(([iri]) => iri === value);
-  const say = (part: Partial<QueryInput>) => write({ kinds: { ...kinds, [name]: { ...(classIri ? { classIri } : { datatype: datatype! }), optional, ...part } } });
+  const own = property ? { property } : {};
+  const say = (part: Partial<QueryInput>) => write({ kinds: { ...kinds, [name]: { ...(classIri ? { classIri } : { datatype: datatype!, ...own }), optional, ...part } } });
   return (
     <div className="input" role="group" aria-label={`Input ${name}`}>
       <ValueField input={input} giving={{ ontology, selected, values, nodes, disabled: busy !== null, give: write }} />
       <Select label={`Type of ${name}`} hideLabel value={value} options={[...KINDS, ...(listed ? [] : [[value, nameOfClass(ontology, value)] as const]), { group: "Node", options: classes }]}
         onChange={(next) => {
           const { [name]: _, ...rest } = nodes;
-          write({ values: { ...values, [name]: "" }, nodes: rest, kinds: { ...kinds, [name]: { ...(KINDS.some(([each]) => each === next) ? { datatype: XSD + next } : next === datatype ? { datatype } : { classIri: next }), optional } } });
+          write({ values: { ...values, [name]: "" }, nodes: rest, kinds: { ...kinds, [name]: { ...(KINDS.some(([each]) => each === next) ? { datatype: XSD + next, ...own } : next === datatype ? { datatype, ...own } : { classIri: next }), optional } } });
         }} />
       <label className="check"><input type="checkbox" checked={optional} onChange={(event) => say({ optional: event.target.checked })} />Optional</label>
     </div>
@@ -407,7 +410,8 @@ export function QuestionBox({ asking, queries, ontology, selected, themeName, in
   const namedInputs = naming?.task === "rename" && saved ? saved.inputs : withEnds(inputs);
   /** A query that no menu can offer, as far as is known before it is saved. */
   const plain = naming?.task === "rename" && saved?.plain ? saved : null;
-  const offerable = naming && menuClass(namedInputs);
+  // One that takes only values can be for any class that has them. It stays on the one that it is on.
+  const offerable = naming && (menuClass(namedInputs) ?? (saved && takesFrom(ontology, { inputs: namedInputs }, "node") ? onClasses(ontology, saved)[0] : undefined));
   const edges = naming ? edgeOptions(ontology, fitting(ontology, namedInputs), [naming.menus.edge, ...(naming.task === "rename" && saved ? [menusOf(ontology, saved).edge] : [])]) : [];
   const owned = naming?.task === "save" && naming.menus.node ? ofClass(ontology, namedInputs, offerable ?? undefined) : [];
   const menu = (part: Partial<Menus>) => naming && setOpen({ ...naming, menus: { ...naming.menus, ...part } });
@@ -432,9 +436,11 @@ export function QuestionBox({ asking, queries, ontology, selected, themeName, in
     const [was, before] = naming.task === "rename" && saved ? [saved.offeredOn ?? [], menusOf(ontology, saved)] : [[], NO_MENU];
     const offeredOn = offeredAfter(ontology, was, before, naming.menus, offerable ?? undefined);
     const filled = (input: QueryInput): QueryInput => {
+      const own = owned.find(({ name }) => name === input.name);
+      // What the form does not show stays.
+      if (!own) return input;
       const { property: _, ...rest } = input;
-      const own = naming.own.includes(input.name) ? owned.find(({ name }) => name === input.name) : undefined;
-      return own ? { ...rest, property: own.property.iri } : rest;
+      return naming.own.includes(input.name) ? { ...rest, property: own.property.iri } : rest;
     };
     const named = { label: naming.label.trim(), description: naming.description.trim(), offeredOn };
     // A new name does not save what else was changed.

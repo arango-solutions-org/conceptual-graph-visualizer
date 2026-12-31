@@ -277,14 +277,14 @@ def _cleared(parts: SavedTemplate) -> tuple[Graph, dict[str, URIRef]]:
 
 def _path(each: TemplateInput, before: URIRef | None) -> URIRef:
     """What an input stands for. The library takes its name from it."""
-    if before is not None and not before.startswith(_INPUT):
-        return before
     if each.property is not None and each.class_iri is None:
         if local_name(URIRef(each.property)) != each.name:
             raise BackendError(
                 BAD_TEMPLATE, f"The input {each.name} does not have the name of its property."
             )
         return URIRef(each.property)
+    if before is not None and not before.startswith(_INPUT):
+        return before
     end = URIRef(CGV + each.name)
     return end if each.class_iri and end in _ENDS else URIRef(_INPUT + each.name)
 

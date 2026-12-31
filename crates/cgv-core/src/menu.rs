@@ -298,12 +298,23 @@ fn written(value: &Value, kind: &str) -> Option<String> {
 }
 
 impl Held {
+    /// Whether it says anything of a property, also that it was not loaded.
+    fn names(&self, property: &str) -> bool {
+        self.attributes.as_ref().is_some_and(|all| all.contains_key(property))
+            || self.attribute_state.as_ref().is_some_and(|all| all.contains_key(property))
+    }
+
     /// What it gives a parameter for one of its properties, or why it cannot.
     fn give(&self, parameter: &Parameter, property: &str, label: &str) -> Result<Option<String>, String> {
         let key = self.locator["keys"].get(property).filter(|value| !value.is_null());
+        let found = self.attributes.as_ref().and_then(|all| all.get(property));
+        // For a rule, what is missing is not set. Here a query would find more without it, so somebody has to have
+        // looked: a store does not say of every property that it was not asked for.
+        let is_said = self.names(property);
         let value = match attribute_state(self.attributes.as_ref(), self.attribute_state.as_ref(), property) {
             _ if key.is_some() => key,
-            State::Present => self.attributes.as_ref().and_then(|all| all.get(property)).filter(|v| !v.is_null()),
+            State::Present => found.filter(|v| !v.is_null()),
+            State::Null if !is_said => return Err(format!("{label} is not known here.")),
             State::Null if !parameter.required => return Ok(None),
             State::Null => return Err(format!("{label} is not set.")),
             // Not left out either: without it the query finds more, and nobody would know why.
@@ -357,14 +368,14 @@ fn could_take(
 ) -> bool {
     let is_known = |iri: &str| {
         index.ontology.properties.iter().any(|p| p.iri == iri && p.kind.as_deref() != Some("object"))
-            || held.and_then(|held| held.attributes.as_ref()).is_some_and(|all| all.contains_key(iri))
+            || held.is_some_and(|held| held.names(iri))
     };
     let known = |p: &Parameter| p.class_iri.is_none() && p.property.as_deref().is_some_and(is_known);
     !wants_value(action) || action.parameters.iter().any(|p| marked(p) || known(p))
 }
 
-/// The nodes that an edge links go into the inputs marked for them, if they are of their classes. An action
-/// without such inputs is offered as it is.
+/// The nodes that an edge links go into the inputs marked for them, if they are of their classes, and its values
+/// into those for its properties. An action without such inputs is offered as it is.
 fn for_edge<'a>(index: &OntologyIndex, action: &Action, along: Option<&str>, ends: &Ends, held: &Held) -> Item<'a> {
     let mut item = offer(action);
     let marked = |end: End| action.parameters.iter().filter(move |p| p.end == Some(end));
@@ -374,20 +385,18 @@ fn for_edge<'a>(index: &OntologyIndex, action: &Action, along: Option<&str>, end
             |p: &&Parameter| p.class_iri.as_ref().is_some_and(|c| is_a(index, &asserted, std::slice::from_ref(c)));
         marked(end).find(fits).map(|p| p.name.clone())
     };
-    if marked(End::Source).chain(marked(End::Target)).next().is_some() {
-        let taken = EdgeInputs { source: taking(End::Source, &ends.source), target: taking(End::Target, &ends.target) };
-        // An input for an end is never asked for.
-        let unfilled = |end: End, by: &Option<String>| by.is_none() && marked(end).any(|p| p.required);
-        let none = taken.source.is_none() && taken.target.is_none();
-        if none || unfilled(End::Source, &taken.source) || unfilled(End::Target, &taken.target) {
-            item.switched_off(NO_INPUT);
-            return item;
-        }
-        item.edge_inputs = Some(taken);
+    let taken = EdgeInputs { source: taking(End::Source, &ends.source), target: taking(End::Target, &ends.target) };
+    let takes_end = taken.source.is_some() || taken.target.is_some();
+    let wants_end = marked(End::Source).chain(marked(End::Target)).next().is_some();
+    // An input for an end is never asked for.
+    let unfilled = |end: End, by: &Option<String>| by.is_none() && marked(end).any(|p| p.required);
+    if unfilled(End::Source, &taken.source) || unfilled(End::Target, &taken.target) {
+        item.switched_off(NO_INPUT);
+        return item;
     }
     // A value that the edge has is its own, whatever the ontology says of the property.
     let has = |iri: &str| {
-        held.attributes.as_ref().is_some_and(|all| all.contains_key(iri))
+        held.names(iri)
             || index.ontology.properties.iter().any(|p| {
                 p.iri == iri
                     && p.kind.as_deref() != Some("object")
@@ -396,10 +405,13 @@ fn for_edge<'a>(index: &OntologyIndex, action: &Action, along: Option<&str>, end
     };
     match values_from(index, action, has, std::iter::once(held)) {
         Err(reason) => item.switched_off(reason),
-        Ok(values) if values.is_empty() && item.edge_inputs.is_none() && wants_value(action) => {
+        Ok(values) if values.is_empty() && !takes_end && (wants_end || wants_value(action)) => {
             item.switched_off(NO_INPUT)
         }
-        Ok(values) => item.values = values,
+        Ok(values) => {
+            item.edge_inputs = takes_end.then_some(taken);
+            item.values = values;
+        }
     }
     item
 }

@@ -1727,15 +1727,17 @@ def off(action, reason, **more):
 RISKIER = valued("riskier", ("account", None, "Account", True), ("riskScore", "riskScore", "decimal", True), ("since", "since", "date", True))
 values("a property of the node fills its input, and the others are asked for", [offered("riskier", nodeInput="account", values=[{"riskScore": "0.82"}])], RISKIER, holding(riskScore=0.82))
 values("each node gives its own", [offered("riskier", nodeInput="account", values=[{"riskScore": "0.82"}, {"riskScore": "2"}])], RISKIER, holding(riskScore=0.82), holding("VendorAccount", riskScore=2))
-for name, node, reason in [("that was not read", holding(states={"riskScore": "partial"}), "is not loaded."), ("that is not set", holding(), "is not set."),
+for name, node, reason in [("that was not read", holding(states={"riskScore": "partial"}), "is not loaded."), ("that is not set", holding(riskScore=None), "is not set."), ("that is said not to be set", holding(states={"riskScore": "null"}), "is not set."),
+                           ("that nobody speaks of", holding(), "is not known here."),
                            ("of several", holding(riskScore=[1, 2]), "has more than one value."), ("that is no number", holding(riskScore="high"), "does not fit the query.")]:
     values(f"one {name} switches the action off", off("riskier", f"Risk Score {reason}", nodeInput="account"), RISKIER, node)
-values("one node of several without it is enough for that", off("riskier", "Risk Score is not set.", nodeInput="account"), RISKIER, holding(riskScore=0.82), holding())
+values("one node of several without it is enough for that", off("riskier", "Risk Score is not known here.", nodeInput="account"), RISKIER, holding(riskScore=0.82), holding())
 values("more than ten nodes", off("riskier", "It runs for at most 10 nodes at once.", nodeInput="account"), RISKIER, *[holding(riskScore=1)] * 11)
 values("an action can take values and no node", [offered("alike", values=[{"riskScore": "0.5"}])], valued("alike", ("riskScore", "riskScore", "decimal", True)), holding(riskScore=0.5))
 MAYBE = valued("maybe", ("account", None, "Account", True), ("riskScore", "riskScore", "decimal", False))
-values("one that can be left out is, if it is not set", [offered("maybe", nodeInput="account", values=[{"riskScore": None}])], MAYBE, holding())
+values("one that can be left out is, if it is not set", [offered("maybe", nodeInput="account", values=[{"riskScore": None}])], MAYBE, holding(riskScore=None))
 values("but not if it was not read", off("maybe", "Risk Score is not loaded.", nodeInput="account"), MAYBE, holding(states={"riskScore": "partial"}))
+values("nor if nobody speaks of it", off("maybe", "Risk Score is not known here.", nodeInput="account"), MAYBE, holding())
 values("a key is known where the attributes are not", [offered("keyed", values=[{"number": "7"}])], valued("keyed", ("number", "number", "string", True)),
        holding(keys={"number": 7}, states={"number": "partial"}))
 TIERED = valued("tiered", ("account", None, "Account", True), ("tier", "tier", "string", True))
@@ -1764,13 +1766,24 @@ def paying(name, want, attributes, *parameters):
     menu(f"values: {name}", context, want, actions, VALUED)
 AMOUNT = ("amount", "amount", "decimal", True)
 paying("an edge fills an input for a property of its relationship", [offered("paid", values=[{"amount": "5"}])], {"amount": 5}, AMOUNT)
-paying("an edge without the value", off("paid", "Amount is not set."), {}, AMOUNT)
+paying("an edge without the value", off("paid", "Amount is not known here."), {}, AMOUNT)
 paying("an edge fills an input for any value that it has", [offered("paid", values=[{"memo": "rent"}])], {"memo": "rent"}, ("memo", "memo", "string", True))
 paying("an edge has nothing for an action on something else", off("paid", "Its query has no input that takes this selection."), {}, ("tier", "tier", "string", True))
 paying("an action that asks for values of its own only has nothing to do with the edge", [], {}, ("least", "least", "decimal", True))
 _context, _actions = paid({"amount": 5}, AMOUNT)
 _actions[0]["parameters"].append({"name": "from", "classIri": "Account", "required": True, "end": "source"})
 menu("values: an edge gives its node and its value", _context, [into("paid", source="from") | {"values": [{"amount": "5"}]}], _actions, VALUED)
+def either(name, want, source, attributes, required=False, states=None):
+    """An edge action with an input for a customer at its source, and one for a value."""
+    context, actions = paid(attributes, ("memo", "memo", "string", True))
+    context["ends"]["source"]["class"] = source
+    actions[0]["parameters"].insert(0, {"name": "from", "classIri": "CustomerAccount", "required": required, "end": "source"})
+    menu(f"values: {name}", {**context, **({"attributeState": states} if states else {})}, want, actions, VALUED)
+either("a value is enough if the node of an edge does not fit and can be left out", [offered("paid", values=[{"memo": "rent"}])], "VendorAccount", {"memo": "rent"})
+either("but not if the node is required", off("paid", "Its query has no input that takes this selection."), "VendorAccount", {"memo": "rent"}, True)
+either("a value of an edge that is said not to be loaded", off("paid", "memo is not loaded."), "CustomerAccount", {}, states={"memo": "partial"})
+_context, _actions = paid({}, ("memo", "memo", "string", True))
+menu("values: also if it is all that the action takes", {**_context, "attributeState": {"memo": "partial"}}, off("paid", "memo is not loaded."), _actions, VALUED)
 menu("values: the empty canvas gives none", {"target": "canvas"}, [offered("typed")], [valued("typed", ("opened", "opened", "date", True), target="canvas", types=())], VALUED)
 
 # Themes and layers. The ontology of the base cases with one class of two parents.

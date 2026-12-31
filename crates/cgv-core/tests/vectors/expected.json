@@ -1408,6 +1408,14 @@
     "name": "menu: values: one that is not set switches the action off"
   },
   {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"riskier\",\"label\":\"riskier\",\"disabled\":true,\"disabledReason\":\"Risk Score is not set.\",\"nodeInput\":\"account\"}]}",
+    "name": "menu: values: one that is said not to be set switches the action off"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"riskier\",\"label\":\"riskier\",\"disabled\":true,\"disabledReason\":\"Risk Score is not known here.\",\"nodeInput\":\"account\"}]}",
+    "name": "menu: values: one that nobody speaks of switches the action off"
+  },
+  {
     "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"riskier\",\"label\":\"riskier\",\"disabled\":true,\"disabledReason\":\"Risk Score has more than one value.\",\"nodeInput\":\"account\"}]}",
     "name": "menu: values: one of several switches the action off"
   },
@@ -1416,7 +1424,7 @@
     "name": "menu: values: one that is no number switches the action off"
   },
   {
-    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"riskier\",\"label\":\"riskier\",\"disabled\":true,\"disabledReason\":\"Risk Score is not set.\",\"nodeInput\":\"account\"}]}",
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"riskier\",\"label\":\"riskier\",\"disabled\":true,\"disabledReason\":\"Risk Score is not known here.\",\"nodeInput\":\"account\"}]}",
     "name": "menu: values: one node of several without it is enough for that"
   },
   {
@@ -1434,6 +1442,10 @@
   {
     "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"maybe\",\"label\":\"maybe\",\"disabled\":true,\"disabledReason\":\"Risk Score is not loaded.\",\"nodeInput\":\"account\"}]}",
     "name": "menu: values: but not if it was not read"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"maybe\",\"label\":\"maybe\",\"disabled\":true,\"disabledReason\":\"Risk Score is not known here.\",\"nodeInput\":\"account\"}]}",
+    "name": "menu: values: nor if nobody speaks of it"
   },
   {
     "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"keyed\",\"label\":\"keyed\",\"values\":[{\"number\":\"7\"}]}]}",
@@ -1568,7 +1580,7 @@
     "name": "menu: values: an edge fills an input for a property of its relationship"
   },
   {
-    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"paid\",\"label\":\"paid\",\"disabled\":true,\"disabledReason\":\"Amount is not set.\"}]}",
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"paid\",\"label\":\"paid\",\"disabled\":true,\"disabledReason\":\"Amount is not known here.\"}]}",
     "name": "menu: values: an edge without the value"
   },
   {
@@ -1586,6 +1598,22 @@
   {
     "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"paid\",\"label\":\"paid\",\"edgeInputs\":{\"source\":\"from\"},\"values\":[{\"amount\":\"5\"}]}]}",
     "name": "menu: values: an edge gives its node and its value"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"paid\",\"label\":\"paid\",\"values\":[{\"memo\":\"rent\"}]}]}",
+    "name": "menu: values: a value is enough if the node of an edge does not fit and can be left out"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"paid\",\"label\":\"paid\",\"disabled\":true,\"disabledReason\":\"Its query has no input that takes this selection.\"}]}",
+    "name": "menu: values: but not if the node is required"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"paid\",\"label\":\"paid\",\"disabled\":true,\"disabledReason\":\"memo is not loaded.\"}]}",
+    "name": "menu: values: a value of an edge that is said not to be loaded"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"paid\",\"label\":\"paid\",\"disabled\":true,\"disabledReason\":\"memo is not loaded.\"}]}",
+    "name": "menu: values: also if it is all that the action takes"
   },
   {
     "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"typed\",\"label\":\"typed\"}]}",
