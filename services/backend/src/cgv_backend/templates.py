@@ -8,7 +8,7 @@ What a template may hold, and how values get into it, is decided by the library
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from threading import Lock
 
@@ -162,17 +162,21 @@ def _property(each: Parameter) -> str | None:
         return None
 
 
+def _label(graph: Graph, template: QueryTemplate) -> str:
+    # Of several, in as many languages, always the same one.
+    label = min(filter(None, map(str, graph.objects(template.iri, RDFS.label))), default=None)
+    return str(label or template.description or template.local_name)
+
+
 def _held(turtle: str, graph: Graph, template: QueryTemplate) -> SavedTemplate:
     def place(name: str) -> int:
         # The library reads the inputs in no order, so they go as the query has them.
         found = re.search(rf"\${re.escape(name)}\b", template.select)
         return found.start() if found else len(template.select)
 
-    # Of several, in as many languages, always the same one.
-    label = min(filter(None, map(str, graph.objects(template.iri, RDFS.label))), default=None)
     return SavedTemplate(
         iri=str(template.iri),
-        label=str(label or template.description or template.local_name),
+        label=_label(graph, template),
         description=template.description or None,
         sparql=template.sparql,
         inputs=[
@@ -437,6 +441,28 @@ def fill_from_nodes(
     made = rf"[?$](oqt[0-9]+_{_NODE})\b"
     names = sorted(set(re.findall(made, query)) - set(re.findall(made, template.sparql)))
     return query.replace(f"?{_NODES}", " ".join(f"?{name}" for name in names)), names
+
+
+def shown_query(turtle: str, query: str, nodes: Sequence[str]) -> str:
+    """A query of a template for a reader: what it is for, and the names that the library made up
+    without what makes them its own. It asks for the same. `nodes` are the inputs that took one."""
+    graph, template = _load(turtle)
+    taken = set(re.findall(r"[?$](\w+)", query))
+    new: dict[str, str] = {}
+    for made in sorted(taken - set(re.findall(r"[?$](\w+)", template.sparql))):
+        if not (parts := re.fullmatch(r"oqt[0-9]+_(\w+)", made)):
+            continue
+        # Of several, it is not known here which is which.
+        wanted = nodes[0] if parts[1] == _NODE and len(nodes) == 1 else parts[1]
+        if wanted not in taken and not wanted[0].isdigit():
+            taken.add(wanted)
+            new[made] = wanted
+    text = re.sub(r"([?$])(\w+)", lambda each: each[1] + new.get(each[2], each[2]), query)
+    said = [
+        " ".join(each.split()).rstrip(".")
+        for each in (_label(graph, template), template.description)
+    ]
+    return "".join(f"# {each}.\n" for each in dict.fromkeys(said) if each) + text
 
 
 def _with_columns(template: QueryTemplate, nodes: bool = True) -> QueryTemplate:

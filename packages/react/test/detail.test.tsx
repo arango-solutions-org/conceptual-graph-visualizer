@@ -9,7 +9,8 @@ import { GraphEmpty } from "../src/GraphEmpty.js";
 import { GraphStatusBanner } from "../src/GraphStatusBanner.js";
 import { conformance } from "./fixtures.js";
 
-const text = (html: string) => html.replace(/<[^>]+>/g, "\n").replace(/\n+/g, "\n").trim().split("\n").map((line) => line.replaceAll("&quot;", '"').replaceAll("&#x27;", "'"));
+/** The lines of what is shown. A query is one, whatever its colors. */
+const text = (html: string) => html.replace(/<pre.*?<\/pre>/gs, (query) => `<pre>${query.replace(/<[^>]+>/g, "")}</pre>`).replace(/<[^>]+>/g, "\n").replace(/\n+/g, "\n").trim().split("\n").map((line) => line.replaceAll("&quot;", '"').replaceAll("&#x27;", "'"));
 const panel = (element: GraphNode | GraphEdge, props: Partial<GraphDetailPanelProps> = {}) =>
   renderToStaticMarkup(<GraphDetailPanel element={element} ontology={conformance.ontology} {...props} />);
 const banner = (meta: Partial<GraphViewMeta> | null, refused?: RefusalInfo) => renderToStaticMarkup(<GraphStatusBanner meta={meta} refused={refused ?? null} />);
@@ -125,6 +126,16 @@ test("of several queries, the panel says in which order they stand, what each ga
   assert.equal(from(panel({ ...element, provenance: { citations: [citations[0]!, { sourceId: "crm", sparql: "SELECT ?c" }] } })).at(-1), "SELECT ?c");
   // Without names, an id says nothing to a reader.
   assert.ok(from(panel(element)).includes("1. Transfers To, 1 link out; Transfers To, 1 link in; ownedBy, 1,200 links out"));
+});
+
+test("a query is shown in color, and shorter", () => {
+  const [sparql, nativeQuery] = ["# Lists banks.\nSELECT ?b WHERE { ?b a <https://example.org/bank#Bank> }", "SELECT 1"];
+  const html = panel({ id: "a", label: "A", provenance: { citations: [{ sparql, nativeQuery }] } });
+  const [sent, shown] = [...html.matchAll(/<pre.*?<\/pre>/gs)].map(([query]) => query);
+  assert.equal(shown!.replace(/<[^>]+>/g, "").replaceAll("&lt;", "<").replaceAll("&gt;", ">"), "# Lists banks.\nPREFIX bank: <https://example.org/bank#>\nSELECT ?b WHERE { ?b a bank:Bank }");
+  assert.ok(new Set(shown!.match(/color:#\w+/g)).size >= 4);
+  // Only what is said to be SPARQL is read as such.
+  assert.doesNotMatch(sent!, /<span/);
 });
 
 test("two sources without a name stay two", () => {

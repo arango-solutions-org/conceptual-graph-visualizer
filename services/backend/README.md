@@ -55,7 +55,8 @@ view = backend.load_subgraph(bank, LoadRequest(limit=200))
   that is not stored as edges, is listed in `report.unavailable`, and `meta.partial` is true.
 - The view's `citations` have the SPARQL that found what is shown, and the `provenance.cites` of a
   node or edge the places there of its own. For a node, `provenance.gave` has the properties and relationships
-  that each of those gave it. `ArangoSource(..., cite_aql=True)` adds the AQL that the
+  that each of those gave it. Each query starts with a comment that says what it does, and its variables are
+  named after classes and properties, so the text differs from the one that was sent. `ArangoSource(..., cite_aql=True)` adds the AQL that the
   database ran for it. The AQL names stored fields and collections, so it is off unless you say so. It
   is that of a whole request, which can hold several queries, and the values it was given are not
   in it.

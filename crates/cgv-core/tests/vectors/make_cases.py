@@ -895,6 +895,49 @@ detail("an edge with no label or property", {"/ok/label": None, "/ok/property": 
        edge={"id": "e", "source": "a", "target": "b"})
 detail("neither a node nor an edge", {"/error": "describeElement takes a node or an edge"})
 
+# A query as a reader sees it.
+ASKED = """# Bank: Party ID
+SELECT ?bank ?partyId WHERE {
+  ?bank a <https://example.org/bank#Bank> .
+  OPTIONAL { ?bank <https://example.org/bank#partyId> ?partyId . }
+  FILTER(?partyId != "3"^^<http://www.w3.org/2001/XMLSchema#string>)
+} LIMIT 101"""
+
+
+def shown_query(name, text, expect, **options):
+    cases.append({"name": f"query text: {name}", "op": "describeSparql", "input": {"text": text, **options},
+                  "expect": expect})
+
+
+shown_query("its IRIs go behind prefixes, below its comments",
+            ASKED, {"/ok/text": """# Bank: Party ID
+PREFIX bank: <https://example.org/bank#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT ?bank ?partyId WHERE {
+  ?bank a bank:Bank .
+  OPTIONAL { ?bank bank:partyId ?partyId . }
+  FILTER(?partyId != "3"^^xsd:string)
+} LIMIT 101""", "/ok/parts/0": {"text": "# Bank: Party ID", "kind": "comment"}}, shorten=True)
+shown_query("as it was written, with its parts", ASKED, {"/ok/text": ASKED})
+shown_query("a prefix of its own is used, and none is taken twice",
+            "PREFIX b: <https://example.org/bank#> PREFIX shop: <https://example.org/> "
+            "SELECT * { ?a <https://example.org/bank#p> <https://example.org/shop#c>, <https://example.org/a.b> }",
+            {"/ok/text": "PREFIX shop2: <https://example.org/shop#>\n"
+                         "PREFIX b: <https://example.org/bank#> PREFIX shop: <https://example.org/> "
+                         "SELECT * { ?a b:p shop2:c, <https://example.org/a.b> }"}, shorten=True)
+shown_query("a prefix that it uses without declaring it is not given to another namespace",
+            "SELECT * { ?a schema:name ?n ; <http://schema.org/url> ?m }",
+            {"/ok/text": "PREFIX schema2: <http://schema.org/>\n"
+                         "SELECT * { ?a schema:name ?n ; schema2:url ?m }"}, shorten=True)
+shown_query("of a prefix that it declares twice the last one counts",
+            "PREFIX a: <http://x.org/> PREFIX a: <http://y.org/> SELECT * { ?s <http://y.org/p> <http://x.org/o> }",
+            {"/ok/text": "PREFIX x: <http://x.org/>\n"
+                         "PREFIX a: <http://x.org/> PREFIX a: <http://y.org/> SELECT * { ?s a:p x:o }"}, shorten=True)
+shown_query("one without an end is marked as far as it can be read",
+            'SELECT ?a { ?a <https://example.org/p> "x', {"/ok/text": 'SELECT ?a { ?a <https://example.org/p> "x',
+                                                          "/ok/parts/0": {"text": "SELECT", "kind": "keyword"}},
+            shorten=True)
+
 # From SPARQL rows to a graph. Account-taxonomy layouts #4 (every account in `accounts`, its kind in a field) and
 # #5 (a collection for each kind), as arango-sparql-py answers the same query on each.
 BANK = "https://example.org/bank#"

@@ -34,6 +34,13 @@ use serde_json::{json, Map, Value};
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Deserialize)]
+struct SparqlIn {
+    text: String,
+    #[serde(default)]
+    shorten: bool,
+}
+
+#[derive(Deserialize)]
 struct ValidateIn {
     spec: Value,
     #[serde(default)]
@@ -272,6 +279,10 @@ fn dispatch(op: &str, input: &str) -> Result<String, String> {
                 (None, Some(edge)) => text(&detail::describe_edge(&v.ontology, edge)),
                 _ => Err("describeElement takes a node or an edge".to_string()),
             }
+        }
+        "describeSparql" => {
+            let q: SparqlIn = parse(input)?;
+            text(&sparql::for_reader(&q.text, q.shorten))
         }
         "identityKeys" => {
             let k: KeysIn = parse(input)?;

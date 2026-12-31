@@ -166,7 +166,7 @@ def main() -> None:
         # The ontology goes along with every query, so there is nothing to analyze. Browsing by
         # hand asks more often than the service's default allows.
         service = serve(
-            "arango_sparql.service.app:app",
+            "demo.sparql_service:app",
             sparql,
             SCHEMA_ANALYZER_REQUIRED="false",
             COMPUTE_RATE_LIMIT_PER_MINUTE="1000",

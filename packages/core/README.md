@@ -133,7 +133,9 @@ which its edge then has as `instanceCount`. A relationship that does not say whi
 
 `graphStatus(meta, refused?)` lists what a result leaves out, the most serious first. `describeNode`
 and `describeEdge` give an element's class, properties and sources, ready to show. The panel and
-the banner of `@cgv/react` are drawn from these.
+the banner of `@cgv/react` are drawn from these. `describeSparql(text, { shorten })` splits a query into
+parts to color, each a `keyword`, `variable`, `name`, `value` or `comment`. With `shorten` its IRIs go
+behind prefixes, which it then declares, so it still asks for the same.
 
 ## Asking the backend
 

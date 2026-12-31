@@ -33,7 +33,13 @@ from cgv_backend.protocol import (
     TranslatedQuestion,
     TranslateRequest,
 )
-from cgv_backend.templates import fill_from_nodes, fill_template, read_templates, write_template
+from cgv_backend.templates import (
+    fill_from_nodes,
+    fill_template,
+    read_templates,
+    shown_query,
+    write_template,
+)
 
 MAX_SAFE_INTEGER = 2**53 - 1
 
@@ -151,7 +157,14 @@ def add_graph_api(app: FastAPI, backend_for: Callable[..., ConceptualBackend]) -
         else:
             raise BackendError("NO_NODES", "The queries of this source do not start from a node.")
         limits = {"limit": body.limit, "timeout_ms": timeout_ms}
-        return _shown(backend.execute_query(source, body.language, text, {}, **limits))
+        view = backend.execute_query(source, body.language, text, {}, **limits)
+        if body.template is not None and (cited := getattr(view, "citations", None)):
+            about = shown_query(body.template, text, list(body.nodes or {}))
+            cited = [
+                each | {"sparql": about} if each.get("sparql") == text else each for each in cited
+            ]
+            view = view.model_copy(update={"citations": cited})
+        return _shown(view)
 
     @router.post("/{source_id:path}/translate")
     def translate(

@@ -18,7 +18,7 @@ export { GraphContextMenu } from "./GraphContextMenu.js";
 export type { GraphContextMenuProps, GraphMenuCommand, GraphMenuContext } from "./GraphContextMenu.js";
 export { GraphLegend, ShapeSwatch } from "./GraphLegend.js";
 export type { GraphLegendProps, LegendEditing } from "./GraphLegend.js";
-export { GraphDetailPanel } from "./GraphDetailPanel.js";
+export { GraphDetailPanel, SparqlText } from "./GraphDetailPanel.js";
 export type { GraphDetailPanelProps } from "./GraphDetailPanel.js";
 export { GraphStatusBanner } from "./GraphStatusBanner.js";
 export type { GraphStatusBannerProps } from "./GraphStatusBanner.js";

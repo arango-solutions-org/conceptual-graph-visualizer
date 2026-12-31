@@ -273,7 +273,9 @@ neighbours stay, and a seed is named by its `locator`, since an id cannot be
 turned back into a query. `services/backend` serves a backend's sources,
 ontologies, loads, expansions and queries over HTTP; the host decides which sources a
 caller reaches. The `#4` vs
-`#5` test in `CGV-FR-5` runs against this backend.
+`#5` test in `CGV-FR-5` runs against this backend. A query it cites starts with a
+comment that says what it does, in the ontology's labels, and names its variables
+after classes and properties.
 
 ### CGV-FR-8 — Phase 3 CDF federation
 
@@ -315,7 +317,9 @@ the layout unless the user asks.
   What it offers is a core rule (`contextMenu`).
 - `<GraphDetailPanel/>` — read-only detail and the SQL or AQL citations on
   the element's provenance. Of several queries, each says what it gave the
-  node, and the panel names the key if it joins them.
+  node, and the panel names the key if it joins them. A SPARQL query is shown in
+  color, with its IRIs behind prefixes that it declares, and asks for the same as
+  the one that ran. How it is written for a reader is a core rule (`describeSparql`).
 - `<GraphStatusBanner/>` — partial leg, withheld source, stale `as_of`, and
   refusal. A refusal is visible. The canvas does not draw an empty success.
   `GraphView.meta` carries these as `partial`, `failedSources`, `withheldSources`
@@ -335,6 +339,11 @@ The menu on the empty canvas lists the layouts that the toolbar has and marks
 the current one. A layout chosen there is one step to undo, as in the toolbar.
 Ctrl+A, or Cmd+A on a Mac, selects every node that is drawn, except in a text
 box, where it selects the text.
+
+After an expansion, an opened class or an action, the nodes that it added are
+selected, so that the next step can start from them. If it added none, the
+selection stays. The details panel can be made wider, up to a limit that leaves
+room for the graph, and the width is remembered in the browser.
 
 ### CGV-FR-10 — Phase 5 standalone container
 
@@ -507,6 +516,11 @@ ex:accountContracts
   edges. An action attached to the ontology itself, or to `cgv:Canvas`, is offered
   on the empty canvas. A template attached to nothing is only a saved query (`CGV-FR-13`).
   With several nodes selected, an action is offered if every one allows it.
+- **On a class.** A node that stands for a class, or an edge between two of them,
+  offers the same actions. There is no instance to start from yet, so the action
+  asks for one, from a list of the first of them or as the node that is selected.
+  The details panel lists the actions of a selected class, relationship, node or
+  edge, with their descriptions.
 - **Inputs from a node.** An input whose `sh:path` is a property of the class
   takes the node's value for it, from its `locator` first, written as the
   datatype that the input declares. An input with a `sh:class` takes the node if

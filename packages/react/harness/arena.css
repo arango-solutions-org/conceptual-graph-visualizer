@@ -35,8 +35,13 @@ h1, h2, h3 { font-weight: 500; }
 .workspace { flex: 1; min-height: 0; display: flex; }
 .stage { position: relative; flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
 .canvas { position: relative; flex: 1; min-height: 0; }
+/* It lies over the panel's own margin, not over the canvas, which has things to click up to its edge. */
+.panel-border { position: relative; z-index: 3; flex: none; width: 10px; margin: 0 -9px 0 -1px; cursor: col-resize; touch-action: none; }
+.panel-border::after { content: ""; position: absolute; inset: 0 7px 0 0; background: transparent; }
+.panel-border:hover::after, .panel-border:active::after, .panel-border:focus-visible::after { background: var(--ring); }
+.panel-border:focus { outline: none; }
 .inspector {
-  width: 344px; flex: none; overflow-y: auto; padding: 16px;
+  width: var(--panel-width, 344px); max-width: calc(100% - 200px); flex: none; overflow-y: auto; padding: 16px;
   display: flex; flex-direction: column; gap: 16px;
   border-left: 1px solid var(--border);
 }
@@ -124,6 +129,14 @@ h1, h2, h3 { font-weight: 500; }
 }
 input.field, select.field { height: 36px; }
 textarea.field { resize: vertical; min-height: 76px; max-height: 40vh; font: 13px/20px var(--font-family-mono); }
+/* The colors are of a copy that lies under the text, which is itself transparent. Both must break their lines alike. */
+.code { position: relative; }
+.code .field { position: relative; display: block; background: transparent; color: transparent; caret-color: var(--foreground); }
+.code .field, .code pre { overflow-y: auto; overflow-wrap: anywhere; white-space: pre-wrap; scrollbar-gutter: stable; }
+.code pre {
+  position: absolute; inset: 0; margin: 0; padding: 8px 10px; overflow: hidden; border: 1px solid transparent; border-radius: var(--radius);
+  background: var(--background); color: var(--foreground); font: 13px/20px var(--font-family-mono);
+}
 .field::placeholder { color: var(--muted-foreground); }
 
 .status {
@@ -158,6 +171,13 @@ textarea.field { resize: vertical; min-height: 76px; max-height: 40vh; font: 13p
 .section-title .count { font-weight: 400; color: var(--muted-foreground-on-card); font-variant-numeric: tabular-nums; }
 
 .links { list-style: none; }
+.link-row.query { align-items: flex-start; }
+.link-row.query svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.link-row.query .name { white-space: normal; overflow-wrap: anywhere; }
+.link-row.query .about { display: block; color: var(--muted-foreground-on-card); font-size: 13px; line-height: 18px; }
+.link-row:disabled { cursor: default; }
+.link-row:disabled:hover { background: transparent; }
+.link-row:disabled .name { color: var(--muted-foreground-on-card); }
 .link-row {
   display: flex; align-items: center; gap: 8px; width: calc(100% + 16px); min-height: 32px; margin: 0 -8px; padding: 4px 8px;
   border: 0; border-radius: var(--radius); background: transparent; color: inherit;
@@ -197,7 +217,8 @@ details.card summary { cursor: pointer; border-radius: var(--radius); font-size:
   .stage { flex: none; min-height: 60vh; }
   /* The box to ask in goes on top of this, not out of it. */
   .canvas { flex: 1 0 auto; height: 45vh; }
-  .inspector { width: 100%; border-left: 0; border-top: 1px solid var(--border); overflow: visible; }
+  .panel-border { display: none; }
+  .inspector { width: 100%; max-width: none; border-left: 0; border-top: 1px solid var(--border); overflow: visible; }
 }
 
 @media (max-width: 440px) {

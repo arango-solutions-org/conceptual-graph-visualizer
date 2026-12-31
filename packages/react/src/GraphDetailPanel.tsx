@@ -1,10 +1,10 @@
 // What is known about one node or edge, and where it came from. Read only: anything to do with
 // the element is the host's, passed as `children`.
 
-import { describeEdge, describeNode, type Citation, type GraphEdge, type GraphNode, type NodeDetail, type NodeShape, type OntologyModel, type PropertyDetail, type ThemeMode } from "@cgv/core";
+import { describeEdge, describeNode, describeSparql, type Citation, type GraphEdge, type GraphNode, type NodeDetail, type NodeShape, type OntologyModel, type PropertyDetail, type SparqlPart, type ThemeMode } from "@cgv/core";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 
-import { CHROME, type Chrome } from "./chrome.js";
+import { CHROME } from "./chrome.js";
 import { useCoreReady } from "./core.js";
 import { ShapeSwatch } from "./GraphLegend.js";
 import type { ResolvedGraph } from "./graph.js";
@@ -62,12 +62,21 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   );
 }
 
-function Query({ name, text, colors }: { name: string; text: string; colors: Chrome }) {
+/** The parts of a query, each in its color. With `whole`, no line ends between the "?" of a variable and its name, as one in a text field can. */
+export function SparqlText({ parts, theme = "light", whole = false }: { parts: readonly SparqlPart[]; theme?: ThemeMode; whole?: boolean }) {
+  const { code } = CHROME[theme];
+  return <>{parts.map(({ text, kind }, i) => (kind ? <span key={i} style={{ color: code[kind], ...(whole && kind === "variable" ? { display: "inline-block", maxWidth: "100%" } : {}) }}>{text}</span> : text))}</>;
+}
+
+function Query({ name, text: written, sparql = false, theme }: { name: string; text: string; sparql?: boolean; theme: ThemeMode }) {
+  const colors = CHROME[theme];
+  // What is copied is what is shown.
+  const { text, parts } = useMemo(() => (sparql ? describeSparql(written, { shorten: true }) : { text: written, parts: [{ text: written }] }), [written, sparql]);
   return (
     <details style={{ marginTop: 4 }}>
       <summary style={{ ...SMALL, cursor: "pointer" }}>{name}</summary>
       <div style={{ display: "flex", alignItems: "flex-start", marginTop: 4, border: `1px solid ${colors.line}`, borderRadius: 8, background: colors.background, color: colors.label }}>
-        <pre tabIndex={0} style={{ ...SMALL, flex: 1, minWidth: 0, maxHeight: 240, margin: 0, padding: 8, overflow: "auto", fontFamily: MONO, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{text}</pre>
+        <pre tabIndex={0} style={{ ...SMALL, flex: 1, minWidth: 0, maxHeight: 400, margin: 0, padding: 8, overflow: "auto", fontFamily: MONO, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}><SparqlText parts={parts} theme={theme} whole /></pre>
         <CopyButton text={text} label={`Copy ${name}`} />
       </div>
     </details>
@@ -83,7 +92,8 @@ function gaveText({ properties = [], relationships = [] }: Citation, nameOf?: (n
 }
 
 /** One query of a source. Of several, each has a number and says what it gave. */
-function Step({ citation, nameOf, colors }: { citation: Citation; nameOf: ((nodeId: string) => string) | undefined; colors: Chrome }) {
+function Step({ citation, nameOf, theme }: { citation: Citation; nameOf: ((nodeId: string) => string) | undefined; theme: ThemeMode }) {
+  const colors = CHROME[theme];
   const { step, sourceObjects, rowCount, asOf, copyOf, nativeQuery, nativeLanguage, sparql } = citation;
   const about = [
     ...(sourceObjects ?? []),
@@ -95,8 +105,8 @@ function Step({ citation, nameOf, colors }: { citation: Citation; nameOf: ((node
     <div style={step === undefined ? {} : { marginTop: 8 }}>
       {step !== undefined && <div style={{ overflowWrap: "anywhere" }}>{step}. {gaveText(citation, nameOf) || "Query"}</div>}
       {about && <div style={{ ...SMALL, color: colors.quiet, overflowWrap: "anywhere" }}>{about}</div>}
-      {nativeQuery && <Query name={nativeLanguage ?? "Native query"} text={nativeQuery} colors={colors} />}
-      {sparql && <Query name="SPARQL" text={sparql} colors={colors} />}
+      {nativeQuery && <Query name={nativeLanguage ?? "Native query"} text={nativeQuery} theme={theme} />}
+      {sparql && <Query name="SPARQL" text={sparql} sparql theme={theme} />}
     </div>
   );
 }
@@ -120,7 +130,8 @@ function bySource(citations: readonly Citation[]): Citation[][] {
   return groups;
 }
 
-function Source({ citations, nameOf, colors }: { citations: Citation[]; nameOf: ((nodeId: string) => string) | undefined; colors: Chrome }) {
+function Source({ citations, nameOf, theme }: { citations: Citation[]; nameOf: ((nodeId: string) => string) | undefined; theme: ThemeMode }) {
+  const colors = CHROME[theme];
   const { withheld, sourceId, kind } = citations[0]!;
   // What it ran can be for several of the queries, so it stands apart from each.
   const ran = citations.filter(({ shared }) => shared);
@@ -132,11 +143,11 @@ function Source({ citations, nameOf, colors }: { citations: Citation[]; nameOf: 
         <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{sourceId ?? "Unnamed source"}</span>
         {kind && <span style={{ ...SMALL, color: colors.quiet }}>{kind}</span>}
       </div>
-      {citations.filter(({ shared }) => !shared).map((citation, i) => <Step key={i} citation={citation} nameOf={nameOf} colors={colors} />)}
+      {citations.filter(({ shared }) => !shared).map((citation, i) => <Step key={i} citation={citation} nameOf={nameOf} theme={theme} />)}
       {ran.length > 0 && (
         <div style={numbered ? { marginTop: 8 } : {}}>
           {numbered && <div>As the source ran them</div>}
-          {ran.map((citation, i) => <Step key={i} citation={citation} nameOf={nameOf} colors={colors} />)}
+          {ran.map((citation, i) => <Step key={i} citation={citation} nameOf={nameOf} theme={theme} />)}
         </div>
       )}
     </li>
@@ -230,8 +241,8 @@ export function GraphDetailPanel({
         <section aria-label="Sources">
           <h3 style={HEADING}>Sources</h3>
           <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-            {detail.source && !citations.some(({ sourceId }) => sourceId === detail.source) && <Source citations={[{ sourceId: detail.source }]} nameOf={nameOf} colors={colors} />}
-            {bySource(citations).map((some, i) => <Source key={i} citations={some} nameOf={nameOf} colors={colors} />)}
+            {detail.source && !citations.some(({ sourceId }) => sourceId === detail.source) && <Source citations={[{ sourceId: detail.source }]} nameOf={nameOf} theme={theme} />}
+            {bySource(citations).map((some, i) => <Source key={i} citations={some} nameOf={nameOf} theme={theme} />)}
           </ul>
           {joined && <div style={{ ...SMALL, color: colors.quiet }}>{joined}</div>}
           {unreadCitations > 0 && (

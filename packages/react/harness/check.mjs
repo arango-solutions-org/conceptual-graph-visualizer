@@ -61,8 +61,12 @@ const summary = () => ({
   ],
   meta: { abstractionLevel: "classSummary" },
 });
-/** Puts the accounts in the place of their class. */
+/** Puts the accounts in the place of their class, with nothing selected. */
 async function openAccounts(page) {
+  await showAccounts(page);
+  await page.waitForFunction(() => window.__cgvArena.selected.length > 0 && !window.__cgvArena.selected.includes("Account"), null, { timeout: 3000 }).then(() => page.evaluate(() => window.__cgvArena.select(null)), () => {});
+}
+async function showAccounts(page) {
   await page.waitForFunction(() => window.__cgvArena?.ids().includes("Account"), null, { timeout: 15000 });
   await page.evaluate(() => window.__cgvArena.select("Account"));
   await page.getByRole("button", { name: "Show instances", exact: true }).click();
@@ -73,9 +77,11 @@ let carried = null;
 let offered = null;
 /** Whether accounts have a risk score. The first has one, and that of the second was not read. */
 let scored = false;
+/** The query that found a1, or null. */
+let cited = null;
 /** What the answer about a1 says it leaves out. */
 let without = {};
-const account = (n) => ({ id: `a${n}`, label: `Account ${n}`, class: "Account", ...(carried ? { attributes: { number: n } } : {}), ...(scored ? (n === 2 ? { attributeState: { riskScore: "partial" } } : { attributes: { riskScore: n / 2 } }) : {}), ...(n === 3 ? { identityKind: "ephemeral" } : { locator: { classIri: "Account", keys: { number: n }, sourceId: "bank/1" } }) });
+const account = (n) => ({ id: `a${n}`, label: `Account ${n}`, class: "Account", ...(cited && n === 1 ? { provenance: { citations: [{ sourceId: "bank", sparql: cited }] } } : {}), ...(carried ? { attributes: { number: n } } : {}), ...(scored ? (n === 2 ? { attributeState: { riskScore: "partial" } } : { attributes: { riskScore: n / 2 } }) : {}), ...(n === 3 ? { identityKind: "ephemeral" } : { locator: { classIri: "Account", keys: { number: n }, sourceId: "bank/1" } }) });
 const link = (property) => (from, to) => ({ id: `${property}${from}-${to}`, source: `a${from}`, target: `a${to}`, property });
 const [transfer, refers] = [link("transfersTo"), link("refersTo")];
 const cut = { truncated: { shown: 3, reason: "node limit" } };
@@ -383,6 +389,7 @@ for (const which of ["worker", "allowed"]) {
 
   // A tap on a node fades the rest only while the finger is down.
   const canvasShot = async () => (await page.locator("main").screenshot()).toString("base64");
+  await page.evaluate((id) => window.__cgvArena.select(id), target);
   await page.waitForTimeout(500);
   const untouched = await canvasShot();
   const finger = await page.evaluate((id) => window.__cgvArena.screen(id), target);
@@ -660,7 +667,8 @@ for (const which of ["worker", "allowed"]) {
   await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await page.waitForTimeout(200);
   await page.keyboard.press("Escape");
-  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [corner] });
+  // Not right beside the panel's border, which a finger near it takes hold of.
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: corner.x - 30, y: corner.y }] });
   await page.waitForTimeout(700);
   await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await page.waitForTimeout(200);
@@ -988,6 +996,8 @@ for (const which of ["worker", "allowed"]) {
   check(await reach(4) && (await now()).edges === 2, "live: asking again adds the neighbor and its edge");
   check(same(asked.at(-1).body.seeds, [account(1).locator]), "live: a node is asked for by its locator");
   check(!(await says(/gave no answer/)) && await says("2 sources withheld by policy"), "live: the failure is gone, and what the graph leaves out is not");
+  check((await page.evaluate(() => window.__cgvArena.selected.join())) === "a4", "live: what an expand adds is selected, to go on from");
+  await select("a1");
   check(await expand.isDisabled() && await says("2 of 2 shown"), "live: an expanded node has no more to add");
 
   await select("a2");
@@ -999,6 +1009,7 @@ for (const which of ["worker", "allowed"]) {
   const before = expansions();
   await undo.click();
   check(await reach(5) && !(await says(/Showing the first/)), "live: undo takes the neighbors away, and the notice with them");
+  await select("a5");
   await expand.click();
   check(await reach(7) && await says("Showing the first 7 (node limit)") && expansions() === before, "live: they come back with the notice, without asking again");
   await menuOn("a5");
@@ -2872,6 +2883,164 @@ for (const which of ["worker", "allowed"]) {
   check(await box.getByText("In the menu of Account nodes.", { exact: true }).waitFor().then(() => true, () => false), "own values: and it is there");
   check(errors.length === 0, `own values: no page errors ${errors.join("; ")}`);
   [offered, scored] = [null, false];
+  await page.close();
+}
+
+{
+  const [near, decimal] = ["SELECT ?near WHERE { $account <near> ?near . FILTER(?near > $riskScore) }", "http://www.w3.org/2001/XMLSchema#decimal"];
+  const query = (iri, label, more) => ({ iri, turtle: JSON.stringify({ iri, label, sparql: near, inputs: [{ name: "account", classIri: "Account" }, { name: "riskScore", datatype: decimal, property: "riskScore" }], examples: [], offeredOn: ["Account"], ...more }) });
+  [sources, classes, scored] = [200, [["Account", 3], ["Bank", 1]], true];
+  cited = '# Finds instances of Account by Number.\nSELECT ?account WHERE { ?account a <https://example.org/bank#Account> ; <https://example.org/bank#number> "1" }';
+  offered = [
+    query("urn:near", "Near", { description: "Finds what is near an account." }),
+    query("urn:between", "Between", { sparql: "SELECT ?x WHERE { $sourceNode ?x $targetNode }", inputs: [{ name: "sourceNode", classIri: "Account" }, { name: "targetNode", classIri: "Bank" }], offeredOn: ["heldAt"] }),
+    query("urn:held", "Held", { offeredOn: ["heldAt"] }),
+    query("urn:apart", "Apart", { sparql: "SELECT ?x WHERE { $targetNode ?x ?y { $sourceNode ?x ?y } UNION { ?y ?x $sourceNode } }", inputs: [{ name: "sourceNode", classIri: "Account", noNode: true }, { name: "targetNode", classIri: "Bank" }], offeredOn: ["heldAt"] }),
+  ];
+  asked.length = 0;
+  const { page, errors } = await open("worker", "arena.html?live");
+  page.setDefaultTimeout(8000);
+  const [panel, form, menu] = [page.getByRole("complementary", { name: "Details" }), page.getByRole("region", { name: "Action" }), page.getByRole("menu")];
+  const list = panel.getByRole("list", { name: "Queries" });
+  const holds = (what, given) => page.waitForFunction(what, given, { timeout: 5000 }).then(() => true, () => false);
+  const selected = (wanted) => holds((text) => window.__cgvArena.selected.slice().sort().join() === text && window.__cgvArena.settled, wanted);
+  const select = (id) => page.evaluate((node) => window.__cgvArena.select(node), id);
+  const last = () => asked.filter(({ path }) => path.endsWith("/query")).at(-1)?.body;
+  const texts = (options) => options.evaluateAll((all) => all.map((each) => each.textContent));
+  await holds(() => window.__cgvArena?.ids().length === 2 && window.__cgvArena.settled);
+  await select("Account");
+  check(same(await texts(list.getByRole("button")), ["NearFinds what is near an account."]), `queries of a class: the panel lists them, each with what it does: ${JSON.stringify(await texts(list.getByRole("button")))}`);
+  await select("Bank");
+  check((await list.count()) === 0, "queries of a class: one without any has no list");
+  const at = await page.evaluate(() => window.__cgvArena.screen("Account"));
+  await page.mouse.click(at.x, at.y, { button: "right" });
+  check(same(await texts(menu.getByRole("group", { name: "Queries", exact: true }).getByRole("menuitem")), ["Near"]), "queries of a class: its menu has them too");
+  await page.keyboard.press("Escape");
+  await select("Account");
+  await list.getByRole("button", { name: "Near" }).click();
+  const [node, risk] = [form.getByLabel("account", { exact: true }), form.getByLabel("riskScore", { exact: true })];
+  await node.waitFor();
+  check(same(await texts(node.locator("option")), ["Choose", "Account 1", "Account 2"]) && asked.at(-1).body.classIris.join() === "Account", "queries of a class: one asks which instance to start from, and lists those that the source can be asked about");
+  await shot(page, "22-class-query");
+  await node.selectOption({ label: "Account 1" });
+  check((await risk.inputValue()) === "0.5", "queries of a class: the chosen one gives its own values");
+  await node.selectOption({ label: "Account 2" });
+  check((await risk.inputValue()) === "", "queries of a class: which do not stay for another that has none");
+  const [ran, why] = [asked.length, form.getByText("Risk score is not loaded.", { exact: true })];
+  await form.getByRole("button", { name: "Run", exact: true }).click();
+  await page.waitForTimeout(200);
+  check(await why.isVisible() && asked.length === ran && (await form.count()) === 1, "queries of a class: one whose value is not known says so, as its own menu does, and the query does not run without it");
+  await risk.fill("7");
+  check((await why.count()) === 0, "queries of a class: until the reader gives it");
+  await node.selectOption({ label: "Account 1" });
+  check((await risk.inputValue()) === "7", "queries of a class: what the reader wrote stays");
+  await form.getByRole("button", { name: "Run", exact: true }).click();
+  check(await selected("a1,a21") && last().nodes.account.keys.number === 1 && last().inputs.riskScore === "7", `queries of a class: it runs from that one, and what it found is selected: ${JSON.stringify(last())}`);
+  check((await form.count()) === 0 && (await page.evaluate(() => window.__cgvArena.ids().includes("Account"))), "queries of a class: the form closes, and the class stays");
+  await select("a1");
+  await list.getByRole("button", { name: "Near" }).click();
+  await page.getByText("This query found only what is already in the graph.").first().waitFor();
+  check(await selected("a1") && last().inputs.riskScore === "0.5", "queries of a node: one runs from the panel, and as nothing is new the selection stays");
+
+  const link = await page.evaluate(() => window.__cgvArena.edgeMiddle("s2"));
+  await page.mouse.click(link.x, link.y);
+  await list.getByRole("button", { name: "Between" }).click();
+  await form.getByLabel("sourceNode", { exact: true }).selectOption({ label: "Account 2" });
+  await form.getByLabel("targetNode", { exact: true }).selectOption({ label: "First Bank" });
+  await shot(page, "22-relationship-query");
+  await form.getByRole("button", { name: "Run", exact: true }).click();
+  check(await selected("a2,a33") && last().nodes.sourceNode.keys.number === 2 && last().nodes.targetNode.classIri === "Bank", "queries of a relationship: one between classes asks for the node at each end");
+  const moved = await page.evaluate(() => window.__cgvArena.edgeMiddle("s2"));
+  await page.mouse.click(moved.x, moved.y);
+  await list.getByRole("button", { name: "Apart" }).click();
+  await form.getByLabel("targetNode", { exact: true }).selectOption({ label: "First Bank" });
+  await form.getByLabel("sourceNode", { exact: true }).fill("urn:account:7");
+  await form.getByRole("button", { name: "Run", exact: true }).click();
+  await form.waitFor({ state: "detached" });
+  check(last().inputs.sourceNode === "urn:account:7" && last().nodes.targetNode.classIri === "Bank", `queries of a relationship: where a node cannot go, its IRI can be written: ${JSON.stringify(last())}`);
+
+  await holds(() => window.__cgvArena.settled);
+  const middle = await page.evaluate(() => window.__cgvArena.edgeMiddle("s2"));
+  await page.mouse.click(middle.x, middle.y);
+  await list.getByRole("button", { name: "Held" }).click();
+  await node.selectOption({ label: "Account 1" });
+  const given = await risk.inputValue();
+  await node.selectOption({ label: "Account 2" });
+  check(given === "0.5" && await why.isVisible(), "queries of a relationship: a node gives its values also where its own menu does not have the query");
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  // The graph has the form's room again.
+  await page.waitForTimeout(300);
+
+  // What an answer does to the selection.
+  const expand = async (id) => {
+    const at = await page.evaluate((node) => window.__cgvArena.screen(node), id);
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await menu.getByRole("menuitem", { name: "Expand", exact: true }).click();
+  };
+  const late = (from, nodes) => page.route("**/expand", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await route.fulfill({ json: { nodes: nodes.map((id) => ({ id, label: id, class: "Bank" })), edges: nodes.map((id) => ({ id: `to ${id}`, source: from, target: id, property: "heldAt" })), meta: { abstractionLevel: "instance" } } });
+  });
+  const count = () => page.evaluate(() => window.__cgvArena.ids().length);
+  const had = await count();
+  await late("a1", Array.from({ length: 50_001 }, (_, i) => `many${i}`));
+  await expand("a1");
+  await page.getByText(/exceeds the admission ceiling/).first().waitFor();
+  check((await count()) === had && await selected("a1"), "selection: it stays if the graph has no room for what is new");
+  await page.unroute("**/expand");
+  await late("a2", ["late1"]);
+  await expand("a2");
+  await select("a21");
+  check(await holds(() => window.__cgvArena.ids().includes("late1")) && await selected("a21"), "selection: an answer does not take away what the reader selected while waiting");
+  await page.unroute("**/expand");
+
+  // The panel's width.
+  const [border, wide] = [page.getByRole("separator", { name: "Panel width" }), async () => Math.round((await panel.boundingBox()).width)];
+  const edgeOf = async () => (await panel.boundingBox()).x;
+  const taken = (await edgeOf()) + 5;
+  await page.mouse.move(taken, 300);
+  await page.mouse.down();
+  await page.mouse.move(taken - 200, 300, { steps: 4 });
+  await page.mouse.up();
+  check((await wide()) === 544, `panel: its border can be dragged (${await wide()} pixels)`);
+  await border.press("ArrowLeft");
+  check((await wide()) === 568 && (await border.getAttribute("aria-valuenow")) === "568", "panel: or moved with the arrow keys");
+  await page.reload();
+  await holds(() => window.__cgvArena?.ids().length === 2 && window.__cgvArena.settled);
+  check((await wide()) === 568, "panel: the width is remembered");
+  await showAccounts(page);
+  check(await selected("a1,a2,a3"), "opened classes: their instances are selected");
+  await select("a1");
+  await panel.locator("summary", { hasText: "SPARQL" }).click();
+  const shown = panel.locator("pre");
+  const text = await shown.innerText();
+  check(text.startsWith("# Finds instances of Account by Number.\nPREFIX ") && text.includes(" bank:Account ;") && text.split("https://").length === 2, `shown query: it has a comment, and prefixes in place of its IRIs: ${JSON.stringify(text)}`);
+  const inks = (where) => where.locator("span").evaluateAll((all) => new Set(all.map((each) => getComputedStyle(each).color)).size);
+  check((await inks(shown)) >= 4, "shown query: its parts are in color");
+  await shot(page, "22-shown-query");
+  await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  const [field, under] = [page.getByLabel("SPARQL", { exact: true }), page.locator(".code pre")];
+  await field.fill(`${cited}\n${"# more\n".repeat(40)}`);
+  await field.evaluate((each) => { each.scrollTop = 200; });
+  await page.waitForTimeout(200);
+  const lies = await under.evaluate((each) => [each.textContent, each.scrollTop, each.scrollHeight]);
+  const [typed, height] = await field.evaluate((each) => [each.value, each.scrollHeight]);
+  check(lies[0] === `${typed}\n` && lies[1] === 200 && Math.abs(lies[2] - height) <= 2 && (await inks(under)) >= 4, `Ask box: the colors lie under the text that is written, also when it is scrolled (${lies.slice(1).join()}, ${height})`);
+  await shot(page, "22-ask-colors");
+  await border.press("Home");
+  const most = await wide();
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.waitForTimeout(200);
+  const narrow = [await wide(), Number(await border.getAttribute("aria-valuenow"))];
+  await border.press("ArrowRight");
+  check(narrow.join() === "656,656" && (await wide()) === 632, `panel: in a narrower window its border moves from where it is drawn (${narrow.join()}, ${await wide()})`);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await border.press("End");
+  const least = await wide();
+  await border.dblclick();
+  check(most === 1280 - 344 && least === 280 && (await wide()) === 344, `panel: it has a largest and a smallest width, and a double click resets it (${most}, ${least}, ${await wide()})`);
+  check(errors.length === 0, `queries of a class: no page errors ${errors.join("; ")}`);
+  [offered, scored, cited] = [null, false, null];
   await page.close();
 }
 

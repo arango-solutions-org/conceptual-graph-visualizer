@@ -281,6 +281,8 @@ const element = edge ? edgesById.get(edge) : undefined;
 - Whatever you send has still reached the browser, and an open citation's query and `sourceObjects`
   are shown as they are. Leave out what the reader may not see.
 - A field of the wrong type is passed over. A citation with none of the fields is counted.
+- A `sparql` query is shown in color, with prefixes in place of full IRIs, and that is also what is copied.
+  `SparqlText` colors the `parts` that `describeSparql` gives, for a query of your own.
 
 ## What a result leaves out
 

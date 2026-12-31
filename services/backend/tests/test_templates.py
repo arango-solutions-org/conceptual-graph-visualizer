@@ -18,8 +18,8 @@ from test_graph_api import REF, MadeUp, client
 from cgv_backend import templates
 from cgv_backend.adapters.arangodb.queries import one_node
 from cgv_backend.adapters.arangodb.turtle import read_turtle
-from cgv_backend.projector import widen_fabric_query
-from cgv_backend.protocol import EntityLocator, OntologyModel, SourceRef
+from cgv_backend.projector import SparqlProjection, widen_fabric_query
+from cgv_backend.protocol import EntityLocator, GraphView, OntologyModel, SourceRef
 from cgv_backend.styles import CGV
 
 XSD = "http://www.w3.org/2001/XMLSchema#"
@@ -467,6 +467,40 @@ b:wrong a tq:QueryTemplate ; rdfs:label "Wrong" .
 <urn:bank> owl:imports <urn:names> . <urn:names> sh:declare [ sh:prefix "c" ; sh:namespace "https://example.org/bank#" ] .
 """
 )
+
+
+def test_a_saved_query_is_cited_with_what_it_is_for() -> None:
+    class Citing(Banked):
+        def execute_query(self, *args: Any, **kwargs: Any) -> GraphView:
+            view = super().execute_query(*args, **kwargs)
+            other = {"sourceId": "bank", "sparql": "SELECT ?other"}
+            cited = [{"sourceId": "bank", "sparql": args[2]}, other]
+            none = {"unidentified": [], "ambiguous": [], "physicalKeys": []}
+            report = {"rows": 0, "unreadEntities": 0, "unreadClasses": 0, **none}
+            return SparqlProjection(**dict(view), report=report, citations=cited)
+
+    turtle = write(**ACTION | {"description": "Finds a\nbank."}).json()["template"]["turtle"]
+    node = {"classIri": BANK + "Account", "keys": {BANK + "accountId": "A", BANK + "branch": 7}}
+    backend = Citing([REF])
+    body = {"template": turtle, "inputs": {"since": 1990}, "nodes": {"account": node}}
+    answer = client(backend).post("/api/v1/sources/bank/query", json=body)
+    ran = backend.asked[0][2]
+    ours, other = (each["sparql"] for each in answer.json()["citations"])
+    assert other == "SELECT ?other"
+    label, about, rest = ours.split("\n", 2)
+    assert (label, about) == (f"# {ACTION['label']}.", "# Finds a bank.")
+    # It asks for the same, with the node under the name of its input.
+    assert "oqt" in ran and "oqt" not in rest and "?account " in rest
+    names = dict(zip(re.findall(r"\?\w+", ran), re.findall(r"\?\w+", rest), strict=True))
+    assert len(set(names.values())) == len(names)
+    assert re.sub(r"\?\w+", lambda each: names[each[0]], ran) == rest
+
+    # One that another program made can say more than this service would keep.
+    longer = turtle.replace("bank.", "bank. " + "It is long. " * 200)
+    assert len(longer) > len(turtle) + 2000
+    answer = client(backend).post("/api/v1/sources/bank/query", json=body | {"template": longer})
+    assert answer.status_code == 200
+    assert "It is long. It is long." in answer.json()["citations"][0]["sparql"]
 
 
 def test_the_templates_of_an_ontology_are_saved_queries_each_by_itself() -> None:
