@@ -751,9 +751,10 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
       const query = item && queries.all.find(({ iri }) => iri === item.id);
       return !item || !query ? [] : [{ id: item.id, label: item.label, ...(query.description ? { description: query.description } : {}), ...(item.disabled ? { whyNot: item.disabledReason ?? "It cannot run here" } : {}), run: () => void chooseFor(target, item) }];
     });
-  /** As the menu of the node would give them. */
-  const valuesFrom = ({ iri }: QueryEntry, id: string) => {
-    const item = buildContextMenu(ontology, actions, contextOf({ nodes: [source.nodes.get(id)!] })).find((each) => each.id === iri);
+  /** As the menu of the node would give them, if the query were in it: the form lists nodes of the class that it takes, which can be another than it is offered on. */
+  const valuesFrom = (query: QueryEntry, id: string) => {
+    const anywhere = queryActions(query).filter(({ target }) => target === "node").map((each) => ({ ...each, applicableTypes: [] }));
+    const item = buildContextMenu(ontology, anywhere, contextOf({ nodes: [source.nodes.get(id)!] })).find((each) => each.id === query.iri);
     return { values: item?.values?.[0] ?? {}, ...(item?.disabled ? { whyNot: item.disabledReason ?? "It cannot run here" } : {}) };
   };
   const instancesOf = async (iri: string) => {

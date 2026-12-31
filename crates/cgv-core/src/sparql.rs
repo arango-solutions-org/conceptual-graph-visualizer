@@ -977,15 +977,16 @@ pub fn for_reader(text: &str, shorten: bool) -> Shown {
                     added.insert(new.clone(), space.to_string());
                     new
                 });
-                // A name goes on until something ends it, which the brackets of an IRI did.
-                let joins = |c: Option<&char>| c.is_some_and(|c| is_name(*c) || matches!(c, ':' | '%' | '\\' | '.'));
-                let before = if from.checked_sub(1).is_some_and(|at| joins(chars.get(at))) { " " } else { "" };
-                let after = if joins(chars.get(*to)) && chars.get(to + 1).is_some_and(|c| !c.is_whitespace()) {
-                    " "
-                } else {
-                    ""
-                };
-                format!("{before}{prefix}:{name}{after}")
+                // A name goes on until something ends it, which the brackets of an IRI did. What is before it
+                // is taken as it is written by now, as that can be a name in the place of an IRI too.
+                let joins = |c: char| is_name(c) || matches!(c, ':' | '%' | '\\');
+                let last = body.iter().rev().find_map(|(text, _)| text.chars().last());
+                let before = last.is_some_and(|c| joins(c) || matches!(c, '.' | '?' | '$' | '<'));
+                // A dot ends it only where nothing goes on after the dot.
+                let goes_on = || chars.get(to + 1).is_some_and(|c| !c.is_whitespace());
+                let after = chars.get(*to).is_some_and(|c| joins(*c) || (*c == '.' && goes_on()));
+                let space = |is_needed: bool| if is_needed { " " } else { "" };
+                format!("{}{prefix}:{name}{}", space(before), space(after))
             }),
             _ => None,
         };
@@ -1161,6 +1162,66 @@ mod tests {
             assert_eq!(for_reader(&shown.text, true).text, shown.text, "shown again, it stays as it is");
             assert_eq!(for_reader(text, false).text, text);
         }
+        // Whatever is next to an IRI, also without a space.
+        let next = [
+            "<https://x.org/a#p>",
+            "<https://x.org/b/1>",
+            "<urn:x>",
+            "?",
+            "$",
+            ".",
+            "a",
+            "1",
+            "-",
+            ":",
+            "%",
+            "\\",
+            "?v",
+            "<",
+            ">",
+            "b:c",
+            "\"s\"",
+            "@en",
+            "^^",
+            " ",
+            "#c\n",
+            "(",
+            "/",
+            "_:b",
+            "}",
+        ];
+        let meant = |text: &str| {
+            let mut parts = Vec::new();
+            scan(text, &mut parts).ok()?;
+            let mut parts: Vec<Token> =
+                parts.into_iter().map(|(token, ..)| token).filter(|token| *token != Token::Comment).collect();
+            let mut spaces = BTreeMap::new();
+            while let [Token::Word(word), Token::Name(prefix, _), Token::Iri(space), ..] = &parts[..] {
+                if word != "PREFIX" {
+                    break;
+                }
+                spaces.insert(prefix.clone(), space.clone());
+                parts.drain(..3);
+            }
+            let whole = |token| match token {
+                Token::Name(prefix, name) if spaces.contains_key(&prefix) => {
+                    Token::Iri(spaces[&prefix].clone() + &name)
+                }
+                other => other,
+            };
+            Some(parts.into_iter().map(whole).collect::<Vec<_>>())
+        };
+        let mut tried = 0;
+        for before in next {
+            for (after, last) in next.iter().flat_map(|after| next.map(|last| (after, last))) {
+                let text = format!("{before}<https://x.org/a#o>{after}{last}");
+                let Some(same) = meant(&text) else { continue };
+                tried += 1;
+                let shown = for_reader(&text, true).text;
+                assert_eq!(meant(&shown), Some(same), "{text} is shown as {shown}");
+            }
+        }
+        assert!(tried > 5000, "{tried}");
         let based = "BASE <https://x.org/a/b> SELECT * { <c/d> a <https://x.org/a/C> }";
         assert_eq!(
             for_reader(based, true).text,

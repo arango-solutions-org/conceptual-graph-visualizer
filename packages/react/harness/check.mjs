@@ -2894,6 +2894,7 @@ for (const which of ["worker", "allowed"]) {
   offered = [
     query("urn:near", "Near", { description: "Finds what is near an account." }),
     query("urn:between", "Between", { sparql: "SELECT ?x WHERE { $sourceNode ?x $targetNode }", inputs: [{ name: "sourceNode", classIri: "Account" }, { name: "targetNode", classIri: "Bank" }], offeredOn: ["heldAt"] }),
+    query("urn:held", "Held", { offeredOn: ["heldAt"] }),
     query("urn:apart", "Apart", { sparql: "SELECT ?x WHERE { $targetNode ?x ?y { $sourceNode ?x ?y } UNION { ?y ?x $sourceNode } }", inputs: [{ name: "sourceNode", classIri: "Account", noNode: true }, { name: "targetNode", classIri: "Bank" }], offeredOn: ["heldAt"] }),
   ];
   asked.length = 0;
@@ -2957,6 +2958,18 @@ for (const which of ["worker", "allowed"]) {
   await form.getByRole("button", { name: "Run", exact: true }).click();
   await form.waitFor({ state: "detached" });
   check(last().inputs.sourceNode === "urn:account:7" && last().nodes.targetNode.classIri === "Bank", `queries of a relationship: where a node cannot go, its IRI can be written: ${JSON.stringify(last())}`);
+
+  await holds(() => window.__cgvArena.settled);
+  const middle = await page.evaluate(() => window.__cgvArena.edgeMiddle("s2"));
+  await page.mouse.click(middle.x, middle.y);
+  await list.getByRole("button", { name: "Held" }).click();
+  await node.selectOption({ label: "Account 1" });
+  const given = await risk.inputValue();
+  await node.selectOption({ label: "Account 2" });
+  check(given === "0.5" && await why.isVisible(), "queries of a relationship: a node gives its values also where its own menu does not have the query");
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  // The graph has the form's room again.
+  await page.waitForTimeout(300);
 
   // What an answer does to the selection.
   const expand = async (id) => {
