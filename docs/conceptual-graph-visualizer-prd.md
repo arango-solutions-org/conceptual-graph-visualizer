@@ -512,6 +512,8 @@ ex:accountContracts
 - **Inputs that cannot be filled.** An input that stands for the selection is
   never asked for. If the node has no key, or the value is masked, was not read
   or does not fit the datatype, the action is disabled, with the reason. An
+  optional input is left out if the node has no value, but not if the value was
+  only not read: the answer would be wider than the reader expects. An
   input that has nothing to do with the selection, such as a date, is asked for.
 - **Several nodes.** A template's input takes one value, so the action runs
   once for each node, up to a limit. The answers are added as one step of undo.
@@ -554,7 +556,12 @@ ontology; the rest open.** What is there:
   each kind of menu.
   `cgv-core` decides which input takes the nodes, and says why an action is
   switched off: no input fits, or more than ten nodes are selected.
-  A query on a class that has no input for a node is not offered, nor is one that
+  An input whose path is a property of every selected node takes the value of each,
+  written as its datatype, and of an edge the value that it has. The key of a node
+  counts also where its attributes were not read. A property that only some of the
+  nodes can have is asked for. In the Ask box, a reader who saves a query for a menu
+  can fill an input with the property of its name.
+  A query on a class that has no input for a node or its values is not offered, nor is one that
   uses its input where the library lets no node go (`noNode`).
 - **Running.** `/query` takes `nodes`, the `locator` of a node for an input. The
   source's `NodeBackend` says how the node is found by its keys, and that is
@@ -562,13 +569,12 @@ ontology; the rest open.** What is there:
   that the answer is linked to the node. On ArangoDB that changes none of its
   rows. A data fabric takes no optional keys, so there an entity without a key is
   left out, as in every query. An action that asks for more has a form on the demo page.
+  The page says so if an action finds only what is already in the graph.
 
 Still open, in this repository:
 
 - the actions of an ontology behind a data fabric. Its catalog does not carry
   them;
-- inputs that take a node's value by their `sh:path`, which is not looked at yet;
-- inputs that take the value of an edge by their `sh:path`;
 - a `masked` state in `attributeState`. Masked values are reported for a whole
   answer, not for a node. The resolver, the arena and the detail panel have to
   know the state too, or a withheld value would read as one that is not set. No

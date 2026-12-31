@@ -46,6 +46,12 @@ export interface ClassNode {
 }
 
 /** A query as it is written, or as a template with the values that it asks for. */
+/** What one run of an action takes from the graph, by the name of its input: nodes by id, and values. */
+export interface Start {
+  nodes: Record<string, string>;
+  inputs: Record<string, string>;
+}
+
 export type Runnable = { query: string } | { template: string; inputs: Record<string, string>; /** Nodes, by id, for inputs that take one. */ nodes?: Record<string, string> };
 
 export interface Questions {
@@ -59,8 +65,8 @@ export interface Questions {
   translate: (question: string) => Promise<TranslatedQuestion>;
   /** Everything that a query finds. `problem` says why that is nothing, and `note` what the query lacks. */
   run: (query: Runnable) => Promise<Found & { problem?: RefusalInfo; note?: string }>;
-  /** What an action finds. It runs once for `each`, the nodes that go into its inputs by name. */
-  act: (action: { template: string; inputs: Record<string, string>; nodes: Record<string, string> }, each: ReadonlyArray<Record<string, string>>) => Promise<Found & { problem?: RefusalInfo; note?: string }>;
+  /** What an action finds. It runs once for `each`, what goes into its inputs by name: nodes, and values of their own. */
+  act: (action: { template: string; inputs: Record<string, string>; nodes: Record<string, string> }, each: readonly Start[]) => Promise<Found & { problem?: RefusalInfo; note?: string }>;
 }
 
 export interface GraphSource {
@@ -372,11 +378,11 @@ export function live(service: GraphService, listed: ListedSource, ontology: Onto
     };
   };
   const run: Questions["run"] = (query) => find(query, false);
-  const act: Questions["act"] = async ({ nodes, ...query }, each) => {
+  const act: Questions["act"] = async ({ template, inputs, nodes }, each) => {
     const answers: Awaited<ReturnType<Questions["run"]>>[] = [];
     const failures: unknown[] = [];
     for (let i = 0; i < each.length; i += AT_ONCE) {
-      const some = await Promise.allSettled(each.slice(i, i + AT_ONCE).map((from) => find({ ...query, nodes: { ...nodes, ...from } }, true)));
+      const some = await Promise.allSettled(each.slice(i, i + AT_ONCE).map((from) => find({ template, inputs: { ...inputs, ...from.inputs }, nodes: { ...nodes, ...from.nodes } }, true)));
       for (const one of some) {
         if (one.status === "fulfilled") answers.push(one.value);
         else failures.push(one.reason);

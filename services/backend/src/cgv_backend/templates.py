@@ -25,6 +25,7 @@ from ontology_query_templates import (
     compile_plan,
     load_templates,
 )
+from ontology_query_templates.namespace import local_name
 from pydantic import ValidationError
 from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SH, SKOS, XSD
@@ -171,6 +172,9 @@ def _held(turtle: str, graph: Graph, template: QueryTemplate) -> SavedTemplate:
                 classIri=each.class_iri and str(each.class_iri),
                 optional=each.optional,
                 end=_ENDS.get(each.path) if each.class_iri else None,
+                property=str(each.path)
+                if each.class_iri is None and not each.path.startswith(_INPUT)
+                else None,
             )
             for each in sorted(template.parameters, key=lambda each: (place(each.name), each.name))
         ],
@@ -275,6 +279,12 @@ def _path(each: TemplateInput, before: URIRef | None) -> URIRef:
     """What an input stands for. The library takes its name from it."""
     if before is not None and not before.startswith(_INPUT):
         return before
+    if each.property is not None and each.class_iri is None:
+        if local_name(URIRef(each.property)) != each.name:
+            raise BackendError(
+                BAD_TEMPLATE, f"The input {each.name} does not have the name of its property."
+            )
+        return URIRef(each.property)
     end = URIRef(CGV + each.name)
     return end if each.class_iri and end in _ENDS else URIRef(_INPUT + each.name)
 

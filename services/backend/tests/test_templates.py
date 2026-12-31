@@ -502,11 +502,14 @@ def test_the_demo_ontology_carries_actions() -> None:
         "Risky accounts": [canvas],
         "Risky accounts here": [BANK + "Bank"],
         "Risky receivers": [BANK + "Account"],
+        "Riskier receivers": [BANK + "Account"],
         "Senders": [BANK + "Account"],
     }
     ends = [(each.name, each.end) for each in held["Passed through"].inputs]
     assert ends == [("sourceNode", "source"), ("targetNode", "target")]
     assert [each.name for each in held["Risky receivers"].inputs] == ["account", "leastRisk"]
+    own = [(each.name, each.property) for each in held["Riskier receivers"].inputs]
+    assert own == [("account", None), ("riskScore", BANK + "riskScore")]
 
 
 NEAR = "SELECT ?to { $account a <https://example.org/bank#Account> ; <urn:near> ?to }"
@@ -577,6 +580,28 @@ def test_the_inputs_for_the_ends_of_an_edge_are_marked_by_their_path() -> None:
     named = read(turtle).json()[0]["template"]
     assert "end" not in named["inputs"][0]
     assert "end" not in write(**named).json()["template"]["inputs"][0]
+
+
+def test_an_input_for_a_value_can_stand_for_a_property() -> None:
+    sparql = "SELECT ?x { ?x <urn:n> $riskScore ; <urn:m> $most }"
+    [risk, most] = [{"name": name, "datatype": XSD + "decimal"} for name in ("riskScore", "most")]
+    risk["property"] = BANK + "riskScore"
+    made = write(**PLAIN | {"sparql": sparql, "inputs": [risk, most]}).json()["template"]
+    assert made["inputs"] == [risk | {"optional": False}, most | {"optional": False}]
+    assert f"sh:path <{BANK}riskScore>" in made["turtle"]
+    # A change that does not say it leaves it as it is.
+    changed = {
+        "inputs": [{"name": each["name"], "datatype": XSD + "double"} for each in (risk, most)]
+    }
+    assert write(**made | changed).json()["template"]["inputs"][0]["property"] == risk["property"]
+    # The library takes the name of an input from its property.
+    other = write(
+        **PLAIN | {"sparql": sparql, "inputs": [risk, most | {"property": BANK + "tier"}]}
+    )
+    assert other.json()["message"] == "The input most does not have the name of its property."
+    # One that takes a node stands for none.
+    turtle, _ = carried("sh:parameter [ sh:path b:account ; sh:class b:Account ] .")
+    assert "property" not in read(turtle).json()[0]["template"]["inputs"][0]
 
 
 def test_the_name_of_an_ontology_is_told() -> None:

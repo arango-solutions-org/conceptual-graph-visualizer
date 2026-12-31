@@ -5,7 +5,7 @@
  */
 
 import type { OntologyModel } from "./ontology.js";
-import type { GraphNode } from "./view.js";
+import type { GraphEdge, GraphNode } from "./view.js";
 import { call } from "./wasm.js";
 
 /** One of the two nodes that an edge links. */
@@ -45,8 +45,8 @@ export interface ConceptualActionDef {
   readOnly: true;
   /** True for an action written in physical AQL, which works only on the database it was written for. */
   databaseLocal?: boolean;
-  /** What it asks for. One with a `classIri` takes an instance of that class, such as the selected node, or with an `end` the node there of an edge. */
-  parameters?: ReadonlyArray<{ name: string; type: string; classIri?: string; required?: boolean; end?: EdgeEnd }>;
+  /** What it asks for. One with a `classIri` takes an instance of that class, such as the selected node, or with an `end` the node there of an edge. One with a `property` takes the value there of what is selected, written as its `type`. */
+  parameters?: ReadonlyArray<{ name: string; type: string; classIri?: string; required?: boolean; end?: EdgeEnd; property?: string }>;
   /** Reserved: a permission reference and an audit tag. */
   permissionRef?: string;
   auditTag?: string;
@@ -64,13 +64,18 @@ export interface ContextMenuItem {
   nodeInput?: string;
   /** Of an action on an edge: the parameters that take the nodes at its ends. */
   edgeInputs?: Partial<Record<EdgeEnd, string>>;
+  /**
+   * Of an action: what each selected node in turn, or the edge, gives its parameters, by name. Null for one that is
+   * left out, because it is optional and has no value there. The reader is asked for none of these.
+   */
+  values?: Array<Record<string, string | null>>;
 }
 
 /** What a menu is for: the empty canvas, one or several selected nodes, or an edge. */
 export type ContextMenuContext =
   | { target: "canvas" }
   | { target: "node"; nodes: readonly GraphNode[] }
-  | { target: "edge"; edgeProperty?: string; /** The nodes that it links, for the actions that take them. */ ends?: Record<EdgeEnd, GraphNode> };
+  | { target: "edge"; edgeProperty?: string; /** The nodes that it links, for the actions that take them. */ ends?: Record<EdgeEnd, GraphNode>; attributes?: GraphEdge["attributes"]; attributeState?: GraphEdge["attributeState"] };
 
 /**
  * What the ontology and the declared actions allow for the current selection. For nodes: an entry
@@ -83,14 +88,17 @@ export function buildContextMenu(
   actions: readonly ConceptualActionDef[],
   context: ContextMenuContext
 ): ContextMenuItem[] {
-  // Only what the rule reads: a selection can be large, and its attribute values play no part.
-  const kind = (node: GraphNode) => ({ class: node.class, classes: node.classes });
+  // Only what the rule reads: a selection can be large, and of its values only a few play a part.
+  const wanted = new Set(actions.flatMap(({ parameters = [] }) => parameters.flatMap(({ property }) => property ?? [])));
+  const some = <T>(all: Record<string, T> | undefined) => Object.fromEntries(Object.entries(all ?? {}).filter(([name]) => wanted.has(name)));
+  const held = ({ attributes, attributeState }: Pick<GraphNode, "attributes" | "attributeState">) => (wanted.size > 0 ? { attributes: some(attributes), attributeState: some(attributeState) } : {});
+  const kind = (node: GraphNode) => ({ class: node.class, classes: node.classes, ...held(node), ...(wanted.size > 0 && node.locator ? { locator: { keys: some(node.locator.keys) } } : {}) });
   return call("contextMenu", {
     ontology,
     actions: actions.map(({ id, label, target, applicableTypes, databaseLocal, parameters }) => ({ id, label, target, applicableTypes, databaseLocal, parameters: parameters ?? [] })),
     context: context.target === "node"
       ? { target: "node", nodes: context.nodes.map(kind) }
-      : context.target === "edge" ? { target: "edge", edgeProperty: context.edgeProperty, ...(context.ends ? { ends: { source: kind(context.ends.source), target: kind(context.ends.target) } } : {}) }
+      : context.target === "edge" ? { target: "edge", edgeProperty: context.edgeProperty, ...(context.ends ? { ends: { source: kind(context.ends.source), target: kind(context.ends.target) } } : {}), ...held(context) }
       : context,
   });
 }

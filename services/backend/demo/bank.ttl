@@ -38,7 +38,7 @@
     cgv:when [ cgv:property :riskScore ; cgv:op ">=" ; cgv:value 0.8 ] ;
     cgv:apply [ cgv:borderColor "semantic.bad" ; cgv:size 18 ] .
 
-:Account tq:template :senders , :riskyReceivers .
+:Account tq:template :senders , :riskyReceivers , :riskierReceivers .
 :senders a tq:QueryTemplate ; rdfs:label "Senders" ; sh:description "The accounts that sent to an account." ;
     sh:parameter [ sh:path :account ; sh:class :Account ] ;
     sh:select """PREFIX : <https://example.org/bank#>
@@ -49,6 +49,15 @@ SELECT ?from WHERE { ?from a :Account ; :transfersTo $account . $account a :Acco
     sh:select """PREFIX : <https://example.org/bank#>
 SELECT ?to ?risk WHERE {
   $account a :Account ; :transfersTo ?to . ?to a :Account ; :riskScore ?risk . FILTER(?risk >= $leastRisk)
+}""" .
+
+# The account that it starts from gives its own risk score too.
+:riskierReceivers a tq:QueryTemplate ; rdfs:label "Riskier receivers" ;
+    sh:description "The accounts with a higher risk score than an account that it sent to." ;
+    sh:parameter [ sh:path :account ; sh:class :Account ] , [ sh:path :riskScore ; sh:datatype xsd:decimal ] ;
+    sh:select """PREFIX : <https://example.org/bank#>
+SELECT ?to ?risk WHERE {
+  $account a :Account ; :transfersTo ?to . ?to a :Account ; :riskScore ?risk . FILTER(?risk > $riskScore)
 }""" .
 
 :Bank tq:template :riskyAccountsHere .

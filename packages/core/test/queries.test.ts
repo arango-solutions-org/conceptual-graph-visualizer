@@ -38,6 +38,16 @@ describe("saved queries", () => {
     assert.deepEqual(at({ offeredOn: ["sends"], inputs: [to] }, edge), []);
     assert.equal(at({ offeredOn: ["sends"], inputs: ends }, { ...edge, ends: { source: node("Bank"), target: node("Bank") } })[0]!.disabled, true);
 
+    const scored = { ...ontology, properties: [{ iri: "score", label: "Score", kind: "datatype" as const, domain: ["Account"], range: [] }] };
+    const own = { ...query, offeredOn: ["Account", "sends"], inputs: [{ name: "score", datatype: "decimal", property: "score" }] };
+    const taking = (given: SavedQuery, context: ContextMenuContext) => buildContextMenu(scored, queryActions(given), context);
+    const has = { ...node("Account"), attributes: { score: 0.5, other: "x" } };
+    assert.deepEqual(taking(own, { target: "node", nodes: [has] }), [{ ...said, values: [{ score: "0.5" }] }]);
+    assert.deepEqual(taking(own, { target: "node", nodes: [{ ...node("Account"), attributeState: { score: "partial" }, locator: { classIri: "Account", keys: { score: 2 } } }] }), [{ ...said, values: [{ score: "2" }] }]);
+    assert.deepEqual(taking(own, onNode("Account")), [{ ...said, disabled: true, disabledReason: "Score is not set." }]);
+    assert.deepEqual(taking(own, { ...edge, attributes: { score: 3 } }), [{ ...said, values: [{ score: "3" }] }]);
+    assert.deepEqual(taking({ ...own, inputs: [{ name: "least", datatype: "decimal", property: "least" }] }, onNode("Account")), []);
+
     for (const canvas of [CANVAS, "urn:bank"]) assert.deepEqual(at({ offeredOn: [canvas] }, { target: "canvas" }), [said]);
   });
 

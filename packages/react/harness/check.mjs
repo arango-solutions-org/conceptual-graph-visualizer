@@ -68,9 +68,11 @@ async function openAccounts(page) {
 let carried = null;
 /** The queries that the ontology carries, or null. */
 let offered = null;
+/** Whether accounts have a risk score. The first has one, and that of the second was not read. */
+let scored = false;
 /** What the answer about a1 says it leaves out. */
 let without = {};
-const account = (n) => ({ id: `a${n}`, label: `Account ${n}`, class: "Account", ...(carried ? { attributes: { number: n } } : {}), ...(n === 3 ? { identityKind: "ephemeral" } : { locator: { classIri: "Account", keys: { number: n }, sourceId: "bank/1" } }) });
+const account = (n) => ({ id: `a${n}`, label: `Account ${n}`, class: "Account", ...(carried ? { attributes: { number: n } } : {}), ...(scored ? (n === 2 ? { attributeState: { riskScore: "partial" } } : { attributes: { riskScore: n / 2 } }) : {}), ...(n === 3 ? { identityKind: "ephemeral" } : { locator: { classIri: "Account", keys: { number: n }, sourceId: "bank/1" } }) });
 const link = (property) => (from, to) => ({ id: `${property}${from}-${to}`, source: `a${from}`, target: `a${to}`, property });
 const [transfer, refers] = [link("transfersTo"), link("refersTo")];
 const cut = { truncated: { shown: 3, reason: "node limit" } };
@@ -107,7 +109,8 @@ const ANSWERS = {
   "/bank%2F1/ontology": () => [200, {
     ref: { system: "external", ontology_id: "bank", version: "1" }, subClassEdges: classes.some(([iri]) => iri === "Savings") ? [{ subClass: "Savings", superClass: "Account", confidence: 1 }] : [], classes: classes.map(([iri]) => ({ iri, label: iri, ...(iri === "Savings" ? { labelProperty: "name" } : {}) })),
     properties: [...["Transfers to", "Refers to"].map((label) => ({ iri: label === "Refers to" ? "refersTo" : "transfersTo", label, kind: "object", domain: ["Account"], range: ["Account"] })),
-      ...(carried ? [{ iri: "number", label: "Number", kind: "datatype", domain: ["Account"], range: ["xsd:integer"] }] : [])],
+      ...(carried ? [{ iri: "number", label: "Number", kind: "datatype", domain: ["Account"], range: ["xsd:integer"] }] : []),
+      ...(scored ? [{ iri: "riskScore", label: "Risk score", kind: "datatype", domain: ["Account"], range: ["xsd:decimal"] }] : [])],
     ...(carried ? { styles: carried } : {}),
     ...(offered ? { queries: offered } : {}),
   }],
@@ -133,6 +136,7 @@ const ANSWERS = {
       const [from, to] = [nodes.sourceNode, nodes.targetNode].map((node) => node?.keys.number ?? 0);
       return view([1, 2, 30 + from + to], [transfer(1, 30 + from + to), transfer(30 + from + to, 2)]);
     }
+    if (query.includes("?known")) return view([1, 2], [transfer(1, 2)]);
     if (query.includes("?top")) return view([50, 51], [transfer(50, 51)]);
     if (query.includes("?slow")) return new Promise((resolve) => setTimeout(resolve, 1500, view([7, 8], [])));
     if (query.includes("?above")) return [200, { nodes: [{ id: "s1", label: "DE, 7", class: "Account", attributes: { land: "DE", number: 7 }, attributeState: { name: "partial" }, locator: { classIri: "Account", keys: { land: "DE", number: 7 } } }], edges: [], meta: { abstractionLevel: "instance" } }];
@@ -2692,6 +2696,87 @@ for (const which of ["worker", "allowed"]) {
   await button("Cancel").click();
   check(errors.length === 0, `edge actions: no page errors ${errors.join("; ")}`);
   offered = null;
+  await page.close();
+}
+
+{
+  const decimal = "http://www.w3.org/2001/XMLSchema#decimal";
+  const query = (iri, label, sparql, inputs) => ({ iri, turtle: JSON.stringify({ iri, label, sparql, inputs, examples: [], offeredOn: ["Account"] }) });
+  const [taker, risk] = [{ name: "account", classIri: "Account" }, { name: "riskScore", datatype: decimal, property: "riskScore" }];
+  [sources, classes, unread, scored] = [200, [["Account", 3], ["Bank", 1]], false, true];
+  offered = [
+    query("urn:above", "Riskier", "SELECT ?x WHERE { $account <near> ?x . FILTER(?x > $riskScore) }", [taker, risk]),
+    query("urn:both", "Riskier with", "SELECT ?x WHERE { $account <near> ?x . FILTER(?x > $riskScore && ?x < $most) }", [taker, risk, { name: "most", datatype: decimal }]),
+    query("urn:known", "Known", "SELECT ?known WHERE { ?known <risk> $riskScore }", [risk]),
+    query("urn:own", "Own", "SELECT ?known WHERE { ?known <risk> $least }", [{ name: "least", datatype: decimal, property: "least" }]),
+  ];
+  asked.length = 0;
+  const { page, errors } = await open("worker", "arena.html?live");
+  page.setDefaultTimeout(8000);
+  const box = page.getByLabel("Ask", { exact: true }).and(page.locator("section"));
+  const [menu, form] = [page.getByRole("menu"), page.getByRole("region", { name: "Action" })];
+  const holds = (what, given) => page.waitForFunction(what, given, { timeout: 5000 }).then(() => true, () => false);
+  const reach = (wanted) => holds((text) => window.__cgvArena?.ids().sort().join() === text && window.__cgvArena.settled, wanted);
+  const queries = () => asked.filter(({ path }) => path.endsWith("/query")).map(({ body }) => body);
+  const openMenu = async (id) => {
+    let [was, at] = [null, await page.evaluate((node) => window.__cgvArena.screen(node), id)];
+    for (let tries = 20; tries > 0 && !(was && Math.hypot(was.x - at.x, was.y - at.y) < 0.5); tries -= 1) {
+      await page.waitForTimeout(250);
+      [was, at] = [at, await page.evaluate((node) => window.__cgvArena.screen(node), id)];
+    }
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await menu.waitFor();
+    return menu.getByRole("group", { name: "Queries", exact: true }).getByRole("menuitem").evaluateAll((all) => all.map((each) => each.textContent + (each.ariaDisabled === "true" ? ` (${each.title})` : "")));
+  };
+  const choose = (name) => menu.getByRole("menuitem", { name, exact: true }).click();
+  await openAccounts(page);
+  await reach("Bank,a1,a2,a3");
+  const [lacking, where] = [await openMenu("a2"), "Risk score is not loaded."];
+  check(same(lacking, ["Known", "Riskier", "Riskier with"].map((name) => `${name} (${where})`)), `own values: a query that takes a value of the node is switched off if it is not known: ${JSON.stringify(lacking)}`);
+  await shot(page, "21-value-unknown");
+  await page.keyboard.press("Escape");
+  const onFirst = await openMenu("a1");
+  check(same(onFirst, ["Known", "Riskier", "Riskier with"]), `own values: and is there if it is: ${JSON.stringify(onFirst)}`);
+  await choose("Riskier");
+  check(await reach("Bank,a1,a2,a21,a3") && same(queries().at(-1).inputs, { riskScore: "0.5" }) && same(Object.keys(queries().at(-1).nodes), ["account"]), `own values: it runs with the value, and does not ask for it: ${JSON.stringify(queries().at(-1))}`);
+  await openMenu("a1");
+  await choose("Riskier with");
+  check((await form.getByRole("group").count()) === 1 && await form.getByLabel("most", { exact: true }).isVisible(), "own values: what the node does not have is asked for");
+  await form.getByLabel("most", { exact: true }).fill("3");
+  await form.getByRole("button", { name: "Run", exact: true }).click();
+  const note = page.getByText("This query found only what is already in the graph.");
+  check(await note.first().waitFor().then(() => true, () => false) && same(queries().at(-1).inputs, { most: "3", riskScore: "0.5" }), "own values: both go to the source, and a query that finds nothing new says so");
+  check((await page.getByRole("status").filter({ has: note }).count()) > 0 && (await page.getByRole("alert").count()) === 0, "own values: which is no error");
+  await shot(page, "21-nothing-new");
+  await openMenu("a21");
+  await choose("Riskier");
+  check(await reach("Bank,a1,a2,a21,a3,a41") && (await note.count()) === 0, "own values: that goes when another finds something");
+  await openMenu("a1");
+  await choose("Known");
+  check(await note.first().waitFor().then(() => true, () => false) && same([queries().at(-1).inputs, queries().at(-1).nodes], [{ riskScore: "0.5" }, {}]), "own values: a query can take a value and no node");
+
+  await page.getByRole("toolbar").getByRole("button", { name: "Ask", exact: true }).click();
+  const saved = box.locator(".saved select");
+  await saved.selectOption({ label: "Known" });
+  check(await box.getByText("In the menu of Account nodes.", { exact: true }).isVisible(), "own values: the Ask box says that it is in a menu");
+  await saved.selectOption({ label: "Own" });
+  check((await box.getByText("In the menu of", { exact: false }).count()) === 0, "own values: and not of one that takes nothing from a node");
+  await saved.selectOption({ label: "New query" });
+  await box.getByLabel("SPARQL").fill("SELECT ?mine WHERE { $account <near> ?mine . FILTER(?mine > $riskScore && ?mine > $least) }");
+  await box.getByLabel("Type of account").selectOption({ label: "Account" });
+  for (const name of ["riskScore", "least"]) await box.getByLabel(`Type of ${name}`).selectOption({ label: "Number" });
+  await box.getByRole("button", { name: "Save", exact: true }).click();
+  await box.getByLabel("Name", { exact: true }).fill("Mine");
+  const fill = box.getByLabel("Fill riskScore with the Risk score of the node");
+  check(!(await fill.isChecked()) && (await box.getByLabel(/^Fill /).count()) === 1, "own values: an input with the name of a property can take it from the node");
+  await fill.check();
+  await shot(page, "21-value-save");
+  await box.getByRole("button", { name: "Save query", exact: true }).click();
+  await box.getByText("In the menu of Account nodes.", { exact: true }).waitFor();
+  const kept = await page.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem("cgv-queries:bank"))[0].turtle).inputs.map(({ name, property }) => [name, property ?? null]));
+  check(same(kept, [["account", null], ["riskScore", "riskScore"], ["least", null]]), `own values: and is saved so: ${JSON.stringify(kept)}`);
+  check(errors.length === 0, `own values: no page errors ${errors.join("; ")}`);
+  [offered, scored] = [null, false];
   await page.close();
 }
 

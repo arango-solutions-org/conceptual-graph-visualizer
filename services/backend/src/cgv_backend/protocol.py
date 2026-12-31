@@ -328,6 +328,9 @@ class TemplateInput(BaseModel):
     no_node: bool | None = Field(default=None, alias="noNode")
     # Said by a reading: from an edge, it takes the node that this names. Its path marks it.
     end: End | None = None
+    # Of one for a value: the property that it stands for, if it is one (`sh:path`). What is selected can
+    # fill it with its own value there. The name of an input is that of its property.
+    property: IRI | None = None
 
     model_config = {"populate_by_name": True, "extra": "forbid"}
 

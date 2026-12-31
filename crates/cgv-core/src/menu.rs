@@ -2,12 +2,15 @@
 //! the selected nodes, and the actions declared for them. For several nodes, what all of them allow.
 //! An edge has the actions on its relationship, and the empty canvas those on the ontology itself.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Number, Value};
 
-use crate::ontology::{Ontology, OntologyIndex, PropertyDef};
-use crate::resolve::asserted_classes;
+use crate::ontology::{datatype, is_number, Ontology, OntologyIndex, PropertyDef};
+use crate::project::local_name;
+use crate::resolve::{asserted_classes, attribute_state, State};
 
 /// Shown for a relationship that cannot be followed when the ontology does not say why.
 const NOT_STORED_AS_EDGES: &str = "Traversal of relationships that are not stored as edges is not supported yet.";
@@ -28,13 +31,19 @@ enum End {
     Target,
 }
 
-/// What an action asks for. One with a class takes an instance of it.
+/// What an action asks for. One with a class takes an instance of it, and one for a property of what is
+/// selected the value there.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Parameter {
     name: String,
     #[serde(default)]
     class_iri: Option<String>,
+    /// The datatype of its value.
+    #[serde(default, rename = "type")]
+    kind: String,
+    #[serde(default)]
+    property: Option<String>,
     #[serde(default)]
     required: bool,
     #[serde(default)]
@@ -57,13 +66,28 @@ pub struct Action {
     parameters: Vec<Parameter>,
 }
 
-/// The classes of a selected node, as a graph gives them.
+/// The values of a node or an edge, as a graph gives them.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Held {
+    #[serde(default)]
+    attributes: Option<Map<String, Value>>,
+    #[serde(default)]
+    attribute_state: Option<BTreeMap<String, String>>,
+    /// Of a node. Its keys are known also where its attributes were not read.
+    #[serde(default)]
+    locator: Value,
+}
+
+/// A selected node, as a graph gives it.
 #[derive(Debug, Default, Deserialize)]
 pub struct Selected {
     #[serde(default)]
     class: Option<String>,
     #[serde(default)]
     classes: Option<Vec<String>>,
+    #[serde(flatten)]
+    held: Held,
 }
 
 /// The nodes that an edge links.
@@ -87,7 +111,9 @@ pub enum Context {
         #[serde(default)]
         edge_property: Option<String>,
         #[serde(default)]
-        ends: Ends,
+        ends: Box<Ends>,
+        #[serde(flatten)]
+        held: Box<Held>,
     },
 }
 
@@ -107,6 +133,10 @@ struct EdgeInputs {
     target: Option<String>,
 }
 
+/// What a node or an edge gives the parameters of an action, by name. None for one that can be left
+/// out and has no value.
+type Values = BTreeMap<String, Option<String>>;
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Item<'a> {
@@ -116,7 +146,7 @@ pub struct Item<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     disabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    disabled_reason: Option<&'a str>,
+    disabled_reason: Option<Cow<'a, str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     database_local: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -126,6 +156,16 @@ pub struct Item<'a> {
     node_input: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     edge_inputs: Option<EdgeInputs>,
+    /// For each selected node in turn, or once for an edge. Each has the same names.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    values: Vec<Values>,
+}
+
+impl<'a> Item<'a> {
+    fn switched_off(&mut self, reason: impl Into<Cow<'a, str>>) {
+        self.disabled = Some(true);
+        self.disabled_reason = Some(reason.into());
+    }
 }
 
 /// The properties that an instance of a class can have, as places in the ontology's list, in the
@@ -160,11 +200,12 @@ fn expand(property: &PropertyDef) -> Item<'_> {
         id: format!("expand:{}", property.iri),
         label: format!("Expand {label}"),
         disabled: Some(property.unsupported_in_mvp),
-        disabled_reason: property.unsupported_in_mvp.then(reason),
+        disabled_reason: property.unsupported_in_mvp.then(reason).map(Cow::from),
         database_local: None,
         property_iri: Some(&property.iri),
         node_input: None,
         edge_inputs: None,
+        values: Vec::new(),
     }
 }
 
@@ -179,6 +220,7 @@ fn offer<'a>(action: &Action) -> Item<'a> {
         property_iri: None,
         node_input: None,
         edge_inputs: None,
+        values: Vec::new(),
     }
 }
 
@@ -193,9 +235,137 @@ fn is_a(index: &OntologyIndex, asserted: &[&str], types: &[String]) -> bool {
     asserted.iter().any(|class| types.iter().any(|wanted| index.is_subclass_of(class, wanted)))
 }
 
+fn all_digits(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn is_whole(text: &str) -> bool {
+    all_digits(text.strip_prefix(['-', '+']).unwrap_or(text))
+}
+
+fn is_decimal(text: &str) -> bool {
+    let digits = text.strip_prefix(['-', '+']).unwrap_or(text);
+    let (whole, part) = digits.split_once('.').unwrap_or((digits, ""));
+    all_digits(&format!("{whole}{part}"))
+}
+
+/// Text in the form of a pattern, in which `0` stands for a digit.
+fn has_form(text: &str, form: &str) -> bool {
+    text.len() == form.len()
+        && text.bytes().zip(form.bytes()).all(|(b, f)| if f == b'0' { b.is_ascii_digit() } else { b == f })
+}
+
+/// Without the time zone that a date or a time can end in.
+fn without_zone(text: &str) -> &str {
+    let zone = text.len().checked_sub(6).and_then(|at| text.get(at..));
+    match zone.filter(|zone| has_form(zone, "+00:00") || has_form(zone, "-00:00")) {
+        Some(zone) => &text[..text.len() - zone.len()],
+        None => text.strip_suffix('Z').unwrap_or(text),
+    }
+}
+
+/// Above this, a whole number may be another one by the time it is here: JavaScript has no larger ones.
+const MOST_EXACT: f64 = 9_007_199_254_740_991.0;
+
+/// A value as text of a datatype, or none if it is not of that type. What is not known here is for
+/// the source to judge.
+fn written(value: &Value, kind: &str) -> Option<String> {
+    let kind = datatype(kind);
+    let rounded = |number: &Number| number.as_f64().is_none_or(|n| n.fract() == 0.0 && n.abs() > MOST_EXACT);
+    let text = match value {
+        Value::String(text) => text.clone(),
+        Value::Bool(yes) if !is_number(kind) => yes.to_string(),
+        Value::Number(number) if !matches!(kind, "double" | "float") && rounded(number) => return None,
+        // Written out: a decimal has no exponent, and `2.0` is a whole number.
+        Value::Number(number) if number.is_f64() => number.as_f64()?.to_string(),
+        Value::Number(number) => number.to_string(),
+        _ => return None,
+    };
+    let fits = match kind {
+        "decimal" | "number" => is_decimal(&text),
+        "double" | "float" => text.parse::<f64>().is_ok_and(f64::is_finite),
+        _ if is_number(kind) => is_whole(&text),
+        "boolean" => text == "true" || text == "false",
+        "date" => has_form(without_zone(&text), "0000-00-00"),
+        "dateTime" => {
+            let time = without_zone(&text);
+            let (time, part) = time.split_once('.').unwrap_or((time, "0"));
+            has_form(time, "0000-00-00T00:00:00") && all_digits(part)
+        }
+        _ => true,
+    };
+    fits.then_some(text)
+}
+
+impl Held {
+    /// What it gives a parameter for one of its properties, or why it cannot.
+    fn give(&self, parameter: &Parameter, property: &str, label: &str) -> Result<Option<String>, String> {
+        let key = self.locator["keys"].get(property).filter(|value| !value.is_null());
+        let value = match attribute_state(self.attributes.as_ref(), self.attribute_state.as_ref(), property) {
+            _ if key.is_some() => key,
+            State::Present => self.attributes.as_ref().and_then(|all| all.get(property)).filter(|v| !v.is_null()),
+            State::Null if !parameter.required => return Ok(None),
+            State::Null => return Err(format!("{label} is not set.")),
+            // Not left out either: without it the query finds more, and nobody would know why.
+            State::Partial => None,
+        };
+        let Some(value) = value else { return Err(format!("{label} is not loaded.")) };
+        if value.is_array() {
+            return Err(format!("{label} has more than one value."));
+        }
+        written(value, &parameter.kind).map(Some).ok_or_else(|| format!("{label} does not fit the query."))
+    }
+}
+
+/// What each of `all` gives the parameters for a property that `has` lets it have, or the first reason why one
+/// of them cannot.
+fn values_from<'b>(
+    index: &OntologyIndex,
+    action: &Action,
+    has: impl Fn(&str) -> bool,
+    all: impl Iterator<Item = &'b Held>,
+) -> Result<Vec<Values>, String> {
+    let own: Vec<(&Parameter, &str, &str)> = action
+        .parameters
+        .iter()
+        .filter(|p| p.class_iri.is_none())
+        .filter_map(|p| p.property.as_deref().filter(|iri| has(iri)).map(|iri| (p, iri)))
+        .map(|(p, iri)| {
+            let said = index.ontology.properties.iter().find(|p| p.iri == iri).and_then(|p| p.label.as_deref());
+            (p, iri, said.filter(|label| !label.is_empty()).unwrap_or_else(|| local_name(iri)))
+        })
+        .collect();
+    if own.is_empty() {
+        return Ok(Vec::new());
+    }
+    all.map(|held| own.iter().map(|(p, iri, label)| Ok((p.name.clone(), held.give(p, iri, label)?))).collect())
+        .collect()
+}
+
+/// Whether a value could come from what is selected, if it were of the right kind.
+fn wants_value(action: &Action) -> bool {
+    action.parameters.iter().any(|p| p.class_iri.is_none() && p.property.is_some())
+}
+
+/// Whether an action could take something from a selection like this one. If all that it asks for are values that
+/// are neither properties of the ontology nor in `held`, it has nothing to do with what is selected.
+fn could_take(
+    index: &OntologyIndex,
+    action: &Action,
+    marked: impl Fn(&Parameter) -> bool,
+    held: Option<&Held>,
+) -> bool {
+    let is_known = |iri: &str| {
+        index.ontology.properties.iter().any(|p| p.iri == iri && p.kind.as_deref() != Some("object"))
+            || held.and_then(|held| held.attributes.as_ref()).is_some_and(|all| all.contains_key(iri))
+    };
+    let known = |p: &Parameter| p.class_iri.is_none() && p.property.as_deref().is_some_and(is_known);
+    !wants_value(action) || action.parameters.iter().any(|p| marked(p) || known(p))
+}
+
 /// The nodes that an edge links go into the inputs marked for them, if they are of their classes. An action
 /// without such inputs is offered as it is.
-fn for_edge<'a>(index: &OntologyIndex, action: &Action, ends: &Ends) -> Item<'a> {
+fn for_edge<'a>(index: &OntologyIndex, action: &Action, along: Option<&str>, ends: &Ends, held: &Held) -> Item<'a> {
     let mut item = offer(action);
     let marked = |end: End| action.parameters.iter().filter(move |p| p.end == Some(end));
     let taking = |end: End, node: &Selected| {
@@ -210,11 +380,26 @@ fn for_edge<'a>(index: &OntologyIndex, action: &Action, ends: &Ends) -> Item<'a>
         let unfilled = |end: End, by: &Option<String>| by.is_none() && marked(end).any(|p| p.required);
         let none = taken.source.is_none() && taken.target.is_none();
         if none || unfilled(End::Source, &taken.source) || unfilled(End::Target, &taken.target) {
-            item.disabled = Some(true);
-            item.disabled_reason = Some(NO_INPUT);
-        } else {
-            item.edge_inputs = Some(taken);
+            item.switched_off(NO_INPUT);
+            return item;
         }
+        item.edge_inputs = Some(taken);
+    }
+    // A value that the edge has is its own, whatever the ontology says of the property.
+    let has = |iri: &str| {
+        held.attributes.as_ref().is_some_and(|all| all.contains_key(iri))
+            || index.ontology.properties.iter().any(|p| {
+                p.iri == iri
+                    && p.kind.as_deref() != Some("object")
+                    && p.domain.iter().any(|d| Some(d.as_str()) == along)
+            })
+    };
+    match values_from(index, action, has, std::iter::once(held)) {
+        Err(reason) => item.switched_off(reason),
+        Ok(values) if values.is_empty() && item.edge_inputs.is_none() && wants_value(action) => {
+            item.switched_off(NO_INPUT)
+        }
+        Ok(values) => item.values = values,
     }
     item
 }
@@ -237,7 +422,16 @@ fn for_nodes<'a>(index: &OntologyIndex<'a>, actions: &[Action], nodes: &[Selecte
         (a.target == "node" || a.target == "selection")
             && (a.applicable_types.is_empty()
                 || kinds.iter().all(|asserted| is_a(index, asserted, &a.applicable_types)))
+            && could_take(index, a, |p| p.class_iri.is_some(), None)
     };
+    // Of the class of every node, so that each has a value of its own or none has.
+    let has = |iri: &str| {
+        let of = |p: &PropertyDef, asserted: &[&str]| p.domain.is_empty() || is_a(index, asserted, &p.domain);
+        index.ontology.properties.iter().any(|p| {
+            p.iri == iri && p.kind.as_deref() != Some("object") && kinds.iter().all(|asserted| of(p, asserted))
+        })
+    };
+    let takes_value = |p: &Parameter| p.class_iri.is_none() && p.property.as_deref().is_some_and(has);
     // An instance of a class goes into an input for that class: into the first that must be filled, or
     // else the first. An action that takes no instance at all is offered as it is.
     let taking = |action: &Action| {
@@ -251,14 +445,16 @@ fn for_nodes<'a>(index: &OntologyIndex<'a>, actions: &[Action], nodes: &[Selecte
     };
     let for_action = |action: &Action| {
         let mut item = offer(action);
-        if action.parameters.iter().any(|p| p.class_iri.is_some()) {
-            item.node_input = taking(action);
-            let reason = match item.node_input {
-                None => Some(NO_INPUT),
-                Some(_) => (nodes.len() > MOST_NODES).then_some(TOO_MANY_NODES),
-            };
-            item.disabled = reason.map(|_| true);
-            item.disabled_reason = reason;
+        if !wants_value(action) && action.parameters.iter().all(|p| p.class_iri.is_none()) {
+            return item;
+        }
+        item.node_input = taking(action);
+        let few = if nodes.len() > MOST_NODES { &nodes[..0] } else { nodes };
+        match values_from(index, action, has, few.iter().map(|node| &node.held)) {
+            _ if item.node_input.is_none() && !action.parameters.iter().any(takes_value) => item.switched_off(NO_INPUT),
+            _ if nodes.len() > MOST_NODES => item.switched_off(TOO_MANY_NODES),
+            Err(reason) => item.switched_off(reason),
+            Ok(values) => item.values = values,
         }
         item
     };
@@ -274,13 +470,14 @@ pub fn context_menu(MenuIn { ontology, actions, context }: &MenuIn) -> Vec<Item<
             let applies = |a: &&Action| a.applicable_types.is_empty() || a.applicable_types.iter().any(itself);
             by_label(actions.iter().filter(|a| a.target == "canvas").filter(applies)).map(offer).collect()
         }
-        Context::Edge { edge_property, ends } => {
+        Context::Edge { edge_property, ends, held } => {
             let property = edge_property.as_ref().filter(|iri| !iri.is_empty());
             let applies =
                 |a: &Action| a.applicable_types.is_empty() || property.is_some_and(|p| a.applicable_types.contains(p));
             let index = OntologyIndex::new(ontology);
-            by_label(actions.iter().filter(|a| a.target == "edge" && applies(a)))
-                .map(|a| for_edge(&index, a, ends))
+            let takes = |a: &Action| could_take(&index, a, |p| p.end.is_some(), Some(held));
+            by_label(actions.iter().filter(|a| a.target == "edge" && applies(a) && takes(a)))
+                .map(|a| for_edge(&index, a, property.map(String::as_str), ends, held))
                 .collect()
         }
         Context::Node { nodes } => for_nodes(&OntologyIndex::new(ontology), actions, nodes),
