@@ -2,11 +2,11 @@
 // becomes SPARQL that can be read and changed. A query can be saved with a name, and one that has
 // inputs asks for their values. The answer takes the place of the graph.
 
-import { CANVAS, freshId, getLegalPropertiesForClass, getNodeClasses, inputNames, isSubclassOf, type GraphNode, type OntologyModel, type QueryInput, type QueryParts, type RefusalInfo, type ThemeMode } from "@cgv/core";
+import { CANVAS, describeSparql, freshId, getLegalPropertiesForClass, getNodeClasses, inputNames, isSubclassOf, type GraphNode, type OntologyModel, type QueryInput, type QueryParts, type RefusalInfo, type ThemeMode } from "@cgv/core";
 import { Crosshair, Pencil, Play, RotateCcw, Save, Sparkles, Trash2, TriangleAlert, X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
-import { GraphStatusBanner, type QueryEntry, type SavedQueries } from "../src/index.js";
+import { GraphStatusBanner, SparqlText, type QueryEntry, type SavedQueries } from "../src/index.js";
 import { IconButton, Select } from "./controls.js";
 import type { Questions, Runnable } from "./source.js";
 
@@ -261,6 +261,20 @@ export function useAsking<T extends Remark>(questions: Questions | undefined, th
   };
 }
 
+/** A query to write, in the colors of its parts. */
+function SparqlField({ id, value, readOnly, theme, onKeyDown, onChange }: { id: string; value: string; readOnly: boolean; theme: ThemeMode; onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void; onChange: (text: string) => void }) {
+  const { parts } = useMemo(() => describeSparql(value), [value]);
+  const under = useRef<HTMLPreElement>(null);
+  return (
+    <div className="code">
+      {/* A last line without anything on it has a height only in the field. */}
+      <pre ref={under} aria-hidden><SparqlText parts={parts} theme={theme} />{"\n"}</pre>
+      <textarea id={id} className="field" rows={8} spellCheck={false} autoCapitalize="off" autoCorrect="off" maxLength={20000} value={value} readOnly={readOnly}
+        onScroll={(event) => { if (under.current) under.current.scrollTop = event.currentTarget.scrollTop; }} onKeyDown={onKeyDown} onChange={(event) => onChange(event.target.value)} />
+    </div>
+  );
+}
+
 /** What the values of inputs are, and how they are given. `selected` is the node that is selected in the graph. */
 interface Giving {
   ontology: OntologyModel;
@@ -269,19 +283,34 @@ interface Giving {
   nodes: Record<string, Picked>;
   disabled: boolean;
   give: (given: { values: Record<string, string>; nodes: Record<string, Picked> }) => void;
+  /** Nodes to choose from, for an input of this class. Without any, the reader names one by its IRI. */
+  choices?: Record<string, Picked[]>;
 }
 
 /** The name and the value of an input. */
-export function ValueField({ input: { name, datatype, classIri, optional = false }, giving: { ontology, selected, values, nodes, disabled, give } }: { input: QueryInput; giving: Giving }) {
+export function ValueField({ input: { name, datatype, classIri, optional = false }, giving: { ontology, selected, values, nodes, disabled, give, choices } }: { input: QueryInput; giving: Giving }) {
   const kind = datatype?.startsWith(XSD) ? datatype.slice(XSD.length) : null;
   const id = useId();
   const given = { id, required: !optional, value: values[name] ?? "", disabled, onChange: (event: { target: { value: string } }) => give({ nodes, values: { ...values, [name]: event.target.value } }) };
   const fits = classIri !== undefined && selected !== null && getNodeClasses(selected).some((each) => isSubclassOf(ontology, each, classIri));
   const node = classIri ? nodes[name] : undefined;
+  const those = classIri ? choices?.[classIri] ?? [] : [];
+  const take = (picked: Picked | undefined) => {
+    const { [name]: _, ...rest } = nodes;
+    give({ values: { ...values, [name]: "" }, nodes: picked ? { ...rest, [name]: picked } : rest });
+  };
   return (
     <>
       <label htmlFor={id}>{name}</label>
-      {node ? (
+      {those.length > 0 ? (
+        <span className="picked">
+          <select id={id} className="field" required={!optional} disabled={disabled} value={node?.id ?? ""} onChange={(event) => take([...those, ...(node ? [node] : [])].find((each) => each.id === event.target.value))}>
+            <option value="">{optional ? "Any" : "Choose"}</option>
+            {[...those, ...(node && !those.some((each) => each.id === node.id) ? [node] : [])].map((each) => <option key={each.id} value={each.id}>{each.label}</option>)}
+          </select>
+          <button type="button" className="button small" disabled={disabled || !fits} onClick={() => take({ id: selected!.id, label: selected!.label })}><Crosshair />Use selected</button>
+        </span>
+      ) : node ? (
         <span className="picked">
           <output id={id} className="field">{node.label}</output>
           <IconButton small label={`Clear ${name}`} disabled={disabled} onClick={() => { const { [name]: _, ...rest } = nodes; give({ values, nodes: rest }); }}><X /></IconButton>
@@ -478,7 +507,7 @@ export function QuestionBox({ asking, queries, ontology, selected, themeName, in
       )}
       <form onSubmit={submit(run)}>
         <label htmlFor="sparql">SPARQL</label>
-        <textarea id="sparql" className="field" rows={8} spellCheck={false} autoCapitalize="off" autoCorrect="off" maxLength={20000} value={sparql} readOnly={busy !== null} onKeyDown={onKeyDown} onChange={(event) => write({ sparql: event.target.value, answers: null })} />
+        <SparqlField id="sparql" value={sparql} readOnly={busy !== null} theme={theme} onKeyDown={onKeyDown} onChange={(text) => write({ sparql: text, answers: null })} />
         {inputs.map((input) => <InputRow key={input.name} input={input} asking={asking} ontology={ontology} selected={selected} />)}
         <div className="run">
           <button type="submit" className="button secondary" disabled={busy !== null || !sparql.trim()}><Play />{busy === "sparql" ? "Running" : "Run query"}</button>
@@ -521,20 +550,55 @@ export function QuestionBox({ asking, queries, ontology, selected, themeName, in
 }
 
 /** An action that was chosen and asks for more than it runs from. */
-export function ActionForm({ title, inputs, ontology, selected, busy, onRun, onClose }: {
+export function ActionForm({ title, inputs, ontology, selected, instancesOf, attributesOf, busy, onRun, onClose }: {
   /** The action, and what it runs from. */
   title: string;
   /** Those that nothing in the graph fills. */
   inputs: QueryInput[];
   ontology: OntologyModel;
   selected: GraphNode | null;
+  /** Some instances of a class to choose from, and whether there are more. */
+  instancesOf: (classIri: string) => Promise<{ nodes: Picked[]; more: boolean }>;
+  /** What is known of a node, by property. */
+  attributesOf: (id: string) => Record<string, unknown>;
   busy: boolean;
   onRun: (given: { inputs: Record<string, string>; nodes: Record<string, string> }) => void;
   onClose: () => void;
 }) {
   const [given, give] = useState<{ values: Record<string, string>; nodes: Record<string, Picked> }>({ values: {}, nodes: {} });
   const form = useRef<HTMLFormElement>(null);
-  useEffect(() => form.current?.querySelector<HTMLElement>("input, select")?.focus(), []);
+  const [choices, setChoices] = useState<Record<string, { nodes: Picked[]; more: boolean }>>({});
+  const wanted = [...new Set(inputs.flatMap(({ classIri }) => classIri ?? []))].sort();
+  const [loading, setLoading] = useState(wanted.length > 0);
+  useEffect(() => {
+    let gone = false;
+    // Without them, the reader can still use the selected node or an IRI.
+    void Promise.all(wanted.map((iri) => instancesOf(iri).then((found) => [iri, found] as const, () => [iri, { nodes: [], more: false }] as const))).then((found) => {
+      if (gone) return;
+      setChoices(Object.fromEntries(found));
+      setLoading(false);
+    });
+    return () => { gone = true; };
+  }, [wanted.join(" ")]);
+  useEffect(() => { if (!loading) form.current?.querySelector<HTMLElement>("input, select")?.focus(); }, [loading]);
+  /** What the chosen node filled in, which the next one may replace. What the reader wrote stays. */
+  const filled = useRef<Record<string, string>>({});
+  // With several nodes, or for the ends of a relationship, it is open whose property an input stands for.
+  const from = inputs.filter(({ classIri }) => classIri);
+  const only = from.length === 1 && !from[0]!.end ? from[0]!.name : null;
+  const take = (next: typeof given) => {
+    const node = only === null ? undefined : next.nodes[only];
+    if (only === null || node?.id === given.nodes[only]?.id) return give(next);
+    const own = node ? attributesOf(node.id) : {};
+    const values = { ...next.values };
+    for (const { name, property, classIri } of inputs) {
+      if (property === undefined || classIri || (values[name] && values[name] !== filled.current[name])) continue;
+      const value = own[property];
+      values[name] = filled.current[name] = ["string", "number", "boolean"].includes(typeof value) ? String(value) : "";
+    }
+    give({ ...next, values });
+  };
+  const partly = wanted.filter((iri) => choices[iri]?.more);
   return (
     <section className="question" aria-label="Action" onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
       <form ref={form} onSubmit={(event) => {
@@ -542,9 +606,10 @@ export function ActionForm({ title, inputs, ontology, selected, busy, onRun, onC
         onRun({ inputs: valuesOf(inputs.filter(({ name }) => !given.nodes[name]), given.values), nodes: Object.fromEntries(Object.entries(given.nodes).map(([name, { id }]) => [name, id])) });
       }}>
         <h2>{title}</h2>
-        {inputs.map((input) => <div key={input.name} className="input" role="group" aria-label={`Input ${input.name}`}><ValueField input={input} giving={{ ontology, selected, ...given, disabled: busy, give }} /></div>)}
+        {loading ? <p className="note" role="status">Loading</p> : inputs.map((input) => <div key={input.name} className="input" role="group" aria-label={`Input ${input.name}`}><ValueField input={input} giving={{ ontology, selected, ...given, disabled: busy, give: take, choices: Object.fromEntries(Object.entries(choices).map(([iri, { nodes }]) => [iri, nodes])) }} /></div>)}
+        {partly.map((iri) => <p key={iri} className="note">{nameOfClass(ontology, iri)}: the first {choices[iri]!.nodes.length.toLocaleString("en-US")} are listed. Select another in the graph to use it.</p>)}
         <div className="run">
-          <button type="submit" className="button secondary" disabled={busy}><Play />{busy ? "Running" : "Run"}</button>
+          <button type="submit" className="button secondary" disabled={busy || loading}><Play />{busy ? "Running" : "Run"}</button>
           <button type="button" className="button" onClick={onClose}><X />Cancel</button>
         </div>
       </form>

@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+use serde::Serialize;
 use serde_json::{Number, Value};
 
 use crate::identity::is_too_large;
@@ -162,42 +163,60 @@ enum Token {
     Lang,
     Typed,
     Mark(char),
+    Comment,
 }
 
 fn is_name(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '_' | '-')
 }
 
-/// The parts of a query, each with the character it starts at.
+/// The parts of a query without its comments, each with the character it starts at.
 fn tokens(text: &str) -> Result<Vec<(Token, usize)>, String> {
+    let mut parts = Vec::new();
+    scan(text, &mut parts)?;
+    Ok(parts.into_iter().filter(|(token, ..)| *token != Token::Comment).map(|(token, from, _)| (token, from)).collect())
+}
+
+/// Reads the parts of a text, each with the character it starts at and the one after it. An error
+/// leaves those before it.
+fn scan(text: &str, out: &mut Vec<(Token, usize, usize)>) -> Result<(), String> {
     let chars: Vec<char> = text.chars().collect();
     let at = |i: usize| chars.get(i).copied().unwrap_or('\0');
     let run = |from: usize, fits: &dyn Fn(char) -> bool| {
         (from..chars.len()).find(|i| !fits(chars[*i])).unwrap_or(chars.len())
     };
     let word = |from: usize, to: usize| chars[from..to].iter().collect::<String>();
-    let mut out: Vec<(Token, usize)> = Vec::new();
     let mut i = 0;
+    let close = |out: &mut Vec<(Token, usize, usize)>, at: usize| {
+        if let Some((.., end @ 0)) = out.last_mut() {
+            *end = at;
+        }
+    };
     while i < chars.len() {
+        // Where one part is read, the one before it has ended.
+        close(out, i);
         let c = chars[i];
         let begin = i;
         match c {
             _ if c.is_whitespace() => i += 1,
-            '#' => i = run(i, &|c| c != '\n'),
+            '#' => {
+                out.push((Token::Comment, begin, 0));
+                i = run(i, &|c| c != '\n');
+            }
             '<' => {
                 let end =
                     run(i + 1, &|c| !c.is_whitespace() && !matches!(c, '<' | '>' | '"' | '{' | '}' | '|' | '^' | '`'));
                 if at(end) == '>' {
-                    out.push((Token::Iri(word(i + 1, end)), begin));
+                    out.push((Token::Iri(word(i + 1, end)), begin, 0));
                     i = end + 1;
                 } else {
-                    out.push((Token::Mark(c), begin));
+                    out.push((Token::Mark(c), begin, 0));
                     i += 1;
                 }
             }
             '?' | '$' if is_name(at(i + 1)) => {
                 let end = run(i + 1, &is_name);
-                out.push((Token::Var(word(i + 1, end)), begin));
+                out.push((Token::Var(word(i + 1, end)), begin, 0));
                 i = end;
             }
             '"' | '\'' => {
@@ -240,15 +259,15 @@ fn tokens(text: &str) -> Result<Vec<(Token, usize)>, String> {
                         i += 1;
                     }
                 }
-                out.push((Token::Text(read), begin));
+                out.push((Token::Text(read), begin, 0));
                 i += quotes;
             }
             '@' => {
-                out.push((Token::Lang, begin));
+                out.push((Token::Lang, begin, 0));
                 i = run(i + 1, &is_name);
             }
             '^' if at(i + 1) == '^' => {
-                out.push((Token::Typed, begin));
+                out.push((Token::Typed, begin, 0));
                 i += 2;
             }
             _ if c.is_ascii_digit()
@@ -266,12 +285,12 @@ fn tokens(text: &str) -> Result<Vec<(Token, usize)>, String> {
                         i = run(i + 1 + sign, &|c| c.is_ascii_digit());
                     }
                 }
-                out.push((Token::Number(word(start, i)), begin));
+                out.push((Token::Number(word(start, i)), begin, 0));
             }
             _ if is_name(c) || c == ':' => {
                 let end = run(i, &is_name);
                 if at(end) != ':' {
-                    out.push((Token::Word(word(i, end)), begin));
+                    out.push((Token::Word(word(i, end)), begin, 0));
                     i = end;
                     continue;
                 }
@@ -297,15 +316,16 @@ fn tokens(text: &str) -> Result<Vec<(Token, usize)>, String> {
                         break;
                     }
                 }
-                out.push((if prefix == "_" { Token::Blank(local) } else { Token::Name(prefix, local) }, begin));
+                out.push((if prefix == "_" { Token::Blank(local) } else { Token::Name(prefix, local) }, begin, 0));
             }
             _ => {
-                out.push((Token::Mark(c), begin));
+                out.push((Token::Mark(c), begin, 0));
                 i += 1;
             }
         }
     }
-    Ok(out)
+    close(out, i);
+    Ok(())
 }
 
 /// What stands in a predicate's place.
@@ -826,6 +846,161 @@ pub fn read(text: &str) -> Result<Query, String> {
     parser.select()
 }
 
+/// Prefixes that everybody writes.
+const KNOWN: [(&str, &str); 7] = [
+    ("owl", "http://www.w3.org/2002/07/owl#"),
+    ("rdf", RDF),
+    ("rdfs", "http://www.w3.org/2000/01/rdf-schema#"),
+    ("sh", "http://www.w3.org/ns/shacl#"),
+    ("skos", "http://www.w3.org/2004/02/skos/core#"),
+    ("schema", "https://schema.org/"),
+    ("xsd", XSD),
+];
+
+/// A query as it is shown: its text, which its parts add up to.
+#[derive(Debug, Serialize)]
+pub struct Shown {
+    text: String,
+    parts: Vec<Shade>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Shade {
+    text: String,
+    /// `keyword`, `variable`, `name`, `value` or `comment`. Nothing for the rest.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<&'static str>,
+}
+
+fn kind_of(token: &Token) -> Option<&'static str> {
+    match token {
+        Token::Word(_) => Some("keyword"),
+        Token::Var(_) => Some("variable"),
+        Token::Iri(_) | Token::Name(..) | Token::Blank(_) => Some("name"),
+        Token::Text(_) | Token::Number(_) | Token::Lang | Token::Typed => Some("value"),
+        Token::Comment => Some("comment"),
+        Token::Mark(_) => None,
+    }
+}
+
+/// The namespace of an IRI and its name there, if that can be written after a prefix as it is.
+fn split(iri: &str) -> Option<(&str, &str)> {
+    let at = iri.rfind(['#', '/'])? + 1;
+    let (space, name) = iri.split_at(at);
+    let plain = name.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
+    (plain && space.contains(':') && !space.ends_with("://")).then_some((space, name))
+}
+
+/// A prefix for a namespace: the last word of its path that says something, or of its host.
+fn prefix_for(space: &str) -> String {
+    let rest = space.split_once("://").map_or(space, |(_, rest)| rest);
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let version = |word: &str| word.strip_prefix('v').is_some_and(|n| n.chars().all(|c| c.is_ascii_digit()));
+    let begins = |word: &str| word.starts_with(|c: char| c.is_ascii_alphabetic());
+    let of_path =
+        path.split(|c: char| !c.is_ascii_alphanumeric()).rfind(|word| word.len() > 1 && begins(word) && !version(word));
+    // Of a host, the name before its ending.
+    let of_host = || {
+        let mut labels = host.split(|c: char| !c.is_ascii_alphanumeric()).rev().filter(|word| begins(word));
+        let ending = labels.next();
+        labels.next().or(ending)
+    };
+    of_path.or_else(of_host).unwrap_or("ns").to_ascii_lowercase()
+}
+
+/// A query for a reader: what each part of its text is, and with `shorten` its IRIs behind prefixes,
+/// which it then declares. It asks for the same. A text that cannot be read to its end is given as
+/// it is, with what could be read marked.
+pub fn for_reader(text: &str, shorten: bool) -> Shown {
+    let chars: Vec<char> = text.chars().collect();
+    let word = |from: usize, to: usize| chars[from..to].iter().collect::<String>();
+    let mut tokens = Vec::new();
+    let whole = scan(text, &mut tokens).is_ok();
+    // One that the error left without an end.
+    tokens.retain(|(.., end)| *end > 0);
+
+    let mut spaces: BTreeMap<String, String> = BTreeMap::new();
+    let mut prefixes: BTreeSet<String> = BTreeSet::new();
+    let mut declares = BTreeSet::new();
+    let code: Vec<usize> = (0..tokens.len()).filter(|i| tokens[*i].0 != Token::Comment).collect();
+    for (n, &at) in code.iter().enumerate() {
+        let Token::Word(said) = &tokens[at].0 else { continue };
+        let next = |k: usize| code.get(n + k).map(|i| (*i, &tokens[*i].0));
+        if said.eq_ignore_ascii_case("BASE") {
+            declares.extend(next(1).map(|(i, _)| i));
+        } else if said.eq_ignore_ascii_case("PREFIX") {
+            if let (Some((_, Token::Name(prefix, _))), Some((i, Token::Iri(space)))) = (next(1), next(2)) {
+                declares.insert(i);
+                prefixes.insert(prefix.clone());
+                spaces.insert(space.clone(), prefix.clone());
+            }
+        }
+    }
+    let mut added = BTreeMap::new();
+    let mut parts: Vec<Shade> = Vec::new();
+    let mut push = |text: String, kind: Option<&'static str>| {
+        if !text.is_empty() {
+            parts.push(Shade { text, kind });
+        }
+    };
+    let begin = code.first().map(|i| tokens[*i].1);
+    let mut body: Vec<(String, Option<&'static str>)> = Vec::new();
+    let mut done = 0;
+    for (i, (token, from, to)) in tokens.iter().enumerate() {
+        if begin == Some(*from) {
+            // What comes before the query are its comments: the prefixes go below them.
+            for (text, kind) in body.drain(..) {
+                push(text, kind);
+            }
+            push(word(done, *from), None);
+            done = *from;
+        }
+        body.push((word(done, *from), None));
+        let short = match token {
+            Token::Iri(iri) if shorten && whole && !declares.contains(&i) => split(iri).map(|(space, name)| {
+                let prefix = spaces.entry(space.to_string()).or_insert_with(|| {
+                    let known = KNOWN.iter().find(|(_, at)| *at == space).map(|(prefix, _)| prefix.to_string());
+                    let first = known.unwrap_or_else(|| prefix_for(space));
+                    let free = |prefix: &String| !prefixes.contains(prefix);
+                    let new = std::iter::once(first.clone())
+                        .chain((2..).map(|n| format!("{first}{n}")))
+                        .find(free)
+                        .expect("one of endless names is free");
+                    prefixes.insert(new.clone());
+                    added.insert(new.clone(), space.to_string());
+                    new
+                });
+                // A name goes on until something ends it, which the brackets of an IRI did.
+                let joins = |c: Option<&char>| c.is_some_and(|c| is_name(*c) || matches!(c, ':' | '%' | '\\' | '.'));
+                let before = if from.checked_sub(1).is_some_and(|at| joins(chars.get(at))) { " " } else { "" };
+                let after = if joins(chars.get(*to)) && chars.get(to + 1).is_some_and(|c| !c.is_whitespace()) {
+                    " "
+                } else {
+                    ""
+                };
+                format!("{before}{prefix}:{name}{after}")
+            }),
+            _ => None,
+        };
+        body.push((short.unwrap_or_else(|| word(*from, *to)), kind_of(token)));
+        done = *to;
+    }
+    for (prefix, space) in &added {
+        push("PREFIX".to_string(), Some("keyword"));
+        push(" ".to_string(), None);
+        push(format!("{prefix}:"), Some("name"));
+        push(" ".to_string(), None);
+        push(format!("<{space}>"), Some("name"));
+        push("\n".to_string(), None);
+    }
+    for (text, kind) in body {
+        push(text, kind);
+    }
+    push(word(done, chars.len()), None);
+    Shown { text: parts.iter().map(|part| part.text.as_str()).collect(), parts }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -963,6 +1138,32 @@ mod tests {
             "PREFIX c: <u#> SELECT ?a { ?a c:p [ c:q \"\\u00e9\" ] ; (c:r/c:s)* 1.5e3 . OPTIONAL { ?a c:t '''x''' } }";
         for (end, _) in whole.char_indices() {
             let _ = read(&whole[..end]);
+        }
+    }
+
+    #[test]
+    fn a_shown_query_asks_for_the_same() {
+        for text in [
+            "SELECT ?a WHERE { ?a a <https://x.org/bank#Bank> . OPTIONAL { ?a <https://x.org/bank#name> ?n . } } LIMIT 3",
+            "# What it does\n# at length\nPREFIX bank: <https://y.org/> SELECT * { ?a <https://x.org/bank#p>/<https://y.org/q> ?b.?b a<https://y.org/C>.}",
+            "PREFIX b: <https://x.org/bank#>\nSELECT * { ?a b:p <https://x.org/bank#c>, <https://x.org/bank#d-e>;<https://x.org/bank#f>\"3\"^^<http://www.w3.org/2001/XMLSchema#int>}",
+            "SELECT * { ?a <https://x.org/v1/p> <https://x.org/a%20b>, <https://x.org/>, <urn:x:y>, <https://x.org/p.q> }",
+            "SELECT * { ?a <https://x.org/a#p> <https://y.org/a#p> . <https://x.org/b/1>a<https://z.org/a/C>.<https://x.org/b/2> a ?c }",
+        ] {
+            let shown = for_reader(text, true);
+            assert_eq!(read(&shown.text).unwrap().triples, read(text).unwrap().triples, "{}", shown.text);
+            assert_eq!(for_reader(&shown.text, true).text, shown.text, "shown again, it stays as it is");
+            assert_eq!(for_reader(text, false).text, text);
+        }
+        let based = "BASE <https://x.org/a/b> SELECT * { <c/d> a <https://x.org/a/C> }";
+        assert_eq!(
+            for_reader(based, true).text,
+            "PREFIX x: <https://x.org/a/>\nBASE <https://x.org/a/b> SELECT * { <c/d> a x:C }"
+        );
+        for broken in ["SELECT ?a { ?a <https://x.org/p> \"no end", "", "# only this", "{ \u{e9} ' }"] {
+            let shown = for_reader(broken, true);
+            assert_eq!(shown.text, broken);
+            assert_eq!(shown.parts.iter().map(|part| part.text.as_str()).collect::<String>(), broken);
         }
     }
 }

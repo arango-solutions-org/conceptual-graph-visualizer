@@ -25612,6 +25612,57 @@
   }
  },
  {
+  "name": "query text: its IRIs go behind prefixes, below its comments",
+  "op": "describeSparql",
+  "input": {
+   "text": "# Bank: Party ID\nSELECT ?bank ?partyId WHERE {\n  ?bank a <https://example.org/bank#Bank> .\n  OPTIONAL { ?bank <https://example.org/bank#partyId> ?partyId . }\n  FILTER(?partyId != \"3\"^^<http://www.w3.org/2001/XMLSchema#string>)\n} LIMIT 101",
+   "shorten": true
+  },
+  "expect": {
+   "/ok/text": "# Bank: Party ID\nPREFIX bank: <https://example.org/bank#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?bank ?partyId WHERE {\n  ?bank a bank:Bank .\n  OPTIONAL { ?bank bank:partyId ?partyId . }\n  FILTER(?partyId != \"3\"^^xsd:string)\n} LIMIT 101",
+   "/ok/parts/0": {
+    "text": "# Bank: Party ID",
+    "kind": "comment"
+   }
+  }
+ },
+ {
+  "name": "query text: as it was written, with its parts",
+  "op": "describeSparql",
+  "input": {
+   "text": "# Bank: Party ID\nSELECT ?bank ?partyId WHERE {\n  ?bank a <https://example.org/bank#Bank> .\n  OPTIONAL { ?bank <https://example.org/bank#partyId> ?partyId . }\n  FILTER(?partyId != \"3\"^^<http://www.w3.org/2001/XMLSchema#string>)\n} LIMIT 101"
+  },
+  "expect": {
+   "/ok/text": "# Bank: Party ID\nSELECT ?bank ?partyId WHERE {\n  ?bank a <https://example.org/bank#Bank> .\n  OPTIONAL { ?bank <https://example.org/bank#partyId> ?partyId . }\n  FILTER(?partyId != \"3\"^^<http://www.w3.org/2001/XMLSchema#string>)\n} LIMIT 101"
+  }
+ },
+ {
+  "name": "query text: a prefix of its own is used, and none is taken twice",
+  "op": "describeSparql",
+  "input": {
+   "text": "PREFIX b: <https://example.org/bank#> PREFIX shop: <https://example.org/> SELECT * { ?a <https://example.org/bank#p> <https://example.org/shop#c>, <https://example.org/a.b> }",
+   "shorten": true
+  },
+  "expect": {
+   "/ok/text": "PREFIX shop2: <https://example.org/shop#>\nPREFIX b: <https://example.org/bank#> PREFIX shop: <https://example.org/> SELECT * { ?a b:p shop2:c, <https://example.org/a.b> }"
+  }
+ },
+ {
+  "name": "query text: one without an end is marked as far as it can be read",
+  "op": "describeSparql",
+  "input": {
+   "text": "SELECT ?a { ?a <https://example.org/p> \"x",
+   "shorten": true
+  },
+  "expect": {
+   "/ok/text": "SELECT ?a { ?a <https://example.org/p> \"x",
+   "/ok/parts/0": {
+    "text": "SELECT",
+    "kind": "keyword"
+   }
+  }
+ },
+ {
   "name": "project: accounts in one collection",
   "op": "projectSparqlResult",
   "input": {

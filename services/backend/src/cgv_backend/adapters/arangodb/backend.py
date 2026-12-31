@@ -403,9 +403,12 @@ class _Gathering:
     def shown(self, ids: Collection[str]) -> SparqlProjection:
         """The part of the graph between some of its nodes, with what ran for it."""
         view = _only(self.project(), ids, self)
+        ontology = self._schema.ontology
+        labels = {c.iri: c.label for c in ontology.classes if c.label}
+        labels |= {p.iri: p.label for p in ontology.properties if p.label}
         ran = [
             [
-                self._source.citation(asked.query.text(asked.limit + 1)),
+                self._source.citation(asked.query.shown(asked.limit + 1, labels)),
                 *([asked.ran] if asked.ran else []),
             ]
             for asked in self._answered

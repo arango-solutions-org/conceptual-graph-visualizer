@@ -679,6 +679,48 @@ def test_each_node_and_edge_cites_the_sparql_that_found_it() -> None:
         assert f"<{edge.property}>" in texts[place]
 
 
+def test_a_query_that_is_cited_says_what_it_does() -> None:
+    turtle = LINE.replace(
+        ":k1 a owl:DatatypeProperty ;", ":k1 a owl:DatatypeProperty ; rdfs:label 'Key\\n1' ;"
+    )
+    assert turtle != LINE
+    shown = backend(answering_aql(line), turtle)
+    listed = shown.load_subgraph(REF, LoadRequest(classIris=[NS + "C1"]))
+    assert listed.citations[0]["sparql"] == (
+        f"""# Lists instances of C1.
+# Reads Key 1.
+SELECT ?c1 ?k1
+WHERE {{
+  ?c1 a <{NS}C1> .
+  OPTIONAL {{ ?c1 <{NS}k1> ?k1 . }}
+}}
+ORDER BY ?k1 ?c1 LIMIT 201"""
+    )
+    seed = EntityLocator(classIri=NS + "C1", keys={NS + "k1": "K-1"})
+    texts = [
+        one["sparql"]
+        for one in shown.expand_nodes(REF, ExpandRequest(seeds=[seed])).citations
+        if "sparql" in one
+    ]
+    firsts = [text.split("\n")[0] for text in texts]
+    assert {"# Follows r0 to C1.", "# Follows r1 from C1."} < set(firsts)
+    assert "# Finds instances of C2 by k2." in firsts
+
+
+def test_what_a_reader_is_shown_leaves_values_and_repeats_alone() -> None:
+    query = Query("q1")
+    one, other = query.entity(), query.entity()
+    for entity in (one, other):
+        query.typed(entity, NS + "HTTPServer")
+        name = query.value(entity, NS + "2nd-name")
+        query.one_of([(NS + "2nd-name", name)], [{NS + "2nd-name": 'a \\" ?q1e0'}], {})
+    query.linked(one, NS + "linked", other)
+    shown = query.shown(5, {})
+    assert "SELECT ?httpServer ?httpServer2 ?value ?value2\n" in shown
+    assert shown.count('?q1e0"') == shown.count("?q1") == 2
+    assert shown.startswith("# Follows linked from HTTPServer to HTTPServer.\n# Reads 2nd-name.\n")
+
+
 @pytest.mark.parametrize("cite_aql", [False, True])
 def test_a_node_says_what_each_of_its_queries_gave(cite_aql: bool) -> None:
     asked = service(answering_aql(line), LINE)

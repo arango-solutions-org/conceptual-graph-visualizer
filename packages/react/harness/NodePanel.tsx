@@ -2,7 +2,7 @@
 // For several, which they are and what can be done with all of them.
 
 import type { GraphEdge, GraphNode, NodeShape, OntologyModel } from "@cgv/core";
-import { Maximize2, Minimize2, Pin, PinOff } from "lucide-react";
+import { Maximize2, Minimize2, Pin, PinOff, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { GraphDetailPanel, ShapeSwatch, type ResolvedGraph } from "../src/index.js";
@@ -39,6 +39,36 @@ export function describedEdge(edge: GraphEdge): GraphEdge {
   return typeof instanceCount === "number" ? { ...edge, attributes: { Links: instanceCount.toLocaleString("en-US"), ...others } } : edge;
 }
 
+/** A query that can start from what is selected. */
+export interface OfferedQuery {
+  id: string;
+  label: string;
+  description?: string;
+  /** Why it cannot. */
+  whyNot?: string;
+  run: () => void;
+}
+
+/** The queries that the ontology, a theme or the reader has put on a class or a relationship. */
+export function QueryList({ queries }: { queries: readonly OfferedQuery[] }) {
+  if (queries.length === 0) return null;
+  return (
+    <>
+      <h3 className="section-title">Queries</h3>
+      <ul className="links" aria-label="Queries">
+        {queries.map(({ id, label, description, whyNot, run }) => (
+          <li key={id}>
+            <button type="button" className="link-row query" disabled={whyNot !== undefined} onClick={run}>
+              <Search aria-hidden />
+              <span className="name">{label}{(whyNot ?? description) && <span className="about">{whyNot ?? description}</span>}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 /** A class as the panel shows it: how many instances it has, and how much of it they leave out. */
 function described({ node, count }: ClassNode): GraphNode {
   const uncovered = node.attributes?.uncoveredFraction;
@@ -52,7 +82,7 @@ function described({ node, count }: ClassNode): GraphNode {
   };
 }
 
-export function NodePanel({ node, whole, graph, ontology, nodes, touching, known, canExpand, pinned, onExpand, onCollapse, onUnpin, onGoTo }: {
+export function NodePanel({ node, whole, graph, ontology, nodes, touching, known, canExpand, pinned, queries, onExpand, onCollapse, onUnpin, onGoTo }: {
   node: GraphNode | undefined;
   /** Set if the node stands for a class. */
   whole: ClassNode | undefined;
@@ -65,6 +95,7 @@ export function NodePanel({ node, whole, graph, ontology, nodes, touching, known
   known: "all" | "first" | "no";
   canExpand: boolean;
   pinned: boolean;
+  queries: readonly OfferedQuery[];
   onExpand: (id: string) => void;
   onCollapse: (id: string) => void;
   onUnpin: (id: string) => void;
@@ -104,6 +135,7 @@ export function NodePanel({ node, whole, graph, ontology, nodes, touching, known
           {pinned && <button type="button" className="button secondary" onClick={() => onUnpin(node.id)}><PinOff />Unpin</button>}
         </div>
       </GraphDetailPanel>
+      <QueryList queries={queries} />
       <h3 className="section-title">
         {whole ? "Linked classes" : "Neighbors"} <span className="count">{known === "all" ? `${onScreen} of ${neighbours.size} shown` : known === "first" ? `First ${neighbours.size}, ${onScreen} shown` : `${onScreen} shown`}</span>
       </h3>

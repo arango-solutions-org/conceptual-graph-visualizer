@@ -113,3 +113,22 @@ export function describeNode(node: GraphNode, ontology: OntologyModel): NodeDeta
 export function describeEdge(edge: GraphEdge, ontology: OntologyModel): EdgeDetail {
   return call("describeElement", { ontology, edge });
 }
+
+/** A part of a query's text, and what it is. The parts in a row are the text. */
+export interface SparqlPart {
+  text: string;
+  kind?: "keyword" | "variable" | "name" | "value" | "comment";
+}
+
+export interface SparqlText {
+  text: string;
+  parts: SparqlPart[];
+}
+
+/**
+ * A query for a reader, with its parts to color. With `shorten`, its IRIs go behind prefixes, which it then
+ * declares: it still asks for the same. One that cannot be read to its end is given as it is.
+ */
+export function describeSparql(text: string, { shorten = false }: { shorten?: boolean } = {}): SparqlText {
+  return call("describeSparql", { text, shorten });
+}

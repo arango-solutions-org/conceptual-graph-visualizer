@@ -7,6 +7,7 @@ would. What the rows mean as a graph is then the core's to say.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
@@ -47,6 +48,8 @@ class Query:
         self.names: list[str] = []
         self._where: list[str] = []
         self._order: list[str] = []
+        # The properties whose values it is limited to.
+        self._found_by: list[str] = []
         self.patterns: list[dict[str, Any]] = []
 
     def entity(self) -> str:
@@ -93,6 +96,7 @@ class Query:
         self, names: Sequence[tuple[str, str]], wanted: Iterable[Keys], ranges: Mapping[str, str]
     ) -> None:
         """Keeps the rows whose key, given as (property, variable) pairs, is one of `wanted`."""
+        self._found_by.extend(key for key, _ in names)
         if len(names) == 1:
             key, name = names[0]
             values = [keys[key] for keys in wanted]
@@ -139,6 +143,72 @@ class Query:
         order = " ".join(f"?{name}" for name in (self._order or self.names[:1]))
         where = "\n  ".join(self._where)
         return f"SELECT {names} WHERE {{\n  {where}\n}} ORDER BY {order} LIMIT {limit}"
+
+    def shown(self, limit: int, labels: Mapping[str, str]) -> str:
+        """The query for a reader: what it is about, and variables that say what they stand for. It
+        asks for the same as `text`. `labels` are what the ontology calls classes and properties."""
+        classes: dict[str, str] = {}
+        named: dict[str, str] = {}
+        links = []
+        for pattern in self.patterns:
+            subject, said = pattern["subject"]["var"], pattern["predicate"]["iri"]
+            if pattern["kind"] == "type":
+                classes.setdefault(subject, pattern["object"]["iri"])
+            elif pattern["kind"] == "relationship":
+                links.append((subject, said, pattern["object"]["var"]))
+            else:
+                named[pattern["object"]["var"]] = said
+
+        def listed(those: Iterable[str]) -> str:
+            return ", ".join(dict.fromkeys(labels.get(iri) or _local(iri) for iri in those))
+
+        # What is at an end without a class is not known before the answer.
+        lines = [
+            f"Follows {listed([said])}"
+            + (f" from {listed([classes[source]])}" if source in classes else "")
+            + (f" to {listed([classes[to]])}" if to in classes else "")
+            for source, said, to in links
+        ]
+        if not links:
+            by = f" by {listed(self._found_by)}" if self._found_by else ""
+            lines.append(
+                f"{'Finds' if by else 'Lists'} instances of {listed(classes.values())}{by}"
+            )
+        if named:
+            lines.append(f"Reads {listed(named.values())}")
+
+        new: dict[str, str] = {}
+        for name in self.names:
+            word = _variable(classes.get(name) or named.get(name) or "node")
+            taken = new.values()
+            new[name] = next(
+                each
+                for each in (word, *(f"{word}{n}" for n in range(2, len(self.names) + 2)))
+                if each not in taken
+            )
+        # A text in the query is left as it is.
+        text = _PARTS.sub(
+            lambda part: f"?{new.get(part[1], part[1])}" if part[1] else part[0], self.text(limit)
+        )
+        about = "".join(f"# {' '.join(line.split())}.\n" for line in lines)
+        return about + text.replace(" WHERE {", "\nWHERE {", 1).replace("} ORDER BY", "}\nORDER BY")
+
+
+# A text or an IRI, or a variable with its name.
+_PARTS = re.compile(r'"(?:[^"\\]|\\.)*"|<[^<>\s]*>|\?(\w+)')
+
+
+def _local(said: str) -> str:
+    return re.split(r"[#/:]", said)[-1] or said
+
+
+def _variable(said: str) -> str:
+    """A name for what an IRI names: `partyId` for a property, `customerAccount` for a class."""
+    word = re.sub(r"\W+", "_", _local(said), flags=re.ASCII).strip("_")
+    if not word or word[0].isdigit():
+        return "value"
+    start = re.match(r"[A-Z]+(?![a-z])|[A-Z]", word)
+    return start[0].lower() + word[start.end() :] if start else word
 
 
 def union(texts: Sequence[str], names: Iterable[str]) -> str:
