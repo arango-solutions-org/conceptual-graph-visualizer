@@ -287,6 +287,9 @@ interface Giving {
   choices?: Record<string, Picked[]>;
 }
 
+/** What a browser's own fields for these can show. Another value, such as one with a time zone, would look like none. */
+const PICKED = { date: /^\d{4,6}-\d\d-\d\d$/, dateTime: /^\d{4,6}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,3})?)?$/ };
+
 /** The name and the value of an input. */
 export function ValueField({ input: { name, datatype, classIri, optional = false }, giving: { ontology, selected, values, nodes, disabled, give, choices } }: { input: QueryInput; giving: Giving }) {
   const kind = datatype?.startsWith(XSD) ? datatype.slice(XSD.length) : null;
@@ -294,6 +297,7 @@ export function ValueField({ input: { name, datatype, classIri, optional = false
   const given = { id, required: !optional, value: values[name] ?? "", disabled, onChange: (event: { target: { value: string } }) => give({ nodes, values: { ...values, [name]: event.target.value } }) };
   const fits = classIri !== undefined && selected !== null && getNodeClasses(selected).some((each) => isSubclassOf(ontology, each, classIri));
   const node = classIri ? nodes[name] : undefined;
+  const isShown = kind === null || !Object.hasOwn(PICKED, kind) || !values[name] || PICKED[kind as keyof typeof PICKED].test(values[name]);
   const those = classIri ? choices?.[classIri] ?? [] : [];
   const take = (picked: Picked | undefined) => {
     const { [name]: _, ...rest } = nodes;
@@ -324,7 +328,7 @@ export function ValueField({ input: { name, datatype, classIri, optional = false
         <select className="field" {...given}><option value="">{optional ? "Any" : "Choose"}</option><option value="true">Yes</option><option value="false">No</option></select>
       ) : (
         <input className="field" autoComplete="off" step={kind === "dateTime" ? 1 : undefined}
-          type={kind === "date" ? "date" : kind === "dateTime" ? "datetime-local" : "text"} inputMode={kind === "decimal" ? "decimal" : kind === "integer" ? "numeric" : undefined}
+          type={!isShown ? "text" : kind === "date" ? "date" : kind === "dateTime" ? "datetime-local" : "text"} inputMode={kind === "decimal" ? "decimal" : kind === "integer" ? "numeric" : undefined}
           placeholder={optional ? "Any" : undefined} {...given} />
       )}
     </>
@@ -550,7 +554,7 @@ export function QuestionBox({ asking, queries, ontology, selected, themeName, in
 }
 
 /** An action that was chosen and asks for more than it runs from. */
-export function ActionForm({ title, inputs, ontology, selected, instancesOf, attributesOf, busy, onRun, onClose }: {
+export function ActionForm({ title, inputs, ontology, selected, instancesOf, valuesFrom, busy, onRun, onClose }: {
   /** The action, and what it runs from. */
   title: string;
   /** Those that nothing in the graph fills. */
@@ -559,8 +563,8 @@ export function ActionForm({ title, inputs, ontology, selected, instancesOf, att
   selected: GraphNode | null;
   /** Some instances of a class to choose from, and whether there are more. */
   instancesOf: (classIri: string) => Promise<{ nodes: Picked[]; more: boolean }>;
-  /** What is known of a node, by property. */
-  attributesOf: (id: string) => Record<string, unknown>;
+  /** What a node gives the inputs for its properties, or why it cannot. */
+  valuesFrom: (id: string) => { values: Record<string, string | null>; whyNot?: string };
   busy: boolean;
   onRun: (given: { inputs: Record<string, string>; nodes: Record<string, string> }) => void;
   onClose: () => void;
@@ -568,7 +572,7 @@ export function ActionForm({ title, inputs, ontology, selected, instancesOf, att
   const [given, give] = useState<{ values: Record<string, string>; nodes: Record<string, Picked> }>({ values: {}, nodes: {} });
   const form = useRef<HTMLFormElement>(null);
   const [choices, setChoices] = useState<Record<string, { nodes: Picked[]; more: boolean }>>({});
-  const wanted = [...new Set(inputs.flatMap(({ classIri }) => classIri ?? []))].sort();
+  const wanted = [...new Set(inputs.flatMap(({ classIri, noNode }) => (classIri && !noNode ? [classIri] : [])))].sort();
   const [loading, setLoading] = useState(wanted.length > 0);
   useEffect(() => {
     let gone = false;
@@ -584,20 +588,23 @@ export function ActionForm({ title, inputs, ontology, selected, instancesOf, att
   /** What the chosen node filled in, which the next one may replace. What the reader wrote stays. */
   const filled = useRef<Record<string, string>>({});
   // With several nodes, or for the ends of a relationship, it is open whose property an input stands for.
-  const from = inputs.filter(({ classIri }) => classIri);
+  const from = inputs.filter(({ classIri, noNode }) => classIri && !noNode);
   const only = from.length === 1 && !from[0]!.end ? from[0]!.name : null;
   const take = (next: typeof given) => {
     const node = only === null ? undefined : next.nodes[only];
     if (only === null || node?.id === given.nodes[only]?.id) return give(next);
-    const own = node ? attributesOf(node.id) : {};
+    const own = node ? valuesFrom(node.id).values : {};
     const values = { ...next.values };
     for (const { name, property, classIri } of inputs) {
       if (property === undefined || classIri || (values[name] && values[name] !== filled.current[name])) continue;
-      const value = own[property];
-      values[name] = filled.current[name] = ["string", "number", "boolean"].includes(typeof value) ? String(value) : "";
+      values[name] = filled.current[name] = own[name] ?? "";
     }
     give({ ...next, values });
   };
+  const start = only === null ? undefined : given.nodes[only]?.id;
+  const whyNot = useMemo(() => (start === undefined ? undefined : valuesFrom(start).whyNot), [start]);
+  /** One that the node should have given. Left out, the query would find more, so the reader has to say it. */
+  const lacks = ({ name, property, classIri }: QueryInput) => whyNot !== undefined && property !== undefined && !classIri && !given.values[name];
   const partly = wanted.filter((iri) => choices[iri]?.more);
   return (
     <section className="question" aria-label="Action" onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
@@ -606,7 +613,9 @@ export function ActionForm({ title, inputs, ontology, selected, instancesOf, att
         onRun({ inputs: valuesOf(inputs.filter(({ name }) => !given.nodes[name]), given.values), nodes: Object.fromEntries(Object.entries(given.nodes).map(([name, { id }]) => [name, id])) });
       }}>
         <h2>{title}</h2>
-        {loading ? <p className="note" role="status">Loading</p> : inputs.map((input) => <div key={input.name} className="input" role="group" aria-label={`Input ${input.name}`}><ValueField input={input} giving={{ ontology, selected, ...given, disabled: busy, give: take, choices: Object.fromEntries(Object.entries(choices).map(([iri, { nodes }]) => [iri, nodes])) }} /></div>)}
+        {loading ? <p className="note" role="status">Loading</p> : inputs.map((input) => <div key={input.name} className="input" role="group" aria-label={`Input ${input.name}`}><ValueField input={lacks(input) ? { ...input, optional: false } : input}
+          giving={{ ontology, ...given, disabled: busy, give: take, ...(input.noNode ? { selected: null } : { selected, choices: Object.fromEntries(Object.entries(choices).map(([iri, { nodes }]) => [iri, nodes])) }) }} /></div>)}
+        {inputs.some(lacks) && <p className="note missing" role="status"><TriangleAlert aria-hidden />{whyNot}</p>}
         {partly.map((iri) => <p key={iri} className="note">{nameOfClass(ontology, iri)}: the first {choices[iri]!.nodes.length.toLocaleString("en-US")} are listed. Select another in the graph to use it.</p>)}
         <div className="run">
           <button type="submit" className="button secondary" disabled={busy || loading}><Play />{busy ? "Running" : "Run"}</button>

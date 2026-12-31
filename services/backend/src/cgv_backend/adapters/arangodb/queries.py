@@ -186,16 +186,20 @@ class Query:
                 for each in (word, *(f"{word}{n}" for n in range(2, len(self.names) + 2)))
                 if each not in taken
             )
-        # A text in the query is left as it is.
-        text = _PARTS.sub(
-            lambda part: f"?{new.get(part[1], part[1])}" if part[1] else part[0], self.text(limit)
-        )
+
+        def said_so(part: re.Match[str]) -> str:
+            # A text in the query is left as it is.
+            return f"?{new.get(part[1], part[1])}" if part[1] else _BREAKS.get(part[0], part[0])
+
+        text = _PARTS.sub(said_so, self.text(limit))
         about = "".join(f"# {' '.join(line.split())}.\n" for line in lines)
-        return about + text.replace(" WHERE {", "\nWHERE {", 1).replace("} ORDER BY", "}\nORDER BY")
+        return about + text
 
 
-# A text or an IRI, or a variable with its name.
-_PARTS = re.compile(r'"(?:[^"\\]|\\.)*"|<[^<>\s]*>|\?(\w+)')
+# Where a query goes on in a new line for a reader.
+_BREAKS = {" WHERE {": "\nWHERE {", "} ORDER BY": "}\nORDER BY"}
+# A text or an IRI, a variable with its name, or one of those places.
+_PARTS = re.compile(r'"(?:[^"\\]|\\.)*"|<[^<>\s]*>|\?(\w+)| WHERE \{|\} ORDER BY')
 
 
 def _local(said: str) -> str:

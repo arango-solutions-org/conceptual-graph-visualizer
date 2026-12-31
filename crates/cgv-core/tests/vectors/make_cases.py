@@ -925,6 +925,14 @@ shown_query("a prefix of its own is used, and none is taken twice",
             {"/ok/text": "PREFIX shop2: <https://example.org/shop#>\n"
                          "PREFIX b: <https://example.org/bank#> PREFIX shop: <https://example.org/> "
                          "SELECT * { ?a b:p shop2:c, <https://example.org/a.b> }"}, shorten=True)
+shown_query("a prefix that it uses without declaring it is not given to another namespace",
+            "SELECT * { ?a schema:name ?n ; <http://schema.org/url> ?m }",
+            {"/ok/text": "PREFIX schema2: <http://schema.org/>\n"
+                         "SELECT * { ?a schema:name ?n ; schema2:url ?m }"}, shorten=True)
+shown_query("of a prefix that it declares twice the last one counts",
+            "PREFIX a: <http://x.org/> PREFIX a: <http://y.org/> SELECT * { ?s <http://y.org/p> <http://x.org/o> }",
+            {"/ok/text": "PREFIX x: <http://x.org/>\n"
+                         "PREFIX a: <http://x.org/> PREFIX a: <http://y.org/> SELECT * { ?s a:p x:o }"}, shorten=True)
 shown_query("one without an end is marked as far as it can be read",
             'SELECT ?a { ?a <https://example.org/p> "x', {"/ok/text": 'SELECT ?a { ?a <https://example.org/p> "x',
                                                           "/ok/parts/0": {"text": "SELECT", "kind": "keyword"}},

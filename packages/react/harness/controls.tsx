@@ -1,7 +1,7 @@
 // The controls that the arena page's parts share.
 
 import { ChevronDown } from "lucide-react";
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
 type Option<T> = T | readonly [T, string];
 /** Options under a heading. */
@@ -50,7 +50,14 @@ export function usePanelWidth() {
       return PANEL.usual;
     }
   });
-  return [width, (to: number) => {
+  // What is remembered can be from a wider window. In one that is wide enough again, it counts again.
+  const [limit, setLimit] = useState(most);
+  useEffect(() => {
+    const onResize = () => setLimit(most());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  return [Math.max(PANEL.least, Math.min(width, limit)), (to: number) => {
     const next = Math.round(Math.max(PANEL.least, Math.min(to, most())));
     setWidth(next);
     try {

@@ -25648,6 +25648,28 @@
   }
  },
  {
+  "name": "query text: a prefix that it uses without declaring it is not given to another namespace",
+  "op": "describeSparql",
+  "input": {
+   "text": "SELECT * { ?a schema:name ?n ; <http://schema.org/url> ?m }",
+   "shorten": true
+  },
+  "expect": {
+   "/ok/text": "PREFIX schema2: <http://schema.org/>\nSELECT * { ?a schema:name ?n ; schema2:url ?m }"
+  }
+ },
+ {
+  "name": "query text: of a prefix that it declares twice the last one counts",
+  "op": "describeSparql",
+  "input": {
+   "text": "PREFIX a: <http://x.org/> PREFIX a: <http://y.org/> SELECT * { ?s <http://y.org/p> <http://x.org/o> }",
+   "shorten": true
+  },
+  "expect": {
+   "/ok/text": "PREFIX x: <http://x.org/>\nPREFIX a: <http://x.org/> PREFIX a: <http://y.org/> SELECT * { ?s a:p x:o }"
+  }
+ },
+ {
   "name": "query text: one without an end is marked as far as it can be read",
   "op": "describeSparql",
   "input": {

@@ -2894,6 +2894,7 @@ for (const which of ["worker", "allowed"]) {
   offered = [
     query("urn:near", "Near", { description: "Finds what is near an account." }),
     query("urn:between", "Between", { sparql: "SELECT ?x WHERE { $sourceNode ?x $targetNode }", inputs: [{ name: "sourceNode", classIri: "Account" }, { name: "targetNode", classIri: "Bank" }], offeredOn: ["heldAt"] }),
+    query("urn:apart", "Apart", { sparql: "SELECT ?x WHERE { $targetNode ?x ?y { $sourceNode ?x ?y } UNION { ?y ?x $sourceNode } }", inputs: [{ name: "sourceNode", classIri: "Account", noNode: true }, { name: "targetNode", classIri: "Bank" }], offeredOn: ["heldAt"] }),
   ];
   asked.length = 0;
   const { page, errors } = await open("worker", "arena.html?live");
@@ -2924,7 +2925,12 @@ for (const which of ["worker", "allowed"]) {
   check((await risk.inputValue()) === "0.5", "queries of a class: the chosen one gives its own values");
   await node.selectOption({ label: "Account 2" });
   check((await risk.inputValue()) === "", "queries of a class: which do not stay for another that has none");
+  const [ran, why] = [asked.length, form.getByText("Risk score is not loaded.", { exact: true })];
+  await form.getByRole("button", { name: "Run", exact: true }).click();
+  await page.waitForTimeout(200);
+  check(await why.isVisible() && asked.length === ran && (await form.count()) === 1, "queries of a class: one whose value is not known says so, as its own menu does, and the query does not run without it");
   await risk.fill("7");
+  check((await why.count()) === 0, "queries of a class: until the reader gives it");
   await node.selectOption({ label: "Account 1" });
   check((await risk.inputValue()) === "7", "queries of a class: what the reader wrote stays");
   await form.getByRole("button", { name: "Run", exact: true }).click();
@@ -2943,6 +2949,37 @@ for (const which of ["worker", "allowed"]) {
   await shot(page, "22-relationship-query");
   await form.getByRole("button", { name: "Run", exact: true }).click();
   check(await selected("a2,a33") && last().nodes.sourceNode.keys.number === 2 && last().nodes.targetNode.classIri === "Bank", "queries of a relationship: one between classes asks for the node at each end");
+  const moved = await page.evaluate(() => window.__cgvArena.edgeMiddle("s2"));
+  await page.mouse.click(moved.x, moved.y);
+  await list.getByRole("button", { name: "Apart" }).click();
+  await form.getByLabel("targetNode", { exact: true }).selectOption({ label: "First Bank" });
+  await form.getByLabel("sourceNode", { exact: true }).fill("urn:account:7");
+  await form.getByRole("button", { name: "Run", exact: true }).click();
+  await form.waitFor({ state: "detached" });
+  check(last().inputs.sourceNode === "urn:account:7" && last().nodes.targetNode.classIri === "Bank", `queries of a relationship: where a node cannot go, its IRI can be written: ${JSON.stringify(last())}`);
+
+  // What an answer does to the selection.
+  const expand = async (id) => {
+    const at = await page.evaluate((node) => window.__cgvArena.screen(node), id);
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await menu.getByRole("menuitem", { name: "Expand", exact: true }).click();
+  };
+  const late = (from, nodes) => page.route("**/expand", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await route.fulfill({ json: { nodes: nodes.map((id) => ({ id, label: id, class: "Bank" })), edges: nodes.map((id) => ({ id: `to ${id}`, source: from, target: id, property: "heldAt" })), meta: { abstractionLevel: "instance" } } });
+  });
+  const count = () => page.evaluate(() => window.__cgvArena.ids().length);
+  const had = await count();
+  await late("a1", Array.from({ length: 50_001 }, (_, i) => `many${i}`));
+  await expand("a1");
+  await page.getByText(/exceeds the admission ceiling/).first().waitFor();
+  check((await count()) === had && await selected("a1"), "selection: it stays if the graph has no room for what is new");
+  await page.unroute("**/expand");
+  await late("a2", ["late1"]);
+  await expand("a2");
+  await select("a21");
+  check(await holds(() => window.__cgvArena.ids().includes("late1")) && await selected("a21"), "selection: an answer does not take away what the reader selected while waiting");
+  await page.unroute("**/expand");
 
   // The panel's width.
   const [border, wide] = [page.getByRole("separator", { name: "Panel width" }), async () => Math.round((await panel.boundingBox()).width)];
@@ -2979,6 +3016,12 @@ for (const which of ["worker", "allowed"]) {
   await shot(page, "22-ask-colors");
   await border.press("Home");
   const most = await wide();
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.waitForTimeout(200);
+  const narrow = [await wide(), Number(await border.getAttribute("aria-valuenow"))];
+  await border.press("ArrowRight");
+  check(narrow.join() === "656,656" && (await wide()) === 632, `panel: in a narrower window its border moves from where it is drawn (${narrow.join()}, ${await wide()})`);
+  await page.setViewportSize({ width: 1280, height: 800 });
   await border.press("End");
   const least = await wide();
   await border.dblclick();

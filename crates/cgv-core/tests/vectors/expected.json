@@ -744,6 +744,14 @@
     "name": "query text: a prefix of its own is used, and none is taken twice"
   },
   {
+    "answer": "{\"ok\":{\"text\":\"PREFIX schema2: <http://schema.org/>\\nSELECT * { ?a schema:name ?n ; schema2:url ?m }\",\"parts\":[{\"text\":\"PREFIX\",\"kind\":\"keyword\"},{\"text\":\" \"},{\"text\":\"schema2:\",\"kind\":\"name\"},{\"text\":\" \"},{\"text\":\"<http://schema.org/>\",\"kind\":\"name\"},{\"text\":\"\\n\"},{\"text\":\"SELECT\",\"kind\":\"keyword\"},{\"text\":\" \"},{\"text\":\"*\"},{\"text\":\" \"},{\"text\":\"{\"},{\"text\":\" \"},{\"text\":\"?a\",\"kind\":\"variable\"},{\"text\":\" \"},{\"text\":\"schema:name\",\"kind\":\"name\"},{\"text\":\" \"},{\"text\":\"?n\",\"kind\":\"variable\"},{\"text\":\" \"},{\"text\":\";\"},{\"text\":\" \"},{\"text\":\"schema2:url\",\"kind\":\"name\"},{\"text\":\" \"},{\"text\":\"?m\",\"kind\":\"variable\"},{\"text\":\" \"},{\"text\":\"}\"}]}}",
+    "name": "query text: a prefix that it uses without declaring it is not given to another namespace"
+  },
+  {
+    "answer": "{\"ok\":{\"text\":\"PREFIX x: <http://x.org/>\\nPREFIX a: <http://x.org/> PREFIX a: <http://y.org/> SELECT * { ?s a:p x:o }\",\"parts\":[{\"text\":\"PREFIX\",\"kind\":\"keyword\"},{\"text\":\" \"},{\"text\":\"x:\",\"kind\":\"name\"},{\"text\":\" \"},{\"text\":\"<http://x.org/>\",\"kind\":\"name\"},{\"text\":\"\\n\"},{\"text\":\"PREFIX\",\"kind\":\"keyword\"},{\"text\":\" \"},{\"text\":\"a:\",\"kind\":\"name\"},{\"text\":\" \"},{\"text\":\"<http://x.org/>\",\"kind\":\"name\"},{\"text\":\" \"},{\"text\":\"PREFIX\",\"kind\":\"keyword\"},{\"text\":\" \"},{\"text\":\"a:\",\"kind\":\"name\"},{\"text\":\" \"},{\"text\":\"<http://y.org/>\",\"kind\":\"name\"},{\"text\":\" \"},{\"text\":\"SELECT\",\"kind\":\"keyword\"},{\"text\":\" \"},{\"text\":\"*\"},{\"text\":\" \"},{\"text\":\"{\"},{\"text\":\" \"},{\"text\":\"?s\",\"kind\":\"variable\"},{\"text\":\" \"},{\"text\":\"a:p\",\"kind\":\"name\"},{\"text\":\" \"},{\"text\":\"x:o\",\"kind\":\"name\"},{\"text\":\" \"},{\"text\":\"}\"}]}}",
+    "name": "query text: of a prefix that it declares twice the last one counts"
+  },
+  {
     "answer": "{\"ok\":{\"text\":\"SELECT ?a { ?a <https://example.org/p> \\\"x\",\"parts\":[{\"text\":\"SELECT\",\"kind\":\"keyword\"},{\"text\":\" \"},{\"text\":\"?a\",\"kind\":\"variable\"},{\"text\":\" \"},{\"text\":\"{\"},{\"text\":\" \"},{\"text\":\"?a\",\"kind\":\"variable\"},{\"text\":\" \"},{\"text\":\"<https://example.org/p>\",\"kind\":\"name\"},{\"text\":\" \\\"x\"}]}}",
     "name": "query text: one without an end is marked as far as it can be read"
   },

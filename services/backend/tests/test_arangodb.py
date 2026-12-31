@@ -713,11 +713,12 @@ def test_what_a_reader_is_shown_leaves_values_and_repeats_alone() -> None:
     for entity in (one, other):
         query.typed(entity, NS + "HTTPServer")
         name = query.value(entity, NS + "2nd-name")
-        query.one_of([(NS + "2nd-name", name)], [{NS + "2nd-name": 'a \\" ?q1e0'}], {})
+        query.one_of([(NS + "2nd-name", name)], [{NS + "2nd-name": 'a \\" ?q1e0} ORDER BY'}], {})
     query.linked(one, NS + "linked", other)
     shown = query.shown(5, {})
     assert "SELECT ?httpServer ?httpServer2 ?value ?value2\n" in shown
-    assert shown.count('?q1e0"') == shown.count("?q1") == 2
+    assert shown.count('?q1e0} ORDER BY"') == shown.count("?q1") == 2
+    assert "}\nORDER BY ?httpServer" in shown
     assert shown.startswith("# Follows linked from HTTPServer to HTTPServer.\n# Reads 2nd-name.\n")
 
 

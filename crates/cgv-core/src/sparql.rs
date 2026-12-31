@@ -922,6 +922,11 @@ pub fn for_reader(text: &str, shorten: bool) -> Shown {
 
     let mut spaces: BTreeMap<String, String> = BTreeMap::new();
     let mut prefixes: BTreeSet<String> = BTreeSet::new();
+    // Also one that is not declared: some services know a few by themselves.
+    prefixes.extend(tokens.iter().filter_map(|(token, ..)| match token {
+        Token::Name(prefix, _) => Some(prefix.clone()),
+        _ => None,
+    }));
     let mut declares = BTreeSet::new();
     let code: Vec<usize> = (0..tokens.len()).filter(|i| tokens[*i].0 != Token::Comment).collect();
     for (n, &at) in code.iter().enumerate() {
@@ -932,7 +937,8 @@ pub fn for_reader(text: &str, shorten: bool) -> Shown {
         } else if said.eq_ignore_ascii_case("PREFIX") {
             if let (Some((_, Token::Name(prefix, _))), Some((i, Token::Iri(space)))) = (next(1), next(2)) {
                 declares.insert(i);
-                prefixes.insert(prefix.clone());
+                // The last one of a name counts.
+                spaces.retain(|_, named| named != prefix);
                 spaces.insert(space.clone(), prefix.clone());
             }
         }

@@ -495,6 +495,13 @@ def test_a_saved_query_is_cited_with_what_it_is_for() -> None:
     assert len(set(names.values())) == len(names)
     assert re.sub(r"\?\w+", lambda each: names[each[0]], ran) == rest
 
+    # One that another program made can say more than this service would keep.
+    longer = turtle.replace("bank.", "bank. " + "It is long. " * 200)
+    assert len(longer) > len(turtle) + 2000
+    answer = client(backend).post("/api/v1/sources/bank/query", json=body | {"template": longer})
+    assert answer.status_code == 200
+    assert "It is long. It is long." in answer.json()["citations"][0]["sparql"]
+
 
 def test_the_templates_of_an_ontology_are_saved_queries_each_by_itself() -> None:
     model = read_turtle(ONTOLOGY, REF.ontology_ref)[0]
