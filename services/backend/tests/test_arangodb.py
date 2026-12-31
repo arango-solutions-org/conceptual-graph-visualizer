@@ -1161,7 +1161,7 @@ def test_a_summary_counts_the_links_as_well() -> None:
     assert link_counts(view) == {"Has customer": 7, "transfersTo": 7}
     # From neither end: the relationship is from this class alone, and with both ends the database
     # compares every link with every instance.
-    [_, links] = asked
+    links = "".join(text for text in asked if "COUNT(?e" in text)
     assert links.count("COUNT(") == 2
     assert " a <" not in links
 
@@ -1201,35 +1201,41 @@ def test_a_link_from_an_instance_of_two_classes_is_not_counted_twice() -> None:
     assert links.count(" a <") == 1 and f"a <{NS}Shop>" in links
 
 
-@pytest.mark.parametrize("status", [500, 504])
-def test_the_counts_of_links_until_a_failure_are_kept(status: int) -> None:
-    refused = iter([400, 200, status])
+@pytest.mark.parametrize(("status", "last"), [(500, None), (504, 5)])
+def test_the_counts_of_links_until_a_failure_are_kept(status: int, last: int | None) -> None:
+    asked: list[str] = []
 
     def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(json.loads(request.content)["sparql"])
+        failed = "bank#second>" in asked[-1]
         rows = {"bindings": [{f"n{i}": 5} for i in range(4)]}
-        if "transfersTo" not in json.loads(request.content)["sparql"] and not (
-            "COUNT(?e" in json.loads(request.content)["sparql"]
-        ):
-            return httpx.Response(200, json=rows)
-        return httpx.Response(next(refused), json=rows)
+        return httpx.Response(status) if failed else httpx.Response(200, json=rows)
 
-    # Both are refused together, the first is counted by itself, and the second fails.
-    view = backend(answer).load_subgraph(REF, SUMMARY)
-    assert sorted(link_counts(view).values(), key=str) == [5, None]
+    more = "".join(
+        f":{name} a owl:ObjectProperty ; rdfs:label '{name}' ; rdfs:domain :Account ;\n"
+        f'    rdfs:range :Customer ; phys:edgeCollectionName "{name}" .\n'
+        for name in ("first", "second", "third")
+    )
+    view = backend(answer, TURTLE["lpg"] + more).load_subgraph(REF, SUMMARY)
+    # Each has a request to itself. One that is too slow is left out, a source that fails is not
+    # asked again.
+    counts = link_counts(view)
+    assert [counts[name] for name in ("first", "second", "third")] == [5, None, last]
 
 
-def test_a_relationship_to_several_classes_is_not_counted() -> None:
+def test_the_links_are_counted_by_the_inverse_that_is_stored() -> None:
+    asked: list[str] = []
+
     def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(json.loads(request.content)["sparql"])
         return httpx.Response(200, json={"bindings": [{f"n{i}": 7} for i in range(4)]})
 
-    turtle = TURTLE["lpg"].replace(
-        "rdfs:domain :Account ; rdfs:range :Account",
-        "rdfs:domain :Account ; rdfs:range :Account, :Customer",
-    )
-    assert turtle != TURTLE["lpg"]
-    view = backend(answer, turtle).load_subgraph(REF, SUMMARY)
-    counts = [(e.label, (e.attributes or {}).get("instanceCount")) for e in view.edges]
-    assert counts.count(("transfersTo", None)) == 2 and ("Has customer", 7) in counts
+    inverse = """:customerOf a owl:ObjectProperty ; rdfs:label "Customer of" ;
+    owl:inverseOf :hasCustomer ; rdfs:domain :Customer ; rdfs:range :Account .
+"""
+    view = backend(answer, TURTLE["lpg"] + inverse).load_subgraph(REF, SUMMARY)
+    assert link_counts(view) == {"Customer of": 7, "transfersTo": 7}
+    assert "hasCustomer>" in "".join(asked) and "customerOf>" not in "".join(asked)
 
 
 @pytest.mark.parametrize("status", [400, 500, 504])
@@ -1241,8 +1247,8 @@ def test_the_classes_are_shown_when_the_links_cannot_be_counted(status: int) -> 
 
     view = backend(answer).load_subgraph(REF, SUMMARY)
     assert {(n.attributes or {}).get("instanceCount") for n in view.nodes} == {5}
-    # One refused by itself does not take the others along. A source that fails is left alone.
-    assert link_counts(view) == {"Has customer": 5 if status == 400 else None, "transfersTo": None}
+    # One does not take along the others that were counted.
+    assert link_counts(view) == {"Has customer": 5, "transfersTo": None}
 
 
 def test_a_refusal_of_every_class_is_not_an_empty_summary() -> None:

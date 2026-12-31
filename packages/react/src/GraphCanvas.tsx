@@ -294,6 +294,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       // Sigma's own is thick enough to hide a dense part of the graph behind its lines.
       minEdgeThickness: 1,
       zIndex: true,
+      // Shapes, icons and labels stay upright, so a turned graph would only pull the lines off them.
+      enableCameraRotation: false,
       defaultDrawNodeLabel: (context, data) => labels.collect(context, data),
       nodeReducer: (node, data) => {
         const [hover, chosen] = [hoverRef.current, chosenRef.current];

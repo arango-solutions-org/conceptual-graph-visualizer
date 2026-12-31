@@ -150,6 +150,7 @@ function edgeLabelFrames() {
     getGraph: () => graph, getDimensions: () => ({ width: 600, height: 100_000 }), getCamera: () => ({ ratio: 0.3 }),
     graphToViewport: ({ x, y }: { x: number; y: number }) => ({ x, y }), scaleSize: (size: number) => size,
     getCanvases: () => ({ edgeLabels: { getContext: () => edges } }),
+    getEdgeDisplayData: () => ({ size: 1, arrow: "target" }),
   };
   const layer = createLabelLayer(() => sigma as never, () => ({ chrome: CHROME.light, focus: null, hovered: false, priority: () => 0, tag: () => null }));
   const frame = (labels: readonly string[]): string[] => {
@@ -244,7 +245,7 @@ test("nodes glide from where they are to their new places, and new ones start th
 });
 
 /** Where the labels of these edges are drawn, with the boxes that hide what is under them. */
-function edgeLabels(nodes: Record<string, [x: number, y: number]>, edges: ReadonlyArray<[source: string, target: string, label: string]>) {
+function edgeLabels(nodes: Record<string, [x: number, y: number]>, edges: ReadonlyArray<[source: string, target: string, label: string]>, size = 1) {
   const [texts, hidden]: [Record<string, { x: number; y: number }>, Box[]] = [{}, []];
   let at = { x: 0, y: 0 };
   const context = {
@@ -263,7 +264,7 @@ function edgeLabels(nodes: Record<string, [x: number, y: number]>, edges: Readon
     getGraph: () => graph, getDimensions: () => ({ width: 600, height: 400 }), getCamera: () => ({ ratio: 1 }),
     graphToViewport: ({ x, y }: { x: number; y: number }) => ({ x, y }), scaleSize: (size: number) => size,
     getCanvases: () => ({ edgeLabels: { getContext: () => context } }),
-    getEdgeDisplayData: () => ({ color: "#000000", size: 1, lineStyle: "solid", arrow: "target" }),
+    getEdgeDisplayData: () => ({ color: "#000000", size, lineStyle: "solid", arrow: "target" }),
   };
   createLabelLayer(() => sigma as never, () => ({ chrome: CHROME.light, focus: null, hovered: false, priority: () => 0, tag: () => null })).draw();
   return { texts, hidden };
@@ -276,6 +277,9 @@ test("a label lies on a line that is long enough to be seen on both sides of it,
   const short = edgeLabels({ a: [100, 200], b: [180, 200] }, [["a", "b", "Held at"]]);
   assert.ok(Math.abs(short.texts["Held at"]!.y - 200) > 8, "off the line");
   assert.deepEqual(short.hidden, [], "and hides nothing");
+  const thick = edgeLabels({ a: [100, 200], b: [230, 200] }, [["a", "b", "Held at"]], 8);
+  assert.ok(Math.abs(thick.texts["Held at"]!.y - 200) > 8, "nor on a line with no room beside its head");
+  assert.equal(edgeLabels({ a: [100, 200], b: [230, 200] }, [["a", "b", "Held at"]]).texts["Held at"]!.y, 200);
   const upright = edgeLabels({ a: [100, 100], b: [100, 180] }, [["a", "b", "Held at"]]);
   assert.equal(upright.texts["Held at"]!.x, 100, "a level label covers little of an upright line");
 });

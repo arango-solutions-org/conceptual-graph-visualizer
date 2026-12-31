@@ -9,7 +9,7 @@ import type Sigma from "sigma";
 import type { Chrome } from "./chrome.js";
 import type { CanvasGraph, EdgeAttributes, NodeAttributes } from "./graph.js";
 import { drawLoops, loopsOf, type DrawnLoop } from "./loops.js";
-import { reachOf } from "./shapes.js";
+import { HEAD, reachOf } from "./shapes.js";
 
 export interface Box {
   x: number;
@@ -140,7 +140,7 @@ const EDGE_SIZE = 13;
 const EDGE_LABEL_RATIO = 0.4;
 /** With at most this many edges on the canvas, all have their label. */
 const FEW_EDGES = 40;
-/** This much of a line shows on both sides of a label across it, in pixels. */
+/** This much of a line shows on both sides of a label across it, in pixels, and its heads. */
 const LEFT_OPEN = 12;
 /** With more edges than this, labels do not look out for them: each label is compared with each edge. */
 const MOST_LINES = 300;
@@ -331,12 +331,15 @@ export function createLabelLayer(
         };
         // How much of the line it covers. Where little would be left to see, it goes beside it.
         const covers = Math.min(boxWidth / Math.abs(dx), boxHeight / Math.abs(dy));
-        const room = (covers / 2 + LEFT_OPEN) / shows;
-        const across = room <= 0.5;
+        const { arrow, size: thickness } = sigma.getEdgeDisplayData(key) as unknown as EdgeAttributes;
+        const open = (end: "source" | "target") =>
+          Math.max(LEFT_OPEN, arrow === end || arrow === "both" ? sigma.scaleSize(thickness) * HEAD.lengthToThicknessRatio + 4 : 0);
+        const [low, high] = [(covers / 2 + open("source")) / shows, 1 - (covers / 2 + open("target")) / shows];
+        const across = low <= high;
         const beside = (Math.abs(dy) * boxWidth + Math.abs(dx) * boxHeight) / 2 + 2;
         const [first, ...others] = across
-          ? [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82].filter((part) => part >= room && part <= 1 - room).map((part) => box(part))
-          : [box(0.5, beside), box(0.5, -beside)];
+          ? [Math.min(Math.max(0.5, low), high), 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82].filter((part) => part >= low && part <= high).map((part) => box(part))
+          : [0.5, 0.35, 0.65, 0.2, 0.8].flatMap((part) => [box(part, beside), box(part, -beside)]);
         found.push({ key, text, textWidth, angle: 0, across, offNodes: true, size: length, priority, box: first!, others });
         return;
       }

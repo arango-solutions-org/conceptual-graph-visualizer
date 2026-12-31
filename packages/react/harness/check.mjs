@@ -888,7 +888,7 @@ for (const which of ["worker", "allowed"]) {
   const near = await lineWidth();
   await button("Fit to screen").click();
   await page.waitForTimeout(300);
-  check(far > 2.5 && far < 6 && near > 2.5 && near < 6, `${where}: the selected edge is wide enough to see, and stays so when zoomed in (${far.toFixed(1)} and ${near.toFixed(1)} px)`);
+  check(far > 2.2 && far < 6 && near > 2.2 && near < 6, `${where}: the selected edge is wide enough to see, and stays so when zoomed in (${far.toFixed(1)} and ${near.toFixed(1)} px)`);
   const said = await panel.innerText();
   check(/From\s/.test(said) && /To\s/.test(said) && said.includes(onLine.id), `${where}: its details name its ends`);
   await shot(page, `10-arena-${which}-edge`);

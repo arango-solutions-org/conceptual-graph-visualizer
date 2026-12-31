@@ -62,6 +62,9 @@ BATCH_TEXT = 10_000
 REQUESTS = 50
 # The most time that the links in a class summary are counted for. A summary without them is of use.
 LINKS_MS = 5_000
+# In about so many requests, each with its part of that time, so that one relationship with very many
+# links does not take the others along.
+LINK_REQUESTS = 6
 
 # What cut an answer short, as `meta.truncated` gives it. If there are several, the first is given: a
 # higher node limit does not bring what one of the others kept back.
@@ -172,6 +175,14 @@ class _Schema:
 
     def can_follow(self, prop: PropertyDef) -> bool:
         return not prop.unsupported_in_mvp and prop.iri not in self.storage.not_edges
+
+    def stored_inverse(self, prop: PropertyDef) -> PropertyDef | None:
+        """A relationship that says the same the other way round, and that the source stores."""
+        for other in self.properties.values():
+            names = prop.inverse_of == other.iri or other.inverse_of == prop.iri
+            if names and other.iri != prop.iri and self.can_follow(other):
+                return other
+        return None
 
     def related(self, one: str, other: str) -> bool:
         """Whether an instance of one of the classes can be one of the other by its hierarchy."""
@@ -789,7 +800,8 @@ class ArangoSparqlBackend:
 
         # The classes are what was asked for. They are shown with the counts that there was time for.
         links = self._links(schema, view)
-        found, _, _ = self._counts(source, links, source.requests - sent, left_ms, partly=True)
+        most = source.requests - sent
+        found, _, _ = self._counts(source, links, most, left_ms, parts=LINK_REQUESTS)
         return class_summary(ontology, only, found) if found else view
 
     @staticmethod
@@ -799,22 +811,33 @@ class ArangoSparqlBackend:
         A link is followed from the class at one end. To check the class at the other as well makes
         the database compare every link with every instance of it, so an edge of a relationship to
         several classes is not counted. Nor is one from a class among several that can only be asked
-        for by its subclasses: a link from an instance of two of those would count twice.
+        for by its subclasses: a link from an instance of two of those would count twice. Where the
+        source stores the inverse of what is drawn, that is what is counted.
         """
         out: dict[Link, Counted] = {}
         for edge in view.edges:
-            prop = schema.properties.get(edge.property or "")
-            if prop is None or not schema.can_follow(prop):
+            drawn = schema.properties.get(edge.property or "")
+            if drawn is None:
                 continue
-            near, far = schema.connects(prop)
-            starts = schema.counted(edge.source)
-            if far != [edge.target] or not starts:
+            near, far = schema.connects(drawn)
+            start, end, stored = edge.source, edge.target, drawn
+            if not schema.can_follow(drawn):
+                other = schema.stored_inverse(drawn)
+                if other is None:
+                    continue
+                # What the inverse does not say of its ends, this one says.
+                ends = schema.connects(other)
+                near, far = ends[0] or far, ends[1] or near
+                start, end, stored = end, start, other
+            starts = schema.counted(start)
+            if far != [end] or not starts:
                 continue
-            if near == [edge.source]:
+            if near == [start]:
                 # All links by it are from this class.
-                out[prop.iri, edge.source, edge.target] = ([], prop.iri)
-            elif len(starts) == 1:
-                out[prop.iri, edge.source, edge.target] = (starts, prop.iri)
+                starts = []
+            elif len(starts) > 1:
+                continue
+            out[drawn.iri, edge.source, edge.target] = (starts, stored.iri)
         return out
 
     @staticmethod
@@ -824,28 +847,39 @@ class ArangoSparqlBackend:
         most: int,
         left_ms: Callable[[], int],
         *,
-        partly: bool = False,
+        parts: int | None = None,
     ) -> tuple[dict[K, int], BackendError | None, int]:
         """How many there are of each, for those that the source can count, in at most so many
-        requests. With a refusal that it gave, if any, and how many requests it took. A failure
-        ends the counting, and with `partly` the counts until then are still given."""
+        requests. With a refusal that it gave, if any, and how many requests it took. With
+        `parts` it goes in that many requests, each in its part of the time: one that takes too long
+        is left out, and a failure ends the counting with the counts until then. Without, it is
+        raised."""
         counts: dict[K, int] = {}
         refusal: BackendError | None = None
         keys = list(asked)
-        batches = [keys[i : i + BATCH] for i in range(0, len(keys), BATCH)]
+        size = BATCH if parts is None else min(BATCH, -(-len(keys) // parts) or 1)
+        batches = [keys[i : i + size] for i in range(0, len(keys), size)]
         sent = 0
         while batches and sent < most:
+            try:
+                time_ms = left_ms()
+            except BackendError:
+                if parts is None:
+                    raise
+                break
+            if parts is not None:
+                time_ms = max(time_ms // len(batches), 1)
             sent += 1
             batch = batches.pop(0)
             try:
-                counts |= ArangoSparqlBackend._count(
-                    source, {k: asked[k] for k in batch}, left_ms()
-                )
+                counts |= ArangoSparqlBackend._count(source, {k: asked[k] for k in batch}, time_ms)
             except BackendError as error:
                 if error.code != "SOURCE_REFUSED":
-                    if partly:
-                        break
-                    raise
+                    if parts is None:
+                        raise
+                    if error.code == "TIMEOUT":
+                        continue
+                    break
                 refusal = error
                 if len(batch) > 1:
                     # The database has no place for one of them. Its count stays unknown, and the

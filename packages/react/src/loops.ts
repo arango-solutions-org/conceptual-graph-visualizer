@@ -6,7 +6,7 @@ import type Sigma from "sigma";
 
 import { plainColor } from "./color.js";
 import type { CanvasGraph, EdgeAttributes, NodeAttributes } from "./graph.js";
-import { HEAD, loopAngle, loopOf } from "./shapes.js";
+import { HEAD, loopAngle, loopEnds, loopHead, loopOf } from "./shapes.js";
 
 type Point = { x: number; y: number };
 
@@ -47,7 +47,7 @@ export function loopsOf(graph: CanvasGraph, toScreen: (at: Point) => Point, size
       at.set(node, own);
     }
     const turn = own.drawn++;
-    const loop = loopOf(own.size, own.angle, turn);
+    const loop = loopOf(own.size, own.angle, turn, a.shape);
     // The next one, if there is one, reaches further, and says so to all.
     own.outermost.x = own.place.x + loop.x + Math.cos(own.angle) * loop.radius;
     own.outermost.y = own.place.y + loop.y + Math.sin(own.angle) * loop.radius;
@@ -66,7 +66,8 @@ export function drawLoops(context: CanvasRenderingContext2D, sigma: Sigma<NodeAt
     const data = sigma.getEdgeDisplayData(edge) as (EdgeAttributes & { size: number }) | undefined;
     if (!data) continue;
     const width = Math.max(sigma.scaleSize(data.size), 1.2);
-    const size = sigma.scaleSize(sigma.getGraph().getNodeAttribute(node, "size"));
+    const own = sigma.getGraph().getNodeAttributes(node);
+    const place = sigma.graphToViewport(own);
     context.save();
     context.strokeStyle = context.fillStyle = plainColor(data.color);
     context.lineWidth = width;
@@ -74,16 +75,13 @@ export function drawLoops(context: CanvasRenderingContext2D, sigma: Sigma<NodeAt
       context.lineCap = "round";
       context.setLineDash(DASHES[data.lineStyle].map((part) => part * width));
     }
-    // Where the circle comes out of the node, as seen from the circle's middle.
-    const away = size * 0.72 + radius;
-    const half = Math.acos(Math.min(1, Math.max(-1, (away * away + radius * radius - size * size) / (2 * away * radius))));
-    const back = angle + Math.PI;
-    const [headLength, headWidth] = [width * HEAD.lengthToThicknessRatio, width * HEAD.widenessToThicknessRatio];
-    const cut = data.arrow === "none" ? 0 : headLength / radius;
+    const [start, end] = loopEnds({ x: x - place.x, y: y - place.y, radius }, sigma.scaleSize(own.size), angle, own.shape);
     const atTarget = data.arrow === "target" || data.arrow === "both";
     const atSource = data.arrow === "source" || data.arrow === "both";
+    const cut = loopHead(width, radius, end - start, Number(atTarget) + Number(atSource));
+    const headWidth = ((cut * radius) / HEAD.lengthToThicknessRatio) * HEAD.widenessToThicknessRatio;
     context.beginPath();
-    context.arc(x, y, radius, back + half + (atSource ? cut * 0.8 : 0), back - half + 2 * Math.PI - (atTarget ? cut * 0.8 : 0));
+    context.arc(x, y, radius, start + (atSource ? cut * 0.8 : 0), end - (atTarget ? cut * 0.8 : 0));
     context.stroke();
     context.setLineDash([]);
     const head = (at: number, turn: 1 | -1) => {
@@ -99,8 +97,8 @@ export function drawLoops(context: CanvasRenderingContext2D, sigma: Sigma<NodeAt
       context.closePath();
       context.fill();
     };
-    if (atTarget) head(back - half + 2 * Math.PI, 1);
-    if (atSource) head(back + half, -1);
+    if (atTarget) head(end, 1);
+    if (atSource) head(start, -1);
     context.restore();
   }
 }

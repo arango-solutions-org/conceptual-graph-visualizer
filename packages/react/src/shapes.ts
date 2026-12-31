@@ -114,12 +114,36 @@ export interface Loop {
   radius: number;
 }
 
-/** Loops lie outside each other, and each starts and ends on the node. */
-export function loopOf(size: number, angle: number, turn = 0): Loop {
+/** Loops lie outside each other, and each starts and ends inside the node. */
+export function loopOf(size: number, angle: number, turn = 0, shape = 0): Loop {
   const radius = size * (0.62 + 0.3 * turn);
-  const away = size * 0.72 + radius;
+  const away = size * reachOf(shape, Math.cos(angle), -Math.sin(angle)) * 0.72 + radius;
   return { x: Math.cos(angle) * away, y: Math.sin(angle) * away, radius };
 }
+
+/**
+ * The part of a loop that is outside the node, as angles around the loop's middle: it goes from the
+ * first up to the second. Both ends are on the outline of the shape.
+ */
+export function loopEnds({ x, y, radius }: Loop, size: number, angle: number, shape = 0): [start: number, end: number] {
+  const inside = (at: number) => edgeDistance(shape, (x + Math.cos(at) * radius) / size, -(y + Math.sin(at) * radius) / size) < 0;
+  const back = angle + Math.PI;
+  const leaves = (turn: 1 | -1): number => {
+    let [within, out] = [0, 0];
+    while (out < Math.PI && inside(back + turn * out)) [within, out] = [out, out + Math.PI / 24];
+    for (let step = 0; step < 8; step++) {
+      const middle = (within + out) / 2;
+      if (inside(back + turn * middle)) within = middle;
+      else out = middle;
+    }
+    return out;
+  };
+  return [back + leaves(1), back - leaves(-1) + 2 * Math.PI];
+}
+
+/** How much of its circle the head of a loop takes, in radians, whatever the thickness of its line. */
+export const loopHead = (thickness: number, radius: number, visible: number, heads: number): number =>
+  Math.min((thickness * HEAD.lengthToThicknessRatio) / radius, 1, (visible * 0.6) / Math.max(heads, 1));
 
 /**
  * The direction with the most room for a loop, given those that the node's other edges take. Of
