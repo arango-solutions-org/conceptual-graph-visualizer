@@ -22,14 +22,30 @@ export function paintColor(color: string, opacity: number): string {
 
 const RGB = /^rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*(,\s*[\d.]+\s*)?\)$/;
 
+/** What an icon is drawn in. The dark one is the foreground of the Arango tokens. */
+export const LIGHT_INK = "#ffffff";
+export const DARK_INK = "#0f172b";
+/** How much an icon has to stand out from what is behind it (WCAG 2, 1.4.11). */
+const LEAST_CONTRAST = 3;
+
 /**
- * Black or white, whichever stands out more from a colour. The canvas and the legend both ask it.
- * `currentColor` for one that sigma does not read, such as "transparent". It draws those black.
+ * White where that stands out enough from a colour, and dark on a lighter one. The canvas and the
+ * legend both ask it. `currentColor` for one that sigma does not read, such as "transparent". It
+ * draws those black.
  */
 export function inkOn(color: string): string {
   if (!HEX.test(color) && !RGB.test(color) && !Object.hasOwn(HTML_COLORS, color)) return "currentColor";
   const [r, g, b] = colorToArray(color).map((channel) => (channel / 255) ** 2.2) as [number, number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff";
+  return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) >= LEAST_CONTRAST ? LIGHT_INK : DARK_INK;
+}
+
+/** A colour from `paintColor`, as a 2D canvas needs it: that multiplies by the opacity itself. */
+export function plainColor(painted: string): string {
+  const parts = PREMULTIPLIED.exec(painted);
+  if (!parts) return painted;
+  const a = Number(parts[4]);
+  const [r, g, b] = [parts[1], parts[2], parts[3]].map((c) => (a > 0 ? Math.min(255, Math.round(Number(c) / a)) : 0));
+  return `rgba(${r},${g},${b},${a})`;
 }
 
 /** A colour from `paintColor`, at a fraction of the opacity it already has. */

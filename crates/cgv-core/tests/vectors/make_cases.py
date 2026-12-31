@@ -1157,6 +1157,11 @@ GUESSED = {"proposed": True, "confidence": 0.4}
 summary("a proposed subclass says so, unless it is asserted as well",
         {"/ok/edges/0/attributes": None, "/ok/edges/1/attributes": GUESSED, "/ok/edges/2": None},
         [], below=[("Branch", "Account", {}), ("Branch", "Account", GUESSED), ("Customer", "Account", GUESSED)])
+summary("an edge has the count of its links, if somebody counted",
+        {"/ok/edges/0/attributes": {"instanceCount": 1187}, "/ok/edges/1/attributes": None, "/ok/edges/2": None},
+        [HELD, HOLDS],
+        linkCounts=[{"property": HELD["iri"], "source": BANK + "Account", "target": BANK + "Customer", "count": 1187},
+                    {"property": HOLDS["iri"], "source": BANK + "Account", "target": BANK + "Customer", "count": 5}])
 summary("only the classes asked for", {"/ok/nodes/0/id": BANK + "Customer", "/ok/nodes/1": None, "/ok/edges": []}, [HELD],
         classIris=[BANK + "Customer"])
 
@@ -1944,7 +1949,7 @@ def settings(name, expect, **asked):
 
 settings("what a class shows, and which class sets it", {
     "/ok/classes/TierOneCustomer/color": {"value": "#4e79a7", "from": "Account"},
-    "/ok/classes/TierOneCustomer/borderColor": {"value": "#83a1c1"},
+    "/ok/classes/TierOneCustomer/borderColor": {"value": "#6e91b7"},
     "/ok/classes/TierOneCustomer/shape": {"value": "square", "from": "CustomerAccount"},
     "/ok/classes/TierOneCustomer/icon": {"value": "user", "from": "Account"},
     "/ok/classes/TierOneCustomer/size": {"value": 10.0},
@@ -2017,7 +2022,7 @@ settings("an arrow at both ends, and the one that an edge has by itself", {
     spec=ARROWS, relationships=["transfersTo", "heldBy"])
 
 settings("an empty border is a shade of the color, whatever is set above", {
-    "/ok/classes/CustomerAccount/borderColor": {"value": "#ff4d4d"}, "/ok/classes/Account/borderColor/from": "Account"},
+    "/ok/classes/CustomerAccount/borderColor": {"value": "#ff2e2e"}, "/ok/classes/Account/borderColor/from": "Account"},
     spec={**BASE, "styles": {"classes": {"Account": {"color": "#0000ff", "borderColor": "#0000ff"}, "CustomerAccount": {"color": "#ff0000", "borderColor": ""}}}},
     classes=["Account", "CustomerAccount"])
 settings("a class in a class summary has the size that it has there", {"/ok/classes/Account/size": {"value": 18.0}},

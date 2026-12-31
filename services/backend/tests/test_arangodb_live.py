@@ -210,6 +210,8 @@ def test_the_class_summary_counts(backends: Backends) -> None:
         ("Account", "Has customer", "Customer"),
         ("Account", "transfersTo", "Account"),
     ]
+    links = {e.label: (e.attributes or {}).get("instanceCount") for e in view.edges}
+    assert links == {"Subclass of": None, "Has customer": 4, "transfersTo": 4}
     assert view.meta is not None and view.meta.abstraction_level == "classSummary"
 
 

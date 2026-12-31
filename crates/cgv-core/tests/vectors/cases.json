@@ -35441,6 +35441,84 @@
   }
  },
  {
+  "name": "summary: an edge has the count of its links, if somebody counted",
+  "op": "classSummary",
+  "expect": {
+   "/ok/edges/0/attributes": {
+    "instanceCount": 1187
+   },
+   "/ok/edges/1/attributes": null,
+   "/ok/edges/2": null
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "external",
+     "ontology_id": "bank",
+     "version": "1"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/bank#Account",
+      "label": "Account",
+      "keyFields": [],
+      "instanceCount": 1204,
+      "uncoveredFraction": 0.25
+     },
+     {
+      "iri": "https://example.org/bank#Customer",
+      "label": "Customer",
+      "keyFields": [],
+      "instanceCount": 0
+     },
+     {
+      "iri": "https://example.org/bank#Branch",
+      "label": "Branch",
+      "keyFields": []
+     }
+    ],
+    "properties": [
+     {
+      "iri": "https://example.org/bank#hasCustomer",
+      "label": "hasCustomer",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Account"
+      ],
+      "range": [
+       "https://example.org/bank#Customer"
+      ]
+     },
+     {
+      "iri": "https://example.org/bank#holds",
+      "label": "holds",
+      "kind": "object",
+      "domain": [
+       "https://example.org/bank#Customer"
+      ],
+      "range": [
+       "https://example.org/bank#Account"
+      ]
+     }
+    ]
+   },
+   "linkCounts": [
+    {
+     "property": "https://example.org/bank#hasCustomer",
+     "source": "https://example.org/bank#Account",
+     "target": "https://example.org/bank#Customer",
+     "count": 1187
+    },
+    {
+     "property": "https://example.org/bank#holds",
+     "source": "https://example.org/bank#Account",
+     "target": "https://example.org/bank#Customer",
+     "count": 5
+    }
+   ]
+  }
+ },
+ {
   "name": "summary: only the classes asked for",
   "op": "classSummary",
   "expect": {
@@ -75555,7 +75633,7 @@
     "from": "Account"
    },
    "/ok/classes/TierOneCustomer/borderColor": {
-    "value": "#83a1c1"
+    "value": "#6e91b7"
    },
    "/ok/classes/TierOneCustomer/shape": {
     "value": "square",
@@ -77651,7 +77729,7 @@
   "op": "styleSettings",
   "expect": {
    "/ok/classes/CustomerAccount/borderColor": {
-    "value": "#ff4d4d"
+    "value": "#ff2e2e"
    },
    "/ok/classes/Account/borderColor/from": "Account"
   },

@@ -94,11 +94,11 @@ const MAX_SIZE_RETRIES = 30;
 type Renderer = Sigma<NodeAttributes, EdgeAttributes>;
 
 /** At most this many pixels to a layout unit, so a graph of three nodes is not blown up to fill the canvas. */
-const LARGEST_SCALE = 1.25;
+const LARGEST_SCALE = 2;
 /** How much of the way the view box goes toward the graph on each frame. */
 const EASE = 0.14;
 /** The selected edge is at least this many pixels wide, however far out the zoom. */
-const SELECTED_EDGE = 4;
+const SELECTED_EDGE = 3;
 /** How far its width may be off, as a part of it, before it is worked out again. */
 const SCALE_SLACK = 0.1;
 const NO_PINS: ReadonlySet<string> = new Set();
@@ -288,7 +288,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       nodeProgramClasses: { shape: NodeShapeProgram },
       defaultEdgeType: "arrow",
       edgeProgramClasses: { arrow: EdgeStyledArrowProgram },
-      stagePadding: 40,
+      stagePadding: 56,
+      // Sigma's own is thick enough to hide a dense part of the graph behind its lines.
+      minEdgeThickness: 1,
       zIndex: true,
       defaultDrawNodeLabel: (context, data) => labels.collect(context, data),
       nodeReducer: (node, data) => {

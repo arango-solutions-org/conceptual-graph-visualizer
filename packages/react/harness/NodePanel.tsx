@@ -33,6 +33,12 @@ function looksOf(graph: ResolvedGraph | null): Map<string, Look> {
 
 const FIRST_LINKS = 6;
 
+/** A relationship as the panel shows it. One between two classes says how many links it stands for. */
+export function describedEdge(edge: GraphEdge): GraphEdge {
+  const { instanceCount, ...others } = edge.attributes ?? {};
+  return typeof instanceCount === "number" ? { ...edge, attributes: { Links: instanceCount.toLocaleString("en-US"), ...others } } : edge;
+}
+
 /** A class as the panel shows it: how many instances it has, and how much of it they leave out. */
 function described({ node, count }: ClassNode): GraphNode {
   const uncovered = node.attributes?.uncoveredFraction;

@@ -337,10 +337,13 @@ The canvas adds these to what the core resolved. None of them moves a node.
   nodes fades.
 - Selected nodes have a ring. A pinned node has a dot in its middle.
 - Labels never overlap. The node in focus is labelled first, then its neighbours, then larger
-  nodes. A label goes on the right of its node, or else on its left, below it or above it. If
-  none of these has room, it is not drawn. Small nodes get theirs when zoomed in.
-- Edge labels are drawn for the node in focus, if it has 12 edges with room for a label or
-  fewer, and for every edge when zoomed in.
+  nodes. A label goes below its node, or else on its right, on its left or above it, and rather
+  where no line crosses it. If none of these has room, it is not drawn. Small nodes get theirs when
+  zoomed in.
+- With 40 edges or fewer, each has its label, if there is room. With more, edge labels are drawn for
+  the node in focus, if it has 12 edges with room for a label or fewer, and for every edge when
+  zoomed in.
+- An edge from a node to itself is a loop beside the node ([loops.ts](src/loops.ts)).
 - The view follows a running layout smoothly, and holds still once someone pans or zooms.
 
 The themes are `light`, `dark`, `arango` and `arangoDark`. `CHROME[theme].background` is the page
@@ -359,11 +362,11 @@ graph or its `layout` changes.
 | From the resolver | Drawn as |
 |---|---|
 | `color`, `borderColor`, `opacity` | Fill and border, premultiplied for sigma's blending. A class with a color of its own and no `borderColor` gets a border of a darker shade, or a lighter one in `dark`. An empty `borderColor` asks for that shade where a class above sets a border |
-| `shape` | Circle, square, diamond, hexagon or triangle ([shapeProgram.ts](src/shapeProgram.ts)) |
-| `icon` | Inside the shape, dark or light, whichever stands out more. Not on a node too small to read it on |
+| `shape` | Circle, square, diamond, hexagon or triangle, with rounded corners ([shapes.ts](src/shapes.ts)) |
+| `icon` | Inside the shape, white where that has a contrast of 3 to 1 with the color, and dark on a lighter one. Not on a node too small to read it on |
 | `size`, `x`, `y`, `label`, `hidden` | As given |
 | Edge `color`, `width`, `opacity`, `label`, `hidden` | As given |
-| Edge `lineStyle`, `arrow` | Solid, dashed or dotted, with a head at the target, the source, both or neither ([edgeProgram.ts](src/edgeProgram.ts)) |
+| Edge `lineStyle`, `arrow` | Solid, dashed or dotted, with a head on the outline of the target, the source, both or neither ([edgeProgram.ts](src/edgeProgram.ts)) |
 | `hoverInfo` | Under the label of the node that the pointer is on, in the order of `hoverInfoAttributes`. Give the canvas the `ontology` for the names of the properties |
 | `legend` | [GraphLegend](src/GraphLegend.tsx): classes, unknown and unclassed counts, relationships, rules. With `editing`, a reader changes them |
 

@@ -48,7 +48,7 @@ impl Theme {
     fn hues(self) -> (f64, f64) {
         match self {
             Self::Light | Self::Dark => (15.0, 375.0),
-            Self::Arango | Self::ArangoDark => (110.0, 310.0),
+            Self::Arango | Self::ArangoDark => (150.0, 330.0),
         }
     }
 }
@@ -162,7 +162,7 @@ pub fn mix_hex(base: &str, target: &str, amount: f64) -> String {
 /// theirs. A color that cannot be read is its own border.
 pub fn border_of(color: &str, theme: Theme) -> String {
     let edge = if theme == Theme::Dark { "#ffffff" } else { "#000000" };
-    readable(color).map_or_else(|| color.to_string(), |hex| mix_hex(&hex, edge, 0.3))
+    readable(color).map_or_else(|| color.to_string(), |hex| mix_hex(&hex, edge, 0.18))
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -222,26 +222,26 @@ pub fn tree_colors_palette(index: &OntologyIndex, theme: Theme) -> BTreeMap<Stri
             let (luminance, border_luminance) = match theme {
                 Theme::Dark => {
                     let l = (58.0 + d * 6.0).min(82.0);
-                    (l, (l + 14.0).min(92.0))
+                    (l, (l + 9.0).min(92.0))
                 }
                 Theme::Light => {
                     let l = (56.0 - d * 6.0).max(32.0);
-                    (l, (l - 14.0).max(20.0))
+                    (l, (l - 9.0).max(20.0))
                 }
                 Theme::ArangoDark => {
                     let l = (70.0 + d * 5.0).min(86.0);
-                    (l, l - 22.0)
+                    (l, l - 12.0)
                 }
                 Theme::Arango => {
-                    let l = (58.0 - d * 5.0).max(38.0);
-                    (l, (l - 16.0).max(20.0))
+                    let l = (54.0 - d * 4.0).max(38.0);
+                    (l, l - 9.0)
                 }
             };
             out.insert(
                 (*iri).to_string(),
                 ClassAppearance {
                     color: hcl_to_hex(mid, chroma, luminance),
-                    border_color: hcl_to_hex(mid, (chroma + 8.0).min(70.0), border_luminance),
+                    border_color: hcl_to_hex(mid, chroma, border_luminance),
                     shape: SHAPES[(offset + idx + depth as usize) % SHAPES.len()],
                     hue: round_half_up(mid * 100.0) / 100.0,
                     depth,

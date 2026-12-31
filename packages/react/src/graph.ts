@@ -7,11 +7,9 @@
 import { type Arrow, type CanonicalOrder, type GraphView, type HoverRow, type LineStyle, type ResolvedColumns } from "@cgv/core";
 import { MultiDirectedGraph } from "graphology";
 
-import { inkOn, paintColor } from "./color.js";
+import { inkOn, LIGHT_INK, paintColor } from "./color.js";
 import { ICON_NAMES } from "./icons.js";
-
-/** The shapes the resolver can name, in the order the node program numbers them. */
-export const SHAPES = ["circle", "square", "diamond", "hexagon", "triangle"] as const;
+import { SHAPES } from "./shapes.js";
 
 export interface NodeAttributes {
   label: string | null;
@@ -24,7 +22,7 @@ export interface NodeAttributes {
   shape: number;
   /** Index into `ICON_NAMES`, or -1 for none. */
   icon: number;
-  /** Whether the icon is drawn white and not black. From the node's own colour, also while it is faded. */
+  /** Whether the icon is drawn white and not dark. From the node's own colour, also while it is faded. */
   lightIcon: boolean;
   type: "shape";
   hidden: boolean;
@@ -76,7 +74,7 @@ function nodeAttributes(columns: ResolvedColumns, i: number, highlighted: boolea
     shape: shape < 0 ? 0 : shape,
     // A name that the set lacks draws nothing. The validator has a warning for it.
     icon: n.icon[i]! < 0 ? -1 : ICON_NAMES.indexOf(strings[n.icon[i]!]!),
-    lightIcon: inkOn(strings[n.color[i]!]!) !== "#000000",
+    lightIcon: inkOn(strings[n.color[i]!]!) === LIGHT_INK,
     type: "shape",
     hidden: n.hidden[i] === 1,
     ...(highlighted ? { highlighted } : {}),

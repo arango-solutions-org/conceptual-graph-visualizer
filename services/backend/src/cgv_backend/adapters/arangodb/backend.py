@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -43,7 +43,7 @@ from cgv_backend.protocol import (
     SourceRef,
     TruncationInfo,
 )
-from cgv_backend.summary import class_summary, identity_keys
+from cgv_backend.summary import Link, class_summary, identity_keys
 
 # Entities named in one query, and how long their keys may be together.
 CHUNK = 200
@@ -60,6 +60,8 @@ BATCH_TEXT = 10_000
 # The most requests that one call may make, unless its source says otherwise. The service allows 100
 # a minute by default. What is then left out counts as cut off.
 REQUESTS = 50
+# The most time that the links in a class summary are counted for. A summary without them is of use.
+LINKS_MS = 5_000
 
 # What cut an answer short, as `meta.truncated` gives it. If there are several, the first is given: a
 # higher node limit does not bring what one of the others kept back.
@@ -67,6 +69,8 @@ REQUEST_LIMIT, ROW_LIMIT, NODE_LIMIT = REASONS = ("request limit", "row limit", 
 
 
 Citation = dict[str, Any]
+# What to count: the instances of some classes, or their links by a relationship.
+Counted = tuple[list[str], str | None]
 
 
 @dataclass
@@ -764,15 +768,69 @@ class ArangoSparqlBackend:
             and c.instance_count is None
             and schema.counted(c.iri)
         ]
-        counts: dict[str, int] = {}
+        wanted: dict[str, Counted] = {c: (schema.counted(c), None) for c in uncounted}
+        counts, refusal, sent = self._counts(source, wanted, source.requests, gathering.left_ms)
+        if refusal is not None and not counts and len(uncounted) == len(only or schema.classes):
+            raise refusal
+        classes = [
+            c.model_copy(update={"instance_count": counts[c.iri]}) if c.iri in counts else c
+            for c in schema.ontology.classes
+        ]
+        ontology = schema.ontology.model_copy(update={"classes": classes})
+        view = class_summary(ontology, only)
+        links = self._links(schema, view)
+        ends = time.monotonic() + LINKS_MS / 1000
+        try:
+            found, _, _ = self._counts(
+                source,
+                links,
+                source.requests - sent,
+                lambda: min(gathering.left_ms(), max(int((ends - time.monotonic()) * 1000), 1)),
+            )
+        except BackendError:
+            # The classes are what was asked for. They are shown without what their links add up to.
+            return view
+        return class_summary(ontology, only, found) if found else view
+
+    @staticmethod
+    def _links(schema: _Schema, view: GraphView) -> dict[Link, Counted]:
+        """How to count the links that each edge of a summary stands for.
+
+        A link is followed from the class at one end. To check the class at the other as well makes
+        the database compare every link with every instance of it, so an edge of a relationship to
+        several classes is not counted.
+        """
+        out: dict[Link, Counted] = {}
+        for edge in view.edges:
+            prop = schema.properties.get(edge.property or "")
+            if (
+                prop is None
+                or not schema.can_follow(prop)
+                or schema.connects(prop)[1] != [edge.target]
+            ):
+                continue
+            if starts := schema.counted(edge.source):
+                out[prop.iri, edge.source, edge.target] = (starts, prop.iri)
+        return out
+
+    @staticmethod
+    def _counts[K](
+        source: ArangoSource, asked: Mapping[K, Counted], most: int, left_ms: Callable[[], int]
+    ) -> tuple[dict[K, int], BackendError | None, int]:
+        """How many there are of each, for those that the source can count, in at most so many
+        requests. With a refusal that it gave, if any, and how many requests it took."""
+        counts: dict[K, int] = {}
         refusal: BackendError | None = None
-        batches = [uncounted[i : i + BATCH] for i in range(0, len(uncounted), BATCH)]
-        for _ in range(source.requests):
-            if not batches:
-                break
+        keys = list(asked)
+        batches = [keys[i : i + BATCH] for i in range(0, len(keys), BATCH)]
+        sent = 0
+        while batches and sent < most:
+            sent += 1
             batch = batches.pop(0)
             try:
-                counts |= self._count(source, schema, batch, gathering.left_ms())
+                counts |= ArangoSparqlBackend._count(
+                    source, {k: asked[k] for k in batch}, left_ms()
+                )
             except BackendError as error:
                 if error.code != "SOURCE_REFUSED":
                     raise
@@ -782,33 +840,29 @@ class ArangoSparqlBackend:
                     # summary says so.
                     half = len(batch) // 2
                     batches += [batch[:half], batch[half:]]
-        if refusal is not None and not counts and len(uncounted) == len(only or schema.classes):
-            raise refusal
-        classes = [
-            c.model_copy(update={"instance_count": counts[c.iri]}) if c.iri in counts else c
-            for c in schema.ontology.classes
-        ]
-        return class_summary(schema.ontology.model_copy(update={"classes": classes}), only)
+        return counts, refusal, sent
 
     @staticmethod
-    def _count(
-        source: ArangoSource, schema: _Schema, class_iris: list[str], timeout_ms: int
-    ) -> dict[str, int]:
-        names = [f"n{i}" for i in range(len(class_iris))]
+    def _count[K](
+        source: ArangoSource, asked: Mapping[K, Counted], timeout_ms: int
+    ) -> dict[K, int]:
+        names = [f"n{i}" for i in range(len(asked))]
 
-        def of(i: int, class_iri: str) -> str:
+        def of(i: int, classes: list[str], property_iri: str | None) -> str:
             # A class that is stored by itself is counted with its subclasses, as it is loaded.
-            parts = [f"{{ ?e{i} a {iri(c)} }}" for c in schema.counted(class_iri)]
-            return f"SELECT (COUNT(DISTINCT ?e{i}) AS ?n{i}) WHERE {{ {' UNION '.join(parts)} }}"
+            link = f" . ?e{i} {iri(property_iri)} ?to{i}" if property_iri else ""
+            parts = [f"{{ ?e{i} a {iri(c)}{link} }}" for c in classes]
+            each = f"?e{i}" if property_iri else f"DISTINCT ?e{i}"
+            return f"SELECT (COUNT({each}) AS ?n{i}) WHERE {{ {' UNION '.join(parts)} }}"
 
-        asked = union([of(i, class_iri) for i, class_iri in enumerate(class_iris)], names)
-        rows = source.service.execute(asked, timeout_ms).get("bindings") or []
+        text = union([of(i, *what) for i, what in enumerate(asked.values())], names)
+        rows = source.service.execute(text, timeout_ms).get("bindings") or []
         counts = {}
-        for name, class_iri in zip(names, class_iris, strict=True):
+        for name, key in zip(names, asked, strict=True):
             count = next((row[name] for row in rows if row.get(name) is not None), None)
             if not isinstance(count, int):
                 raise BackendError("SOURCE_UNREADABLE", "The source's answer could not be read.")
-            counts[class_iri] = count
+            counts[key] = count
         return counts
 
     @staticmethod

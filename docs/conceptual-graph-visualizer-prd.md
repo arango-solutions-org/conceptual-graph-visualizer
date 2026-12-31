@@ -214,6 +214,12 @@ pairs declared with `owl:inverseOf` draw as one edge. Where the ontology has
 no count, `ArangoSparqlBackend` counts. A count that cannot be had is
 `partial`, and a relationship without a known domain and range is reported.
 
+The edge of a relationship has an `instanceCount` too: how many links the
+source stores from the one class to the other. `ArangoSparqlBackend` counts
+them for at most 5 seconds. An edge without a count was not counted. That is
+so for a relationship to several classes, where counting would compare every
+link with every instance, and for a data fabric.
+
 Drill-in replaces a class node with its instances without discarding the
 summary the user came from. The host asks the backend; the canvas does not
 query a store itself.

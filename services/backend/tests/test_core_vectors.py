@@ -162,7 +162,12 @@ def test_identity_keys(given: dict[str, Any], want: dict[str, Any]) -> None:
 
 @pytest.mark.parametrize(("given", "want"), _recorded("classSummary"))
 def test_class_summary(given: dict[str, Any], want: dict[str, Any]) -> None:
-    summary = class_summary(OntologyModel.model_validate(given["ontology"]), given.get("classIris"))
+    ontology = OntologyModel.model_validate(given["ontology"])
+    counts = {
+        (one["property"], one["source"], one["target"]): one["count"]
+        for one in given.get("linkCounts", [])
+    }
+    summary = class_summary(ontology, given.get("classIris"), counts)
     assert summary.model_dump(by_alias=True, exclude_unset=True) == want
 
 

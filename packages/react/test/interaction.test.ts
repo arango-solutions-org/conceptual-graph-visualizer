@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { fitState, focusState, FOCUS_RATIO } from "../src/camera.js";
 import { buildGraph } from "../src/graph.js";
 import { edgeAt } from "../src/edgeAt.js";
+import { loopsOf } from "../src/loops.js";
 import { bindBoxSelect, bindContextMenu, bindInteractions, bindNodeDrag, type ContextRequest, type BoxSource, type ContextSource, type Rect, type NodeDragSource, type NodeEventSource } from "../src/interaction.js";
 import { conformance, ID, resolve, withHidden } from "./fixtures.js";
 
@@ -250,6 +251,21 @@ test("the edge under a point is the nearest one within reach, dashed or thin", (
   assert.equal(at(-20, 0), null, "past its end is not on it");
   graph.setNodeAttribute(target, "hidden", true);
   assert.equal(at(50, 0), null, "an edge of a hidden node is not drawn");
+});
+
+test("an edge from a node to itself is under a point on its loop, and not in the middle of the node", () => {
+  const graph = conformanceGraph();
+  graph.updateEachNodeAttributes((_, a) => ({ ...a, x: 0, y: 5000 }));
+  const node = graph.nodes()[0]!;
+  const like = graph.getEdgeAttributes(graph.edges()[0]!);
+  graph.forEachEdge(node, (edge) => graph.dropEdge(edge));
+  graph.mergeNodeAttributes(node, { x: 100, y: 100, size: 20 });
+  graph.addDirectedEdgeWithKey("loop", node, node, { ...like, hidden: false, size: 1 });
+  const [loop] = loopsOf(graph, (p) => p, (size) => size);
+  assert.ok(loop!.y < 100 - 20 && loop!.x === 100 && loop!.node === node, "above the node: its label is below");
+  const at = (x: number, y: number) => edgeAt(graph, { x, y }, (p) => p, (size) => size);
+  assert.equal(at(loop!.x + loop!.radius, loop!.y), "loop");
+  assert.equal(at(100, 100), null);
 });
 
 test("a right-click or a long press says what it is on, and where in the window", (t) => {

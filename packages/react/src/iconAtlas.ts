@@ -6,6 +6,8 @@ import { ICONS, ICON_NAMES } from "./icons.js";
 export const ICONS_PER_ROW = 16;
 /** In pixels. The whole is a power of two each way, as WebGL 1 asks of a texture with smaller copies. */
 const CELL = 64;
+/** Of an icon that is 24 wide. */
+export const ICON_LINE = 2;
 
 let sheet: HTMLCanvasElement | null = null;
 
@@ -14,7 +16,7 @@ function drawSheet(): HTMLCanvasElement {
   canvas.width = canvas.height = ICONS_PER_ROW * CELL;
   const context = canvas.getContext("2d")!;
   context.strokeStyle = "#ffffff";
-  context.lineWidth = 2;
+  context.lineWidth = ICON_LINE;
   context.lineCap = context.lineJoin = "round";
   ICON_NAMES.forEach((name, i) => {
     const scale = CELL / 24;

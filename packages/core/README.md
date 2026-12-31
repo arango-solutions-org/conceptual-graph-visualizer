@@ -121,9 +121,10 @@ classes that the catalog relates.
 
 ## Classes on their own
 
-`classSummary(ontology, classIris?)` gives a node per class, with `instanceCount` and
+`classSummary(ontology, classIris?, linkCounts?)` gives a node per class, with `instanceCount` and
 `uncoveredFraction` where the ontology has them, an edge per relationship, and an edge from each
-subclass to its parent. A relationship that does not say which classes it connects is listed in
+subclass to its parent. `linkCounts` says how many links a relationship has from one class to another,
+which its edge then has as `instanceCount`. A relationship that does not say which classes it connects is listed in
 `report.unplaced`.
 
 `identityKeys(ontology, classIri)` gives the class whose name goes into the ids, and the keys.

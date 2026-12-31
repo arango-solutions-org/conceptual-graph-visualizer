@@ -5,7 +5,7 @@ The rules live in the Rust contract core. These are the typed calls.
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 
 from pydantic import BaseModel, Field
 
@@ -34,6 +34,10 @@ class ClassSummary(GraphView):
     report: SummaryReport
 
 
+# A relationship between two classes: its property, and the classes that it goes from and to.
+Link = tuple[str, str, str]
+
+
 def _ontology(ontology: OntologyModel) -> dict[str, object]:
     return ontology.model_dump(by_alias=True, exclude_none=True)
 
@@ -44,8 +48,15 @@ def identity_keys(ontology: OntologyModel, class_iri: str) -> IdentityKeys:
 
 
 def class_summary(
-    ontology: OntologyModel, class_iris: Collection[str] | None = None
+    ontology: OntologyModel,
+    class_iris: Collection[str] | None = None,
+    link_counts: Mapping[Link, int] | None = None,
 ) -> ClassSummary:
     only = None if class_iris is None else sorted(class_iris)
-    out = call("classSummary", {"ontology": _ontology(ontology), "classIris": only})
+    counts = [
+        {"property": property_iri, "source": source, "target": target, "count": count}
+        for (property_iri, source, target), count in (link_counts or {}).items()
+    ]
+    asked = {"ontology": _ontology(ontology), "classIris": only, "linkCounts": counts}
+    out = call("classSummary", asked)
     return ClassSummary.model_validate(out)

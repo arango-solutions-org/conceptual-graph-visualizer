@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { layerSpecs, ruleTerms, styleSettings, type StaticRuleSpec } from "@cgv/core";
 
 import { GraphLegend, ShapeSwatch } from "../src/GraphLegend.js";
+import { DARK_INK } from "../src/color.js";
 import { ICONS } from "../src/icons.js";
 import { ClassEditor, RelationshipEditor } from "../src/LegendEditor.js";
 import { RuleEditor, valueOf } from "../src/LegendRules.js";
@@ -34,7 +35,7 @@ test("the legend lists the classes on screen with the core's look and the ontolo
 test("a class's icon is in its swatch, and a name that the set lacks is not", () => {
   const swatch = (icon: string | null) => renderToStaticMarkup(<ShapeSwatch shape="circle" color="#ffffff" borderColor="#000000" opacity={1} icon={icon} />);
   assert.ok(swatch("bank").includes(ICONS.bank!));
-  assert.ok(swatch("bank").includes('stroke="#000000" stroke-width="2"'));
+  assert.ok(swatch("bank").includes(`stroke="${DARK_INK}" stroke-width="2"`));
   for (const name of ["spaceship", "constructor", "__proto__"]) assert.equal(swatch(name), swatch(null), name);
 });
 

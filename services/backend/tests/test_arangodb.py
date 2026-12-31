@@ -1139,6 +1139,61 @@ def test_a_class_that_cannot_be_counted_does_not_stop_the_others(
     assert not states["Customer"]
 
 
+SUMMARY = LoadRequest(abstractionLevel="classSummary")
+
+
+def link_counts(view: Any) -> dict[str | None, int | None]:
+    return {
+        e.label: (e.attributes or {}).get("instanceCount")
+        for e in view.edges
+        if e.label != "Subclass of"
+    }
+
+
+def test_a_summary_counts_the_links_as_well() -> None:
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(json.loads(request.content)["sparql"])
+        return httpx.Response(200, json={"bindings": [{f"n{i}": 7} for i in range(4)]})
+
+    view = backend(answer).load_subgraph(REF, SUMMARY)
+    assert link_counts(view) == {"Has customer": 7, "transfersTo": 7}
+    # From one end only: with both, the database compares every link with every instance.
+    [_, links] = asked
+    assert links.count(" a <") == links.count("COUNT(") * links[: links.index("UNION")].count(
+        " a <"
+    )
+    assert f"a <{NS}Customer>" not in links
+
+
+def test_a_relationship_to_several_classes_is_not_counted() -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"bindings": [{f"n{i}": 7} for i in range(4)]})
+
+    turtle = TURTLE["lpg"].replace(
+        "rdfs:domain :Account ; rdfs:range :Account",
+        "rdfs:domain :Account ; rdfs:range :Account, :Customer",
+    )
+    assert turtle != TURTLE["lpg"]
+    view = backend(answer, turtle).load_subgraph(REF, SUMMARY)
+    counts = [(e.label, (e.attributes or {}).get("instanceCount")) for e in view.edges]
+    assert counts.count(("transfersTo", None)) == 2 and ("Has customer", 7) in counts
+
+
+@pytest.mark.parametrize("status", [400, 500, 504])
+def test_the_classes_are_shown_when_the_links_cannot_be_counted(status: int) -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        if "transfersTo" in json.loads(request.content)["sparql"]:
+            return httpx.Response(status)
+        return httpx.Response(200, json={"bindings": [{f"n{i}": 5} for i in range(4)]})
+
+    view = backend(answer).load_subgraph(REF, SUMMARY)
+    assert {(n.attributes or {}).get("instanceCount") for n in view.nodes} == {5}
+    # One refused by itself does not take the others along. A source that fails is left alone.
+    assert link_counts(view) == {"Has customer": 5 if status == 400 else None, "transfersTo": None}
+
+
 def test_a_refusal_of_every_class_is_not_an_empty_summary() -> None:
     asked = backend(lambda _: httpx.Response(400))
     request = LoadRequest(abstractionLevel="classSummary")
