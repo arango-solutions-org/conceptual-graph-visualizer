@@ -218,7 +218,9 @@ The edge of a relationship has an `instanceCount` too: how many links the
 source stores from the one class to the other. `ArangoSparqlBackend` counts
 them for at most 5 seconds. An edge without a count was not counted. That is
 so for a relationship to several classes, where counting would compare every
-link with every instance, and for a data fabric.
+link with every instance, for one from several classes where this one is stored
+only as its subclasses, as a link from an instance of two of them would count
+twice, and for a data fabric.
 
 Drill-in replaces a class node with its instances without discarding the
 summary the user came from. The host asks the backend; the canvas does not

@@ -97,6 +97,8 @@ type Renderer = Sigma<NodeAttributes, EdgeAttributes>;
 const LARGEST_SCALE = 2;
 /** How much of the way the view box goes toward the graph on each frame. */
 const EASE = 0.14;
+/** The room around the graph, in pixels, for the labels and loops at its rim. In a small canvas it is less: without any left for the graph, sigma would draw it upside down. */
+const paddingFor = (width: number, height: number): number => Math.min(56, Math.min(width, height) / 4);
 /** The selected edge is at least this many pixels wide, however far out the zoom. */
 const SELECTED_EDGE = 3;
 /** How far its width may be off, as a part of it, before it is worked out again. */
@@ -288,7 +290,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       nodeProgramClasses: { shape: NodeShapeProgram },
       defaultEdgeType: "arrow",
       edgeProgramClasses: { arrow: EdgeStyledArrowProgram },
-      stagePadding: 56,
+      stagePadding: paddingFor(container.clientWidth, container.clientHeight),
       // Sigma's own is thick enough to hide a dense part of the graph behind its lines.
       minEdgeThickness: 1,
       zIndex: true,
@@ -492,6 +494,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     const fit = () => {
       if (killed) return;
       renderer.resize();
+      renderer.setSetting("stagePadding", paddingFor(container.clientWidth, container.clientHeight));
       const { width, height } = renderer.getDimensions();
       if (width === 0 || height === 0) {
         if (++retries < MAX_SIZE_RETRIES) setTimeout(fit, 100);
@@ -509,6 +512,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             if (killed || container.offsetWidth === 0 || container.offsetHeight === 0) return;
             // Resizing clears the canvas, so draw now and not on the next frame.
             renderer.resize();
+            renderer.setSetting("stagePadding", paddingFor(container.clientWidth, container.clientHeight));
             renderer.refresh();
             easeRef.current();
           })

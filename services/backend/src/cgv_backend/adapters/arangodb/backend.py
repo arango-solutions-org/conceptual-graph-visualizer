@@ -69,7 +69,8 @@ REQUEST_LIMIT, ROW_LIMIT, NODE_LIMIT = REASONS = ("request limit", "row limit", 
 
 
 Citation = dict[str, Any]
-# What to count: the instances of some classes, or their links by a relationship.
+# What to count: the instances of some classes, or the links by a relationship. Those are the ones
+# from a class, or all of them if it names none.
 Counted = tuple[list[str], str | None]
 
 
@@ -778,18 +779,17 @@ class ArangoSparqlBackend:
         ]
         ontology = schema.ontology.model_copy(update={"classes": classes})
         view = class_summary(ontology, only)
-        links = self._links(schema, view)
         ends = time.monotonic() + LINKS_MS / 1000
-        try:
-            found, _, _ = self._counts(
-                source,
-                links,
-                source.requests - sent,
-                lambda: min(gathering.left_ms(), max(int((ends - time.monotonic()) * 1000), 1)),
-            )
-        except BackendError:
-            # The classes are what was asked for. They are shown without what their links add up to.
-            return view
+
+        def left_ms() -> int:
+            left = min(gathering.left_ms(), int((ends - time.monotonic()) * 1000))
+            if left <= 0:
+                raise BackendError("TIMEOUT", "The links took too long to count.")
+            return left
+
+        # The classes are what was asked for. They are shown with the counts that there was time for.
+        links = self._links(schema, view)
+        found, _, _ = self._counts(source, links, source.requests - sent, left_ms, partly=True)
         return class_summary(ontology, only, found) if found else view
 
     @staticmethod
@@ -798,27 +798,37 @@ class ArangoSparqlBackend:
 
         A link is followed from the class at one end. To check the class at the other as well makes
         the database compare every link with every instance of it, so an edge of a relationship to
-        several classes is not counted.
+        several classes is not counted. Nor is one from a class among several that can only be asked
+        for by its subclasses: a link from an instance of two of those would count twice.
         """
         out: dict[Link, Counted] = {}
         for edge in view.edges:
             prop = schema.properties.get(edge.property or "")
-            if (
-                prop is None
-                or not schema.can_follow(prop)
-                or schema.connects(prop)[1] != [edge.target]
-            ):
+            if prop is None or not schema.can_follow(prop):
                 continue
-            if starts := schema.counted(edge.source):
+            near, far = schema.connects(prop)
+            starts = schema.counted(edge.source)
+            if far != [edge.target] or not starts:
+                continue
+            if near == [edge.source]:
+                # All links by it are from this class.
+                out[prop.iri, edge.source, edge.target] = ([], prop.iri)
+            elif len(starts) == 1:
                 out[prop.iri, edge.source, edge.target] = (starts, prop.iri)
         return out
 
     @staticmethod
     def _counts[K](
-        source: ArangoSource, asked: Mapping[K, Counted], most: int, left_ms: Callable[[], int]
+        source: ArangoSource,
+        asked: Mapping[K, Counted],
+        most: int,
+        left_ms: Callable[[], int],
+        *,
+        partly: bool = False,
     ) -> tuple[dict[K, int], BackendError | None, int]:
         """How many there are of each, for those that the source can count, in at most so many
-        requests. With a refusal that it gave, if any, and how many requests it took."""
+        requests. With a refusal that it gave, if any, and how many requests it took. A failure
+        ends the counting, and with `partly` the counts until then are still given."""
         counts: dict[K, int] = {}
         refusal: BackendError | None = None
         keys = list(asked)
@@ -833,6 +843,8 @@ class ArangoSparqlBackend:
                 )
             except BackendError as error:
                 if error.code != "SOURCE_REFUSED":
+                    if partly:
+                        break
                     raise
                 refusal = error
                 if len(batch) > 1:
@@ -850,10 +862,12 @@ class ArangoSparqlBackend:
 
         def of(i: int, classes: list[str], property_iri: str | None) -> str:
             # A class that is stored by itself is counted with its subclasses, as it is loaded.
-            link = f" . ?e{i} {iri(property_iri)} ?to{i}" if property_iri else ""
-            parts = [f"{{ ?e{i} a {iri(c)}{link} }}" for c in classes]
-            each = f"?e{i}" if property_iri else f"DISTINCT ?e{i}"
-            return f"SELECT (COUNT({each}) AS ?n{i}) WHERE {{ {' UNION '.join(parts)} }}"
+            typed = [f"?e{i} a {iri(c)}" for c in classes]
+            if property_iri is None:
+                parts = " UNION ".join(f"{{ {each} }}" for each in typed)
+                return f"SELECT (COUNT(DISTINCT ?e{i}) AS ?n{i}) WHERE {{ {parts} }}"
+            link = f"?e{i} {iri(property_iri)} ?to{i}"
+            return f"SELECT (COUNT(?e{i}) AS ?n{i}) WHERE {{ {' . '.join([*typed, link])} }}"
 
         text = union([of(i, *what) for i, what in enumerate(asked.values())], names)
         rows = source.service.execute(text, timeout_ms).get("bindings") or []

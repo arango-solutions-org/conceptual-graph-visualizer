@@ -32,6 +32,8 @@ export interface LabelCandidate {
   priority: number;
   /** Compared second: a larger node wins. */
   size: number;
+  /** It covers no node, however small. Otherwise it only keeps off those about its own size. */
+  offNodes?: boolean;
 }
 
 const overlaps = (a: Box, b: Box): boolean =>
@@ -115,8 +117,8 @@ export function placeLabels<T extends LabelCandidate>(candidates: readonly T[], 
   const index = new BoxIndex();
   for (const box of taken) index.add(box);
   return ranked.flatMap((candidate) => {
-    const { key, box: first, others = [], size, priority } = candidate;
-    const blocks = ({ node }: Box) => !node || (node.id !== key && node.size > size * 0.6);
+    const { key, box: first, others = [], size, priority, offNodes = false } = candidate;
+    const blocks = ({ node }: Box) => !node || (node.id !== key && (offNodes || node.size > size * 0.6));
     const clear = [first, ...others].filter((at) => !index.some(at, blocks));
     const open = clear.filter((at) => !index.some(at, ({ node }) => node !== undefined && node.id !== key));
     const uncrossed = (off: number) => open.find((at) => !lines.some((line) => line[4] !== key && crosses(line, wider(at, off))));
@@ -138,6 +140,8 @@ const EDGE_SIZE = 13;
 const EDGE_LABEL_RATIO = 0.4;
 /** With at most this many edges on the canvas, all have their label. */
 const FEW_EDGES = 40;
+/** This much of a line shows on both sides of a label across it, in pixels. */
+const LEFT_OPEN = 12;
 /** With more edges than this, labels do not look out for them: each label is compared with each edge. */
 const MOST_LINES = 300;
 /** A node with more labelled edges than this gets them only when zoomed in; "Held at" forty times says nothing. */
@@ -318,12 +322,22 @@ export function createLabelLayer(
       const textWidth = widthOf(text);
       const priority = source === focus || target === focus ? 1 : 0;
       if (few) {
-        // Level, as a line this short may have no room along it, and somewhere on the part that shows.
-        const box = (part: number): Box => {
-          const [cx, cy] = [from.x + ((to.x - from.x) * (near + shows * part)) / length, from.y + ((to.y - from.y) * (near + shows * part)) / length];
-          return { x: cx - textWidth / 2 - 4, y: cy - EDGE_SIZE / 2 - 2, width: textWidth + 8, height: EDGE_SIZE + 4 };
+        // Level, which is easier to read, somewhere on the part of the line that shows.
+        const [dx, dy] = [(to.x - from.x) / length, (to.y - from.y) / length];
+        const [boxWidth, boxHeight] = [textWidth + 8, EDGE_SIZE + 4];
+        const box = (part: number, aside = 0): Box => {
+          const along = near + shows * part;
+          return { x: from.x + dx * along - dy * aside - boxWidth / 2, y: from.y + dy * along + dx * aside - boxHeight / 2, width: boxWidth, height: boxHeight };
         };
-        found.push({ key, text, textWidth, angle: 0, across: true, size: length, priority, box: box(0.5), others: [0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82].map(box) });
+        // How much of the line it covers. Where little would be left to see, it goes beside it.
+        const covers = Math.min(boxWidth / Math.abs(dx), boxHeight / Math.abs(dy));
+        const room = (covers / 2 + LEFT_OPEN) / shows;
+        const across = room <= 0.5;
+        const beside = (Math.abs(dy) * boxWidth + Math.abs(dx) * boxHeight) / 2 + 2;
+        const [first, ...others] = across
+          ? [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82].filter((part) => part >= room && part <= 1 - room).map((part) => box(part))
+          : [box(0.5, beside), box(0.5, -beside)];
+        found.push({ key, text, textWidth, angle: 0, across, offNodes: true, size: length, priority, box: first!, others });
         return;
       }
       if (shows < textWidth + 16) return;
@@ -342,16 +356,19 @@ export function createLabelLayer(
     if (focus !== null && graph.hasNode(focus)) {
       graph.forEachEdge(focus, (key, a, source, target) => consider(key, a.label, source, target, a.hidden));
     }
-    for (const { edge, node, x, y, radius, angle } of loops) {
+    for (const { edge, node, angle, turn, outermost } of loops) {
       const label = graph.getEdgeAttribute(edge, "label");
       if (!label || !(node === focus || (!hovered && (few || sigma.getCamera().ratio <= EDGE_LABEL_RATIO)))) continue;
       const text = shorten(label);
       const textWidth = widthOf(text);
-      // Past the far side of the loop.
-      const [cx, cy] = [x + Math.cos(angle) * (radius + 6 + textWidth / 2), y + Math.sin(angle) * (radius + 6 + EDGE_SIZE / 2)];
-      const box = { x: cx - textWidth / 2 - 4, y: cy - EDGE_SIZE / 2 - 2, width: textWidth + 8, height: EDGE_SIZE + 4 };
-      const beside = { ...box, x: x + radius + 4 };
-      found.push({ key: edge, text, textWidth, angle: 0, size: 2 * radius, priority: node === focus ? 1 : 0, box, others: [beside, { ...box, x: x - radius - 4 - box.width }] });
+      // Past the far side of the largest loop of the node, one under the other in the order of the loops.
+      const [boxWidth, boxHeight] = [textWidth + 8, EDGE_SIZE + 4];
+      const row = (n: number): Box => ({
+        x: outermost.x + Math.cos(angle) * (4 + boxWidth / 2) - boxWidth / 2,
+        y: outermost.y + Math.sin(angle) * (4 + boxHeight / 2) - boxHeight / 2 + n * (boxHeight + 1) * (Math.sin(angle) < -0.1 ? -1 : 1),
+        width: boxWidth, height: boxHeight,
+      });
+      found.push({ key: edge, text, textWidth, angle: 0, offNodes: few, size: 1, priority: node === focus ? 1 : 0, box: row(turn), others: [row(turn + 1), row(turn + 2)] });
     }
     if (found.length > EDGE_LABEL_LIMIT && !few && sigma.getCamera().ratio > EDGE_LABEL_RATIO) found.length = 0;
     // With the pointer on a node the other edges are faded, so they get no label.

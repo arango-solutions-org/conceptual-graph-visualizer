@@ -1159,12 +1159,63 @@ def test_a_summary_counts_the_links_as_well() -> None:
 
     view = backend(answer).load_subgraph(REF, SUMMARY)
     assert link_counts(view) == {"Has customer": 7, "transfersTo": 7}
-    # From one end only: with both, the database compares every link with every instance.
+    # From neither end: the relationship is from this class alone, and with both ends the database
+    # compares every link with every instance.
     [_, links] = asked
-    assert links.count(" a <") == links.count("COUNT(") * links[: links.index("UNION")].count(
-        " a <"
-    )
-    assert f"a <{NS}Customer>" not in links
+    assert links.count("COUNT(") == 2
+    assert " a <" not in links
+
+
+# A class that is stored only as its two subclasses, and a relationship from it and from another.
+SEVERAL = (
+    PREFIXES
+    + """
+:Account a owl:Class ; owl:hasKey ( :accountId ) .
+:Vendor a owl:Class ; rdfs:subClassOf :Account ; phys:collectionName "Vendor" .
+:Buyer a owl:Class ; rdfs:subClassOf :Account ; phys:collectionName "Buyer" .
+:Shop a owl:Class ; phys:collectionName "Shop" ; owl:hasKey ( :accountId ) .
+:Bank a owl:Class ; phys:collectionName "Bank" ; owl:hasKey ( :accountId ) .
+:accountId a owl:DatatypeProperty ; rdfs:domain :Account, :Shop, :Bank ; rdfs:range xsd:string .
+:heldAt a owl:ObjectProperty ; rdfs:label "Held at" ; rdfs:domain :Account, :Shop ;
+    rdfs:range :Bank ; phys:edgeCollectionName "heldAt" .
+"""
+)
+
+
+def test_a_link_from_an_instance_of_two_classes_is_not_counted_twice() -> None:
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(json.loads(request.content)["sparql"])
+        return httpx.Response(200, json={"bindings": [{f"n{i}": 7} for i in range(5)]})
+
+    view = backend(answer, SEVERAL).load_subgraph(REF, SUMMARY)
+    counts = {
+        e.source: (e.attributes or {}).get("instanceCount")
+        for e in view.edges
+        if e.label != "Subclass of"
+    }
+    # A shop has one class to ask for. An account may be a vendor and a buyer.
+    assert counts == {f"{NS}Shop": 7, f"{NS}Account": None}
+    [links] = [text for text in asked if "heldAt" in text]
+    assert links.count(" a <") == 1 and f"a <{NS}Shop>" in links
+
+
+@pytest.mark.parametrize("status", [500, 504])
+def test_the_counts_of_links_until_a_failure_are_kept(status: int) -> None:
+    refused = iter([400, 200, status])
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        rows = {"bindings": [{f"n{i}": 5} for i in range(4)]}
+        if "transfersTo" not in json.loads(request.content)["sparql"] and not (
+            "COUNT(?e" in json.loads(request.content)["sparql"]
+        ):
+            return httpx.Response(200, json=rows)
+        return httpx.Response(next(refused), json=rows)
+
+    # Both are refused together, the first is counted by itself, and the second fails.
+    view = backend(answer).load_subgraph(REF, SUMMARY)
+    assert sorted(link_counts(view).values(), key=str) == [5, None]
 
 
 def test_a_relationship_to_several_classes_is_not_counted() -> None:

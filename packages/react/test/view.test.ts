@@ -82,6 +82,9 @@ test("a label rather goes where no other line crosses it, and covers no small no
   assert.deepEqual(placed([], [[-40, 5, -5, 5, "b"]]), [100], "it keeps some way off a line");
   const small = { ...at(0), node: { id: "n", size: 3 } };
   assert.deepEqual(placed([small], [[-10, 105, 60, 105, "b"]]), [200]);
+  const alone = { ...label, others: [], size: 400 };
+  assert.equal(placeLabels([alone], [small]).length, 1, "one of a long line covers a small node if it has no other place");
+  assert.equal(placeLabels([{ ...alone, offNodes: true }], [small]).length, 0, "unless it is to cover none");
 });
 
 /** Where the labels of these nodes are drawn, by their text, on a canvas of 600 by 400. */
@@ -238,4 +241,49 @@ test("nodes glide from where they are to their new places, and new ones start th
   assert.equal(way(1), to);
   assert.equal(glide(to, to), null);
   assert.equal(glide(null, to), null);
+});
+
+/** Where the labels of these edges are drawn, with the boxes that hide what is under them. */
+function edgeLabels(nodes: Record<string, [x: number, y: number]>, edges: ReadonlyArray<[source: string, target: string, label: string]>) {
+  const [texts, hidden]: [Record<string, { x: number; y: number }>, Box[]] = [{}, []];
+  let at = { x: 0, y: 0 };
+  const context = {
+    save() {}, restore() {}, rotate() {}, scale() {}, strokeText() {}, drawImage() {},
+    translate: (x: number, y: number) => (at = { x, y }),
+    beginPath() {}, arc() {}, stroke() {}, fill() {}, moveTo() {}, lineTo() {}, closePath() {}, setLineDash() {},
+    getTransform: () => ({ a: 1 }),
+    measureText: (text: string) => ({ width: text.length * 7 }),
+    fillRect: (x: number, y: number, width: number, height: number) => hidden.push({ x: at.x + x, y: at.y + y, width, height }),
+    fillText: (text: string) => (texts[text] = at),
+  } as unknown as CanvasRenderingContext2D;
+  const graph = new MultiDirectedGraph();
+  for (const [key, [x, y]] of Object.entries(nodes)) graph.addNode(key, { x, y, size: 10 });
+  for (const [source, target, label] of edges) graph.addDirectedEdge(source, target, { label, size: 1 });
+  const sigma = {
+    getGraph: () => graph, getDimensions: () => ({ width: 600, height: 400 }), getCamera: () => ({ ratio: 1 }),
+    graphToViewport: ({ x, y }: { x: number; y: number }) => ({ x, y }), scaleSize: (size: number) => size,
+    getCanvases: () => ({ edgeLabels: { getContext: () => context } }),
+    getEdgeDisplayData: () => ({ color: "#000000", size: 1, lineStyle: "solid", arrow: "target" }),
+  };
+  createLabelLayer(() => sigma as never, () => ({ chrome: CHROME.light, focus: null, hovered: false, priority: () => 0, tag: () => null })).draw();
+  return { texts, hidden };
+}
+
+test("a label lies on a line that is long enough to be seen on both sides of it, and beside a shorter one", () => {
+  const long = edgeLabels({ a: [100, 200], b: [400, 200] }, [["a", "b", "Held at"]]);
+  assert.equal(long.texts["Held at"]!.y, 200);
+  assert.equal(long.hidden.length, 1);
+  const short = edgeLabels({ a: [100, 200], b: [180, 200] }, [["a", "b", "Held at"]]);
+  assert.ok(Math.abs(short.texts["Held at"]!.y - 200) > 8, "off the line");
+  assert.deepEqual(short.hidden, [], "and hides nothing");
+  const upright = edgeLabels({ a: [100, 100], b: [100, 180] }, [["a", "b", "Held at"]]);
+  assert.equal(upright.texts["Held at"]!.x, 100, "a level label covers little of an upright line");
+});
+
+test("every loop of a node has its label past the largest of them", () => {
+  const { texts } = edgeLabels({ a: [300, 200] }, [["a", "a", "First"], ["a", "a", "Second"], ["a", "a", "Third"]]);
+  assert.deepEqual(Object.keys(texts).sort(), ["First", "Second", "Third"]);
+  const ys = Object.values(texts).map(({ y }) => y);
+  assert.equal(new Set(ys).size, 3);
+  assert.ok(Math.max(...ys) < 200 - 20);
 });

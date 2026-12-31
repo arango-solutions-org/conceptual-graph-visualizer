@@ -28,16 +28,22 @@ export function ShapeSwatch({ shape, color, borderColor, opacity, icon }: { shap
   );
 }
 
-const DASHES: Record<LineStyle, string | undefined> = { solid: undefined, dashed: "4 4", dotted: "0.1 4" };
+/** Round ends add the width of the line to each dash, and take it from the gap. */
+const DASHES: Record<LineStyle, (width: number) => string | undefined> = {
+  solid: () => undefined,
+  dashed: (width) => `${Math.max(5 - width, 0.1)} ${width + 3}`,
+  dotted: (width) => `0.1 ${width + 2.5}`,
+};
 
 /** A relationship's line, as the canvas draws it: from the source on the left. Without `arrow`, only the line. */
 export function LineSwatch({ color, width, lineStyle, opacity, arrow = "none" }: { color: string; width: number; lineStyle: LineStyle; opacity: number; arrow?: Arrow }) {
+  const drawn = Math.min(Math.max(width, 1), 6);
   const [source, target] = [arrow === "source" || arrow === "both", arrow === "target" || arrow === "both"];
   return (
     <svg width="24" height="16" viewBox="0 0 24 16" aria-hidden style={{ flex: "none" }}>
       <g opacity={opacity}>
-        <line x1={source ? 6 : 1} y1="8" x2={target ? 18 : 23} y2="8" stroke={color} strokeWidth={Math.min(Math.max(width, 1), 6)}
-          strokeDasharray={DASHES[lineStyle]} strokeLinecap={arrow === "none" || lineStyle !== "solid" ? "round" : "butt"} />
+        <line x1={source ? 6 : 1} y1="8" x2={target ? 18 : 23} y2="8" stroke={color} strokeWidth={drawn}
+          strokeDasharray={DASHES[lineStyle](drawn)} strokeLinecap={arrow === "none" || lineStyle !== "solid" ? "round" : "butt"} />
         {target && <path d="M17 4l7 4l-7 4Z" fill={color} />}
         {source && <path d="M7 4l-7 4l7 4Z" fill={color} />}
       </g>

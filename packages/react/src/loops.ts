@@ -19,6 +19,9 @@ export interface DrawnLoop {
   radius: number;
   /** From the node to the circle's middle, with y pointing down. */
   angle: number;
+  /** Its place among the loops of the node, from the smallest, and where the largest is furthest from the node. */
+  turn: number;
+  outermost: { x: number; y: number };
 }
 
 /** Below a node is its label. */
@@ -28,7 +31,7 @@ const DOWN = Math.PI / 2;
 export function loopsOf(graph: CanvasGraph, toScreen: (at: Point) => Point, sizeOf: (size: number) => number): DrawnLoop[] {
   const found: DrawnLoop[] = [];
   if (graph.selfLoopCount === 0) return found;
-  const at = new Map<string, { place: Point; size: number; angle: number; drawn: number }>();
+  const at = new Map<string, { place: Point; size: number; angle: number; drawn: number; outermost: Point }>();
   graph.forEachEdge((edge, { hidden }, node, target, a) => {
     if (node !== target || hidden || a.hidden) return;
     let own = at.get(node);
@@ -40,11 +43,15 @@ export function loopsOf(graph: CanvasGraph, toScreen: (at: Point) => Point, size
         const there = toScreen(b);
         taken.push(Math.atan2(there.y - place.y, there.x - place.x));
       });
-      own = { place, size: sizeOf(a.size), angle: loopAngle(taken), drawn: 0 };
+      own = { place, size: sizeOf(a.size), angle: loopAngle(taken), drawn: 0, outermost: { ...place } };
       at.set(node, own);
     }
-    const loop = loopOf(own.size, own.angle, own.drawn++);
-    found.push({ edge, node, x: own.place.x + loop.x, y: own.place.y + loop.y, radius: loop.radius, angle: own.angle });
+    const turn = own.drawn++;
+    const loop = loopOf(own.size, own.angle, turn);
+    // The next one, if there is one, reaches further, and says so to all.
+    own.outermost.x = own.place.x + loop.x + Math.cos(own.angle) * loop.radius;
+    own.outermost.y = own.place.y + loop.y + Math.sin(own.angle) * loop.radius;
+    found.push({ edge, node, x: own.place.x + loop.x, y: own.place.y + loop.y, radius: loop.radius, angle: own.angle, turn, outermost: own.outermost });
   });
   return found;
 }

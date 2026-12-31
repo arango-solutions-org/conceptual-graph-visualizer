@@ -154,6 +154,19 @@ test("a part-transparent colour is premultiplied for sigma, and others pass thro
   for (const unread of ["transparent", "hsl(50 90% 60%)", "rgb(255 215 0)"]) assert.equal(inkOn(unread), "currentColor", unread);
 });
 
+test("a node of a colour that sigma cannot read has a white icon, as it is drawn black", () => {
+  const { resolved, session } = resolve(conformance);
+  const at = resolved.columns.nodes.color[0]!;
+  const icon = (color: string) => {
+    const strings = resolved.columns.strings.map((own, i) => (i === at ? color : own));
+    const graph = buildGraph({ ...resolved, columns: { ...resolved.columns, strings } });
+    return graph.getNodeAttribute(graph.nodes()[0]!, "lightIcon");
+  };
+  assert.equal(icon("hsl(50 90% 60%)"), icon("#000000"));
+  assert.notEqual(icon("#ffd700"), icon("#000000"));
+  session.close();
+});
+
 test("syncing to a smaller or larger graph matches building it afresh, without a new graph", () => {
   const whole = conformance;
   const kept = new Set([ID.A1, ID.A2, ID.U1]);

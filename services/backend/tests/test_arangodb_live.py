@@ -215,6 +215,20 @@ def test_the_class_summary_counts(backends: Backends) -> None:
     assert view.meta is not None and view.meta.abstraction_level == "classSummary"
 
 
+def test_a_link_from_an_account_of_two_kinds_counts_once(
+    backends: Backends, stores: Stores
+) -> None:
+    accounts = stores["lpg"].collection("accounts")
+    [kept] = accounts.find({"accountId": "A-1"})
+    accounts.update({"_key": kept["_key"], "type": ["savings", "checking"]})
+    try:
+        view = backends["lpg"].load_subgraph(REF, LoadRequest(abstractionLevel="classSummary"))
+        links = {e.label: (e.attributes or {}).get("instanceCount") for e in view.edges}
+        assert links == {"Subclass of": None, "Has customer": 4, "transfersTo": 4}
+    finally:
+        accounts.update({"_key": kept["_key"], "type": kept["type"]})
+
+
 def test_a_parent_stored_by_itself_is_counted_with_its_subclasses(
     backends: Backends, stores: Stores
 ) -> None:

@@ -7,7 +7,7 @@
 import { type Arrow, type CanonicalOrder, type GraphView, type HoverRow, type LineStyle, type ResolvedColumns } from "@cgv/core";
 import { MultiDirectedGraph } from "graphology";
 
-import { inkOn, LIGHT_INK, paintColor } from "./color.js";
+import { DARK_INK, inkOn, paintColor } from "./color.js";
 import { ICON_NAMES } from "./icons.js";
 import { SHAPES } from "./shapes.js";
 
@@ -74,7 +74,7 @@ function nodeAttributes(columns: ResolvedColumns, i: number, highlighted: boolea
     shape: shape < 0 ? 0 : shape,
     // A name that the set lacks draws nothing. The validator has a warning for it.
     icon: n.icon[i]! < 0 ? -1 : ICON_NAMES.indexOf(strings[n.icon[i]!]!),
-    lightIcon: inkOn(strings[n.color[i]!]!) === LIGHT_INK,
+    lightIcon: inkOn(strings[n.color[i]!]!) !== DARK_INK,
     type: "shape",
     hidden: n.hidden[i] === 1,
     ...(highlighted ? { highlighted } : {}),
