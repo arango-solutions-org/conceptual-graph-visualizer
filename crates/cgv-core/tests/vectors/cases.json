@@ -64923,6 +64923,256 @@
   }
  },
  {
+  "name": "menu: values: an action that would take nothing at all is switched off",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "loose",
+     "label": "loose",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "riskScore",
+       "property": "riskScore",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": false
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": null
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "loose",
+     "label": "loose",
+     "disabled": true,
+     "disabledReason": "Its query has no input that takes this selection."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: also if only one of several nodes gives nothing",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "loose",
+     "label": "loose",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "riskScore",
+       "property": "riskScore",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": false
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": 1
+      }
+     },
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": null
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "loose",
+     "label": "loose",
+     "disabled": true,
+     "disabledReason": "Its query has no input that takes this selection."
+    }
+   ]
+  }
+ },
+ {
   "name": "menu: values: a key is known where the attributes are not",
   "op": "contextMenu",
   "input": {
@@ -70041,6 +70291,138 @@
      "label": "paid",
      "disabled": true,
      "disabledReason": "memo is not loaded."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: an edge that would give nothing at all switches the action off",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "paid",
+     "label": "paid",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ],
+     "parameters": [
+      {
+       "name": "from",
+       "classIri": "CustomerAccount",
+       "required": false,
+       "end": "source"
+      },
+      {
+       "name": "memo",
+       "property": "memo",
+       "type": "http://www.w3.org/2001/XMLSchema#string",
+       "required": false
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "edge",
+    "edgeProperty": "transfersTo",
+    "ends": {
+     "source": {
+      "class": "Account"
+     },
+     "target": {
+      "class": "Account"
+     }
+    },
+    "attributes": {
+     "memo": null
+    }
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "paid",
+     "label": "paid",
+     "disabled": true,
+     "disabledReason": "Its query has no input that takes this selection."
     }
    ]
   }

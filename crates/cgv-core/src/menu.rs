@@ -353,6 +353,11 @@ fn values_from<'b>(
         .collect()
 }
 
+/// Whether each of `values` holds something. A query with nothing from the selection would be about anything.
+fn all_filled(values: &[Values]) -> bool {
+    !values.is_empty() && values.iter().all(|each| each.values().any(Option::is_some))
+}
+
 /// Whether a value could come from what is selected, if it were of the right kind.
 fn wants_value(action: &Action) -> bool {
     action.parameters.iter().any(|p| p.class_iri.is_none() && p.property.is_some())
@@ -405,7 +410,7 @@ fn for_edge<'a>(index: &OntologyIndex, action: &Action, along: Option<&str>, end
     };
     match values_from(index, action, has, std::iter::once(held)) {
         Err(reason) => item.switched_off(reason),
-        Ok(values) if values.is_empty() && !takes_end && (wants_end || wants_value(action)) => {
+        Ok(values) if !all_filled(&values) && !takes_end && (wants_end || wants_value(action)) => {
             item.switched_off(NO_INPUT)
         }
         Ok(values) => {
@@ -466,6 +471,7 @@ fn for_nodes<'a>(index: &OntologyIndex<'a>, actions: &[Action], nodes: &[Selecte
             _ if item.node_input.is_none() && !action.parameters.iter().any(takes_value) => item.switched_off(NO_INPUT),
             _ if nodes.len() > MOST_NODES => item.switched_off(TOO_MANY_NODES),
             Err(reason) => item.switched_off(reason),
+            Ok(values) if item.node_input.is_none() && !all_filled(&values) => item.switched_off(NO_INPUT),
             Ok(values) => item.values = values,
         }
         item

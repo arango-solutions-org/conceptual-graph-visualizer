@@ -560,8 +560,8 @@ ontology; the rest open.** What is there:
   An input whose path is a property of every selected node takes the value of each,
   written as its datatype, and of an edge the value that it has. The key of a node
   counts also where its attributes were not read. A property that only some of the
-  nodes can have is asked for. In the Ask box, a reader who saves a query for a menu
-  can fill an input with the property of its name.
+  nodes can have is asked for. In the Ask box, a reader who saves a query for the menu
+  of a class can fill an input with the property of its name.
   A query on a class that has no input for a node or its values is not offered, nor is one that
   uses its input where the library lets no node go (`noNode`).
 - **Running.** `/query` takes `nodes`, the `locator` of a node for an input. The
@@ -583,6 +583,7 @@ Still open, in this repository:
 - a query with `UNION` or a query within it gets no keys, so its answer may not
   be linked to the node. With `DISTINCT` and `LIMIT`, neither is what the query
   only passes through. The page then says which keys to select;
+- a way in the Ask box to fill an input of a new query with a value of an edge;
 - a try against a running data fabric.
 
 And in the library, or around it: a display name (`rdfs:label` until then,

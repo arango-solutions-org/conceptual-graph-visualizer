@@ -2709,6 +2709,7 @@ for (const which of ["worker", "allowed"]) {
     query("urn:both", "Riskier with", "SELECT ?x WHERE { $account <near> ?x . FILTER(?x > $riskScore && ?x < $most) }", [taker, risk, { name: "most", datatype: decimal }]),
     query("urn:known", "Known", "SELECT ?known WHERE { ?known <risk> $riskScore }", [risk]),
     { iri: "urn:edge", turtle: JSON.stringify({ iri: "urn:edge", label: "On an edge", sparql: "SELECT ?x WHERE { $sourceNode <near> ?x . FILTER(?x > $amount) }", inputs: [{ name: "sourceNode", classIri: "Account" }, { name: "amount", datatype: decimal, property: "amount" }], examples: [], offeredOn: ["transfersTo"] }) },
+    { iri: "urn:amount", turtle: JSON.stringify({ iri: "urn:amount", label: "Of its amount", sparql: "SELECT ?x WHERE { ?x <paid> $amount }", inputs: [{ name: "amount", datatype: decimal, property: "amount" }], examples: [], offeredOn: ["transfersTo"] }) },
     query("urn:value", "By its name", "SELECT ?x WHERE { $account <near> ?x . ?x <named> $valueOf }", [taker, { name: "valueOf", datatype: decimal }]),
     query("urn:own", "Own", "SELECT ?known WHERE { ?known <risk> $least }", [{ name: "least", datatype: decimal, property: "least" }]),
   ];
@@ -2801,7 +2802,29 @@ for (const which of ["worker", "allowed"]) {
   const onlyValue = await copy("Known");
   check(same(onlyValue, [[true], ["riskScore"], ["Account"]]), `own values: and so does one of a query that takes no node: ${JSON.stringify(onlyValue)}`);
   const ofEdge = await copy("On an edge");
-  check(same(ofEdge.slice(0, 2), [[], [null, "amount"]]), `own values: a copy keeps what the form does not show: ${JSON.stringify(ofEdge)}`);
+  check(same(ofEdge, [[], [null, "amount"], ["transfersTo"]]), `own values: a copy keeps what the form does not show: ${JSON.stringify(ofEdge)}`);
+  const amounts = await copy("Of its amount");
+  check(same(amounts, [[], ["amount"], ["transfersTo"]]), `own values: also of a query that takes only a value of an edge: ${JSON.stringify(amounts)}`);
+  const known = async () => (await page.evaluate(() => JSON.parse(localStorage.getItem("cgv-queries:bank")).map(({ turtle }) => JSON.parse(turtle)))).find(({ label }) => label === "Copy of Known").offeredOn;
+  const inMenu = box.getByLabel("Show in the menu of Account nodes");
+  await saved.selectOption({ label: "Copy of Known" });
+  for (const wanted of [false, true]) {
+    await box.getByRole("button", { name: "Rename query", exact: true }).click();
+    await inMenu.setChecked(wanted);
+    await box.getByRole("button", { name: "Rename", exact: true }).click();
+    await inMenu.waitFor({ state: "detached" });
+    check(same(await known(), wanted ? ["Account"] : []), `own values: a query that takes only values can be ${wanted ? "put back into" : "taken out of"} a menu: ${JSON.stringify(await known())}`);
+  }
+  await saved.selectOption({ label: "New query" });
+  await box.getByLabel("SPARQL").fill("SELECT ?new WHERE { ?new <risk> $riskScore }");
+  await box.getByLabel("Type of riskScore").selectOption({ label: "Number" });
+  await box.getByRole("button", { name: "Save", exact: true }).click();
+  await box.getByLabel("Name", { exact: true }).fill("Alike");
+  const before = await inMenu.isChecked();
+  await inMenu.check();
+  check(!before && await box.getByLabel("Fill riskScore with the Risk score of the node").isChecked(), "own values: a new one can be put into a menu too, and then takes its values");
+  await box.getByRole("button", { name: "Save query", exact: true }).click();
+  check(await box.getByText("In the menu of Account nodes.", { exact: true }).waitFor().then(() => true, () => false), "own values: and it is there");
   check(errors.length === 0, `own values: no page errors ${errors.join("; ")}`);
   [offered, scored] = [null, false];
   await page.close();

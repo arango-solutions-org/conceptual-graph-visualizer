@@ -1448,6 +1448,14 @@
     "name": "menu: values: nor if nobody speaks of it"
   },
   {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"loose\",\"label\":\"loose\",\"disabled\":true,\"disabledReason\":\"Its query has no input that takes this selection.\"}]}",
+    "name": "menu: values: an action that would take nothing at all is switched off"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"loose\",\"label\":\"loose\",\"disabled\":true,\"disabledReason\":\"Its query has no input that takes this selection.\"}]}",
+    "name": "menu: values: also if only one of several nodes gives nothing"
+  },
+  {
     "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"keyed\",\"label\":\"keyed\",\"values\":[{\"number\":\"7\"}]}]}",
     "name": "menu: values: a key is known where the attributes are not"
   },
@@ -1610,6 +1618,10 @@
   {
     "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"paid\",\"label\":\"paid\",\"disabled\":true,\"disabledReason\":\"memo is not loaded.\"}]}",
     "name": "menu: values: a value of an edge that is said not to be loaded"
+  },
+  {
+    "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"paid\",\"label\":\"paid\",\"disabled\":true,\"disabledReason\":\"Its query has no input that takes this selection.\"}]}",
+    "name": "menu: values: an edge that would give nothing at all switches the action off"
   },
   {
     "answer": "{\"ok\":[{\"kind\":\"action\",\"id\":\"paid\",\"label\":\"paid\",\"disabled\":true,\"disabledReason\":\"memo is not loaded.\"}]}",

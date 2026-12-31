@@ -604,6 +604,12 @@ def test_an_input_for_a_value_can_stand_for_a_property() -> None:
         **PLAIN | {"sparql": sparql, "inputs": [risk, most | {"property": BANK + "tier"}]}
     )
     assert other.json()["message"] == "The input most does not have the name of its property."
+    # What is too long to be said is not. The query can still be used, and keeps it.
+    long = f"urn:{'x' * 600}/riskScore"
+    odd = made["turtle"].replace(BANK + "riskScore", long)
+    held = read(odd).json()[0]["template"]
+    assert "property" not in held["inputs"][0]
+    assert long in write(**held).json()["template"]["turtle"]
     # One that takes a node stands for none.
     turtle, _ = carried("sh:parameter [ sh:path b:account ; sh:class b:Account ] .")
     assert "property" not in read(turtle).json()[0]["template"]["inputs"][0]
