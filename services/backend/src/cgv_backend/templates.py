@@ -25,6 +25,7 @@ from ontology_query_templates import (
     compile_plan,
     load_templates,
 )
+from ontology_query_templates.namespace import local_name
 from pydantic import ValidationError
 from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SH, SKOS, XSD
@@ -151,6 +152,16 @@ def _read(turtle: str, most: int = _MOST_WORK) -> tuple[TemplateReading, int]:
     return TemplateReading(template=saved, problem=problem), work
 
 
+def _property(each: Parameter) -> str | None:
+    """What an input for a value stands for. One that the service could not take back is only asked for."""
+    if each.class_iri is not None or each.path.startswith(_INPUT):
+        return None
+    try:
+        return TemplateInput(name=each.name, property=str(each.path)).property
+    except ValidationError:
+        return None
+
+
 def _held(turtle: str, graph: Graph, template: QueryTemplate) -> SavedTemplate:
     def place(name: str) -> int:
         # The library reads the inputs in no order, so they go as the query has them.
@@ -171,6 +182,7 @@ def _held(turtle: str, graph: Graph, template: QueryTemplate) -> SavedTemplate:
                 classIri=each.class_iri and str(each.class_iri),
                 optional=each.optional,
                 end=_ENDS.get(each.path) if each.class_iri else None,
+                property=_property(each),
             )
             for each in sorted(template.parameters, key=lambda each: (place(each.name), each.name))
         ],
@@ -273,6 +285,12 @@ def _cleared(parts: SavedTemplate) -> tuple[Graph, dict[str, URIRef]]:
 
 def _path(each: TemplateInput, before: URIRef | None) -> URIRef:
     """What an input stands for. The library takes its name from it."""
+    if each.property is not None and each.class_iri is None:
+        if local_name(URIRef(each.property)) != each.name:
+            raise BackendError(
+                BAD_TEMPLATE, f"The input {each.name} does not have the name of its property."
+            )
+        return URIRef(each.property)
     if before is not None and not before.startswith(_INPUT):
         return before
     end = URIRef(CGV + each.name)

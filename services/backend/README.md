@@ -107,6 +107,10 @@ The Turtle can carry queries, and say in which menus they are. Each is a templat
 SELECT ?from WHERE { ?from a :Account ; :transfersTo $account . $account a :Account }""" .
 ```
 
+An input for a value whose `sh:path` is a property of the ontology, such as `[ sh:path :riskScore ; sh:datatype
+xsd:decimal ]`, takes the value that the node has there. It is not asked for. If the node's risk score is not
+loaded, or it has none, the menu shows the query switched off, with the reason.
+
 A query on a relationship is in the menu of its edges. Its inputs for the nodes at the two ends have the paths
 `cgv:sourceNode` and `cgv:targetNode`. One on `cgv:Canvas`, or on the ontology itself, is in the menu of the empty
 canvas:
@@ -225,7 +229,8 @@ that starts from nothing. How is for the backend to say: one that implements `No
 node can go, such as in a branch of a `UNION`. A query that is
 `offeredOn` some classes is an action on their instances, and on relationships one on their edges. In the
 Turtle that is `tq:template` on each. An input for a class that is called `$sourceNode` or `$targetNode` takes
-that end of an edge, and a reading says so in `end`.
+that end of an edge, and a reading says so in `end`. An input for a value can have a `property`, which is its
+`sh:path` and ends in the name of the input. What is selected can then fill it.
 
 ArangoDB's service reads at most 10,000 rows for a graph. For a query with a LIMIT, the rows that
 this leaves out are asked for again by one of their values.

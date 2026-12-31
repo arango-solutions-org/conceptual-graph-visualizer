@@ -18,6 +18,8 @@ export interface QueryInput {
   noNode?: boolean;
   /** Said of a query that was read: from an edge, it takes the node at this end. In a new query that is the input for a class called `$sourceNode` or `$targetNode`. */
   end?: EdgeEnd;
+  /** Of one for a value: the property that it stands for, of which it has the name. A node or an edge that has it fills the input with its own value. */
+  property?: string;
 }
 
 export interface QueryParts {
@@ -45,17 +47,18 @@ export interface SavedQuery extends QueryParts {
 /**
  * A saved query as actions for `buildContextMenu`, with its IRI as the id: one for nodes, one for edges and one
  * for the canvas. The menu offers each only on what the query is attached to. There is none for nodes if no input
- * takes one, and none for edges if none takes an end. One for an end that can take no node switches the action off
+ * takes one or stands for a property, and none for edges if none takes an end or stands for a property. One for an end that can take no node switches the action off
  * there, unless it is optional. Do not offer a query that is no template: it cannot be filled.
  */
 export function queryActions({ iri, label, description, inputs, offeredOn = [], turtle }: SavedQuery): ConceptualActionDef[] {
   if (offeredOn.length === 0) return [];
   const taking = inputs.filter(({ classIri, noNode }) => classIri && !noNode);
-  const targets = [...(taking.length > 0 ? ["node" as const] : []), ...(taking.some(({ end }) => end) ? ["edge" as const] : []), "canvas" as const];
+  const valued = inputs.some(({ classIri, property }) => !classIri && property);
+  const targets = [...(valued || taking.length > 0 ? ["node" as const] : []), ...(valued || taking.some(({ end }) => end) ? ["edge" as const] : []), "canvas" as const];
   return targets.map((target) => ({
     id: iri, label, ...(description ? { description } : {}), target, applicableTypes: offeredOn, readOnly: true,
     query: { language: "sparql", template: turtle },
-    parameters: inputs.map(({ name, datatype, classIri, optional, noNode, end }) => ({ name, type: classIri ?? datatype ?? "", ...(classIri && !noNode ? { classIri } : {}), ...(end ? { end } : {}), required: !optional })),
+    parameters: inputs.map(({ name, datatype, classIri, optional, noNode, end, property }) => ({ name, type: classIri ?? datatype ?? "", ...(classIri && !noNode ? { classIri } : {}), ...(end ? { end } : {}), ...(property && !classIri ? { property } : {}), required: !optional })),
   }));
 }
 

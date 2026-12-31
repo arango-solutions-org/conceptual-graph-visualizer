@@ -143,7 +143,8 @@ into one without running it. `writeQuery` gives the form in which a query is sav
 it, and `query` runs it as a `template` with its `inputs`, and in `nodes` the locators of nodes for inputs
 that take one. `queryActions` makes actions for `buildContextMenu` of a saved query that is `offeredOn`
 some classes, relationships or the `CANVAS`. The menu says in `nodeInput` which input takes the node, and in
-`edgeInputs` which take the ends of an edge. A call that fails throws a `GraphServiceError` with a `code` and a message to show.
+`edgeInputs` which take the ends of an edge. `values` has what each node, or the edge, gives the inputs that
+stand for a `property` of it, as text for `inputs`. A call that fails throws a `GraphServiceError` with a `code` and a message to show.
 
 ```ts
 const service = graphService("/api/v1", (url, init) => fetch(url, init));

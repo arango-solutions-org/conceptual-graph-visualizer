@@ -222,7 +222,10 @@ It lists your `commands`, then an expand entry for each relationship the ontolog
 class, then the `actions` declared for its type. For several nodes it lists what all of them allow.
 The menu runs no query: `onChoose` says what was chosen, and for a saved query `item.nodeInput` says
 which input takes the node. Give its `locator` to `query` in `nodes`. For an edge, give the menu the nodes that it
-links as `ends`, and `item.edgeInputs` says which inputs take them. Actions are read only.
+links as `ends`, and `item.edgeInputs` says which inputs take them. `item.values` has one entry for each node, in
+the order given, or one for the edge: the values that go into `inputs`. Leave out those that are null, and ask
+the reader only for inputs that are named in none of the three. Give the menu an edge's `attributes` and
+`attributeState` too, or none of its values are known. Actions are read only.
 `actionsTitle` and `actionIcon` set the actions apart from the rest.
 
 Commands that share a `group` stand under it as a heading. For a choice of one from several, give each

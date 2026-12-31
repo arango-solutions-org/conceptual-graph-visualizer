@@ -62990,6 +62990,7681 @@
   }
  },
  {
+  "name": "menu: values: a property of the node fills its input, and the others are asked for",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "riskier",
+     "label": "riskier",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      },
+      {
+       "name": "riskScore",
+       "property": "riskScore",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      },
+      {
+       "name": "since",
+       "property": "since",
+       "type": "http://www.w3.org/2001/XMLSchema#date",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": 0.82
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "riskier",
+     "label": "riskier",
+     "nodeInput": "account",
+     "values": [
+      {
+       "riskScore": "0.82"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: each node gives its own",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "riskier",
+     "label": "riskier",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      },
+      {
+       "name": "riskScore",
+       "property": "riskScore",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      },
+      {
+       "name": "since",
+       "property": "since",
+       "type": "http://www.w3.org/2001/XMLSchema#date",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": 0.82
+      }
+     },
+     {
+      "class": "VendorAccount",
+      "attributes": {
+       "riskScore": 2
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "riskier",
+     "label": "riskier",
+     "nodeInput": "account",
+     "values": [
+      {
+       "riskScore": "0.82"
+      },
+      {
+       "riskScore": "2"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: one that was not read switches the action off",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "riskier",
+     "label": "riskier",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      },
+      {
+       "name": "riskScore",
+       "property": "riskScore",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      },
+      {
+       "name": "since",
+       "property": "since",
+       "type": "http://www.w3.org/2001/XMLSchema#date",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {},
+      "attributeState": {
+       "riskScore": "partial"
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "riskier",
+     "label": "riskier",
+     "disabled": true,
+     "disabledReason": "Risk Score is not loaded.",
+     "nodeInput": "account"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: one that is not set switches the action off",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "riskier",
+     "label": "riskier",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      },
+      {
+       "name": "riskScore",
+       "property": "riskScore",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      },
+      {
+       "name": "since",
+       "property": "since",
+       "type": "http://www.w3.org/2001/XMLSchema#date",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": null
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "riskier",
+     "label": "riskier",
+     "disabled": true,
+     "disabledReason": "Risk Score is not set.",
+     "nodeInput": "account"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: one that is said not to be set switches the action off",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "riskier",
+     "label": "riskier",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      },
+      {
+       "name": "riskScore",
+       "property": "riskScore",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      },
+      {
+       "name": "since",
+       "property": "since",
+       "type": "http://www.w3.org/2001/XMLSchema#date",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {},
+      "attributeState": {
+       "riskScore": "null"
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "riskier",
+     "label": "riskier",
+     "disabled": true,
+     "disabledReason": "Risk Score is not set.",
+     "nodeInput": "account"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: one that nobody speaks of switches the action off",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "riskier",
+     "label": "riskier",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      },
+      {
+       "name": "riskScore",
+       "property": "riskScore",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      },
+      {
+       "name": "since",
+       "property": "since",
+       "type": "http://www.w3.org/2001/XMLSchema#date",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {}
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "riskier",
+     "label": "riskier",
+     "disabled": true,
+     "disabledReason": "Risk Score is not known here.",
+     "nodeInput": "account"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: one of several switches the action off",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "riskier",
+     "label": "riskier",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      },
+      {
+       "name": "riskScore",
+       "property": "riskScore",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      },
+      {
+       "name": "since",
+       "property": "since",
+       "type": "http://www.w3.org/2001/XMLSchema#date",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": [
+        1,
+        2
+       ]
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "riskier",
+     "label": "riskier",
+     "disabled": true,
+     "disabledReason": "Risk Score has more than one value.",
+     "nodeInput": "account"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: one that is no number switches the action off",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "riskier",
+     "label": "riskier",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      },
+      {
+       "name": "riskScore",
+       "property": "riskScore",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      },
+      {
+       "name": "since",
+       "property": "since",
+       "type": "http://www.w3.org/2001/XMLSchema#date",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": "high"
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "riskier",
+     "label": "riskier",
+     "disabled": true,
+     "disabledReason": "Risk Score does not fit the query.",
+     "nodeInput": "account"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: one node of several without it is enough for that",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "riskier",
+     "label": "riskier",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      },
+      {
+       "name": "riskScore",
+       "property": "riskScore",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      },
+      {
+       "name": "since",
+       "property": "since",
+       "type": "http://www.w3.org/2001/XMLSchema#date",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": 0.82
+      }
+     },
+     {
+      "class": "Account",
+      "attributes": {}
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "riskier",
+     "label": "riskier",
+     "disabled": true,
+     "disabledReason": "Risk Score is not known here.",
+     "nodeInput": "account"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: more than ten nodes",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "riskier",
+     "label": "riskier",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      },
+      {
+       "name": "riskScore",
+       "property": "riskScore",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      },
+      {
+       "name": "since",
+       "property": "since",
+       "type": "http://www.w3.org/2001/XMLSchema#date",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": 1
+      }
+     },
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": 1
+      }
+     },
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": 1
+      }
+     },
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": 1
+      }
+     },
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": 1
+      }
+     },
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": 1
+      }
+     },
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": 1
+      }
+     },
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": 1
+      }
+     },
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": 1
+      }
+     },
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": 1
+      }
+     },
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": 1
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "riskier",
+     "label": "riskier",
+     "disabled": true,
+     "disabledReason": "It runs for at most 10 nodes at once.",
+     "nodeInput": "account"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: an action can take values and no node",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "alike",
+     "label": "alike",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "riskScore",
+       "property": "riskScore",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": 0.5
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "alike",
+     "label": "alike",
+     "values": [
+      {
+       "riskScore": "0.5"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: one that can be left out is, if it is not set",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "maybe",
+     "label": "maybe",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      },
+      {
+       "name": "riskScore",
+       "property": "riskScore",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": false
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": null
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "maybe",
+     "label": "maybe",
+     "nodeInput": "account",
+     "values": [
+      {
+       "riskScore": null
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: but not if it was not read",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "maybe",
+     "label": "maybe",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      },
+      {
+       "name": "riskScore",
+       "property": "riskScore",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": false
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {},
+      "attributeState": {
+       "riskScore": "partial"
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "maybe",
+     "label": "maybe",
+     "disabled": true,
+     "disabledReason": "Risk Score is not loaded.",
+     "nodeInput": "account"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: nor if nobody speaks of it",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "maybe",
+     "label": "maybe",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      },
+      {
+       "name": "riskScore",
+       "property": "riskScore",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": false
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {}
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "maybe",
+     "label": "maybe",
+     "disabled": true,
+     "disabledReason": "Risk Score is not known here.",
+     "nodeInput": "account"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: an action that would take nothing at all is switched off",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "loose",
+     "label": "loose",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "riskScore",
+       "property": "riskScore",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": false
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": null
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "loose",
+     "label": "loose",
+     "disabled": true,
+     "disabledReason": "Its query has no input that takes this selection."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: also if only one of several nodes gives nothing",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "loose",
+     "label": "loose",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "riskScore",
+       "property": "riskScore",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": false
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": 1
+      }
+     },
+     {
+      "class": "Account",
+      "attributes": {
+       "riskScore": null
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "loose",
+     "label": "loose",
+     "disabled": true,
+     "disabledReason": "Its query has no input that takes this selection."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: a key is known where the attributes are not",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "keyed",
+     "label": "keyed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "number",
+       "property": "number",
+       "type": "http://www.w3.org/2001/XMLSchema#string",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {},
+      "attributeState": {
+       "number": "partial"
+      },
+      "locator": {
+       "classIri": "Account",
+       "keys": {
+        "number": 7
+       }
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "keyed",
+     "label": "keyed",
+     "values": [
+      {
+       "number": "7"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: a property of only some of the nodes is asked for",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "tiered",
+     "label": "tiered",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      },
+      {
+       "name": "tier",
+       "property": "tier",
+       "type": "http://www.w3.org/2001/XMLSchema#string",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "CustomerAccount",
+      "attributes": {
+       "tier": "gold"
+      }
+     },
+     {
+      "class": "VendorAccount",
+      "attributes": {}
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "tiered",
+     "label": "tiered",
+     "nodeInput": "account"
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: and of all of them is taken",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "tiered",
+     "label": "tiered",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "account",
+       "classIri": "Account",
+       "required": true
+      },
+      {
+       "name": "tier",
+       "property": "tier",
+       "type": "http://www.w3.org/2001/XMLSchema#string",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "CustomerAccount",
+      "attributes": {
+       "tier": "gold"
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "tiered",
+     "label": "tiered",
+     "nodeInput": "account",
+     "values": [
+      {
+       "tier": "gold"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: an action for a value that is of another class",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "tier only",
+     "label": "tier only",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "tier",
+       "property": "tier",
+       "type": "http://www.w3.org/2001/XMLSchema#string",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "VendorAccount",
+      "attributes": {}
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "tier only",
+     "label": "tier only",
+     "disabled": true,
+     "disabledReason": "Its query has no input that takes this selection."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: an action that asks for values of its own only has nothing to do with the node",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "own",
+     "label": "own",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "least",
+       "property": "least",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {}
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": []
+  }
+ },
+ {
+  "name": "menu: values: 1e-07 as decimal",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": 1e-07
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "values": [
+      {
+       "opened": "0.0000001"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: \"+1.50\" as decimal",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": "+1.50"
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "values": [
+      {
+       "opened": "+1.50"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: \"1e3\" as decimal",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": "1e3"
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "disabled": true,
+     "disabledReason": "Opened does not fit the query."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: \".\" as decimal",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": "."
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "disabled": true,
+     "disabledReason": "Opened does not fit the query."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: true as decimal",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": true
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "disabled": true,
+     "disabledReason": "Opened does not fit the query."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: 1152921504606846976 as decimal",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": 1152921504606846976
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "disabled": true,
+     "disabledReason": "Opened does not fit the query."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: 2.0 as integer",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#integer",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": 2.0
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "values": [
+      {
+       "opened": "2"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: 2.5 as integer",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#integer",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": 2.5
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "disabled": true,
+     "disabledReason": "Opened does not fit the query."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: \"-12\" as integer",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#integer",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": "-12"
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "values": [
+      {
+       "opened": "-12"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: \"\" as integer",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#integer",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": ""
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "disabled": true,
+     "disabledReason": "Opened does not fit the query."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: 3 as nonNegativeInteger",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#nonNegativeInteger",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": 3
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "values": [
+      {
+       "opened": "3"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: 1e+25 as double",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#double",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": 1e+25
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "values": [
+      {
+       "opened": "10000000000000000000000000"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: \"1e3\" as double",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#double",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": "1e3"
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "values": [
+      {
+       "opened": "1e3"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: \"inf\" as double",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#double",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": "inf"
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "disabled": true,
+     "disabledReason": "Opened does not fit the query."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: true as boolean",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#boolean",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": true
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "values": [
+      {
+       "opened": "true"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: \"yes\" as boolean",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#boolean",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": "yes"
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "disabled": true,
+     "disabledReason": "Opened does not fit the query."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: 0.5 as string",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#string",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": 0.5
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "values": [
+      {
+       "opened": "0.5"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: \"\" as string",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#string",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": ""
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "values": [
+      {
+       "opened": ""
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: {\"a\": 1} as string",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#string",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": {
+        "a": 1
+       }
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "disabled": true,
+     "disabledReason": "Opened does not fit the query."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: \"2026-02-03\" as date",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#date",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": "2026-02-03"
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "values": [
+      {
+       "opened": "2026-02-03"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: \"2026-02-03Z\" as date",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#date",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": "2026-02-03Z"
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "values": [
+      {
+       "opened": "2026-02-03Z"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: \"2026-02-03T10:00:00\" as date",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#date",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": "2026-02-03T10:00:00"
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "disabled": true,
+     "disabledReason": "Opened does not fit the query."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: \"3 February\" as date",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#date",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": "3 February"
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "disabled": true,
+     "disabledReason": "Opened does not fit the query."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: \"2026-02-03T10:00:00.5+01:00\" as dateTime",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": "2026-02-03T10:00:00.5+01:00"
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "values": [
+      {
+       "opened": "2026-02-03T10:00:00.5+01:00"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: \"2026-02-03T10:00\" as dateTime",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": "2026-02-03T10:00"
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "disabled": true,
+     "disabledReason": "Opened does not fit the query."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: \"\\u00e92026-02-03\" as dateTime",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#dateTime",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": "é2026-02-03"
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "disabled": true,
+     "disabledReason": "Opened does not fit the query."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: \"2026\" as gYear",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "node",
+     "applicableTypes": [
+      "Account"
+     ],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#gYear",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "node",
+    "nodes": [
+     {
+      "class": "Account",
+      "attributes": {
+       "opened": "2026"
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed",
+     "values": [
+      {
+       "opened": "2026"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: an edge fills an input for a property of its relationship",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "paid",
+     "label": "paid",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ],
+     "parameters": [
+      {
+       "name": "amount",
+       "property": "amount",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "edge",
+    "edgeProperty": "transfersTo",
+    "ends": {
+     "source": {
+      "class": "Account"
+     },
+     "target": {
+      "class": "Account"
+     }
+    },
+    "attributes": {
+     "amount": 5
+    }
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "paid",
+     "label": "paid",
+     "values": [
+      {
+       "amount": "5"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: an edge without the value",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "paid",
+     "label": "paid",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ],
+     "parameters": [
+      {
+       "name": "amount",
+       "property": "amount",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "edge",
+    "edgeProperty": "transfersTo",
+    "ends": {
+     "source": {
+      "class": "Account"
+     },
+     "target": {
+      "class": "Account"
+     }
+    },
+    "attributes": {}
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "paid",
+     "label": "paid",
+     "disabled": true,
+     "disabledReason": "Amount is not known here."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: an edge fills an input for any value that it has",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "paid",
+     "label": "paid",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ],
+     "parameters": [
+      {
+       "name": "memo",
+       "property": "memo",
+       "type": "http://www.w3.org/2001/XMLSchema#string",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "edge",
+    "edgeProperty": "transfersTo",
+    "ends": {
+     "source": {
+      "class": "Account"
+     },
+     "target": {
+      "class": "Account"
+     }
+    },
+    "attributes": {
+     "memo": "rent"
+    }
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "paid",
+     "label": "paid",
+     "values": [
+      {
+       "memo": "rent"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: an edge has nothing for an action on something else",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "paid",
+     "label": "paid",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ],
+     "parameters": [
+      {
+       "name": "tier",
+       "property": "tier",
+       "type": "http://www.w3.org/2001/XMLSchema#string",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "edge",
+    "edgeProperty": "transfersTo",
+    "ends": {
+     "source": {
+      "class": "Account"
+     },
+     "target": {
+      "class": "Account"
+     }
+    },
+    "attributes": {}
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "paid",
+     "label": "paid",
+     "disabled": true,
+     "disabledReason": "Its query has no input that takes this selection."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: an action that asks for values of its own only has nothing to do with the edge",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "paid",
+     "label": "paid",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ],
+     "parameters": [
+      {
+       "name": "least",
+       "property": "least",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "edge",
+    "edgeProperty": "transfersTo",
+    "ends": {
+     "source": {
+      "class": "Account"
+     },
+     "target": {
+      "class": "Account"
+     }
+    },
+    "attributes": {}
+   }
+  },
+  "expect": {
+   "/ok": []
+  }
+ },
+ {
+  "name": "menu: values: an edge gives its node and its value",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "paid",
+     "label": "paid",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ],
+     "parameters": [
+      {
+       "name": "amount",
+       "property": "amount",
+       "type": "http://www.w3.org/2001/XMLSchema#decimal",
+       "required": true
+      },
+      {
+       "name": "from",
+       "classIri": "Account",
+       "required": true,
+       "end": "source"
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "edge",
+    "edgeProperty": "transfersTo",
+    "ends": {
+     "source": {
+      "class": "Account"
+     },
+     "target": {
+      "class": "Account"
+     }
+    },
+    "attributes": {
+     "amount": 5
+    }
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "paid",
+     "label": "paid",
+     "edgeInputs": {
+      "source": "from"
+     },
+     "values": [
+      {
+       "amount": "5"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: a value is enough if the node of an edge does not fit and can be left out",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "paid",
+     "label": "paid",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ],
+     "parameters": [
+      {
+       "name": "from",
+       "classIri": "CustomerAccount",
+       "required": false,
+       "end": "source"
+      },
+      {
+       "name": "memo",
+       "property": "memo",
+       "type": "http://www.w3.org/2001/XMLSchema#string",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "edge",
+    "edgeProperty": "transfersTo",
+    "ends": {
+     "source": {
+      "class": "VendorAccount"
+     },
+     "target": {
+      "class": "Account"
+     }
+    },
+    "attributes": {
+     "memo": "rent"
+    }
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "paid",
+     "label": "paid",
+     "values": [
+      {
+       "memo": "rent"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: but not if the node is required",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "paid",
+     "label": "paid",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ],
+     "parameters": [
+      {
+       "name": "from",
+       "classIri": "CustomerAccount",
+       "required": true,
+       "end": "source"
+      },
+      {
+       "name": "memo",
+       "property": "memo",
+       "type": "http://www.w3.org/2001/XMLSchema#string",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "edge",
+    "edgeProperty": "transfersTo",
+    "ends": {
+     "source": {
+      "class": "VendorAccount"
+     },
+     "target": {
+      "class": "Account"
+     }
+    },
+    "attributes": {
+     "memo": "rent"
+    }
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "paid",
+     "label": "paid",
+     "disabled": true,
+     "disabledReason": "Its query has no input that takes this selection."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: a value of an edge that is said not to be loaded",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "paid",
+     "label": "paid",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ],
+     "parameters": [
+      {
+       "name": "from",
+       "classIri": "CustomerAccount",
+       "required": false,
+       "end": "source"
+      },
+      {
+       "name": "memo",
+       "property": "memo",
+       "type": "http://www.w3.org/2001/XMLSchema#string",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "edge",
+    "edgeProperty": "transfersTo",
+    "ends": {
+     "source": {
+      "class": "CustomerAccount"
+     },
+     "target": {
+      "class": "Account"
+     }
+    },
+    "attributes": {},
+    "attributeState": {
+     "memo": "partial"
+    }
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "paid",
+     "label": "paid",
+     "disabled": true,
+     "disabledReason": "memo is not loaded."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: an edge that would give nothing at all switches the action off",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "paid",
+     "label": "paid",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ],
+     "parameters": [
+      {
+       "name": "from",
+       "classIri": "CustomerAccount",
+       "required": false,
+       "end": "source"
+      },
+      {
+       "name": "memo",
+       "property": "memo",
+       "type": "http://www.w3.org/2001/XMLSchema#string",
+       "required": false
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "edge",
+    "edgeProperty": "transfersTo",
+    "ends": {
+     "source": {
+      "class": "Account"
+     },
+     "target": {
+      "class": "Account"
+     }
+    },
+    "attributes": {
+     "memo": null
+    }
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "paid",
+     "label": "paid",
+     "disabled": true,
+     "disabledReason": "Its query has no input that takes this selection."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: also if it is all that the action takes",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "paid",
+     "label": "paid",
+     "target": "edge",
+     "applicableTypes": [
+      "transfersTo"
+     ],
+     "parameters": [
+      {
+       "name": "memo",
+       "property": "memo",
+       "type": "http://www.w3.org/2001/XMLSchema#string",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "edge",
+    "edgeProperty": "transfersTo",
+    "ends": {
+     "source": {
+      "class": "Account"
+     },
+     "target": {
+      "class": "Account"
+     }
+    },
+    "attributes": {},
+    "attributeState": {
+     "memo": "partial"
+    }
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "paid",
+     "label": "paid",
+     "disabled": true,
+     "disabledReason": "memo is not loaded."
+    }
+   ]
+  }
+ },
+ {
+  "name": "menu: values: the empty canvas gives none",
+  "op": "contextMenu",
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "CustomerAccount"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "VendorAccount"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account"
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account"
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "number",
+      "label": "Account number",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": []
+     },
+     {
+      "iri": "opened",
+      "label": "Opened",
+      "kind": "datatype",
+      "domain": [],
+      "range": []
+     },
+     {
+      "iri": "tier",
+      "label": "Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": []
+     },
+     {
+      "iri": "amount",
+      "label": "Amount",
+      "kind": "datatype",
+      "domain": [
+       "transfersTo"
+      ],
+      "range": []
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "typed",
+     "label": "typed",
+     "target": "canvas",
+     "applicableTypes": [],
+     "parameters": [
+      {
+       "name": "opened",
+       "property": "opened",
+       "type": "http://www.w3.org/2001/XMLSchema#date",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "context": {
+    "target": "canvas"
+   }
+  },
+  "expect": {
+   "/ok": [
+    {
+     "kind": "action",
+     "id": "typed",
+     "label": "typed"
+    }
+   ]
+  }
+ },
+ {
   "name": "layers: a later layer wins on a class above",
   "op": "layerSpecs",
   "expect": {

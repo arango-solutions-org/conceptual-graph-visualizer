@@ -1707,6 +1707,91 @@ menu("a node of an edge that is of another class than the input for it", linked(
 menu("an edge whose nodes are not said", {"target": "edge", "edgeProperty": "transfersTo"},
      [offered("both", **NOT_TAKEN), offered("customer only", **NOT_TAKEN), offered("may lack one", **NOT_TAKEN), offered("neither")], ENDS)
 
+# What an action takes from the values of what is selected.
+XSD = "http://www.w3.org/2001/XMLSchema#"
+VALUED = {"ref": TAXONOMY["ref"], "classes": [{"iri": iri, "label": iri} for iri in ("Account", "CustomerAccount", "VendorAccount")],
+          "subClassEdges": [{"subClass": iri, "superClass": "Account"} for iri in ("CustomerAccount", "VendorAccount")], "properties": [
+    *({"iri": iri, "label": label, "kind": "datatype", "domain": domain, "range": []} for iri, label, domain in [
+        ("riskScore", "Risk Score", ["Account"]), ("number", "Account number", ["Account"]), ("opened", "Opened", []), ("tier", "Tier", ["CustomerAccount"]), ("amount", "Amount", ["transfersTo"])])]}
+def valued(action, *parameters, target="node", types=("Account",)):
+    """Each parameter is its name, its property, its datatype, and whether it is required."""
+    return act(action, target, list(types), parameters=[
+        {"name": n, "classIri": k, "required": r} if p is None else {"name": n, "property": p, "type": XSD + k, "required": r} for n, p, k, r in parameters])
+def holding(class_iri="Account", keys=None, states=None, **attributes):
+    return {"class": class_iri, "attributes": attributes, **({"attributeState": states} if states else {}), **({"locator": {"classIri": class_iri, "keys": keys}} if keys else {})}
+def values(name, want, action, *nodes):
+    """The last entry of the menu, which is the action."""
+    menu(f"values: {name}", {"target": "node", "nodes": list(nodes)}, want, [action], VALUED)
+def off(action, reason, **more):
+    return [offered(action, disabled=True, disabledReason=reason, **more)]
+RISKIER = valued("riskier", ("account", None, "Account", True), ("riskScore", "riskScore", "decimal", True), ("since", "since", "date", True))
+values("a property of the node fills its input, and the others are asked for", [offered("riskier", nodeInput="account", values=[{"riskScore": "0.82"}])], RISKIER, holding(riskScore=0.82))
+values("each node gives its own", [offered("riskier", nodeInput="account", values=[{"riskScore": "0.82"}, {"riskScore": "2"}])], RISKIER, holding(riskScore=0.82), holding("VendorAccount", riskScore=2))
+for name, node, reason in [("that was not read", holding(states={"riskScore": "partial"}), "is not loaded."), ("that is not set", holding(riskScore=None), "is not set."), ("that is said not to be set", holding(states={"riskScore": "null"}), "is not set."),
+                           ("that nobody speaks of", holding(), "is not known here."),
+                           ("of several", holding(riskScore=[1, 2]), "has more than one value."), ("that is no number", holding(riskScore="high"), "does not fit the query.")]:
+    values(f"one {name} switches the action off", off("riskier", f"Risk Score {reason}", nodeInput="account"), RISKIER, node)
+values("one node of several without it is enough for that", off("riskier", "Risk Score is not known here.", nodeInput="account"), RISKIER, holding(riskScore=0.82), holding())
+values("more than ten nodes", off("riskier", "It runs for at most 10 nodes at once.", nodeInput="account"), RISKIER, *[holding(riskScore=1)] * 11)
+values("an action can take values and no node", [offered("alike", values=[{"riskScore": "0.5"}])], valued("alike", ("riskScore", "riskScore", "decimal", True)), holding(riskScore=0.5))
+MAYBE = valued("maybe", ("account", None, "Account", True), ("riskScore", "riskScore", "decimal", False))
+values("one that can be left out is, if it is not set", [offered("maybe", nodeInput="account", values=[{"riskScore": None}])], MAYBE, holding(riskScore=None))
+values("but not if it was not read", off("maybe", "Risk Score is not loaded.", nodeInput="account"), MAYBE, holding(states={"riskScore": "partial"}))
+values("nor if nobody speaks of it", off("maybe", "Risk Score is not known here.", nodeInput="account"), MAYBE, holding())
+LOOSE = valued("loose", ("riskScore", "riskScore", "decimal", False))
+values("an action that would take nothing at all is switched off", off("loose", "Its query has no input that takes this selection."), LOOSE, holding(riskScore=None))
+values("also if only one of several nodes gives nothing", off("loose", "Its query has no input that takes this selection."), LOOSE, holding(riskScore=1), holding(riskScore=None))
+values("a key is known where the attributes are not", [offered("keyed", values=[{"number": "7"}])], valued("keyed", ("number", "number", "string", True)),
+       holding(keys={"number": 7}, states={"number": "partial"}))
+TIERED = valued("tiered", ("account", None, "Account", True), ("tier", "tier", "string", True))
+values("a property of only some of the nodes is asked for", [offered("tiered", nodeInput="account")], TIERED, holding("CustomerAccount", tier="gold"), holding("VendorAccount"))
+values("and of all of them is taken", [offered("tiered", nodeInput="account", values=[{"tier": "gold"}])], TIERED, holding("CustomerAccount", tier="gold"))
+values("an action for a value that is of another class", off("tier only", "Its query has no input that takes this selection."), valued("tier only", ("tier", "tier", "string", True)), holding("VendorAccount"))
+values("an action that asks for values of its own only has nothing to do with the node", [], valued("own", ("least", "least", "decimal", True)), holding())
+def typed(kind, value, text):
+    values(f"{json.dumps(value)} as {kind}", off("typed", "Opened does not fit the query.") if text is None else [offered("typed", values=[{"opened": text}])],
+           valued("typed", ("opened", "opened", kind, True)), holding(opened=value))
+for kind, value, text in [
+    ("decimal", 1e-7, "0.0000001"), ("decimal", "+1.50", "+1.50"), ("decimal", "1e3", None), ("decimal", ".", None), ("decimal", True, None), ("decimal", 2**60, None),
+    ("integer", 2.0, "2"), ("integer", 2.5, None), ("integer", "-12", "-12"), ("integer", "", None), ("nonNegativeInteger", 3, "3"),
+    ("double", 1e25, "10000000000000000000000000"), ("double", "1e3", "1e3"), ("double", "inf", None),
+    ("boolean", True, "true"), ("boolean", "yes", None), ("string", 0.5, "0.5"), ("string", "", ""), ("string", {"a": 1}, None),
+    ("date", "2026-02-03", "2026-02-03"), ("date", "2026-02-03Z", "2026-02-03Z"), ("date", "2026-02-03T10:00:00", None), ("date", "3 February", None),
+    ("dateTime", "2026-02-03T10:00:00.5+01:00", "2026-02-03T10:00:00.5+01:00"), ("dateTime", "2026-02-03T10:00", None), ("dateTime", "é2026-02-03", None),
+    ("gYear", "2026", "2026"),
+]:
+    typed(kind, value, text)
+def paid(attributes, *parameters, target="transfersTo"):
+    return ({"target": "edge", "edgeProperty": "transfersTo", "ends": {"source": {"class": "Account"}, "target": {"class": "Account"}}, "attributes": attributes},
+            [valued("paid", *parameters, target="edge", types=(target,))])
+def paying(name, want, attributes, *parameters):
+    context, actions = paid(attributes, *parameters)
+    menu(f"values: {name}", context, want, actions, VALUED)
+AMOUNT = ("amount", "amount", "decimal", True)
+paying("an edge fills an input for a property of its relationship", [offered("paid", values=[{"amount": "5"}])], {"amount": 5}, AMOUNT)
+paying("an edge without the value", off("paid", "Amount is not known here."), {}, AMOUNT)
+paying("an edge fills an input for any value that it has", [offered("paid", values=[{"memo": "rent"}])], {"memo": "rent"}, ("memo", "memo", "string", True))
+paying("an edge has nothing for an action on something else", off("paid", "Its query has no input that takes this selection."), {}, ("tier", "tier", "string", True))
+paying("an action that asks for values of its own only has nothing to do with the edge", [], {}, ("least", "least", "decimal", True))
+_context, _actions = paid({"amount": 5}, AMOUNT)
+_actions[0]["parameters"].append({"name": "from", "classIri": "Account", "required": True, "end": "source"})
+menu("values: an edge gives its node and its value", _context, [into("paid", source="from") | {"values": [{"amount": "5"}]}], _actions, VALUED)
+def either(name, want, source, attributes, required=False, states=None):
+    """An edge action with an input for a customer at its source, and one for a value."""
+    context, actions = paid(attributes, ("memo", "memo", "string", True))
+    context["ends"]["source"]["class"] = source
+    actions[0]["parameters"].insert(0, {"name": "from", "classIri": "CustomerAccount", "required": required, "end": "source"})
+    menu(f"values: {name}", {**context, **({"attributeState": states} if states else {})}, want, actions, VALUED)
+either("a value is enough if the node of an edge does not fit and can be left out", [offered("paid", values=[{"memo": "rent"}])], "VendorAccount", {"memo": "rent"})
+either("but not if the node is required", off("paid", "Its query has no input that takes this selection."), "VendorAccount", {"memo": "rent"}, True)
+either("a value of an edge that is said not to be loaded", off("paid", "memo is not loaded."), "CustomerAccount", {}, states={"memo": "partial"})
+_context, _actions = paid({"memo": None}, ("memo", "memo", "string", False))
+_actions[0]["parameters"].insert(0, {"name": "from", "classIri": "CustomerAccount", "required": False, "end": "source"})
+menu("values: an edge that would give nothing at all switches the action off", _context, off("paid", "Its query has no input that takes this selection."), _actions, VALUED)
+_context, _actions = paid({}, ("memo", "memo", "string", True))
+menu("values: also if it is all that the action takes", {**_context, "attributeState": {"memo": "partial"}}, off("paid", "memo is not loaded."), _actions, VALUED)
+menu("values: the empty canvas gives none", {"target": "canvas"}, [offered("typed")], [valued("typed", ("opened", "opened", "date", True), target="canvas", types=())], VALUED)
+
 # Themes and layers. The ontology of the base cases with one class of two parents.
 LAYERED = copy.deepcopy(ONTOLOGY)
 LAYERED["classes"] += [{"iri": "Sanctioned", "label": "Sanctioned"}, {"iri": "SanctionedVendor", "label": "Sanctioned Vendor"}]
