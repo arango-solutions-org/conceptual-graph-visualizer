@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Map, Number, Value};
 
 use crate::identity::mint_conceptual_edge_id;
 use crate::ontology::{Ontology, PropertyDef};
@@ -19,6 +19,17 @@ pub struct SummaryIn {
     /// Only these classes. Every class, without it.
     #[serde(default)]
     class_iris: Option<BTreeSet<String>>,
+    /// How many links there are of a relationship between two classes, for those that somebody counted.
+    #[serde(default)]
+    link_counts: Vec<LinkCount>,
+}
+
+#[derive(Debug, Deserialize)]
+struct LinkCount {
+    property: String,
+    source: String,
+    target: String,
+    count: Number,
 }
 
 #[derive(Debug, Serialize)]
@@ -78,6 +89,11 @@ pub fn class_summary(input: &SummaryIn) -> Summary {
     let known: BTreeSet<&str> = ontology.classes.iter().map(|class| class.iri.as_str()).collect();
     let names_one = |classes: &[String]| classes.iter().any(|class| known.contains(class.as_str()));
     let placed = |property: &PropertyDef| names_one(&property.domain) && names_one(&property.range);
+    let counts: BTreeMap<(&str, &str, &str), &Number> = input
+        .link_counts
+        .iter()
+        .map(|c| ((c.property.as_str(), c.source.as_str(), c.target.as_str()), &c.count))
+        .collect();
     let mut edges = BTreeMap::new();
     let mut unplaced = Vec::new();
     // Of two inverses one is drawn: rather one that says what it connects, then the smaller IRI. One
@@ -104,6 +120,10 @@ pub fn class_summary(input: &SummaryIn) -> Summary {
                 let mut edge = json!({ "id": id, "source": source, "target": target, "property": iri });
                 if let Some(label) = &property.label {
                     edge["label"] = json!(label);
+                }
+                // Without one, nobody counted, which is not the same as none.
+                if let Some(count) = counts.get(&(iri, source.as_str(), target.as_str())) {
+                    edge["attributes"] = json!({ "instanceCount": count });
                 }
                 edges.insert(id, edge);
             }

@@ -7,7 +7,7 @@ import { CHROME } from "../src/chrome.js";
 import { fadeColor, paintColor } from "../src/color.js";
 import { focusOn } from "../src/focus.js";
 import { buildGraph } from "../src/graph.js";
-import { createLabelLayer, placeLabels, shorten, type Box } from "../src/labels.js";
+import { createLabelLayer, placeLabels, shorten, type Box, type Segment } from "../src/labels.js";
 import { glide } from "../src/positions.js";
 import { approach, atLeast, extentOf } from "../src/viewBox.js";
 import { conformance, ID, resolve, withHidden } from "./fixtures.js";
@@ -71,6 +71,22 @@ test("a label without room goes to the next of its other places that has some", 
   assert.deepEqual(placed(label(2, at(-20)), [inTheWay]), [10], "which is labelled even without room");
 });
 
+test("a label rather goes where no other line crosses it, and covers no small node", () => {
+  const at = (y: number): Box => ({ x: 0, y, width: 50, height: 15 });
+  const label = { key: "a", priority: 0, size: 10, box: at(0), others: [at(100), at(200)] };
+  const placed = (taken: Box[], lines: Segment[]) => placeLabels([label], taken, lines).map((l) => l.box.y);
+  assert.deepEqual(placed([], [[-10, 5, 60, 5, "b"]]), [100]);
+  assert.deepEqual(placed([], [[-10, 5, 60, 5, "a"]]), [0], "its own line does not count");
+  assert.deepEqual(placed([], [[-40, 5, -15, 5, "b"], [20, 30, 20, 85, "c"]]), [0], "nor one that ends before it");
+  assert.deepEqual(placed([], [[20, -10, 20, 300, "b"]]), [0], "with a line across each, the first");
+  assert.deepEqual(placed([], [[-40, 5, -5, 5, "b"]]), [100], "it keeps some way off a line");
+  const small = { ...at(0), node: { id: "n", size: 3 } };
+  assert.deepEqual(placed([small], [[-10, 105, 60, 105, "b"]]), [200]);
+  const alone = { ...label, others: [], size: 400 };
+  assert.equal(placeLabels([alone], [small]).length, 1, "one of a long line covers a small node if it has no other place");
+  assert.equal(placeLabels([{ ...alone, offNodes: true }], [small]).length, 0, "unless it is to cover none");
+});
+
 /** Where the labels of these nodes are drawn, by their text, on a canvas of 600 by 400. */
 function nodeLabels(nodes: Record<string, [x: number, y: number]>, hovered: string | null = null, tag: Box | null = null): Record<string, [x: number, y: number]> {
   const drawn: Record<string, [number, number]> = {};
@@ -92,12 +108,12 @@ function nodeLabels(nodes: Record<string, [x: number, y: number]>, hovered: stri
   return drawn;
 }
 
-test("a node's label is on its right, or on another side if something is in the way there", () => {
-  const right = nodeLabels({ "Ten chars.": [300, 200] });
-  assert.deepEqual(right, { "Ten chars.": [317, 200] });
-  // Each has a node to its right but the last; the first has room on its left, the second only below.
+test("a node's label is below it, or on another side if something is in the way there", () => {
+  const below = nodeLabels({ "Ten chars.": [300, 200] });
+  assert.deepEqual(below, { "Ten chars.": [265, 223.5] });
+  // The label of the first is in the way below the second, which has room above.
   const row = nodeLabels({ "Ten chars1": [200, 200], "Ten chars2": [260, 200], "Ten chars3": [320, 200] });
-  assert.deepEqual(row, { "Ten chars1": [113, 200], "Ten chars2": [225, 224.5], "Ten chars3": [337, 200] });
+  assert.deepEqual(row, { "Ten chars1": [165, 223.5], "Ten chars2": [225, 176.5], "Ten chars3": [285, 223.5] });
   const edge = nodeLabels({ "Ten chars1": [20, 200], "Ten chars2": [80, 200] });
   assert.equal(edge["Ten chars1"], undefined, "it would be cut off on the left, below and above");
 });
@@ -108,8 +124,8 @@ test("the label of the node under the pointer is left to its tag, which can be o
 
 test("labels keep clear of the tag of the node under the pointer", () => {
   const nodes: Record<string, [number, number]> = { "Ten chars1": [200, 200], "Ten chars2": [180, 250] };
-  assert.deepEqual(nodeLabels(nodes, "Ten chars1")["Ten chars2"], [197, 250]);
-  assert.deepEqual(nodeLabels(nodes, "Ten chars1", { x: 217, y: 187, width: 200, height: 100 })["Ten chars2"], [93, 250]);
+  assert.deepEqual(nodeLabels(nodes, "Ten chars1")["Ten chars2"], [145, 273.5]);
+  assert.deepEqual(nodeLabels(nodes, "Ten chars1", { x: 200, y: 187, width: 200, height: 100 })["Ten chars2"], [94, 250]);
 });
 
 /** Draws a frame with an edge for each of `labels`, all with room; gives what was drawn. */
@@ -122,6 +138,7 @@ function edgeLabelFrames() {
       canvas, save() {}, restore() {}, translate() {}, rotate() {}, scale() {},
       getTransform: () => ({ a: 2 }),
       measureText: (text: string) => ({ width: text.length * 7 }),
+      fillRect: () => {},
       strokeText: (text: string) => drawn.push(`${name} outlines ${text}`),
       fillText: () => {},
       drawImage: () => drawn.push(`${name} copies`),
@@ -133,6 +150,7 @@ function edgeLabelFrames() {
     getGraph: () => graph, getDimensions: () => ({ width: 600, height: 100_000 }), getCamera: () => ({ ratio: 0.3 }),
     graphToViewport: ({ x, y }: { x: number; y: number }) => ({ x, y }), scaleSize: (size: number) => size,
     getCanvases: () => ({ edgeLabels: { getContext: () => edges } }),
+    getEdgeDisplayData: () => ({ size: 1, arrow: "target" }),
   };
   const layer = createLabelLayer(() => sigma as never, () => ({ chrome: CHROME.light, focus: null, hovered: false, priority: () => 0, tag: () => null }));
   const frame = (labels: readonly string[]): string[] => {
@@ -224,4 +242,52 @@ test("nodes glide from where they are to their new places, and new ones start th
   assert.equal(way(1), to);
   assert.equal(glide(to, to), null);
   assert.equal(glide(null, to), null);
+});
+
+/** Where the labels of these edges are drawn, with the boxes that hide what is under them. */
+function edgeLabels(nodes: Record<string, [x: number, y: number]>, edges: ReadonlyArray<[source: string, target: string, label: string]>, size = 1) {
+  const [texts, hidden]: [Record<string, { x: number; y: number }>, Box[]] = [{}, []];
+  let at = { x: 0, y: 0 };
+  const context = {
+    save() {}, restore() {}, rotate() {}, scale() {}, strokeText() {}, drawImage() {},
+    translate: (x: number, y: number) => (at = { x, y }),
+    beginPath() {}, arc() {}, stroke() {}, fill() {}, moveTo() {}, lineTo() {}, closePath() {}, setLineDash() {},
+    getTransform: () => ({ a: 1 }),
+    measureText: (text: string) => ({ width: text.length * 7 }),
+    fillRect: (x: number, y: number, width: number, height: number) => hidden.push({ x: at.x + x, y: at.y + y, width, height }),
+    fillText: (text: string) => (texts[text] = at),
+  } as unknown as CanvasRenderingContext2D;
+  const graph = new MultiDirectedGraph();
+  for (const [key, [x, y]] of Object.entries(nodes)) graph.addNode(key, { x, y, size: 10 });
+  for (const [source, target, label] of edges) graph.addDirectedEdge(source, target, { label, size: 1 });
+  const sigma = {
+    getGraph: () => graph, getDimensions: () => ({ width: 600, height: 400 }), getCamera: () => ({ ratio: 1 }),
+    graphToViewport: ({ x, y }: { x: number; y: number }) => ({ x, y }), scaleSize: (size: number) => size,
+    getCanvases: () => ({ edgeLabels: { getContext: () => context } }),
+    getEdgeDisplayData: () => ({ color: "#000000", size, lineStyle: "solid", arrow: "target" }),
+  };
+  createLabelLayer(() => sigma as never, () => ({ chrome: CHROME.light, focus: null, hovered: false, priority: () => 0, tag: () => null })).draw();
+  return { texts, hidden };
+}
+
+test("a label lies on a line that is long enough to be seen on both sides of it, and beside a shorter one", () => {
+  const long = edgeLabels({ a: [100, 200], b: [400, 200] }, [["a", "b", "Held at"]]);
+  assert.equal(long.texts["Held at"]!.y, 200);
+  assert.equal(long.hidden.length, 1);
+  const short = edgeLabels({ a: [100, 200], b: [180, 200] }, [["a", "b", "Held at"]]);
+  assert.ok(Math.abs(short.texts["Held at"]!.y - 200) > 8, "off the line");
+  assert.deepEqual(short.hidden, [], "and hides nothing");
+  const thick = edgeLabels({ a: [100, 200], b: [230, 200] }, [["a", "b", "Held at"]], 8);
+  assert.ok(Math.abs(thick.texts["Held at"]!.y - 200) > 8, "nor on a line with no room beside its head");
+  assert.equal(edgeLabels({ a: [100, 200], b: [230, 200] }, [["a", "b", "Held at"]]).texts["Held at"]!.y, 200);
+  const upright = edgeLabels({ a: [100, 100], b: [100, 180] }, [["a", "b", "Held at"]]);
+  assert.equal(upright.texts["Held at"]!.x, 100, "a level label covers little of an upright line");
+});
+
+test("every loop of a node has its label past the largest of them", () => {
+  const { texts } = edgeLabels({ a: [300, 200] }, [["a", "a", "First"], ["a", "a", "Second"], ["a", "a", "Third"]]);
+  assert.deepEqual(Object.keys(texts).sort(), ["First", "Second", "Third"]);
+  const ys = Object.values(texts).map(({ y }) => y);
+  assert.equal(new Set(ys).size, 3);
+  assert.ok(Math.max(...ys) < 200 - 20);
 });

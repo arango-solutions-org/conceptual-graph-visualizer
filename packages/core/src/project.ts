@@ -29,9 +29,20 @@ export interface ClassSummary {
   report: { unplaced: string[] };
 }
 
-/** A `GraphView` with a node per class and an edge per relationship; a pair of inverses is one edge. */
-export function classSummary(ontology: OntologyModel, classIris?: string[]): ClassSummary {
-  return call("classSummary", { ontology, classIris });
+/** How many links there are of a relationship from one class to another. */
+export interface LinkCount {
+  property: string;
+  source: string;
+  target: string;
+  count: number;
+}
+
+/**
+ * A `GraphView` with a node per class and an edge per relationship; a pair of inverses is one edge.
+ * An edge has the count that `linkCounts` gives it as its `instanceCount`.
+ */
+export function classSummary(ontology: OntologyModel, classIris?: string[], linkCounts?: readonly LinkCount[]): ClassSummary {
+  return call("classSummary", { ontology, classIris, ...(linkCounts ? { linkCounts } : {}) });
 }
 
 export type SparqlTerm = { var: string } | { iri: string } | { literal: string };

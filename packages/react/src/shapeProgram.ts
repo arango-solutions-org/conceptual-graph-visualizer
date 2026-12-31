@@ -4,7 +4,7 @@
 //
 // Modelled on sigma's own node-circle program: one triangle per node, large enough to hold
 // the shape, and a fragment shader that keeps the pixels inside it. `a_shape` is an index
-// into SHAPES (graph.ts). Colours arrive premultiplied (color.ts).
+// into SHAPES (shapes.ts). Colours arrive premultiplied (color.ts).
 //
 // A class's icon goes inside the shape, dark or light, whichever stands out more from the node's
 // colour. It fades out on a node too small to read it on: shape and colour are enough without it.
@@ -15,13 +15,17 @@
 
 import { NodeProgram, type ProgramInfo } from "sigma/rendering";
 import type { NodeDisplayData, RenderParams } from "sigma/types";
-import { floatColor } from "sigma/utils";
+import { colorToArray, floatColor } from "sigma/utils";
 
+import { DARK_INK } from "./color.js";
 import type { EdgeAttributes, NodeAttributes } from "./graph.js";
 import { ICONS_PER_ROW, iconTexture } from "./iconAtlas.js";
+import { EDGE_DISTANCE } from "./shapes.js";
 
 /** How far the triangle that carries a node reaches beyond the node's radius, so no shape or ring is clipped. */
 const REACH = 1.85;
+
+const INK = `vec3(${colorToArray(DARK_INK).slice(0, 3).map((channel) => (channel / 255).toFixed(4)).join(", ")})`;
 
 const VERTEX_SHADER_SOURCE = /* glsl */ `
 attribute vec4 a_id;
@@ -83,8 +87,6 @@ void main() {
 }
 `;
 
-// Each branch is the distance from the shape's edge, negative inside. The sizes are chosen so
-// the five shapes look about as large as each other at the same node size.
 const FRAGMENT_SHADER_SOURCE = /* glsl */ `
 precision highp float;
 
@@ -102,28 +104,19 @@ uniform sampler2D u_icons;
 
 const vec4 transparent = vec4(0.0, 0.0, 0.0, 0.0);
 
-float edgeDistance(vec2 p, float r) {
-  vec2 a = abs(p);
-  if (v_shape < 0.5) return length(p) - r;
-  if (v_shape < 1.5) return max(a.x, a.y) - 0.86 * r;
-  if (v_shape < 2.5) return (a.x + a.y - 1.25 * r) * 0.7071068;
-  if (v_shape < 3.5) return max(a.x * 0.8660254 + a.y * 0.5, a.y) - 0.92 * r;
-  float y = p.y + 0.27 * r;
-  return max(a.x * 0.8660254 + y * 0.5, -y) - 0.62 * r;
-}
-
+${EDGE_DISTANCE}
 // The node's colour with the icon on it. Both are premultiplied.
 vec4 withIcon(vec4 color) {
   // A triangle's middle is lower, and has less room.
   bool triangle = v_shape > 3.5;
-  float side = v_radius * (triangle ? 0.8 : 1.2);
-  vec2 at = (v_diffVector + vec2(0.0, triangle ? 0.24 * v_radius : 0.0)) / side + 0.5;
+  float side = v_radius * (triangle ? 0.72 : 1.08);
+  vec2 at = (v_diffVector + vec2(0.0, triangle ? 0.2 * v_radius : 0.0)) / side + 0.5;
   vec2 inside = step(vec2(0.0), at) * step(at, vec2(1.0));
   float icon = floor(abs(v_icon) - 0.5);
   vec2 cell = vec2(mod(icon, ${ICONS_PER_ROW}.0), floor(icon / ${ICONS_PER_ROW}.0));
   vec2 spot = clamp(vec2(at.x, 1.0 - at.y), 0.0, 1.0);
   float cover = texture2D(u_icons, (cell + spot) / ${ICONS_PER_ROW}.0).a * inside.x * inside.y;
-  vec3 ink = v_icon < 0.0 ? vec3(1.0) : vec3(0.0);
+  vec3 ink = v_icon < 0.0 ? vec3(1.0) : ${INK};
   return mix(color, vec4(ink * v_color.a, v_color.a), cover);
 }
 
@@ -140,15 +133,16 @@ void main(void) {
 
   #else
   float feather = u_correctionRatio * 2.0;
-  float ring = max(v_radius * 0.2, feather * 1.5);
+  float ring = max(v_radius * 0.09, feather * 1.2);
   vec4 color = mix(v_color, v_borderColor, smoothstep(-ring - feather, -ring, dist));
   // How much of the icon shows: nothing without one, or on a node too small to read it on.
   float shows = step(0.5, abs(v_icon)) * smoothstep(6.0, 8.0, v_radius / feather);
   color = mix(color, withIcon(color), shows);
   float hole = length(v_diffVector) - v_radius * 0.36;
   color = mix(color, v_pinColor, v_pinColor.a * (1.0 - shows) * (1.0 - smoothstep(0.0, feather, hole)));
-  float gap = max(v_radius * 0.18, feather * 1.5);
-  float band = smoothstep(gap - feather, gap, dist) * (1.0 - smoothstep(gap * 2.0, gap * 2.0 + feather, dist));
+  float gap = max(v_radius * 0.1, feather * 1.5);
+  float outer = gap + max(v_radius * 0.09, feather * 2.0);
+  float band = smoothstep(gap - feather, gap, dist) * (1.0 - smoothstep(outer, outer + feather, dist));
   gl_FragColor = mix(color, transparent, clamp(dist / feather, 0.0, 1.0)) + v_ringColor * band;
   if (shows > 0.0) {
     // A triangle has no corner up there, so its mark sits on its side.

@@ -42,7 +42,7 @@ import logoReversed from "./assets/arango-logo-reversed.svg";
 import logo from "./assets/arango-logo.svg";
 import { IconButton, Select } from "./controls.js";
 import { RESULTS } from "./data.js";
-import { NodePanel, SelectionPanel } from "./NodePanel.js";
+import { describedEdge, NodePanel, SelectionPanel } from "./NodePanel.js";
 import { ActionForm, QuestionBox, useAsking, type Remark } from "./QuestionBox.js";
 import { live, madeUp, merged, WHOLE_CLASS, type ClassNode, type Found, type GraphSource, type PageMeta, type Start } from "./source.js";
 import { ThemeCard } from "./ThemeCard.js";
@@ -124,11 +124,13 @@ const spread = (at: { x: number; y: number }, i: number) => {
   return { x: at.x + far * Math.cos(turn), y: at.y + far * Math.sin(turn) };
 };
 
+/** What an edge is called. One between two classes says how many links it stands for, as they do. */
+const edgeName = (edge: GraphEdge, ontology: OntologyModel): string => edge.label ?? ontology.properties.find((p) => p.iri === edge.property)?.label ?? "";
 const edgeDelta = (edge: GraphEdge, ontology: OntologyModel): ArenaEdgeDelta => ({
   id: edge.id,
   source: edge.source,
   target: edge.target,
-  label: edge.label ?? ontology.properties.find((p) => p.iri === edge.property)?.label ?? "",
+  label: typeof edge.attributes?.instanceCount === "number" ? `${edgeName(edge, ontology)} (${edge.attributes.instanceCount.toLocaleString("en-US")})` : edgeName(edge, ontology),
   ...(edge.property ? { property: edge.property } : {}),
   ...(edge.attributes ? { attributes: edge.attributes } : {}),
   ...(edge.synthetic ? { synthetic: edge.synthetic } : {}),
@@ -585,7 +587,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
   };
   const copy = (id: string): GraphMenuCommand => ({ id: "copy", label: "Copy ID", icon: <Copy size={16} />, run: () => void navigator.clipboard?.writeText(id).catch(() => {}) });
   const nameOf = (id: string) => source.nodes.get(id)?.label ?? id;
-  const edgeTitle = (of: GraphEdge) => `${nameOf(of.source)} ${edgeDelta(of, ontology).label?.toLowerCase() || "linked to"} ${nameOf(of.target)}`;
+  const edgeTitle = (of: GraphEdge) => `${nameOf(of.source)} ${edgeName(of, ontology).toLowerCase() || "linked to"} ${nameOf(of.target)}`;
   const pinHere = (ids: readonly string[]) => {
     const at = canvas.current?.positions();
     if (at) void arena.pinAll(Object.fromEntries(ids.flatMap((id) => { const place = at.get(id); return place ? [[id, place]] : []; })));
@@ -810,7 +812,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
           />
         ) : edge ? (
           <section className="card" aria-label="Edge">
-            <GraphDetailPanel element={edge} ontology={ontology} theme={theme} nameOf={nameOf} onSelectNode={(id) => void goTo(id)} />
+            <GraphDetailPanel element={describedEdge(edge)} ontology={ontology} theme={theme} nameOf={nameOf} onSelectNode={(id) => void goTo(id)} />
           </section>
         ) : drawnEdges.size > 1 ? (
           <section className="card" aria-label="Selection">

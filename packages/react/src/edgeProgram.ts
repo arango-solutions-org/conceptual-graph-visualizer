@@ -2,17 +2,18 @@
 // only, and the resolver uses a dashed line to say an edge is synthetic or uncertain.
 //
 // This is sigma's edge-clamped program (the body of its arrow: a line that stops short of the
-// target node to leave room for the arrow head) with two additions. It can stop short of the
-// source too, and only stops at an end that has a head. And each vertex carries how
+// target node to leave room for the arrow head) with two additions. It stops at the
+// source too, and leaves room only for a head that is there. And each vertex carries how
 // far along the edge it is, measured in line thicknesses, and the fragment shader leaves gaps.
 // Measuring in thicknesses keeps the dashes the same size on screen at every zoom.
 
 import type { Arrow } from "@cgv/core";
-import { DEFAULT_EDGE_ARROW_HEAD_PROGRAM_OPTIONS, EdgeProgram, createEdgeArrowHeadProgram, createEdgeCompoundProgram, type ProgramInfo } from "sigma/rendering";
+import { EdgeProgram, createEdgeArrowHeadProgram, createEdgeCompoundProgram, type ProgramInfo } from "sigma/rendering";
 import type { EdgeDisplayData, NodeDisplayData, RenderParams } from "sigma/types";
 import { floatColor } from "sigma/utils";
 
 import type { EdgeAttributes, NodeAttributes } from "./graph.js";
+import { HEAD, reachOf } from "./shapes.js";
 
 /** The line styles the resolver can name, in the order the program numbers them. */
 export const LINE_STYLES = ["solid", "dashed", "dotted"] as const;
@@ -30,6 +31,8 @@ attribute float a_radiusCoef;
 attribute float a_sourceRadius;
 attribute float a_sourceRadiusCoef;
 attribute float a_lineStyle;
+attribute float a_head;
+attribute float a_sourceHead;
 
 uniform mat3 u_matrix;
 uniform float u_zoomRatio;
@@ -52,7 +55,7 @@ const float bias = 255.0 / 254.0;
 void main() {
   float minThickness = u_minEdgeThickness;
 
-  // Of the node at this end, or 0 if the end has no head.
+  // Of the node at this end.
   float radius = a_radius * a_radiusCoef + a_sourceRadius * a_sourceRadiusCoef;
   vec2 normal = a_normal * a_normalCoef;
   vec2 position = a_positionStart * (1.0 - a_positionCoef) + a_positionEnd * a_positionCoef;
@@ -63,10 +66,11 @@ void main() {
   float pixelsThickness = max(normalLength, minThickness * u_sizeRatio);
   float webGLThickness = pixelsThickness * u_correctionRatio / u_sizeRatio;
 
-  // Move the end back to leave space for the arrow head:
+  // The line ends on the outline of the node, which may be one to see through, or on its head:
   float direction = sign(radius);
   float webGLNodeRadius = direction * radius * 2.0 * u_correctionRatio / u_sizeRatio;
-  float webGLArrowHeadLength = webGLThickness * u_lengthToThicknessRatio * 2.0;
+  float head = a_head * abs(a_radiusCoef) + a_sourceHead * abs(a_sourceRadiusCoef);
+  float webGLArrowHeadLength = head * webGLThickness * u_lengthToThicknessRatio * 2.0;
 
   vec2 compensationVector = vec2(-direction * unitNormal.y, direction * unitNormal.x) * (webGLNodeRadius + webGLArrowHeadLength);
 
@@ -103,17 +107,20 @@ varying float v_lineStyle;
 const vec4 transparent = vec4(0.0, 0.0, 0.0, 0.0);
 
 void main(void) {
-  // A dash is 4 thicknesses long with a gap of 3; a dot is 1 with a gap of 1.5.
+  // A dash is 5 thicknesses long with a gap of 3; a dot is 1 with a gap of 2. Both have round ends.
+  float beyond = 0.0;
   if (v_lineStyle > 0.5) {
-    float period = v_lineStyle < 1.5 ? 7.0 : 2.5;
-    float drawn = v_lineStyle < 1.5 ? 4.0 : 1.0;
-    if (mod(v_along, period) > drawn) discard;
+    float period = v_lineStyle < 1.5 ? 8.0 : 3.0;
+    float drawn = v_lineStyle < 1.5 ? 5.0 : 1.0;
+    float at = mod(v_along, period);
+    beyond = 2.0 * max(max(0.5 - at, at - drawn + 0.5), 0.0);
+    if (beyond > 1.0) discard;
   }
 
   #ifdef PICKING_MODE
   gl_FragColor = v_color;
   #else
-  float dist = length(v_normal) * v_thickness;
+  float dist = length(vec2(length(v_normal), beyond)) * v_thickness;
   float t = smoothstep(v_thickness - v_feather, v_thickness, dist);
   gl_FragColor = mix(v_color, transparent, t);
   #endif
@@ -137,6 +144,11 @@ type StyledEdgeData = EdgeDisplayData & { lineStyle?: string; arrow?: Arrow };
 
 const hasHead = ({ arrow = "target" }: StyledEdgeData, end: "source" | "target"): boolean => arrow === end || arrow === "both";
 
+/** How far the node at one end reaches toward the other, so that a head ends on its outline. */
+function reachToward(node: NodeDisplayData & { shape?: number }, other: NodeDisplayData): number {
+  return (node.size || 1) * reachOf(node.shape ?? 0, other.x - node.x, other.y - node.y);
+}
+
 class EdgeStyledLineProgram extends EdgeProgram<Uniform, NodeAttributes, EdgeAttributes> {
   getDefinition() {
     return {
@@ -154,6 +166,8 @@ class EdgeStyledLineProgram extends EdgeProgram<Uniform, NodeAttributes, EdgeAtt
         { name: "a_radius", size: 1, type: FLOAT },
         { name: "a_lineStyle", size: 1, type: FLOAT },
         { name: "a_sourceRadius", size: 1, type: FLOAT },
+        { name: "a_head", size: 1, type: FLOAT },
+        { name: "a_sourceHead", size: 1, type: FLOAT },
       ],
       CONSTANT_ATTRIBUTES: [
         // a_positionCoef is 0 at the source and 1 at the target.
@@ -199,9 +213,11 @@ class EdgeStyledLineProgram extends EdgeProgram<Uniform, NodeAttributes, EdgeAtt
     array[startIndex++] = n2;
     array[startIndex++] = floatColor(data.color);
     array[startIndex++] = edgeIndex;
-    array[startIndex++] = hasHead(data, "target") ? targetData.size || 1 : 0;
+    array[startIndex++] = reachToward(targetData, sourceData);
     array[startIndex++] = lineStyle < 0 ? 0 : lineStyle;
-    array[startIndex++] = hasHead(data, "source") ? sourceData.size || 1 : 0;
+    array[startIndex++] = reachToward(sourceData, targetData);
+    array[startIndex++] = hasHead(data, "target") ? 1 : 0;
+    array[startIndex++] = hasHead(data, "source") ? 1 : 0;
   }
 
   setUniforms(params: RenderParams, { gl, uniformLocations }: ProgramInfo): void {
@@ -212,15 +228,17 @@ class EdgeStyledLineProgram extends EdgeProgram<Uniform, NodeAttributes, EdgeAtt
     gl.uniform1f(uniformLocations.u_pixelRatio!, params.pixelRatio);
     gl.uniform1f(uniformLocations.u_feather!, params.antiAliasingFeather);
     gl.uniform1f(uniformLocations.u_minEdgeThickness!, params.minEdgeThickness);
-    gl.uniform1f(uniformLocations.u_lengthToThicknessRatio!, DEFAULT_EDGE_ARROW_HEAD_PROGRAM_OPTIONS.lengthToThicknessRatio);
+    gl.uniform1f(uniformLocations.u_lengthToThicknessRatio!, HEAD.lengthToThicknessRatio);
   }
 }
 
 /** The heads at one end, of the edges that have one there. */
 function headsAt(end: "source" | "target") {
-  return class extends createEdgeArrowHeadProgram<NodeAttributes, EdgeAttributes>({ extremity: end }) {
+  return class extends createEdgeArrowHeadProgram<NodeAttributes, EdgeAttributes>({ ...HEAD, extremity: end }) {
     override process(edgeIndex: number, offset: number, source: NodeDisplayData, target: NodeDisplayData, data: StyledEdgeData): void {
-      super.process(edgeIndex, offset, source, target, hasHead(data, end) ? data : { ...data, hidden: true });
+      if (!hasHead(data, end)) return super.process(edgeIndex, offset, source, target, { ...data, hidden: true });
+      const [from, to] = end === "source" ? [{ ...source, size: reachToward(source, target) }, target] : [source, { ...target, size: reachToward(target, source) }];
+      super.process(edgeIndex, offset, from, to, data);
     }
   };
 }

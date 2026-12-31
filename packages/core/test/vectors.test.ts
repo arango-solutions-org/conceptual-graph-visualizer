@@ -74,7 +74,7 @@ const typed: Record<string, (input: Case["input"]) => unknown> = {
   resolveEffectiveClass: (i) => resolveEffectiveClass(i.ontology, i.assertedClasses),
   isSubclassOf: (i) => isSubclassOf(i.ontology, i.candidateClass, i.ancestorClass),
   identityKeys: (i) => identityKeys(i.ontology, i.classIri),
-  classSummary: (i) => classSummary(i.ontology, i.classIris),
+  classSummary: (i) => classSummary(i.ontology, i.classIris, i.linkCounts),
   projectCdfEnvelope: ({ ontology, envelope, envelopes, ...options }) => projectCdfEnvelope(ontology, envelopes ?? envelope, options),
   widenFabricQuery: (i) => widenFabricQuery(i.ontology, i.sparql, i.catalog, i.nodes),
   fabricRelations: (i) => fabricRelations(i.ontology, i.catalog),

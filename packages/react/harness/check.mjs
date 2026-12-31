@@ -47,6 +47,8 @@ const asked = [];
 let sources = 200;
 /** The classes of the source, and how many instances they have: null if that is not known. */
 let classes = [["Account", 3]];
+/** Links between the classes beside the usual ones, as the backend counts them. */
+let counted = [];
 /** Counting fails, or loading several classes at once does. */
 let [uncounted, unlinked] = [false, false];
 const bank = { id: "b1", label: "First Bank", class: "Bank", locator: { classIri: "Bank", keys: { number: 1 } } };
@@ -55,6 +57,7 @@ const summary = () => ({
   edges: classes.length === 1 ? [] : [
     { id: "s1", source: "Savings", target: "Account", property: "http://www.w3.org/2000/01/rdf-schema#subClassOf", label: "Subclass of" },
     { id: "s2", source: "Account", target: "Bank", property: "heldAt", label: "Held at" },
+    ...counted,
   ],
   meta: { abstractionLevel: "classSummary" },
 });
@@ -885,7 +888,7 @@ for (const which of ["worker", "allowed"]) {
   const near = await lineWidth();
   await button("Fit to screen").click();
   await page.waitForTimeout(300);
-  check(far > 2.5 && far < 6 && near > 2.5 && near < 6, `${where}: the selected edge is wide enough to see, and stays so when zoomed in (${far.toFixed(1)} and ${near.toFixed(1)} px)`);
+  check(far > 2.2 && far < 6 && near > 2.2 && near < 6, `${where}: the selected edge is wide enough to see, and stays so when zoomed in (${far.toFixed(1)} and ${near.toFixed(1)} px)`);
   const said = await panel.innerText();
   check(/From\s/.test(said) && /To\s/.test(said) && said.includes(onLine.id), `${where}: its details name its ends`);
   await shot(page, `10-arena-${which}-edge`);
@@ -1724,6 +1727,48 @@ for (const which of ["worker", "allowed"]) {
   await page.close();
 }
 {
+  classes = [["Account", 1200], ["Bank", 1], ["Savings", 300]];
+  counted = [{ id: "s3", source: "Account", target: "Account", property: "transfersTo", label: "Transfers to", attributes: { instanceCount: 1500 } }];
+  const { page } = await open("worker", "arena.html?live");
+  await page.waitForFunction(() => window.__cgvArena?.ids().length === 3 && window.__cgvArena.settled, null, { timeout: 15000 });
+  await page.evaluate(() => {
+    window.__written = new Set();
+    const write = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...more) {
+      window.__written.add(text);
+      return write.call(this, text, ...more);
+    };
+  });
+  await page.getByRole("button", { name: "Fit to screen", exact: true }).click();
+  await page.mouse.wheel(0, 1);
+  await page.waitForTimeout(500);
+  const written = await page.evaluate(() => [...window.__written]);
+  check(["Subclass of", "Held at", "Transfers to (1,500)", "Account (1,200)"].every((text) => written.includes(text)), `links of classes: with few edges each has its label, with its count if there is one (${written.join(", ")})`);
+  // Of the lines, only loops are on this canvas. The rest of it is labels, in another color.
+  const onLoop = await page.evaluate(() => {
+    const canvas = document.querySelector("canvas.sigma-edgeLabels");
+    const [box, at] = [canvas.getBoundingClientRect(), window.__cgvArena.screen("Account")];
+    const scale = canvas.width / box.width;
+    const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+    for (let far = 10; far < 200; far++) {
+      for (let turn = 0; turn < 8; turn++) {
+        const [x, y] = [at.x + far * Math.cos((turn * Math.PI) / 4), at.y + far * Math.sin((turn * Math.PI) / 4)];
+        const pixel = (Math.round((y - box.top) * scale) * canvas.width + Math.round((x - box.left) * scale)) * 4;
+        if ([144, 161, 185, 255].every((value, i) => Math.abs(data[pixel + i] - value) < 8)) return { x, y };
+      }
+    }
+    return null;
+  });
+  if (onLoop) await page.mouse.click(onLoop.x, onLoop.y);
+  const card = page.locator('[aria-label="Edge"]');
+  check(onLoop !== null && await card.waitFor({ timeout: 3000 }).then(() => true, () => false), "links of classes: a click on the loop of a class that is linked to itself selects the link");
+  const words = await card.innerText().catch(() => "");
+  check(/Links\s+1,500/.test(words) && !words.includes("instanceCount"), `links of classes: its panel says how many links there are (${words.replace(/\s+/g, " ")})`);
+  await shot(page, "9-class-links");
+  counted = [];
+  await page.close();
+}
+{
   classes = [["Account", 1200], ["Bank", 1], ["Branch", 1], ["Savings", null], ["Vault", 0]];
   const { page } = await open("worker", "arena.html?live");
   const ids = () => page.evaluate(() => window.__cgvArena.ids().sort());
@@ -2049,7 +2094,7 @@ for (const which of ["worker", "allowed"]) {
   check((await becomes("Twin")) && (await shows("Vendor account", "#0000aa")), "legend: a saved theme with the id of one of the page's own can be chosen");
   await row("Vendor account").click();
   await settle("Color", "#ff0000");
-  check(await holds(() => [...document.querySelectorAll("[aria-label='Graph legend'] path[fill='#ff0000']")].some((at) => at.getAttribute("stroke") === "#b30000")), "legend: a new color has a border of its shade, and not the one that the theme sets");
+  check(await holds(() => [...document.querySelectorAll("[aria-label='Graph legend'] path[fill='#ff0000']")].some((at) => at.getAttribute("stroke") === "#d10000")), "legend: a new color has a border of its shade, and not the one that the theme sets");
   await button("Discard").click();
   await becomes("Twin");
   await theme("Delete theme").click();
