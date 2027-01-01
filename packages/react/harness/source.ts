@@ -154,8 +154,13 @@ class Known {
     const before = this.nodes.get(node.id);
     if (!before) return node;
     const attributes = { ...before.attributes, ...node.attributes };
-    const states = { ...before.attributeState, ...node.attributeState };
-    const attributeState = Object.fromEntries(Object.entries(states).filter(([name, state]) => state !== "partial" || !(name in attributes)));
+    const given = node.attributes ?? {};
+    const attributeState = Object.fromEntries(Object.entries(before.attributeState ?? {}).filter(([name]) => !(name in given)));
+    for (const [name, state] of Object.entries(node.attributeState ?? {})) {
+      // That it was not read this time takes nothing away. That a policy hides it does.
+      if (state !== "partial" || name in given || !(name in attributes || name in attributeState)) attributeState[name] = state;
+      if (state === "masked") delete attributes[name];
+    }
     // If the query does not select the name, the label is only a stand-in for it.
     const named = [...names].some((name) => String(before.attributes?.[name] ?? "") === before.label && !(name in (node.attributes ?? {})) && node.attributeState?.[name] === "partial");
     // An answer can name a class further up than the one that is known.

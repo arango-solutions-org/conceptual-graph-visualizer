@@ -21,7 +21,7 @@ use crate::layout::{self, ForceOptions, Schedule, Working};
 use crate::ontology::Ontology;
 use crate::order::{self, Algorithm};
 use crate::project::RDF_TYPE;
-use crate::resolve::{self, Options, Point, Prepared, Spec, View};
+use crate::resolve::{self, Options, Point, Prepared, Spec, View, MASKED};
 
 pub const NODE_LIMIT: usize = 50_000;
 pub const EDGE_LIMIT: usize = 150_000;
@@ -467,8 +467,61 @@ fn blank_node(id: &str) -> ArenaNode {
     }
 }
 
+/// The properties whose value a policy withholds.
+fn masked(states: Option<&BTreeMap<String, String>>) -> impl Iterator<Item = &String> {
+    states.into_iter().flatten().filter(|(_, state)| *state == MASKED).map(|(property, _)| property)
+}
+
+/// Whether a label is the value of a property.
+fn says(label: &str, value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::String(text)) => text == label,
+        Some(other) => {
+            let text = other.to_string();
+            text == label
+        }
+    }
+}
+
+/// Forgets a value that a policy withholds. Returns whether `label` gave it away.
+fn withhold(
+    attributes: &mut Map<String, Value>,
+    states: &mut BTreeMap<String, String>,
+    property: &str,
+    label: &str,
+) -> bool {
+    states.insert(property.to_string(), MASKED.to_string());
+    says(label, attributes.remove(property).as_ref())
+}
+
+impl ArenaNode {
+    /// `names` are the properties that name nodes. Where a label is from is not kept, so if one of them is
+    /// withheld the label goes, whatever it says.
+    fn withhold(&mut self, property: &str, names: &[String]) {
+        if withhold(&mut self.attributes, &mut self.attribute_state, property, &self.label)
+            || names.iter().any(|name| name == property)
+        {
+            self.label = self.id.clone();
+        }
+    }
+}
+
+impl ArenaEdge {
+    fn withhold(&mut self, property: &str) {
+        let label = self.label.as_deref().unwrap_or_default();
+        if withhold(&mut self.attributes, &mut self.attribute_state, property, label) {
+            self.label = None;
+        }
+    }
+}
+
 /// Merges a delta into a node. An existing placed node keeps its coordinates.
 fn merge_node(node: &mut ArenaNode, delta: &DeltaNode, name_properties: &[String]) {
+    // The newest answer says what may be seen, also of a value that an earlier one brought.
+    for property in masked(delta.attribute_state.as_ref()) {
+        node.withhold(property, name_properties);
+    }
     // A node that has its name keeps it when a delta that says it did not load the name brings a stand-in.
     let named = name_properties.iter().any(|property| {
         !node.label.is_empty()
@@ -479,8 +532,11 @@ fn merge_node(node: &mut ArenaNode, delta: &DeltaNode, name_properties: &[String
             && !delta.attributes.as_ref().is_some_and(|attributes| attributes.contains_key(property))
             && delta.attribute_state.as_ref().and_then(|states| states.get(property)).is_some_and(|s| s == "partial")
     });
+    let given = |property| delta.attributes.as_ref().and_then(|attributes| attributes.get(property));
     if let Some(label) = delta.label.as_ref().filter(|_| !named) {
-        node.label = label.clone();
+        // A host that sends a withheld value may also have made the label of it.
+        let tells = masked(delta.attribute_state.as_ref()).any(|property| says(label, given(property)));
+        node.label = if tells { node.id.clone() } else { label.clone() };
     }
     if let Some(class) = &delta.class {
         node.class = Some(class.clone());
@@ -514,6 +570,9 @@ fn merge_node(node: &mut ArenaNode, delta: &DeltaNode, name_properties: &[String
                 state == "partial" && (node.attributes.contains_key(key) || node.attribute_state.contains_key(key));
             if !supplied && !known {
                 node.attribute_state.insert(key.clone(), state.clone());
+            }
+            if state == MASKED {
+                node.attributes.remove(key);
             }
         }
     }
@@ -555,14 +614,21 @@ fn node_snapshot(node: &ArenaNode) -> Value {
 }
 
 fn edge_from_delta(delta: &DeltaEdge) -> ArenaEdge {
+    let attribute_state = delta.attribute_state.clone().unwrap_or_default();
+    let mut attributes = delta.attributes.clone().unwrap_or_default();
+    let mut label = delta.label.clone();
+    for property in masked(Some(&attribute_state)) {
+        let value = attributes.remove(property);
+        label = label.filter(|label| !says(label, value.as_ref()));
+    }
     ArenaEdge {
         id: delta.id.clone(),
         source: delta.source.clone(),
         target: delta.target.clone(),
-        label: delta.label.clone(),
+        label,
         property: delta.property.clone(),
-        attributes: delta.attributes.clone().unwrap_or_default(),
-        attribute_state: delta.attribute_state.clone().unwrap_or_default(),
+        attributes,
+        attribute_state,
         synthetic: delta.synthetic,
         citations: delta.provenance.as_ref().and_then(|p| p.citations.clone()).unwrap_or_default(),
         provenance_source: delta.provenance.as_ref().and_then(|p| p.source.clone()),
@@ -717,6 +783,7 @@ pub fn apply_delta(input: &str) -> Result<Value, String> {
         change.anchors = Some(anchors_before);
     }
     remember(arena, change);
+    forget_withheld(arena, &delta.upsert_nodes, &delta.upsert_edges, &name_properties);
     let nodes_after: Vec<String> = arena.nodes.keys().cloned().collect();
     if nodes_before != nodes_after {
         // The simulation stays: the next step sees the new node set and rebuilds from the
@@ -937,6 +1004,33 @@ fn remember(arena: &mut Arena, change: Change) {
     arena.undo.push(change);
     if arena.undo.len() > HISTORY_LIMIT {
         arena.undo.remove(0);
+    }
+}
+
+/// Takes the values that a delta withholds out of the history, so that no undo brings one back.
+fn forget_withheld(arena: &mut Arena, nodes: &[DeltaNode], edges: &[DeltaEdge], names: &[String]) {
+    for node in nodes {
+        for property in masked(node.attribute_state.as_ref()) {
+            for change in &mut arena.undo {
+                if let Some(Some(before)) = change.nodes.get_mut(&node.id) {
+                    let was = before.label.clone();
+                    before.withhold(property, names);
+                    if before.label != was {
+                        // As it is called now.
+                        before.label.clone_from(&arena.nodes[&node.id].label);
+                    }
+                }
+            }
+        }
+    }
+    for edge in edges {
+        for property in masked(edge.attribute_state.as_ref()) {
+            for change in &mut arena.undo {
+                if let Some(Some(before)) = change.edges.get_mut(&edge.id) {
+                    before.withhold(property);
+                }
+            }
+        }
     }
 }
 

@@ -3,7 +3,7 @@
 
 import {
   editRules, freshId, hasRules, isSameRule, isSubclassOf, ontologyLook, ruleTerms,
-  type ComparisonOp, type MissingPolicy, type OntologyModel, type RuleSettings, type RuleTerm, type StaticRuleApply, type StaticRuleCondition, type StaticRuleSpec, type ThemeMode,
+  type ComparisonOp, type GraphNode, type MissingPolicy, type OntologyModel, type RuleSettings, type RuleTerm, type StaticRuleApply, type StaticRuleCondition, type StaticRuleSpec, type ThemeMode,
 } from "@cgv/core";
 import { useId, useMemo, useState, type ReactNode } from "react";
 
@@ -60,6 +60,10 @@ function conditionOn(term: RuleTerm, was: StaticRuleCondition | null, wanted: Co
   const missing = was?.missing ?? (term.nullable ? { policy: "notEvaluated" as const } : undefined);
   return { property: term.property, op, ...(fitting.length > 0 ? { value: op === "in" ? fitting : fitting[0] } : {}), ...(missing ? { missing } : {}) };
 }
+
+/** What an element has for a property. Not a value that a policy hides, in case the host sent it all the same. */
+export const shownValue = (element: Pick<GraphNode, "attributes" | "attributeState">, property: string): unknown =>
+  element.attributeState?.[property] === "masked" ? undefined : element.attributes?.[property];
 
 /** What was typed as a value of the property, given those on screen and those that the rule had. Undefined if it is none. */
 export function valueOf(text: string, term: RuleTerm, op: ComparisonOp, seen: readonly unknown[], own: readonly unknown[] = []): unknown {
@@ -151,13 +155,13 @@ export function RuleSection({ graph, ontology, editing, rules, drawn, theme, ope
   };
   /** The values of a property on the nodes or edges that a rule is for. */
   const seenBy = ({ scope, class: of }: StaticRuleSpec) => (property: string): unknown[] => {
-    if (scope === "edge") return edges.flatMap((edge) => (!of || edge.property === of ? [edge.attributes?.[property]] : []));
+    if (scope === "edge") return edges.flatMap((edge) => (!of || edge.property === of ? [shownValue(edge, property)] : []));
     const { columns, order } = graph;
     const covered = new Map<number, boolean>();
     return order.nodeOrder.flatMap((at, i) => {
       const drawnAs = columns.nodes.resolvedClass[i]!;
       if (of && !covered.has(drawnAs)) covered.set(drawnAs, columns.strings[drawnAs] !== undefined && isSubclassOf(ontology, columns.strings[drawnAs], of));
-      return !of || covered.get(drawnAs) ? [nodes[at]!.attributes?.[property]] : [];
+      return !of || covered.get(drawnAs) ? [shownValue(nodes[at]!, property)] : [];
     });
   };
   const buttons = (

@@ -236,8 +236,27 @@ fn is_masked(value: &Value) -> bool {
     })
 }
 
-/// Gives each variable the value of those that a condition makes the same: `(?k AS ?id)` selects `?k`.
+/// Gives each variable the value of those that a condition makes the same: `(?k AS ?id)` selects `?k`. If the
+/// value of one is withheld, so is that of the others that the row does not give.
 fn copy_equal(row: &mut Row, equal: &[Equal], masked: &BTreeSet<String>) {
+    for _ in 0..equal.len() {
+        let mut changed = false;
+        for Equal { left, right, when } in equal {
+            let hides = |name: &String| row.get(name).is_some_and(project::is_withheld);
+            let other = match (hides(left), hides(right)) {
+                (true, false) => right,
+                (false, true) => left,
+                _ => continue,
+            };
+            if bound(row, other).is_none() && holds(when, row) {
+                row.insert(other.clone(), project::withheld());
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
     let mut held = Held::default();
     for _ in 0..equal.len() {
         let mut changed = false;
@@ -412,6 +431,7 @@ impl<'a> Reader<'a> {
                     kind: Some("type".to_string()),
                     when: pattern.when.clone(),
                     carries: Vec::new(),
+                    readable: None,
                     answer: None,
                 });
             }
@@ -610,6 +630,7 @@ impl<'a> Reader<'a> {
                     kind: Some(kind.to_string()),
                     when: when.clone(),
                     carries: Vec::new(),
+                    readable: None,
                     answer: None,
                 };
                 reader.patterns.push(pattern(RDF_TYPE, Term::Iri(class.clone()), "type"));
@@ -653,6 +674,7 @@ impl<'a> Reader<'a> {
                     kind: Some("property".to_string()),
                     when: step.when.clone(),
                     carries: Vec::new(),
+                    readable: None,
                     answer: None,
                 });
             }
@@ -668,17 +690,20 @@ impl<'a> Reader<'a> {
             };
             let carries = distances.as_ref().and_then(var).filter(|_| !shared);
             let carries = carries.map(|name| (distance.clone(), name.to_string()));
-            let mut when = step.when.clone();
-            if let (true, Some(b), Some([key])) = (named_by_key && end_lacks > 0, var(&step.subject), key.as_deref()) {
-                when.push(self.columns(b, key).map(|(column, _)| column.to_string()).collect());
-            }
+            let readable = match (named_by_key && end_lacks > 0, var(&step.subject), key.as_deref()) {
+                (true, Some(b), Some([key])) => {
+                    Some(self.columns(b, key).map(|(column, _)| column.to_string()).collect())
+                }
+                _ => None,
+            };
             self.patterns.push(Pattern {
                 subject: source,
                 predicate: Term::Iri(path.clone()),
                 object: step.subject.clone(),
                 kind: Some("relationship".to_string()),
-                when,
+                when: step.when.clone(),
                 carries: carries.into_iter().collect(),
+                readable,
                 answer: None,
             });
         }
@@ -818,6 +843,7 @@ impl<'a> Reader<'a> {
                             kind: Some("relationship".to_string()),
                             when: distinct(when),
                             carries: Vec::new(),
+                            readable: None,
                             answer: None,
                         });
                         related.extend([from.entity, to.entity]);
@@ -1019,6 +1045,7 @@ fn patterns(triples: Vec<sparql::Triple>, constants: &mut BTreeMap<String, Value
         kind: None,
         when: triple.when,
         carries: Vec::new(),
+        readable: None,
         answer: None,
     };
     triples.into_iter().map(pattern).collect()
@@ -1047,13 +1074,13 @@ fn read(index: &OntologyIndex, catalog: &Catalog, envelope: &mut Envelope, round
     }
     let mut masked: BTreeSet<String> = BTreeSet::new();
     for row in &mut rows {
-        row.retain(|column, value| {
-            let hidden = is_masked(value);
-            if hidden && !masked.contains(column) {
+        for (column, value) in row.iter_mut().filter(|(_, value)| is_masked(value)) {
+            // Its place stays, to say that there is a value.
+            *value = project::withheld();
+            if !masked.contains(column) {
                 masked.insert(column.clone());
             }
-            !hidden
-        });
+        }
     }
 
     let mut unreadable = None;

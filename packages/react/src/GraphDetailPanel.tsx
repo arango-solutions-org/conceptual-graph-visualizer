@@ -33,8 +33,9 @@ const MONO = '"Geist Mono Variable", "Geist Mono", ui-monospace, monospace';
 const SMALL: CSSProperties = { fontSize: 13, lineHeight: "18px" };
 const PLAIN_BUTTON: CSSProperties = { border: 0, borderRadius: 4, background: "transparent", color: "inherit", font: "inherit", cursor: "pointer" };
 
-/** The three states read differently: a value, one known to be empty, and one not fetched. */
+/** The states read differently: a value, one known to be empty, one not fetched, and one that a policy hides. */
 function propertyText({ state, value }: PropertyDetail): { text: string; absent: boolean } {
+  if (state === "masked") return { text: "Hidden by policy", absent: true };
   if (state === "partial") return value === undefined ? { text: "Not loaded", absent: true } : { text: valueText(value, state), absent: false };
   return state === "null" || value === undefined ? { text: "Not set", absent: true } : { text: valueText(value), absent: false };
 }

@@ -20,6 +20,7 @@ use crate::identity::{
     find_root_class, is_too_large, mint_conceptual_edge_id, mint_conceptual_id, plain_text, Rounded,
 };
 use crate::ontology::{Ontology, OntologyIndex, PropertyDef};
+use crate::resolve::MASKED;
 use crate::sparql::Group;
 
 pub(crate) const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
@@ -89,6 +90,9 @@ pub(crate) struct Pattern {
     /// For a relationship that a computation found: what it says of it, by property and variable.
     #[serde(skip)]
     pub carries: Vec<(String, String)>,
+    /// It holds only for a row with a value for one of these that can be read, and not one that is withheld.
+    #[serde(skip)]
+    pub readable: Option<Group>,
     /// Of several answers, the one that it is about. A host gives the place of what ran for it in the
     /// citations of the view.
     #[serde(default)]
@@ -99,7 +103,8 @@ fn groups<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<Group>, D::Error> {
     Ok(Vec::<Vec<String>>::deserialize(from)?.into_iter().map(Group::from).collect())
 }
 
-/// The groups of which a row binds a variable. One that many patterns share is looked for once.
+/// The groups of which a row binds a variable, also to a value that is withheld. One that many patterns share is
+/// looked for once.
 #[derive(Default)]
 pub(crate) struct Held<'p>(BTreeMap<*const String, (&'p Group, bool)>);
 
@@ -107,7 +112,7 @@ impl<'p> Held<'p> {
     /// Whether the row, the same at each call, binds one variable of each group.
     pub(crate) fn all(&mut self, when: &'p [Group], row: &Row) -> bool {
         when.iter().all(|group| {
-            let look = || (group, group.iter().any(|name| bound(row, name).is_some()));
+            let look = || (group, group.iter().any(|name| has_value(row, name)));
             self.0.entry(group.as_ptr()).or_insert_with(look).1
         })
     }
@@ -237,6 +242,8 @@ struct Entity {
     values: Values,
     /// Properties that it has, with a value that could not be taken over.
     unloaded: BTreeSet<String>,
+    /// Properties with a value that a policy withholds.
+    masked: BTreeSet<String>,
     answers: Answers,
 }
 
@@ -300,7 +307,23 @@ pub struct Projection {
 }
 
 pub(crate) fn bound<'a>(row: &'a Row, name: &str) -> Option<&'a Value> {
-    row.get(name).filter(|value| !value.is_null())
+    row.get(name).filter(|value| !value.is_null() && !is_withheld(value))
+}
+
+/// What a row holds in the place of a value that a policy withholds. No store has a value like it.
+pub(crate) fn withheld() -> Value {
+    json!({ WITHHELD: true })
+}
+
+const WITHHELD: &str = "urn:cgv:withheld";
+
+pub(crate) fn is_withheld(value: &Value) -> bool {
+    value.as_object().is_some_and(|cell| cell.len() == 1 && cell.contains_key(WITHHELD))
+}
+
+/// Whether the row has a value for it, also one that is withheld.
+fn has_value(row: &Row, name: &str) -> bool {
+    row.get(name).is_some_and(|value| !value.is_null())
 }
 
 /// `scheme:rest`. A document id has its slash before any colon, so it is never one.
@@ -479,7 +502,12 @@ impl<'a> Reader<'a> {
         let value = match &pattern.object {
             Term::Var(name) => match bound(row, name) {
                 Some(value) => value.clone(),
-                None => return,
+                None => {
+                    if row.get(name).is_some_and(is_withheld) {
+                        self.note(&subject).masked.insert(predicate);
+                    }
+                    return;
+                }
             },
             Term::Iri(iri) => Value::String(iri.clone()),
             // The pattern gives a constant's text but not its datatype: 0.8 or "0.8".
@@ -634,6 +662,9 @@ pub fn project(input: ProjectIn, rounded: &Rounded) -> Projection {
     for row in &rows {
         let mut held = Held::default();
         for pattern in patterns.iter().filter(|pattern| held.all(&pattern.when, row)) {
+            if pattern.readable.as_ref().is_some_and(|names| names.iter().all(|name| bound(row, name).is_none())) {
+                continue;
+            }
             reader.read(pattern, row);
         }
     }
@@ -702,6 +733,7 @@ pub fn project(input: ProjectIn, rounded: &Rounded) -> Projection {
                 draft.entity.asserted.extend(entity.asserted);
                 draft.entity.implied.extend(entity.implied);
                 draft.entity.unloaded.extend(entity.unloaded);
+                draft.entity.masked.extend(entity.masked);
                 for (answer, said) in entity.answers {
                     draft.entity.answers.entry(answer).or_default().properties.extend(said.properties);
                 }
@@ -809,6 +841,10 @@ pub fn project(input: ProjectIn, rounded: &Rounded) -> Projection {
                 .chain(entity.unloaded.iter().map(String::as_str))
                 .filter(|property| !attributes.contains_key(*property))
                 .map(|property| (property.to_string(), json!("partial")))
+                // Another row can have a value for it. That may not be all, unless it is the key.
+                .chain(entity.masked.iter().filter(|property| !draft.keys.contains_key(*property)).map(|property| {
+                    (property.clone(), json!(if attributes.contains_key(property) { "partial" } else { MASKED }))
+                }))
                 .collect();
 
             let text = |value: &Value| value.as_str().map_or_else(|| value.to_string(), str::to_string);

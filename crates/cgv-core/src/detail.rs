@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 
 use crate::ontology::Ontology;
 use crate::project::local_name;
-use crate::resolve::{attribute_state, State};
+use crate::resolve::{attribute_state, State, MASKED};
 
 /// A refusal counts with either of its two parts.
 #[derive(Debug, Deserialize)]
@@ -490,7 +490,7 @@ pub struct PropertyLine {
     iri: String,
     label: String,
     known: bool,
-    /// `present`, `null`, or `partial`: known, known to be empty, or not loaded.
+    /// `present`, `null`, `partial` or `masked`: known, known to be empty, not loaded, or hidden by a policy.
     state: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     value: Option<Value>,
@@ -581,8 +581,9 @@ fn facts(
                     State::Present => "present",
                     State::Null => "null",
                     State::Partial => "partial",
+                    State::Masked => MASKED,
                 },
-                value: if state == State::Null { None } else { value },
+                value: if [State::Null, State::Masked].contains(&state) { None } else { value },
             }
         })
         .collect();

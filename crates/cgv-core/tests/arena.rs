@@ -32,6 +32,13 @@ fn open() -> u64 {
     ok(&opened)["handle"].as_u64().expect("handle")
 }
 
+/// With an ontology that says that `name` names an account.
+fn open_named() -> u64 {
+    let classes = json!([{ "iri": "Account", "label": "Account", "labelProperty": "name" }]);
+    let opened = call("openArena", &json!({ "ontology": { "ref": { "ontology_id": "named" }, "classes": classes } }));
+    ok(&opened)["handle"].as_u64().expect("handle")
+}
+
 fn close(handle: u64) {
     call("closeArena", &json!({ "handle": handle }));
 }
@@ -107,6 +114,88 @@ fn a_delta_that_did_not_load_an_attribute_leaves_the_known_one() {
     let merged = node(json!({ "attributeState": partial }));
     assert_eq!(merged["attributes"]["riskScore"], 0.5);
     assert_eq!(merged["attributeState"], json!({ "riskScore": "present", "tier": "null", "name": "partial" }));
+    close(handle);
+}
+
+#[test]
+fn a_value_that_a_later_answer_withholds_is_forgotten() {
+    let handle = open();
+    let merged = |kind: &str, fields: Value| {
+        let mut part = json!({ "id": kind, "label": "A", "source": "node", "target": "node" });
+        part.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
+        let list = if kind == "node" { "upsertNodes" } else { "upsertEdges" };
+        ok(&call("applyDelta", &json!({ "handle": handle, list: [part] })));
+        let all = ok(&call("describeArena", &json!({ "handle": handle }))).clone();
+        all["nodes"][0].clone()
+    };
+    let shown = merged("node", json!({ "attributes": { "name": "Aster" } }));
+    assert_eq!(shown["attributes"], json!({ "name": "Aster" }));
+    let hidden = merged("node", json!({ "label": "A-1", "attributeState": { "name": "masked" } }));
+    assert_eq!((&hidden["attributes"], &hidden["attributeState"]), (&json!({}), &json!({ "name": "masked" })));
+    assert_eq!(hidden["label"], "A-1");
+    // Not read this time: that it is withheld is still known.
+    let hidden = merged("node", json!({ "attributeState": { "name": "partial" } }));
+    assert_eq!(hidden["attributeState"], json!({ "name": "masked" }));
+    // A host that sends both has made a mistake. The value is not kept.
+    let hidden = merged("node", json!({ "attributes": { "name": "Aster" }, "attributeState": { "name": "masked" } }));
+    assert_eq!((&hidden["attributes"], &hidden["attributeState"]), (&json!({}), &json!({ "name": "masked" })));
+    let shown = merged("node", json!({ "attributes": { "name": "Aster" } }));
+    assert_eq!(
+        (&shown["attributes"], &shown["attributeState"]),
+        (&json!({ "name": "Aster" }), &json!({ "name": "present" }))
+    );
+    close(handle);
+}
+
+#[test]
+fn a_withheld_name_is_no_label() {
+    let handle = open_named();
+    let send = |fields: Value| {
+        let mut node = json!({ "id": "n" });
+        node.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
+        ok(&call("applyDelta", &json!({ "handle": handle, "upsertNodes": [node] })))["upserted"][0]["label"].clone()
+    };
+    assert_eq!(send(json!({ "label": "Aster", "attributes": { "name": "Aster", "risk": 1 } })), "Aster");
+    // It names the node by something else.
+    assert_eq!(send(json!({ "attributeState": { "risk": "masked" } })), "Aster");
+    assert_eq!(send(json!({ "attributeState": { "name": "masked" } })), "n");
+    // A host that sends it, in both places. And a label of which nobody said where it is from.
+    assert_eq!(
+        send(json!({ "label": "Aster", "attributes": { "name": "Aster" }, "attributeState": { "name": "masked" } })),
+        "n"
+    );
+    send(json!({ "label": "Aster", "attributeState": { "name": "partial" } }));
+    assert_eq!(send(json!({ "attributeState": { "name": "masked" } })), "n");
+    let edge = json!({ "id": "e", "source": "n", "target": "n", "label": "Aster", "attributes": { "by": "Aster" },
+        "attributeState": { "by": "masked" } });
+    ok(&call("applyDelta", &json!({ "handle": handle, "upsertEdges": [edge] })));
+    let all = ok(&call("describeArena", &json!({ "handle": handle }))).clone();
+    assert!(!all.to_string().contains("Aster"), "{all}");
+    close(handle);
+}
+
+#[test]
+fn no_undo_brings_back_what_a_later_answer_withholds() {
+    let handle = open_named();
+    let ends = json!({ "source": "n", "target": "n" });
+    let send = |fields: Value| {
+        let [mut node, mut edge] = [json!({ "id": "n" }), json!({ "id": "e" })];
+        edge.as_object_mut().unwrap().extend(ends.as_object().unwrap().clone());
+        for part in [&mut node, &mut edge] {
+            part.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
+        }
+        ok(&call("applyDelta", &json!({ "handle": handle, "upsertNodes": [node], "upsertEdges": [edge] })));
+    };
+    send(json!({ "label": "Aster", "attributes": { "name": "Aster", "city": "Bonn" } }));
+    send(json!({ "attributes": { "name": "Aster", "city": "Kiel" } }));
+    send(json!({ "attributes": { "name": "Birch" } }));
+    send(json!({ "label": "A-1", "attributeState": { "name": "masked" } }));
+    for step in ["undoArena", "undoArena", "undoArena", "redoArena", "redoArena", "redoArena"] {
+        let back = ok(&call(step, &json!({ "handle": handle }))).clone();
+        let all = ok(&call("describeArena", &json!({ "handle": handle }))).clone();
+        assert!(!format!("{back}{all}").contains("Aster"), "{step}: {back} {all}");
+        assert_eq!(all["nodes"][0]["attributeState"]["name"], "masked", "{step}");
+    }
     close(handle);
 }
 

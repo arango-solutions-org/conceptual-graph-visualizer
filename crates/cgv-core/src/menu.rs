@@ -312,6 +312,7 @@ impl Held {
         // looked: a store does not say of every property that it was not asked for.
         let is_said = self.names(property);
         let value = match attribute_state(self.attributes.as_ref(), self.attribute_state.as_ref(), property) {
+            State::Masked => return Err(format!("{label} is hidden by policy.")),
             _ if key.is_some() => key,
             State::Present => found.filter(|v| !v.is_null()),
             State::Null if !is_said => return Err(format!("{label} is not known here.")),
