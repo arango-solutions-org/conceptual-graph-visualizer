@@ -240,6 +240,21 @@ function Demo(props: DemoProps) {
   return themes.loading ? <Skeleton /> : <Workspace {...props} themes={themes} />;
 }
 
+interface Selection {
+  nodes: ReadonlySet<string>;
+  edges: ReadonlySet<string>;
+}
+
+/** A change to the graph: the nodes and edges that it added and removed, and what was selected before it. */
+interface Step {
+  added: ReadonlySet<string>;
+  removed: ReadonlySet<string>;
+  before: Selection;
+}
+
+/** As many as the arena can undo. */
+const MOST_STEPS = 100;
+
 function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes }) {
   const { ontology } = source;
   const [layout, setLayout] = useState<ArenaLayout>("barnesHut");
@@ -302,6 +317,65 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     return whole ? classDelta(whole) : nodeDelta(source.nodes.get(id)!);
   }, [source]);
 
+  const selection = useRef<Selection>({ nodes: chosen, edges: chosenEdges });
+  selection.current = { nodes: chosen, edges: chosenEdges };
+  /** What was selected until all of it went, and the empty selection that this left. */
+  const lost = useRef<{ ids: readonly string[]; left: ReadonlySet<string> } | null>(null);
+  /** The changes to the graph that added or removed something, in the order of the arena's history. */
+  const steps = useRef<{ done: Step[]; undone: Step[] }>({ done: [], undone: [] });
+  const keepStep = useCallback((step: Step) => {
+    if (step.added.size + step.removed.size > 0) steps.current = { done: [...steps.current.done.slice(1 - MOST_STEPS), step], undone: [] };
+  }, []);
+  /** As the arena's. Every change of this page to the graph goes through these, so that an undo knows what was selected. */
+  const apply = useCallback(async (delta: Parameters<typeof arena.apply>[0]) => {
+    let step: Step | undefined;
+    const receipt = await arena.apply((graph) => {
+      const wanted = typeof delta === "function" ? delta(graph) : delta;
+      const here = new Set([...graph.nodes, ...graph.edges].map(({ id }) => id));
+      step = {
+        added: new Set([...(wanted?.upsertNodes ?? []), ...(wanted?.upsertEdges ?? [])].map(({ id }) => id).filter((id) => !here.has(id))),
+        removed: new Set([...(wanted?.removeNodeIds ?? []), ...(wanted?.removeEdgeIds ?? [])].filter((id) => here.has(id))),
+        before: selection.current,
+      };
+      return wanted;
+    });
+    if (step && receipt && !receipt.refused) keepStep(step);
+    return receipt;
+  }, [arena.apply, keepStep]);
+  const collapse = useCallback(async (id: string) => {
+    const before = selection.current;
+    const receipt = await arena.collapse(id);
+    if (receipt) keepStep({ added: new Set(), removed: new Set([...receipt.removedNodeIds, ...receipt.removedEdgeIds]), before });
+  }, [arena.collapse, keepStep]);
+  /** If this takes away all that is selected, or brings back what was, then what was selected before the change is selected. */
+  const undo = useCallback(async () => {
+    const delta = (await arena.undo())?.delta;
+    const step = steps.current.done.at(-1);
+    if (!delta || !step) return;
+    const went = new Set([...delta.removeNodeIds, ...delta.removeEdgeIds]);
+    const came = new Set([...delta.upsertNodes, ...delta.upsertEdges].map(({ id }) => id as string));
+    // One that only moved or pinned something, or changed the layout, is not among the steps.
+    if (![...step.added].some((id) => went.has(id)) && ![...step.removed].some((id) => came.has(id))) return;
+    steps.current = { done: steps.current.done.slice(0, -1), undone: [...steps.current.undone, step] };
+    const { nodes, edges } = selection.current;
+    const now = [...nodes, ...edges];
+    if (now.some((id) => !went.has(id))) return;
+    const gone = now.length === 0 && lost.current?.left === nodes ? lost.current.ids : now;
+    if (!gone.some((id) => went.has(id)) && ![...step.before.nodes, ...step.before.edges].some((id) => came.has(id))) return;
+    // At once, for an undo that follows before this is drawn.
+    selection.current = step.before;
+    setChosen(step.before.nodes);
+    setChosenEdges(step.before.edges);
+  }, [arena.undo]);
+  const redo = useCallback(async () => {
+    const delta = (await arena.redo())?.delta;
+    const step = steps.current.undone.at(-1);
+    if (!delta || !step) return;
+    const went = new Set([...delta.removeNodeIds, ...delta.removeEdgeIds]);
+    if (![...step.removed].some((id) => went.has(id)) && ![...delta.upsertNodes, ...delta.upsertEdges].some(({ id }) => step.added.has(id as string))) return;
+    steps.current = { done: [...steps.current.done, step], undone: steps.current.undone.slice(0, -1) };
+  }, [arena.redo]);
+
   /** The edges from instances to their classes that were on the page, by id. The source has none of them. */
   const typeEdges = useRef(new Map<string, GraphEdge>());
   const edgeOf = useCallback((id: string) => source.edges.get(id) ?? typeEdges.current.get(id), [source]);
@@ -312,7 +386,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
    * them. `turn` switches that on or off. `make` gets the graph's `meta` without what this keeps there, which is the
    * classes that would not be on the page without it. If that is on, it gets those too, and can give others in `meta`.
    */
-  const applyTyped = useCallback((make: (graph: GraphView, brought?: readonly string[]) => GraphDelta | null, turn?: boolean) => arena.apply((graph) => {
+  const applyTyped = useCallback((make: (graph: GraphView, brought?: readonly string[]) => GraphDelta | null, turn?: boolean) => apply((graph) => {
     const { brought: before, ...meta } = (graph.meta ?? { abstractionLevel: "instance" }) as PageMeta;
     const here = new Set(graph.nodes.map(({ id }) => id));
     // One that the reader has removed since, and that comes back, is there for itself.
@@ -367,7 +441,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
       ],
       meta: { ...kept, brought: [...brought] },
     };
-  }), [source, ontology, arena.apply, nodeOf]);
+  }), [source, ontology, apply, nodeOf]);
 
   /**
    * Adds `ids` and every known edge between them and what is in the graph by then. `instead` are
@@ -420,21 +494,8 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     [source, ontology, applyTyped, nodeOf],
   );
 
-  /** What is selected, for an answer that comes later. */
-  const selection = useRef({ nodes: chosen, edges: chosenEdges });
-  selection.current = { nodes: chosen, edges: chosenEdges };
   /** What the last answer selected. */
   const byAnswer = useRef<ReadonlySet<string> | null>(null);
-  /** What was selected before each of the selections that an answer made, for when the answer is undone. */
-  const beforeAnswer = useRef(new WeakMap<ReadonlySet<string>, { nodes: ReadonlySet<string>; edges: ReadonlySet<string> }>());
-  /** The last selection of nodes that have all gone. */
-  const lost = useRef<ReadonlySet<string> | null>(null);
-  /** How many undos are done and drawn. */
-  const [undone, setUndone] = useState(0);
-  const undo = useCallback(async () => {
-    await arena.undo();
-    setUndone((n) => n + 1);
-  }, [arena.undo]);
   /** To call with a question. Says at its answer whether the reader has selected something else since. */
   const watchSelection = useCallback(() => {
     const was = selection.current;
@@ -451,7 +512,6 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     const added = await add(...those);
     if (added.fresh.length > 0 && !hasMoved()) {
       byAnswer.current = new Set(added.fresh);
-      beforeAnswer.current.set(byAnswer.current, selection.current);
       setChosen(byAnswer.current);
       setChosenEdges(NO_EDGES);
     }
@@ -618,7 +678,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
       if (!(event.ctrlKey || event.metaKey)) return;
       const key = event.key.toLowerCase();
       if (key === "z" && !event.shiftKey) void undo();
-      else if ((key === "z" && event.shiftKey) || key === "y") void arena.redo();
+      else if ((key === "z" && event.shiftKey) || key === "y") void redo();
       else if (key === "a" && !event.shiftKey && !event.altKey) {
         setMenu(null);
         if (arena.graph) selectAll();
@@ -627,30 +687,19 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, arena.redo, arena.graph, setSelected, selectAll]);
+  }, [undo, redo, arena.graph, setSelected, selectAll]);
 
+  // What has gone is no longer selected, unless something else is by now.
   useEffect(() => {
-    if (!arena.graph || [...chosen].every((id) => shown.has(id))) return;
-    const left = [...chosen].filter((id) => shown.has(id));
-    if (left.length === 0) lost.current = chosen;
-    setChosen(new Set(left));
-  }, [chosen, shown, arena.graph]);
+    if (!arena.graph || ([...chosen].every((id) => shown.has(id)) && [...chosenEdges].every((id) => shownEdges.has(id)))) return;
+    const nodes = new Set([...chosen].filter((id) => shown.has(id)));
+    const edges = new Set([...chosenEdges].filter((id) => shownEdges.has(id)));
+    if (nodes.size + edges.size === 0) lost.current = { ids: [...chosen, ...chosenEdges], left: nodes };
+    setChosen((now) => (now === chosen ? nodes : now));
+    setChosenEdges((now) => (now === chosenEdges ? edges : now));
+  }, [chosen, chosenEdges, shown, shownEdges, arena.graph]);
 
   const drawnEdges = useMemo(() => new Set([...chosenEdges].filter((id) => shownEdges.has(id))), [chosenEdges, shownEdges]);
-  // After an undo that leaves nothing selected: the last selection, or the one before it, that is there now.
-  useEffect(() => {
-    let was = lost.current;
-    if (was === null || drawnEdges.size > 0 || [...chosen].some((id) => shown.has(id))) return;
-    lost.current = null;
-    while (was) {
-      const nodes: string[] = [...was].filter((id) => shown.has(id));
-      if (nodes.length > 0) return setChosen(nodes.length === was.size ? was : new Set(nodes));
-      const before = beforeAnswer.current.get(was);
-      const edges = [...(before?.edges ?? [])].filter((id) => shownEdges.has(id));
-      if (edges.length > 0) return setChosenEdges(new Set(edges));
-      was = before?.nodes ?? null;
-    }
-  }, [undone]);
   const edge = drawnEdges.size === 1 ? edgeOf([...drawnEdges][0]!) : undefined;
   const editing: LegendEditing = {
     spec,
@@ -761,7 +810,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
           ? { id: "pin", label: "Pin", icon: <Pin size={16} />, run: () => pinHere(loose) }
           : { id: "unpin", label: "Unpin", icon: <PinOff size={16} />, run: () => void arena.unpin(ids) },
         { id: "deselect", label: "Remove from selection", icon: <CircleMinus size={16} />, run: () => toggle(menuNode.id) },
-        { id: "remove", label: "Remove from view", icon: <Trash2 size={16} />, run: () => void arena.apply({ removeNodeIds: ids }) },
+        { id: "remove", label: "Remove from view", icon: <Trash2 size={16} />, run: () => void apply({ removeNodeIds: ids }) },
       ];
     }
     if (menuNode) {
@@ -773,14 +822,14 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
         ...(before.size > 0 && !before.has(id) ? [{ id: "select", label: "Add to selection", icon: <CirclePlus size={16} />, run: () => setChosen(new Set([...before, id])) }] : []),
         ...(source.classes.has(id) ? [openCommand([id])] : [
           { id: "expand", label: "Expand", icon: <Maximize2 size={16} />, disabled: !canExpand([id]), disabledReason: whyNot([id]), run: () => void expand(id) },
-          { id: "collapse", label: "Collapse", icon: <Minimize2 size={16} />, disabled: near === 0, disabledReason: "No neighbors are shown", run: () => void arena.collapse(id) },
+          { id: "collapse", label: "Collapse", icon: <Minimize2 size={16} />, disabled: near === 0, disabledReason: "No neighbors are shown", run: () => void collapse(id) },
         ]),
         pinned
           ? { id: "unpin", label: "Unpin", icon: <PinOff size={16} />, run: () => void arena.unpin([id]) }
           : { id: "pin", label: "Pin", icon: <Pin size={16} />, run: () => pinHere([id]) },
         { id: "center", label: "Center", icon: <LocateFixed size={16} />, run: () => canvas.current?.focusNode(id) },
         copy(id),
-        { id: "remove", label: "Remove from view", icon: <Trash2 size={16} />, run: () => void arena.apply({ removeNodeIds: [id] }) },
+        { id: "remove", label: "Remove from view", icon: <Trash2 size={16} />, run: () => void apply({ removeNodeIds: [id] }) },
       ];
     }
     if (menuEdge) {
@@ -885,7 +934,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
       <main className="stage">
         <div className="toolbar" role="toolbar" aria-label="Graph">
           <IconButton label="Undo" disabled={!arena.canUndo} onClick={() => void undo()}><Undo2 /></IconButton>
-          <IconButton label="Redo" disabled={!arena.canRedo} onClick={() => void arena.redo()}><Redo2 /></IconButton>
+          <IconButton label="Redo" disabled={!arena.canRedo} onClick={() => void redo()}><Redo2 /></IconButton>
           <span className="rule" />
           <IconButton label="Fit to screen" onClick={() => canvas.current?.fitAll()}><Scan /></IconButton>
           <Select label="Layout" hideLabel value={layout} options={LAYOUTS} onChange={arrange} />
@@ -1000,7 +1049,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
           pinned={selected !== null && arena.pinned.has(selected)}
           queries={selected !== null && source.nodes.has(selected) ? offered({ nodes: [source.nodes.get(selected)!] }) : []}
           onExpand={(id) => void (source.classes.has(id) ? open(id) : expand(id))}
-          onCollapse={(id) => void arena.collapse(id)}
+          onCollapse={(id) => void collapse(id)}
           onUnpin={(id) => void arena.unpin([id])}
           onGoTo={(id) => void goTo(id)}
         />}
@@ -1010,7 +1059,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
           <summary>Settings</summary>
           <div className="settings">
             {source.total !== null && <Select label="Result" value={result} options={RESULTS.map(({ id, label }) => [id, label] as const)}
-              onChange={(id) => void arena.apply({ meta: { ...RESULTS.find((each) => each.id === id)!.meta } })} />}
+              onChange={(id) => void apply({ meta: { ...RESULTS.find((each) => each.id === id)!.meta } })} />}
             {isForceLayout(layout) && (
               <>
                 <Select label="Gravity" value={gravity} options={[["strong", "Strong"], ["ordinary", "Ordinary"]]} onChange={setGravity} />

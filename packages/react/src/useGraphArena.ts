@@ -17,6 +17,7 @@ import {
   type GraphViewMeta,
   type OntologyModel,
   type ThemeMode,
+  type UndoReceipt,
   type UndoState,
   type WasmBytes,
 } from "@cgv/core";
@@ -107,14 +108,15 @@ export interface GraphArena extends UndoState {
    * If it returns null, nothing changes and the answer is null.
    */
   apply: (delta: GraphDelta | ((graph: GraphView) => GraphDelta | null)) => Promise<DeltaReceipt | null>;
-  /** Removes the neighbours of a node that hang off it alone. */
-  collapse: (id: string) => Promise<void>;
+  /** Removes the neighbours of a node that hang off it alone. Resolves to what went, or to null if the call failed. */
+  collapse: (id: string) => Promise<{ removedNodeIds: string[]; removedEdgeIds: string[] } | null>;
   pin: (id: string, at: { x: number; y: number }) => Promise<void>;
   /** Pins several nodes, by id, as one change. */
   pinAll: (at: Record<string, { x: number; y: number }>) => Promise<void>;
   unpin: (ids: string[]) => Promise<void>;
-  undo: () => Promise<void>;
-  redo: () => Promise<void>;
+  /** Resolves, as `redo` does, to what went and what came back, or to null if the call failed. */
+  undo: () => Promise<UndoReceipt | null>;
+  redo: () => Promise<UndoReceipt | null>;
 }
 
 const asError = (thrown: unknown): Error => (thrown instanceof Error ? thrown : new Error(String(thrown)));
@@ -487,9 +489,7 @@ export function useGraphArena({
       }, true),
     [change],
   );
-  const collapse = useCallback(async (id: string) => {
-    await change((at) => at.client.collapseNeighborhood(at.handle, id), true);
-  }, [change]);
+  const collapse = useCallback((id: string) => change((at) => at.client.collapseNeighborhood(at.handle, id), true), [change]);
   const pinAll = useCallback(async (places: Record<string, { x: number; y: number }>) => {
     await change(async (open) => {
       const answer = await open.client.pinPositions(open.handle, places);
@@ -512,8 +512,8 @@ export function useGraphArena({
   const unpin = useCallback(async (ids: string[]) => {
     await change((at) => at.client.unpinNodes(at.handle, ids), false);
   }, [change]);
-  const travel = useCallback(async (way: "undo" | "redo") => {
-    await change(async (at) => {
+  const travel = useCallback((way: "undo" | "redo") =>
+    change<UndoReceipt>(async (at) => {
       const answer = await at.client[way](at.handle);
       if (typeof answer.view === "string" && onViewRef.current && current.current === at) {
         const text = answer.view;
@@ -525,8 +525,7 @@ export function useGraphArena({
         setGiven((n) => n + 1);
       }
       return answer;
-    }, true);
-  }, [change]);
+    }, true), [change]);
   const undo = useCallback(() => travel("undo"), [travel]);
   const redo = useCallback(() => travel("redo"), [travel]);
 

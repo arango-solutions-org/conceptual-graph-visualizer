@@ -3153,6 +3153,28 @@ for (const which of ["worker", "allowed"]) {
   // The second before the first is drawn.
   await page.evaluate(() => { for (let i = 0; i < 2; i++) document.querySelector('[aria-label="Undo"]').click(); });
   check(await reach("Bank,s1") && await selects("s1"), `undo: two at once go back to what was selected before both (${await ids()}, ${await selected()})`);
+  await right("s1", "Expand");
+  await reach("Bank,b1,s1") && await selects("b1");
+  // By hand, which is another selection than the one of the answer.
+  await page.evaluate(() => window.__cgvArena.select("b1"));
+  await button("Undo").click();
+  check(await reach("Bank,s1") && await selects("s1"), `undo: also after one of the new nodes was selected by hand (${await selected()})`);
+  await right("s1", "Expand");
+  await reach("Bank,b1,s1") && await selects("b1");
+  await right("b1", "Remove from view");
+  await reach("Bank,s1");
+  await right("Bank", "Pin");
+  await page.waitForFunction(() => window.__cgvArena.pinned.includes("Bank"));
+  await page.evaluate(() => window.__cgvArena.select(null));
+  await button("Undo").click();
+  await page.waitForFunction(() => !window.__cgvArena.pinned.includes("Bank"));
+  // Time for a selection that should not come.
+  await page.waitForTimeout(300);
+  check(await selects(""), `undo: one of something else selects nothing (${await selected()})`);
+  await button("Undo").click();
+  check(await reach("Bank,b1,s1") && await selects("b1"), `undo: and the one of the removal still selects the node (${await selected()})`);
+  await button("Undo").click();
+  check(await reach("Bank,s1") && await selects("s1"), `undo: and the one before it what was expanded (${await selected()})`);
   check(errors.length === 0, `undo: no page errors ${errors.join("; ")}`);
   await page.close();
 }
