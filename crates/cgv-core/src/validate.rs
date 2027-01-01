@@ -16,6 +16,7 @@ use crate::fabric::FUNCTIONS;
 use crate::icons;
 use crate::ontology::{Ontology, OntologyIndex, PropertyDef};
 use crate::palette::{self, default_semantic, Theme};
+use crate::project::RDF_TYPE;
 use crate::resolve::needs_value;
 use crate::schema::{Path, Schema};
 use crate::summary::SUB_CLASS_OF;
@@ -597,9 +598,9 @@ fn semantic(spec: &Value, ontology: Option<&Ontology>, errors: &mut Report, warn
     }
 }
 
-/// Relationships between classes and along computed paths. No ontology needs to declare them.
+/// Relationships between classes, from instances to them and along computed paths. No ontology needs to declare them.
 fn is_drawn_by_the_core(relationship: &str) -> bool {
-    relationship == SUB_CLASS_OF || relationship.strip_prefix(FUNCTIONS) == Some("shortestPath")
+    [SUB_CLASS_OF, RDF_TYPE].contains(&relationship) || relationship.strip_prefix(FUNCTIONS) == Some("shortestPath")
 }
 
 /// Warns of colours that not everything which draws can read. A canvas, a legend and the mixing of

@@ -2907,6 +2907,10 @@ for (const which of ["worker", "allowed"]) {
   check(await reach("Account,Bank,Branch,a1,a2,a3") && (await typed()) === "a1 Account,a2 Account,a3 Account" && (await on.getAttribute("aria-pressed")) === "true", `show classes: on, the class is back, and each instance links to it (${await typed()})`);
   check((await page.locator("#status").innerText()).startsWith("3 classes, 3 nodes") && await page.getByRole("complementary", { name: "Details" }).getByText("Type", { exact: true }).first().isVisible(), "show classes: the legend names the links");
   await shot(page, "23-show-classes");
+  // Has nothing new, and so adds no step to what is undone below.
+  await select("Account");
+  await button("Show instances").click();
+  await page.waitForTimeout(400);
   await select("Bank");
   await button("Show instances").click();
   check(await reach("Account,Bank,Branch,a1,a2,a3,b1") && (await typed()).endsWith("b1 Bank"), `show classes: a class that is opened stays, linked to its instances (${await typed()})`);
@@ -2947,6 +2951,35 @@ for (const which of ["worker", "allowed"]) {
   await on.click();
   await button("Class overview").click();
   check(await reach("Account,Bank,Branch") && (await on.getAttribute("aria-pressed")) === "true", "show classes: the overview keeps the switch");
+  await select("Bank");
+  await button("Show instances").click();
+  await reach("Account,Bank,Branch,b1");
+  await page.route("**/expand", (route) => route.fulfill({ json: { nodes: [{ id: "a1", label: "First", class: "Account" }, bank], edges: [{ id: "h1", source: "a1", target: "b1", property: "heldAt" }], meta: { abstractionLevel: "instance" } } }));
+  await right("b1", "Expand");
+  check(await reach("Account,Bank,Branch,a1,b1") && (await typed()) === "a1 Account,b1 Bank", `show classes: a node links to a class of the overview (${await typed()})`);
+  await on.click();
+  check(await reach("Account,Branch,a1,b1"), `show classes: off, a class of the overview that was not opened since stays (${await ids()})`);
+  await on.click();
+  await reach("Account,Bank,Branch,a1,b1");
+  await right("b1", "Remove from view");
+  await reach("Account,Bank,Branch,a1");
+  await on.click();
+  check(await reach("Account,Branch,a1"), `show classes: off, a class that it brought goes, also with none of its instances left (${await ids()})`);
+  await button("Class overview").click();
+  await reach("Account,Bank,Branch");
+  await showAccounts(page);
+  // The page knows a5 from before.
+  await reach("Bank,Branch,a1,a2,a3,a5");
+  await right("a1", "Expand");
+  await reach("Bank,Branch,a1,a2,a3,a5,b1");
+  await on.click();
+  await reach("Account,Bank,Branch,a1,a2,a3,a5,b1");
+  await select("Bank");
+  await button("Show instances").click();
+  await page.waitForTimeout(400);
+  await on.click();
+  check(await reach("Branch,a1,a2,a3,a5,b1"), `show classes: off, a class goes that was opened with its instances there already (${await ids()})`);
+  await page.unroute("**/expand");
   await page.setViewportSize({ width: 360, height: 740 });
   await page.waitForTimeout(300);
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "show classes: the toolbar fits a phone");

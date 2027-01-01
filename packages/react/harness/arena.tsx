@@ -309,23 +309,22 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
   const withClasses = meta?.brought !== undefined;
   /**
    * As the arena's `apply`. If classes are shown with their instances, what is added gets its classes and the links to
-   * them. `turn` switches that on or off. `make` gets the graph's `meta` without what this keeps there.
+   * them. `turn` switches that on or off. `make` gets the graph's `meta` without what this keeps there, which is the
+   * classes that would not be on the page without it. If that is on, it gets those too, and can give others in `meta`.
    */
-  const applyTyped = useCallback((make: (graph: GraphView, on: boolean) => GraphDelta | null, turn?: boolean) => arena.apply((graph) => {
+  const applyTyped = useCallback((make: (graph: GraphView, brought?: readonly string[]) => GraphDelta | null, turn?: boolean) => arena.apply((graph) => {
     const { brought: was, ...meta } = (graph.meta ?? { abstractionLevel: "instance" }) as PageMeta;
     const on = turn ?? was !== undefined;
-    const delta = make({ ...graph, meta }, on);
+    const delta = make({ ...graph, meta }, on ? was ?? [] : undefined);
     if (!on && was === undefined) return delta;
     const known = graph.edges.filter(({ id }) => typeEdges.current.has(id)).map(({ id }) => id);
     const here = new Set(graph.nodes.map(({ id }) => id));
     const gone = new Set(delta?.removeNodeIds);
     const after = new Set([...[...here].filter((id) => !gone.has(id)), ...(delta?.upsertNodes ?? []).map(({ id }) => id)]);
     const instances = [...after].flatMap((id) => (source.classes.has(id) ? [] : source.nodes.get(id) ?? []));
-    const { brought: opened = [], ...kept } = (delta?.meta ?? meta) as PageMeta;
+    const { brought: held = was ?? [], ...kept } = (delta?.meta ?? meta) as PageMeta;
     if (!on) {
-      // One whose instances are shown gives way to them, as when it is opened. The rest would be missed.
-      const shownAs = new Set(instances.flatMap(getNodeClasses));
-      const leave = (was ?? []).filter((iri) => after.has(iri) && [...shownAs].some((each) => isSubclassOf(ontology, each, iri)));
+      const leave = held.filter((iri) => after.has(iri));
       return { ...delta, removeNodeIds: [...gone, ...leave], removeEdgeIds: [...(delta?.removeEdgeIds ?? []), ...known], meta: kept };
     }
     const wanted = typeLinks(ontology, instances).filter(({ target }) => source.classes.has(target));
@@ -334,7 +333,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     const back = [...members.keys()].filter((iri) => gone.delete(iri));
     const fresh = [...members.keys()].filter((iri) => !after.has(iri) && !here.has(iri));
     for (const iri of [...back, ...fresh]) after.add(iri);
-    const [brought, places] = [new Set([...[...(was ?? []), ...opened].filter((iri) => after.has(iri)), ...back, ...fresh]), canvas.current?.positions()];
+    const [brought, places] = [new Set([...held.filter((iri) => after.has(iri)), ...back, ...fresh]), canvas.current?.positions()];
     /** Amid its instances, if they have a place. */
     const middle = (iri: string) => {
       const at = members.get(iri)!.flatMap((id) => places?.get(id) ?? []);
@@ -344,15 +343,18 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     const between = [...back, ...fresh].flatMap((iri) => source.touching.get(iri) ?? []).filter((edge) => !linked.has(edge.id) && after.has(edge.source) && after.has(edge.target));
     for (const edge of wanted) typeEdges.current.set(edge.id, edge);
     const ids = new Set(wanted.map(({ id }) => id));
+    const [unlinked, stale] = [wanted.filter(({ id }) => !linked.has(id)), known.filter((id) => !ids.has(id))];
+    // An undo step that undoes nothing would also cost what can be redone.
+    if (!delta && was && fresh.length + unlinked.length + stale.length === 0) return null;
     return {
       ...delta,
       removeNodeIds: [...gone],
-      removeEdgeIds: [...(delta?.removeEdgeIds ?? []), ...known.filter((id) => !ids.has(id))],
+      removeEdgeIds: [...(delta?.removeEdgeIds ?? []), ...stale],
       upsertNodes: [...(delta?.upsertNodes ?? []), ...fresh.map((iri) => ({ ...nodeOf(iri), ...middle(iri) }))],
       upsertEdges: [
         ...(delta?.upsertEdges ?? []), ...[...new Set(between)].map((edge) => edgeDelta(edge, ontology)),
         // The legend names them once. So many labels would hide the others.
-        ...wanted.filter(({ id }) => !linked.has(id)).map((edge) => ({ ...edgeDelta(edge, ontology), label: "" })),
+        ...unlinked.map((edge) => ({ ...edgeDelta(edge, ontology), label: "" })),
       ],
       meta: { ...kept, brought: [...brought] },
     };
@@ -367,11 +369,12 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     async (ids: string[], anchors: string[], said?: PageMeta, instead: string[] = []): Promise<{ isNew: boolean; fresh: string[] }> => {
       let isNew = false;
       let fresh: string[] = [];
-      const receipt = await applyTyped(({ nodes, edges, meta }, on) => {
+      const receipt = await applyTyped(({ nodes, edges, meta }, brought) => {
         const [present, linked] = [new Set(nodes.map((node) => node.id)), new Set(edges.map((edge) => edge.id))];
         const opened = instead.filter((id) => present.has(id));
         // A class that is shown with its instances stays among them until that is switched off.
-        const gone = on ? [] : opened.filter((id) => present.delete(id));
+        const gone = brought ? [] : opened.filter((id) => present.delete(id));
+        const newly = brought ? opened.filter((id) => !brought.includes(id)) : [];
         const place = opened[0] === undefined ? undefined : canvas.current?.positions().get(opened[0]);
         fresh = ids.filter((id) => !present.has(id) && source.nodes.has(id));
         // A node that a query found may have had no name until now.
@@ -394,13 +397,13 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
         isNew = fresh.length > 0 || links.size > 0 || renamed.length > 0;
         const both = said ? merged(held ? meta : undefined, said) : meta;
         const news = asText(both) !== asText(meta);
-        if (fresh.length === 0 && links.size === 0 && gone.length === 0 && renamed.length === 0 && !news) return null;
+        if (fresh.length === 0 && links.size === 0 && gone.length === 0 && newly.length === 0 && renamed.length === 0 && !news) return null;
         return {
           removeNodeIds: gone,
           upsertNodes: [...fresh.map((id, i) => ({ ...nodeOf(id), ...(place ? { ...spread(place, i), provisional: true } : {}) })), ...renamed.map(nodeOf)],
           upsertEdges: [...links.values()].map((edge) => edgeDelta(edge, ontology)),
           anchorSeedIds: anchors.filter((id) => present.has(id)),
-          ...(on && opened.length > 0 ? { meta: { ...both, brought: opened } } : news ? { meta: { ...both } } : {}),
+          ...(brought && newly.length > 0 ? { meta: { ...both, brought: [...brought, ...newly] } } : news ? { meta: { ...both } } : {}),
         };
       });
       return { isNew, fresh: receipt && !receipt.refused ? fresh : [] };
@@ -436,7 +439,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
   }, [add]);
 
   /** Back to the classes alone. Undo returns to what was there. */
-  const showOverview = useCallback(() => applyTyped(({ nodes, edges }) => {
+  const showOverview = useCallback(() => applyTyped(({ nodes, edges }, brought) => {
     const [present, linked] = [new Set(nodes.map((node) => node.id)), new Set(edges.map((edge) => edge.id))];
     const between = [...source.edges.values()].filter((edge) => source.classes.has(edge.source) && source.classes.has(edge.target));
     const gone = [...present].filter((id) => !source.classes.has(id));
@@ -446,19 +449,20 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
       removeNodeIds: gone,
       upsertNodes: back.map(nodeOf),
       upsertEdges: between.filter((edge) => !linked.has(edge.id)).map((edge) => edgeDelta(edge, ontology)),
-      meta: { ...source.summary() },
+      // All of them belong here, also without the switch.
+      meta: { ...source.summary(), ...(brought ? { brought: [] } : {}) },
     };
   }), [source, ontology, applyTyped, nodeOf]);
 
   /** The answer to a query in the place of what is shown. Undo returns to that. */
   const showAnswer = useCallback(async ({ ids, meta: said }: Found) => {
-    await applyTyped(({ nodes, edges }) => {
+    await applyTyped(({ nodes, edges }, brought) => {
       const [on, linked, wanted] = [new Set(nodes.map((node) => node.id)), new Set(edges.map((edge) => edge.id)), new Set(ids)];
       return {
         removeNodeIds: [...on].filter((id) => !wanted.has(id)),
         upsertNodes: ids.map(nodeOf),
         upsertEdges: [...source.edges.values()].filter((edge) => !linked.has(edge.id) && wanted.has(edge.source) && wanted.has(edge.target)).map((edge) => edgeDelta(edge, ontology)),
-        meta: { ...said },
+        meta: { ...said, ...(brought ? { brought: [] } : {}) },
       };
     });
     setProblem(null);

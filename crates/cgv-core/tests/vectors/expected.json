@@ -209,6 +209,10 @@
   },
   {
     "answer": "{\"ok\":{\"valid\":true,\"errors\":[],\"warnings\":[]}}",
+    "name": "validate: edge rule and style on http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+  },
+  {
+    "answer": "{\"ok\":{\"valid\":true,\"errors\":[],\"warnings\":[]}}",
     "name": "validate: edge rule and style on urn:cdf:fn#shortestPath"
   },
   {

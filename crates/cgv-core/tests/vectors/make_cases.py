@@ -230,7 +230,7 @@ warns("edge rule and style on a property with a value",
       lambda s: (edge_rule("riskScore")(s), edge_style("riskScore")(s)))
 
 # The core draws these itself, so no ontology needs to declare them.
-for drawn in ("http://www.w3.org/2000/01/rdf-schema#subClassOf", "urn:cdf:fn#shortestPath"):
+for drawn in ("http://www.w3.org/2000/01/rdf-schema#subClassOf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "urn:cdf:fn#shortestPath"):
     warns(f"edge rule and style on {drawn}", lambda s: (edge_rule(drawn)(s), edge_style(drawn)(s)))
 
 warns("another seed for the palette than for the layout", lambda s: s["palette"].update(seed=7),
