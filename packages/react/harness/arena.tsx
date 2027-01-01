@@ -426,11 +426,14 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
   /** What the last answer selected. */
   const byAnswer = useRef<ReadonlySet<string> | null>(null);
   /** What was selected before each of the selections that an answer made, for when the answer is undone. */
-  const beforeAnswer = useRef(new WeakMap<ReadonlySet<string>, ReadonlySet<string>>());
-  const undoing = useRef(false);
+  const beforeAnswer = useRef(new WeakMap<ReadonlySet<string>, { nodes: ReadonlySet<string>; edges: ReadonlySet<string> }>());
+  /** The last selection of nodes that have all gone. */
+  const lost = useRef<ReadonlySet<string> | null>(null);
+  /** How many undos are done and drawn. */
+  const [undone, setUndone] = useState(0);
   const undo = useCallback(async () => {
-    undoing.current = true;
     await arena.undo();
+    setUndone((n) => n + 1);
   }, [arena.undo]);
   /** To call with a question. Says at its answer whether the reader has selected something else since. */
   const watchSelection = useCallback(() => {
@@ -448,7 +451,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     const added = await add(...those);
     if (added.fresh.length > 0 && !hasMoved()) {
       byAnswer.current = new Set(added.fresh);
-      beforeAnswer.current.set(byAnswer.current, selection.current.nodes);
+      beforeAnswer.current.set(byAnswer.current, selection.current);
       setChosen(byAnswer.current);
       setChosenEdges(NO_EDGES);
     }
@@ -627,16 +630,27 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
   }, [undo, arena.redo, arena.graph, setSelected, selectAll]);
 
   useEffect(() => {
-    const undone = undoing.current;
-    undoing.current = false;
     if (!arena.graph || [...chosen].every((id) => shown.has(id))) return;
     const left = [...chosen].filter((id) => shown.has(id));
-    const before = undone && left.length === 0 ? beforeAnswer.current.get(chosen) : undefined;
-    // The same set again if it can be, as it may be one that an answer before this selected.
-    setChosen(before && [...before].every((id) => shown.has(id)) ? before : new Set(before ? [...before].filter((id) => shown.has(id)) : left));
+    if (left.length === 0) lost.current = chosen;
+    setChosen(new Set(left));
   }, [chosen, shown, arena.graph]);
 
   const drawnEdges = useMemo(() => new Set([...chosenEdges].filter((id) => shownEdges.has(id))), [chosenEdges, shownEdges]);
+  // After an undo that leaves nothing selected: the last selection, or the one before it, that is there now.
+  useEffect(() => {
+    let was = lost.current;
+    if (was === null || drawnEdges.size > 0 || [...chosen].some((id) => shown.has(id))) return;
+    lost.current = null;
+    while (was) {
+      const nodes: string[] = [...was].filter((id) => shown.has(id));
+      if (nodes.length > 0) return setChosen(nodes.length === was.size ? was : new Set(nodes));
+      const before = beforeAnswer.current.get(was);
+      const edges = [...(before?.edges ?? [])].filter((id) => shownEdges.has(id));
+      if (edges.length > 0) return setChosenEdges(new Set(edges));
+      was = before?.nodes ?? null;
+    }
+  }, [undone]);
   const edge = drawnEdges.size === 1 ? edgeOf([...drawnEdges][0]!) : undefined;
   const editing: LegendEditing = {
     spec,

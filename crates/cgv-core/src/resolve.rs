@@ -413,9 +413,9 @@ pub struct LegendClass {
     pub confidence: f64,
     pub count: u32,
     pub hidden_count: u32,
-    /// Such a node is there.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub has_class_node: bool,
+    /// `shown` or `hidden` if such a node is there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub class_node: Option<&'static str>,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -1065,7 +1065,7 @@ pub fn resolve_rows(
     // For the legend: per class set, how many nodes are shown and hidden; per rule, how many it changed.
     let mut shown_of_set = vec![0u32; bases.len()];
     let mut hidden_of_set = vec![0u32; bases.len()];
-    let mut class_node_of_set = vec![false; bases.len()];
+    let mut class_node_of_set = vec![None; bases.len()];
     let mut node_rule_hits = vec![0u32; node_rules.len()];
     let mut edge_rule_hits = vec![0u32; edge_rules.len()];
     let mut legend = Legend::default();
@@ -1185,7 +1185,7 @@ pub fn resolve_rows(
         }
 
         if resolution.primary_class.as_deref() == Some(node.id.as_str()) {
-            class_node_of_set[set] = true;
+            class_node_of_set[set] = Some(if hidden { "hidden" } else { "shown" });
         } else if resolution.primary_class.is_some() {
             let tally = if hidden { &mut hidden_of_set } else { &mut shown_of_set };
             tally[set] += 1;
@@ -1340,7 +1340,7 @@ pub fn resolve_rows(
     let mut classes: BTreeMap<&str, LegendClass> = BTreeMap::new();
     for (set, (base, resolution)) in bases.iter().zip(&prepared.resolutions).enumerate() {
         let Some(primary) = resolution.primary_class.as_deref() else { continue };
-        if shown_of_set[set] + hidden_of_set[set] == 0 && !class_node_of_set[set] {
+        if shown_of_set[set] + hidden_of_set[set] == 0 && class_node_of_set[set].is_none() {
             continue;
         }
         let entry = classes.entry(primary).or_insert_with(|| LegendClass {
@@ -1354,11 +1354,11 @@ pub fn resolve_rows(
             confidence: resolution.min_confidence,
             count: 0,
             hidden_count: 0,
-            has_class_node: false,
+            class_node: None,
         });
         entry.count += shown_of_set[set];
         entry.hidden_count += hidden_of_set[set];
-        entry.has_class_node |= class_node_of_set[set];
+        entry.class_node = entry.class_node.or(class_node_of_set[set]);
     }
     legend.classes = classes.into_values().collect();
     legend.unknown_class.color = strings.table[unknown_class_color as usize].clone();

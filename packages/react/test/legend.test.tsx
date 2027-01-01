@@ -100,6 +100,7 @@ test("the node of a class is none of its instances", () => {
   for (const { session } of [alone, among]) session.close();
   const row = ({ resolved }: typeof alone) => legendRows(resolved.columns.legend).classes[0]!;
   assert.deepEqual([countText(row(alone)), countText(row(among))], ["", "1"]);
+  assert.equal(countText({ count: 0, hiddenCount: 0, classNode: "hidden" }), "Hidden");
   assert.deepEqual(nodesDrawnAs(among.resolved, "VendorAccount"), ["v1"]);
 });
 

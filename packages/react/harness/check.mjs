@@ -2677,6 +2677,16 @@ for (const which of ["worker", "allowed"]) {
   check(await reach("Bank,a1,a2,a3,a33") && same(Object.entries(queries().at(-1).nodes).map(([name, { keys }]) => [name, keys.number]).sort(), [["sourceNode", 1], ["targetNode", 2]]), "edge actions: one takes the nodes at both ends, and what it finds is added");
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   check(await reach("Bank,a1,a2,a3"), "edge actions: undo takes it back in one step");
+  const link = await page.evaluate(() => window.__cgvArena.edgeMiddle(window.__cgvArena.edgeList().find(({ source, target }) => source === "a1" && target === "a2").id));
+  await page.mouse.click(link.x, link.y);
+  const isChosen = () => holds(() => window.__cgvArena.selectedEdge !== null && window.__cgvArena.selected.length === 0);
+  const wasChosen = await isChosen();
+  await openMenu("a1", "a2");
+  await choose("Through");
+  await reach("Bank,a1,a2,a3,a33") && await holds(() => window.__cgvArena.selected.join() === "a33");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await reach("Bank,a1,a2,a3");
+  check(wasChosen && await isChosen(), "edge actions: after an undo the edge that was selected is selected again");
   await openMenu("a1", "a2");
   const before = queries().length;
   await choose("Through with");
@@ -3129,6 +3139,20 @@ for (const which of ["worker", "allowed"]) {
   await right("b1", "Remove from view");
   await reach("Bank,s1");
   check(await selects(""), `undo: a node that is removed leaves nothing selected (${await selected()})`);
+  await button("Undo").click();
+  await reach("Bank,b1,s1");
+  check(await selects("b1"), `undo: and is selected again with its undo (${await selected()})`);
+  await button("Undo").click();
+  await reach("Bank,s1");
+  await page.unroute("**/expand");
+  await page.route("**/expand", (route) => answers([nest, bank, ...(route.request().postData().includes("Bank") ? [{ id: "b2", label: "Second Bank", class: "Bank" }] : [])], [{ id: "h1", source: "s1", target: "b1", property: "heldAt" }, ...(route.request().postData().includes("Bank") ? [{ id: "h2", source: "b1", target: "b2", property: "partOf" }] : [])])(route));
+  await right("s1", "Expand");
+  await reach("Bank,b1,s1") && await selects("b1");
+  await right("b1", "Expand");
+  await reach("Bank,b1,b2,s1") && await selects("b2");
+  // The second before the first is drawn.
+  await page.evaluate(() => { for (let i = 0; i < 2; i++) document.querySelector('[aria-label="Undo"]').click(); });
+  check(await reach("Bank,s1") && await selects("s1"), `undo: two at once go back to what was selected before both (${await ids()}, ${await selected()})`);
   check(errors.length === 0, `undo: no page errors ${errors.join("; ")}`);
   await page.close();
 }

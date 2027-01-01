@@ -20544,14 +20544,14 @@
    "/ok/legend/classes/0/class": "Account",
    "/ok/legend/classes/0/count": 0,
    "/ok/legend/classes/0/hiddenCount": 0,
-   "/ok/legend/classes/0/hasClassNode": true,
+   "/ok/legend/classes/0/classNode": "shown",
    "/ok/legend/classes/1/class": "CustomerAccount",
    "/ok/legend/classes/1/count": 1,
    "/ok/legend/classes/1/hiddenCount": 1,
-   "/ok/legend/classes/1/hasClassNode": true,
+   "/ok/legend/classes/1/classNode": "hidden",
    "/ok/legend/classes/2/class": "VendorAccount",
    "/ok/legend/classes/2/count": 1,
-   "/ok/legend/classes/2/hasClassNode": null
+   "/ok/legend/classes/2/classNode": null
   }
  },
  {

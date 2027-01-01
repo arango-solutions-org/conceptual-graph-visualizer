@@ -192,8 +192,8 @@ export interface ResolvedLegend {
     confidence: number;
     count: number;
     hiddenCount: number;
-    /** The node that stands for the class itself, as in a class summary, is there. */
-    hasClassNode?: boolean;
+    /** Set if the node that stands for the class itself is there, as in a class summary. */
+    classNode?: "shown" | "hidden";
   }>;
   /** Nodes that assert only classes the ontology does not have, and the IRIs they assert. */
   unknownClass: { color: string; count: number; hiddenCount: number; classes: string[] };
