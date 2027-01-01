@@ -215,6 +215,14 @@ class _Schema:
     def connects(self, prop: PropertyDef) -> tuple[list[str], list[str]]:
         return self.said(prop.domain), self.said(prop.range)
 
+    def one_at_each_end(self, prop: PropertyDef) -> tuple[str | None, str | None]:
+        """The class at a relationship's start and at its end, where it names just one."""
+        domain, range_ = (
+            said[0] if len(said) == 1 and said[0] in self.classes else None
+            for said in (prop.domain, prop.range)
+        )
+        return domain, range_
+
     def ends(self, classes: Iterable[str]) -> list[str]:
         """The classes to ask for to find every instance of these that can be identified."""
         found: set[str] = set()
@@ -406,9 +414,10 @@ class _Gathering:
         ontology = self._schema.ontology
         labels = {c.iri: c.label for c in ontology.classes if c.label}
         labels |= {p.iri: p.label for p in ontology.properties if p.label}
+        ends = {p.iri: self._schema.one_at_each_end(p) for p in ontology.properties}
         ran = [
             [
-                self._source.citation(asked.query.shown(asked.limit + 1, labels)),
+                self._source.citation(asked.query.shown(asked.limit + 1, labels, ends)),
                 *([asked.ran] if asked.ran else []),
             ]
             for asked in self._answered

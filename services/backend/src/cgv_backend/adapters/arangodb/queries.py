@@ -15,6 +15,8 @@ from cgv_backend.adapters.sparql import fits, iri, large_number, literal
 
 RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
 Keys = Mapping[str, Any]
+# The one class at a relationship's start and at its end. None where there is not just one.
+Ends = tuple[str | None, str | None]
 
 
 def _compared(value: Any, datatype: str | None) -> str:
@@ -48,8 +50,8 @@ class Query:
         self.names: list[str] = []
         self._where: list[str] = []
         self._order: list[str] = []
-        # The properties whose values it is limited to.
-        self._found_by: list[str] = []
+        # Each limit to named instances: the key properties, the first key's variable, how many.
+        self._found_by: list[tuple[list[str], str, int]] = []
         self.patterns: list[dict[str, Any]] = []
 
     def entity(self) -> str:
@@ -96,7 +98,9 @@ class Query:
         self, names: Sequence[tuple[str, str]], wanted: Iterable[Keys], ranges: Mapping[str, str]
     ) -> None:
         """Keeps the rows whose key, given as (property, variable) pairs, is one of `wanted`."""
-        self._found_by.extend(key for key, _ in names)
+        wanted = list(wanted)
+        count = len({tuple(repr(keys[key]) for key, _ in names) for keys in wanted})
+        self._found_by.append(([key for key, _ in names], names[0][1], count))
         if len(names) == 1:
             key, name = names[0]
             values = [keys[key] for keys in wanted]
@@ -144,11 +148,13 @@ class Query:
         where = "\n  ".join(self._where)
         return f"SELECT {names} WHERE {{\n  {where}\n}} ORDER BY {order} LIMIT {limit}"
 
-    def shown(self, limit: int, labels: Mapping[str, str]) -> str:
+    def shown(self, limit: int, labels: Mapping[str, str], ends: Mapping[str, Ends]) -> str:
         """The query for a reader: what it is about, and variables that say what they stand for. It
-        asks for the same as `text`. `labels` are what the ontology calls classes and properties."""
+        asks for the same as `text`. `labels` are what the ontology calls classes and properties,
+        and `ends` the one class that it has at each end of a relationship."""
         classes: dict[str, str] = {}
         named: dict[str, str] = {}
+        owners: dict[str, str] = {}
         links = []
         for pattern in self.patterns:
             subject, said = pattern["subject"]["var"], pattern["predicate"]["iri"]
@@ -158,22 +164,35 @@ class Query:
                 links.append((subject, said, pattern["object"]["var"]))
             else:
                 named[pattern["object"]["var"]] = said
+                owners[pattern["object"]["var"]] = subject
+        # An end that the query gives no class is of the one that the ontology has there. With
+        # none or several, what is there is not known before the answer.
+        for source, said, to in links:
+            for end, implied in zip((source, to), ends.get(said, (None, None)), strict=True):
+                if implied is not None:
+                    classes.setdefault(end, implied)
 
         def listed(those: Iterable[str]) -> str:
             return ", ".join(dict.fromkeys(labels.get(iri) or _local(iri) for iri in those))
 
-        # What is at an end without a class is not known before the answer.
         lines = [
             f"Follows {listed([said])}"
             + (f" from {listed([classes[source]])}" if source in classes else "")
             + (f" to {listed([classes[to]])}" if to in classes else "")
             for source, said, to in links
         ]
-        if not links:
-            by = f" by {listed(self._found_by)}" if self._found_by else ""
+        # The values in a filter are the instances that the query is for, not its answer.
+        for keys, name, count in self._found_by:
+            of = classes.get(owners.get(name, ""))
+            some = f"{count} {'instance' if count == 1 else 'instances'}"
+            some += f" of {listed([of])}" if of else ""
             lines.append(
-                f"{'Finds' if by else 'Lists'} instances of {listed(classes.values())}{by}"
+                f"Only for {some}, named by {listed(keys)}"
+                if links
+                else f"Looks up {some} by {listed(keys)}"
             )
+        if not links and not self._found_by:
+            lines.append(f"Lists instances of {listed(classes.values())}")
         if named:
             lines.append(f"Reads {listed(named.values())}")
 
@@ -192,7 +211,7 @@ class Query:
             return f"?{new.get(part[1], part[1])}" if part[1] else _BREAKS.get(part[0], part[0])
 
         text = _PARTS.sub(said_so, self.text(limit))
-        about = "".join(f"# {' '.join(line.split())}.\n" for line in lines)
+        about = "".join(f"# {' '.join(line.split())}.\n" for line in dict.fromkeys(lines))
         return about + text
 
 
