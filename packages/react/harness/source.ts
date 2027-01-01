@@ -28,6 +28,8 @@ import { accountSpec, actions, answer, makeView, ontology as accounts, specs, ty
 export interface PageMeta extends GraphViewMeta {
   /** Instances of different classes are shown, and maybe not all links between them. */
   linksMissing?: boolean;
+  /** There if classes are shown with their instances: those that are on the page only for that. It is kept with the graph, so undo covers it. */
+  brought?: string[];
 }
 
 /** Nodes to show, all of them known by now. */
@@ -225,6 +227,7 @@ const ANSWERED = 500;
 /** How long someone who asks may wait, as they can also stop it: the longest that the backend allows. */
 const PATIENCE = 60_000;
 
+const RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const SUB_CLASS_OF = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
 /** Set on the nodes that stand for a class, so that the style can tell them from instances. */
 export const WHOLE_CLASS = "wholeClass";
@@ -407,7 +410,7 @@ export function live(service: GraphService, listed: ListedSource, ontology: Onto
       layout: { algorithm, seed: 7 },
       styles: {
         defaults: { nodeSize: 10, nodeSizeByDegree: { factor: 0.3, max: 3 } },
-        relationships: { [SUB_CLASS_OF]: { lineStyle: "dotted" } },
+        relationships: { [SUB_CLASS_OF]: { lineStyle: "dotted" }, [RDF_TYPE]: { lineStyle: "dashed", width: 1, opacity: 0.6, arrow: "none" } },
         rules: [{ id: "class", label: "Whole class", scope: "node", when: { property: WHOLE_CLASS, op: "notNull" }, apply: { size: 14 } },
           { id: "proposed", label: "Proposed", scope: "edge", when: { property: "proposed", op: "=", value: true }, apply: { lineStyle: "dashed", opacity: 0.5 } }],
       },
@@ -421,7 +424,7 @@ export function live(service: GraphService, listed: ListedSource, ontology: Onto
     classes,
     summary: () => summary,
     instances,
-    startLabel: "Show classes",
+    startLabel: "Class overview",
     start: async () => {
       let problem: RefusalInfo | undefined;
       const view: GraphView = await service.load(sourceId, { abstractionLevel: "classSummary" }).catch((thrown: unknown) => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { describeSparql } from "../src/node.js";
+import { classSummary, describeSparql, typeLinks } from "../src/node.js";
 
 describe("a query for a reader", () => {
   const written = '# Lists banks.\nSELECT ?b WHERE { ?b a <https://example.org/bank#Bank> ; <https://example.org/bank#name> "<x> ?y" }';
@@ -24,5 +24,19 @@ describe("a query for a reader", () => {
     const broken = 'SELECT ?b WHERE { ?b <https://example.org/bank#name> "open';
     assert.equal(describeSparql(broken, { shorten: true }).text, broken);
     assert.equal(describeSparql("").text, "");
+  });
+});
+
+describe("classes with their instances", () => {
+  const ontology = {
+    ref: { system: "external" as const, ontology_id: "bank", version: "1" },
+    classes: [{ iri: "Account", label: "Account" }, { iri: "Savings", label: "Savings" }],
+    properties: [],
+    subClassEdges: [{ subClass: "Savings", superClass: "Account", confidence: 1 }],
+  };
+
+  it("link each instance to the node of its class", () => {
+    const [link, ...others] = typeLinks(ontology, [{ id: "a1", classes: ["Account", "Savings"] }, ...classSummary(ontology).nodes]);
+    assert.deepEqual([link!.source, link!.target, others], ["a1", "Savings", []]);
   });
 });

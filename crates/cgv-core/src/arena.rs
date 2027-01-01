@@ -20,6 +20,7 @@ use crate::arrange::{self, Arrangement, Item};
 use crate::layout::{self, ForceOptions, Schedule, Working};
 use crate::ontology::Ontology;
 use crate::order::{self, Algorithm};
+use crate::project::RDF_TYPE;
 use crate::resolve::{self, Options, Point, Prepared, Spec, View};
 
 pub const NODE_LIMIT: usize = 50_000;
@@ -811,9 +812,9 @@ pub fn collapse_neighborhood(input: &str) -> Result<Value, String> {
         return Err(format!("no node {} in the arena", parsed.seed_id));
     }
     let seed = parsed.seed_id.as_str();
-    let mut leaving: BTreeSet<&str> = arena
-        .edges
-        .values()
+    // The class that a node is of is no neighbour, and does not hold one.
+    let links = || arena.edges.values().filter(|edge| edge.property.as_deref() != Some(RDF_TYPE));
+    let mut leaving: BTreeSet<&str> = links()
         .filter_map(|edge| match (edge.source.as_str(), edge.target.as_str()) {
             (source, target) if source == seed => Some(target),
             (source, target) if target == seed => Some(source),
@@ -822,7 +823,7 @@ pub fn collapse_neighborhood(input: &str) -> Result<Value, String> {
         .filter(|id| *id != seed && !arena.nodes.get(*id).is_some_and(|node| node.pinned))
         .collect();
     // A neighbour that is linked to anything but the seed and itself stays.
-    for edge in arena.edges.values() {
+    for edge in links() {
         if edge.source != edge.target && edge.source != seed && edge.target != seed {
             leaving.remove(edge.source.as_str());
             leaving.remove(edge.target.as_str());

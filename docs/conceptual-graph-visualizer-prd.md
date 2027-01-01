@@ -228,6 +228,13 @@ Drill-in replaces a class node with its instances without discarding the
 summary the user came from. The host asks the backend; the canvas does not
 query a store itself.
 
+Classes and instances can also be shown together. `typeLinks` in the core gives
+an edge (`rdf:type`) from each instance to its class node: to its most specific
+class, and to each if it is of several that none of the others includes. On the
+demo page a switch, off at first, brings the classes of what is shown and these
+links, also for what is added later, and takes them away again. Undo covers it.
+A type link is no link to a neighbour: collapse goes past it.
+
 ### CGV-FR-5 — Physical-model invariance (`#4` vs `#5`)
 
 The same business entities stored as account-taxonomy encoding `#4`

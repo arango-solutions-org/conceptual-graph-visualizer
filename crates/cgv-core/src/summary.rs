@@ -7,8 +7,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Number, Value};
 
 use crate::identity::mint_conceptual_edge_id;
-use crate::ontology::{Ontology, PropertyDef};
-use crate::project::local_name;
+use crate::ontology::{Ontology, OntologyIndex, PropertyDef};
+use crate::project::{local_name, RDF_TYPE};
+use crate::resolve::asserted_classes;
 
 pub(crate) const SUB_CLASS_OF: &str = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
 
@@ -152,4 +153,40 @@ pub fn class_summary(input: &SummaryIn) -> Summary {
         meta: json!({ "abstractionLevel": "classSummary" }),
         report: Report { unplaced },
     }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct TypeLinksIn {
+    ontology: Ontology,
+    nodes: Vec<Typed>,
+}
+
+/// A node, as a graph gives it.
+#[derive(Debug, Deserialize)]
+struct Typed {
+    id: String,
+    #[serde(default)]
+    class: Option<String>,
+    #[serde(default)]
+    classes: Option<Vec<String>>,
+}
+
+/// An edge from each instance to the node that a class summary has for its class, to each if it is of several.
+/// None to a class above one that it links to, which that class links to itself, and none from a node that stands
+/// for a class.
+pub fn type_links(input: &TypeLinksIn) -> Value {
+    let index = OntologyIndex::new(&input.ontology);
+    let mut edges = BTreeMap::new();
+    for node in &input.nodes {
+        let asserted = asserted_classes(node.classes.as_deref(), node.class.as_deref());
+        if asserted.contains(&node.id.as_str()) {
+            continue;
+        }
+        for class in index.most_specific(&asserted) {
+            let id = mint_conceptual_edge_id(RDF_TYPE, &node.id, class, None);
+            let edge = json!({ "id": id, "source": node.id, "target": class, "property": RDF_TYPE, "label": "Type" });
+            edges.insert(id, edge);
+        }
+    }
+    json!({ "edges": edges.into_values().collect::<Vec<_>>() })
 }

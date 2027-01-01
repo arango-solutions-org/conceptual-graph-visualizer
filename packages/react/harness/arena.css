@@ -196,6 +196,7 @@ textarea.field { resize: vertical; min-height: 76px; max-height: 40vh; font: 13p
 .theme summary { cursor: pointer; border-radius: var(--radius); color: var(--warning-text); }
 .theme ul { margin-top: 4px; padding-left: 20px; overflow-wrap: anywhere; }
 .button.icon[aria-pressed="true"] svg { fill: currentColor; }
+.toolbar .button[aria-pressed="true"] { background: var(--button-secondary); color: var(--secondary-foreground); }
 
 .quiet { color: var(--muted-foreground-on-card); }
 

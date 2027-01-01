@@ -193,6 +193,30 @@ fn collapse_keeps_pinned_leaves_and_bridge_nodes() {
 }
 
 #[test]
+fn collapse_goes_past_the_classes_of_the_nodes() {
+    let handle = open();
+    let of = |id: &str, node: &str, class: &str| json!({ "id": id, "source": node, "target": class, "property": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type" });
+    let nodes = ["S", "L", "M", "Account", "Bank"].map(|id| json!({ "id": id, "label": id }));
+    call(
+        "applyDelta",
+        &json!({
+            "handle": handle,
+            "upsertNodes": nodes,
+            "upsertEdges": [
+                { "id": "eL", "source": "S", "target": "L" },
+                { "id": "eM", "source": "M", "target": "S" },
+                of("tS", "S", "Account"), of("tL", "L", "Bank"), of("tM", "M", "Bank")
+            ]
+        }),
+    );
+    let collapsed = call("collapseNeighborhood", &json!({ "handle": handle, "seedId": "S" }));
+    assert_eq!(ok(&collapsed)["removedNodeIds"], json!(["L", "M"]), "their class does not hold them");
+    assert_eq!(ok(&collapsed)["nodeIds"], json!(["Account", "Bank", "S"]), "and is no neighbour itself");
+    assert_eq!(ok(&collapsed)["edgeIds"], json!(["tS"]));
+    close(handle);
+}
+
+#[test]
 fn anchored_radial_expansion_leaves_the_seed_where_it_is() {
     let handle = open();
     call(
