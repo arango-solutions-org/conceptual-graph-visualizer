@@ -9,7 +9,7 @@ import { GraphLegend, ShapeSwatch } from "../src/GraphLegend.js";
 import { DARK_INK } from "../src/color.js";
 import { ICONS } from "../src/icons.js";
 import { ClassEditor, RelationshipEditor } from "../src/LegendEditor.js";
-import { RuleEditor, valueOf } from "../src/LegendRules.js";
+import { RuleEditor, shownValue, valueOf } from "../src/LegendRules.js";
 import { countText, edgesDrawnAs, legendRows, nodesDrawnAs } from "../src/legend.js";
 import { conformance, resolve, withHidden } from "./fixtures.js";
 
@@ -154,6 +154,9 @@ test("the editor of a rule offers what can be compared, and shows what the rule 
   const elsewhere = editor({ ...score, when: { property: "gone", op: "=" }, apply: {} });
   assert.match(elsewhere, /<option value="gone" selected="">gone/);
   assert.match(elsewhere, /<datalist[^>]*><option value="a"><\/option><option value="b"><\/option><\/datalist>/);
+  // One that a policy hides is not among them, also if the host sent it.
+  assert.equal(shownValue({ attributes: { gone: "a" }, attributeState: { gone: "masked" } }, "gone"), undefined);
+  assert.equal(shownValue({ attributes: { gone: "a" }, attributeState: { gone: "partial" } }, "gone"), "a");
   assert.ok(!elsewhere.includes("Remove "));
   // A border of its own is no color of the node.
   const bordered = editor({ ...score, apply: { borderColor: "semantic.good" } });

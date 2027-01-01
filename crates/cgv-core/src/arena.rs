@@ -467,8 +467,46 @@ fn blank_node(id: &str) -> ArenaNode {
     }
 }
 
+/// The properties whose value a policy withholds.
+fn masked(states: Option<&BTreeMap<String, String>>) -> impl Iterator<Item = &String> {
+    states.into_iter().flatten().filter(|(_, state)| *state == MASKED).map(|(property, _)| property)
+}
+
+/// Forgets a value that a policy withholds. Returns whether `label` gave it away.
+fn withhold(
+    attributes: &mut Map<String, Value>,
+    states: &mut BTreeMap<String, String>,
+    property: &str,
+    label: &str,
+) -> bool {
+    states.insert(property.to_string(), MASKED.to_string());
+    let Some(value) = attributes.remove(property).filter(|value| !value.is_null()) else { return false };
+    value.as_str().map_or_else(|| value.to_string(), str::to_string) == label
+}
+
+impl ArenaNode {
+    fn withhold(&mut self, property: &str) {
+        if withhold(&mut self.attributes, &mut self.attribute_state, property, &self.label) {
+            self.label = self.id.clone();
+        }
+    }
+}
+
+impl ArenaEdge {
+    fn withhold(&mut self, property: &str) {
+        let label = self.label.as_deref().unwrap_or_default();
+        if withhold(&mut self.attributes, &mut self.attribute_state, property, label) {
+            self.label = None;
+        }
+    }
+}
+
 /// Merges a delta into a node. An existing placed node keeps its coordinates.
 fn merge_node(node: &mut ArenaNode, delta: &DeltaNode, name_properties: &[String]) {
+    // The newest answer says what may be seen, also of a value that an earlier one brought.
+    for property in masked(delta.attribute_state.as_ref()) {
+        node.withhold(property);
+    }
     // A node that has its name keeps it when a delta that says it did not load the name brings a stand-in.
     let named = name_properties.iter().any(|property| {
         !node.label.is_empty()
@@ -515,10 +553,8 @@ fn merge_node(node: &mut ArenaNode, delta: &DeltaNode, name_properties: &[String
             if !supplied && !known {
                 node.attribute_state.insert(key.clone(), state.clone());
             }
-            // The newest answer says what may be seen, also of a value that an earlier one brought.
             if state == MASKED {
                 node.attributes.remove(key);
-                node.attribute_state.insert(key.clone(), state.clone());
             }
         }
     }
@@ -725,6 +761,7 @@ pub fn apply_delta(input: &str) -> Result<Value, String> {
         change.anchors = Some(anchors_before);
     }
     remember(arena, change);
+    forget_withheld(arena, &delta.upsert_nodes, &delta.upsert_edges);
     let nodes_after: Vec<String> = arena.nodes.keys().cloned().collect();
     if nodes_before != nodes_after {
         // The simulation stays: the next step sees the new node set and rebuilds from the
@@ -945,6 +982,28 @@ fn remember(arena: &mut Arena, change: Change) {
     arena.undo.push(change);
     if arena.undo.len() > HISTORY_LIMIT {
         arena.undo.remove(0);
+    }
+}
+
+/// Takes the values that a delta withholds out of the history, so that no undo brings one back.
+fn forget_withheld(arena: &mut Arena, nodes: &[DeltaNode], edges: &[DeltaEdge]) {
+    for node in nodes {
+        for property in masked(node.attribute_state.as_ref()) {
+            for change in &mut arena.undo {
+                if let Some(Some(before)) = change.nodes.get_mut(&node.id) {
+                    before.withhold(property);
+                }
+            }
+        }
+    }
+    for edge in edges {
+        for property in masked(edge.attribute_state.as_ref()) {
+            for change in &mut arena.undo {
+                if let Some(Some(before)) = change.edges.get_mut(&edge.id) {
+                    before.withhold(property);
+                }
+            }
+        }
     }
 }
 
