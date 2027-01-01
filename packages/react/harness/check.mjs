@@ -3175,6 +3175,15 @@ for (const which of ["worker", "allowed"]) {
   check(await reach("Bank,b1,s1") && await selects("b1"), `undo: and the one of the removal still selects the node (${await selected()})`);
   await button("Undo").click();
   check(await reach("Bank,s1") && await selects("s1"), `undo: and the one before it what was expanded (${await selected()})`);
+  await page.unroute("**/expand");
+  await page.route("**/expand", answers([{ ...nest, label: "Nest egg 7" }, bank], [{ id: "h1", source: "s1", target: "b1", property: "heldAt" }]));
+  await right("s1", "Expand");
+  await reach("Bank,b1,s1") && await selects("b1");
+  await page.evaluate(() => window.__cgvArena.select(null));
+  await button("Undo").click();
+  await reach("Bank,s1");
+  await page.waitForTimeout(300);
+  check(await selects(""), `undo: a node that only gets its old name back is not selected (${await selected()})`);
   check(errors.length === 0, `undo: no page errors ${errors.join("; ")}`);
   await page.close();
 }

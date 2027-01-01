@@ -332,9 +332,11 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     const receipt = await arena.apply((graph) => {
       const wanted = typeof delta === "function" ? delta(graph) : delta;
       const here = new Set([...graph.nodes, ...graph.edges].map(({ id }) => id));
+      const gone = new Set(wanted?.removeNodeIds);
+      const cut = graph.edges.filter((edge) => gone.has(edge.source) || gone.has(edge.target)).map(({ id }) => id);
       step = {
         added: new Set([...(wanted?.upsertNodes ?? []), ...(wanted?.upsertEdges ?? [])].map(({ id }) => id).filter((id) => !here.has(id))),
-        removed: new Set([...(wanted?.removeNodeIds ?? []), ...(wanted?.removeEdgeIds ?? [])].filter((id) => here.has(id))),
+        removed: new Set([...gone, ...cut, ...(wanted?.removeEdgeIds ?? [])].filter((id) => here.has(id))),
         before: selection.current,
       };
       return wanted;
@@ -361,7 +363,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     const now = [...nodes, ...edges];
     if (now.some((id) => !went.has(id))) return;
     const gone = now.length === 0 && lost.current?.left === nodes ? lost.current.ids : now;
-    if (!gone.some((id) => went.has(id)) && ![...step.before.nodes, ...step.before.edges].some((id) => came.has(id))) return;
+    if (!gone.some((id) => went.has(id)) && ![...step.before.nodes, ...step.before.edges].some((id) => step.removed.has(id))) return;
     // At once, for an undo that follows before this is drawn.
     selection.current = step.before;
     setChosen(step.before.nodes);
