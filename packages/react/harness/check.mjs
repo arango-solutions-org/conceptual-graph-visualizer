@@ -3072,6 +3072,67 @@ for (const which of ["worker", "allowed"]) {
   await page.close();
 }
 
+// A class whose instances are all of a class below it, what the legend counts, and what is selected after an undo.
+{
+  [sources, classes] = [200, [["Account", 3], ["Bank", 1], ["Savings", 1]]];
+  const { page, errors } = await open("worker", "arena.html?live");
+  page.setDefaultTimeout(8000);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const ids = () => page.evaluate(() => window.__cgvArena.ids().sort().join());
+  const reach = (wanted) => page.waitForFunction((text) => window.__cgvArena?.ids().sort().join() === text && window.__cgvArena.settled, wanted, { timeout: 8000 }).then(() => true, () => false);
+  const selects = (wanted) => page.waitForFunction((text) => [...window.__cgvArena.selected].sort().join() === text, wanted, { timeout: 5000 }).then(() => true, () => false);
+  const selected = () => page.evaluate(() => [...window.__cgvArena.selected].sort().join());
+  const counts = () => page.getByLabel("Graph legend").evaluate((box) => [...box.querySelectorAll("button[aria-expanded][title] > span:nth-child(2)")].map((at) => `${at.textContent} ${at.nextElementSibling.textContent}`.trim()).join());
+  const right = async (id, item) => {
+    await page.waitForFunction(() => window.__cgvArena.settled);
+    const at = await page.evaluate((node) => window.__cgvArena.screen(node), id);
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await page.getByRole("menu").getByRole("menuitem", { name: item, exact: true }).click();
+  };
+  const answers = (nodes, edges = []) => (route) => route.fulfill({ json: { nodes, edges, meta: { abstractionLevel: "instance" } } });
+  const nest = { id: "s1", label: "Nest egg", class: "Savings", locator: { classIri: "Savings", keys: { number: 7 } } };
+  await reach("Account,Bank,Savings");
+  check((await counts()).startsWith("Account,Bank,Savings,"), `show classes: the legend counts no instances where there are only classes (${await counts()})`);
+  await page.route("**/load", answers([nest]));
+  await page.evaluate(() => window.__cgvArena.select("Savings"));
+  await button("Show instances").click();
+  await reach("Account,Bank,s1");
+  await right("Account", "Remove from view");
+  await reach("Bank,s1");
+  await button("Show classes").click();
+  check(await reach("Account,Bank,Savings,s1"), `show classes: the class above the one of an instance comes too (${await ids()})`);
+  check(await page.evaluate(() => window.__cgvArena.edgeList().some(({ source, target }) => source === "Savings" && target === "Account") && !window.__cgvArena.edgeList().some(({ source, target }) => source === "s1" && target === "Account")), "show classes: linked to the class below it, and not to the instance");
+  check((await counts()).startsWith("Account,Bank,Savings 1,"), `show classes: the legend does not count a class among its instances (${await counts()})`);
+  await shot(page, "25-classes-above");
+  await button("Show classes").click();
+  check(await reach("Bank,s1"), `show classes: and goes with it (${await ids()})`);
+
+  await page.route("**/expand", answers([nest, bank], [{ id: "h1", source: "s1", target: "b1", property: "heldAt" }]));
+  await right("s1", "Expand");
+  await reach("Bank,b1,s1");
+  const first = await selects("b1");
+  await page.unroute("**/expand");
+  await page.route("**/expand", answers([bank, { id: "b2", label: "Second Bank", class: "Bank" }], [{ id: "h2", source: "b1", target: "b2", property: "partOf" }]));
+  await right("b1", "Expand");
+  await reach("Bank,b1,b2,s1");
+  const second = await selects("b2");
+  await button("Undo").click();
+  await reach("Bank,b1,s1");
+  const back = [await selects("b1")];
+  await button("Undo").click();
+  await reach("Bank,s1");
+  back.push(await selects("s1"));
+  check(first && second && back.every(Boolean), `undo: what was expanded is selected again, step by step (${[first, second, ...back].join()}, ${await selected()})`);
+  await button("Redo").click();
+  await reach("Bank,b1,s1");
+  await page.evaluate(() => window.__cgvArena.select("b1"));
+  await right("b1", "Remove from view");
+  await reach("Bank,s1");
+  check(await selects(""), `undo: a node that is removed leaves nothing selected (${await selected()})`);
+  check(errors.length === 0, `undo: no page errors ${errors.join("; ")}`);
+  await page.close();
+}
+
 {
   const [near, decimal] = ["SELECT ?near WHERE { $account <near> ?near . FILTER(?near > $riskScore) }", "http://www.w3.org/2001/XMLSchema#decimal"];
   const query = (iri, label, more) => ({ iri, turtle: JSON.stringify({ iri, label, sparql: near, inputs: [{ name: "account", classIri: "Account" }, { name: "riskScore", datatype: decimal, property: "riskScore" }], examples: [], offeredOn: ["Account"], ...more }) });

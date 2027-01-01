@@ -44,7 +44,7 @@ import { IconButton, PanelBorder, Select, usePanelWidth } from "./controls.js";
 import { RESULTS } from "./data.js";
 import { describedEdge, NodePanel, QueryList, SelectionPanel, type OfferedQuery } from "./NodePanel.js";
 import { ActionForm, QuestionBox, useAsking, type Remark } from "./QuestionBox.js";
-import { live, madeUp, merged, WHOLE_CLASS, type ClassNode, type Found, type GraphSource, type PageMeta, type Start } from "./source.js";
+import { live, madeUp, merged, SUB_CLASS_OF, WHOLE_CLASS, type ClassNode, type Found, type GraphSource, type PageMeta, type Start } from "./source.js";
 import { ThemeCard } from "./ThemeCard.js";
 
 /** Set by vite.config.ts when CGV_API_URL says where the backend is. */
@@ -330,15 +330,22 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
       return { ...delta, removeNodeIds: [...gone, ...leave], removeEdgeIds: [...(delta?.removeEdgeIds ?? []), ...known], meta: kept };
     }
     const wanted = typeLinks(ontology, instances).filter(({ target }) => source.classes.has(target));
-    const members = new Map<string, string[]>();
-    for (const { source: from, target } of wanted) members.set(target, [...(members.get(target) ?? []), from]);
+    const members = new Map<string, Set<string>>();
+    // The classes above them too. Those link to each other in the source.
+    const join = (iri: string, from: string) => {
+      const those = members.get(iri) ?? new Set();
+      if (those.has(from)) return;
+      members.set(iri, those.add(from));
+      for (const edge of source.touching.get(iri) ?? []) if (edge.property === SUB_CLASS_OF && edge.source === iri && source.classes.has(edge.target)) join(edge.target, from);
+    };
+    for (const { source: from, target } of wanted) join(target, from);
     const back = [...members.keys()].filter((iri) => gone.delete(iri));
     const fresh = [...members.keys()].filter((iri) => !after.has(iri) && !here.has(iri));
     for (const iri of [...back, ...fresh]) after.add(iri);
     const [brought, places] = [new Set([...held.filter((iri) => after.has(iri)), ...back, ...fresh]), canvas.current?.positions()];
     /** Amid its instances, if they have a place. */
     const middle = (iri: string) => {
-      const at = members.get(iri)!.flatMap((id) => places?.get(id) ?? []);
+      const at = [...members.get(iri)!].flatMap((id) => places?.get(id) ?? []);
       return at.length === 0 ? {} : { x: at.reduce((sum, { x }) => sum + x, 0) / at.length, y: at.reduce((sum, { y }) => sum + y, 0) / at.length, provisional: true };
     };
     const linked = new Set([...graph.edges.map(({ id }) => id), ...(delta?.upsertEdges ?? []).map(({ id }) => id)]);
@@ -418,6 +425,13 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
   selection.current = { nodes: chosen, edges: chosenEdges };
   /** What the last answer selected. */
   const byAnswer = useRef<ReadonlySet<string> | null>(null);
+  /** What was selected before each of the selections that an answer made, for when the answer is undone. */
+  const beforeAnswer = useRef(new WeakMap<ReadonlySet<string>, ReadonlySet<string>>());
+  const undoing = useRef(false);
+  const undo = useCallback(async () => {
+    undoing.current = true;
+    await arena.undo();
+  }, [arena.undo]);
   /** To call with a question. Says at its answer whether the reader has selected something else since. */
   const watchSelection = useCallback(() => {
     const was = selection.current;
@@ -434,6 +448,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     const added = await add(...those);
     if (added.fresh.length > 0 && !hasMoved()) {
       byAnswer.current = new Set(added.fresh);
+      beforeAnswer.current.set(byAnswer.current, selection.current.nodes);
       setChosen(byAnswer.current);
       setChosenEdges(NO_EDGES);
     }
@@ -599,7 +614,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
       if (event.key === "Escape") return setSelected(null);
       if (!(event.ctrlKey || event.metaKey)) return;
       const key = event.key.toLowerCase();
-      if (key === "z" && !event.shiftKey) void arena.undo();
+      if (key === "z" && !event.shiftKey) void undo();
       else if ((key === "z" && event.shiftKey) || key === "y") void arena.redo();
       else if (key === "a" && !event.shiftKey && !event.altKey) {
         setMenu(null);
@@ -609,10 +624,16 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [arena.undo, arena.redo, arena.graph, setSelected, selectAll]);
+  }, [undo, arena.redo, arena.graph, setSelected, selectAll]);
 
   useEffect(() => {
-    if (arena.graph && [...chosen].some((id) => !shown.has(id))) setChosen(new Set([...chosen].filter((id) => shown.has(id))));
+    const undone = undoing.current;
+    undoing.current = false;
+    if (!arena.graph || [...chosen].every((id) => shown.has(id))) return;
+    const left = [...chosen].filter((id) => shown.has(id));
+    const before = undone && left.length === 0 ? beforeAnswer.current.get(chosen) : undefined;
+    // The same set again if it can be, as it may be one that an answer before this selected.
+    setChosen(before && [...before].every((id) => shown.has(id)) ? before : new Set(before ? [...before].filter((id) => shown.has(id)) : left));
   }, [chosen, shown, arena.graph]);
 
   const drawnEdges = useMemo(() => new Set([...chosenEdges].filter((id) => shownEdges.has(id))), [chosenEdges, shownEdges]);
@@ -849,7 +870,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     <div className="workspace">
       <main className="stage">
         <div className="toolbar" role="toolbar" aria-label="Graph">
-          <IconButton label="Undo" disabled={!arena.canUndo} onClick={() => void arena.undo()}><Undo2 /></IconButton>
+          <IconButton label="Undo" disabled={!arena.canUndo} onClick={() => void undo()}><Undo2 /></IconButton>
           <IconButton label="Redo" disabled={!arena.canRedo} onClick={() => void arena.redo()}><Redo2 /></IconButton>
           <span className="rule" />
           <IconButton label="Fit to screen" onClick={() => canvas.current?.fitAll()}><Scan /></IconButton>

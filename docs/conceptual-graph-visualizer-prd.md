@@ -232,9 +232,11 @@ Classes and instances can also be shown together. `typeLinks` in the core gives
 an edge (`rdf:type`) from each instance to its class node: to its most specific
 class, and to each if it is of several that none of the others includes. On the
 demo page a switch, off at first, brings the classes of what is shown and these
-links, also for what is added later. Switched off, the page shows what it would
+links, also for what is added later. The classes above those come too, linked to
+them as in the summary. Switched off, the page shows what it would
 show if the switch had never been on. Undo covers it.
-A type link is no link to a neighbour: collapse goes past it.
+A type link is no link to a neighbour: collapse goes past it. The legend does not
+count the node of a class among its instances.
 
 ### CGV-FR-5 — Physical-model invariance (`#4` vs `#5`)
 
@@ -357,7 +359,7 @@ box, where it selects the text.
 
 After an expansion, an opened class or an action, the nodes that it added are
 selected, so that the next step can start from them. If it added none, the
-selection stays. The details panel can be made wider, up to a limit that leaves
+selection stays. Undoing it selects what was selected before. The details panel can be made wider, up to a limit that leaves
 room for the graph, and the width is remembered in the browser.
 
 ### CGV-FR-10 — Phase 5 standalone container

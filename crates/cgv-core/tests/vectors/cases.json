@@ -20323,6 +20323,238 @@
   }
  },
  {
+  "name": "resolve: legend does not count the node of a class among its instances, shown or hidden",
+  "op": "resolveVisualState",
+  "input": {
+   "spec": {
+    "specVersion": "1.0",
+    "id": "legend",
+    "label": "Golden Account Spec",
+    "ontologyRef": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "palette": {
+     "mode": "treeColors",
+     "theme": "dark",
+     "seed": 7
+    },
+    "styles": {
+     "classes": {
+      "Account": {
+       "shape": "circle",
+       "icon": "bank",
+       "size": 12
+      },
+      "CustomerAccount": {
+       "color": "#4e79a7",
+       "shape": "square"
+      },
+      "VendorAccount": {
+       "color": "#f28e2b",
+       "shape": "diamond"
+      }
+     },
+     "relationships": {
+      "transfersTo": {
+       "color": "#80cbc4",
+       "width": 2.5,
+       "lineStyle": "solid"
+      }
+     },
+     "rules": [
+      {
+       "id": "hide-unscored",
+       "label": "Scored accounts",
+       "scope": "node",
+       "class": "Account",
+       "when": {
+        "property": "riskScore",
+        "op": ">=",
+        "value": 0,
+        "missing": {
+         "policy": "hide"
+        }
+       },
+       "apply": {
+        "borderColor": "#000000"
+       }
+      },
+      {
+       "id": "large-transfer",
+       "label": "Large transfer",
+       "scope": "edge",
+       "class": "transfersTo",
+       "when": {
+        "property": "amount",
+        "op": ">",
+        "value": 1000
+       },
+       "apply": {
+        "color": "#ff0000",
+        "width": 4
+       }
+      },
+      {
+       "id": "never",
+       "label": "Never true",
+       "scope": "node",
+       "when": {
+        "property": "riskScore",
+        "op": ">",
+        "value": 99
+       },
+       "apply": {
+        "color": "#00ff00"
+       }
+      }
+     ]
+    },
+    "layout": {
+     "algorithm": "forceAtlas2",
+     "seed": 7
+    }
+   },
+   "view": {
+    "nodes": [
+     {
+      "id": "Account",
+      "label": "Account",
+      "class": "Account",
+      "attributes": {
+       "riskScore": 0
+      }
+     },
+     {
+      "id": "CustomerAccount",
+      "label": "Customer account",
+      "class": "CustomerAccount"
+     },
+     {
+      "id": "n1",
+      "label": "Scored",
+      "class": "CustomerAccount",
+      "attributes": {
+       "riskScore": 0.9
+      }
+     },
+     {
+      "id": "n2",
+      "label": "Unscored",
+      "class": "CustomerAccount",
+      "attributes": {}
+     },
+     {
+      "id": "n3",
+      "label": "Vendor",
+      "class": "VendorAccount",
+      "attributes": {
+       "riskScore": 0.1
+      }
+     }
+    ],
+    "edges": []
+   },
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     },
+     {
+      "iri": "HybridAccount",
+      "label": "Hybrid Account"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 0.72,
+      "proposed": true
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "HybridAccount",
+      "superClass": "VendorAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok/legend/classes/0/class": "Account",
+   "/ok/legend/classes/0/count": 0,
+   "/ok/legend/classes/0/hiddenCount": 0,
+   "/ok/legend/classes/0/hasClassNode": true,
+   "/ok/legend/classes/1/class": "CustomerAccount",
+   "/ok/legend/classes/1/count": 1,
+   "/ok/legend/classes/1/hiddenCount": 1,
+   "/ok/legend/classes/1/hasClassNode": true,
+   "/ok/legend/classes/2/class": "VendorAccount",
+   "/ok/legend/classes/2/count": 1,
+   "/ok/legend/classes/2/hasClassNode": null
+  }
+ },
+ {
   "name": "resolve: an edge rule mixes colours and marks what it could not judge",
   "op": "resolveVisualState",
   "input": {
