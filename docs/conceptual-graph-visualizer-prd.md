@@ -193,7 +193,7 @@ share a business key do not share an id.
 
 The core resolves a visual state from a spec, a `GraphView`, and an
 ontology: Fresnel specificity, the documented DAG tie-break, HCL tree
-colors, three-valued `present` / `null` / `partial` handling, unknown
+colors, `present` / `null` / `partial` / `masked` handling, unknown
 classes drawn as not-evaluated, and a legend computed from what is on
 screen. Nodes and edges are ordered by conceptual id before layout. The
 seeded layouts are `forceAtlas2`, `circular`, and `grid`. A style or theme
@@ -298,7 +298,12 @@ entities; any other is reported. `cdf:pageRank`, `cdf:component`, and
 An envelope holds only the selected columns. An entity is drawn if the rows
 hold its declared key, and otherwise reported with the number of rows and
 the keys still to select. A masked value is neither shown nor used as a
-key. A refused envelope, or one whose query is not a plain pattern, is a
+key. Its entity says so: `attributeState` has `masked` for that property, and
+the details panel reads "Hidden by policy". No rule judges the value, not even
+one that asks whether there is one: the node is not evaluated, and not hidden
+as if it had none. An action that needs the value is disabled, with that as the
+reason. The newest answer counts: an earlier value that it masks is removed
+from the graph. A refused envelope, or one whose query is not a plain pattern, is a
 refusal and not an empty graph.
 
 `CdfFederationAdapter` asks a running fabric over HTTP: loads, the class
@@ -608,10 +613,6 @@ Still open, in this repository:
 
 - the actions of an ontology behind a data fabric. Its catalog does not carry
   them;
-- a `masked` state in `attributeState`. Masked values are reported for a whole
-  answer, not for a node. The resolver, the arena and the detail panel have to
-  know the state too, or a withheld value would read as one that is not set. No
-  rule judges a masked value: the node is not evaluated;
 - a query with `UNION` or a query within it gets no keys, so its answer may not
   be linked to the node. With `DISTINCT` and `LIMIT`, neither is what the query
   only passes through. The page then says which keys to select;

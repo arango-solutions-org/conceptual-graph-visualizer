@@ -45,6 +45,11 @@ describe("saved queries", () => {
     assert.deepEqual(taking(own, { target: "node", nodes: [has] }), [{ ...said, values: [{ score: "0.5" }] }]);
     assert.deepEqual(taking(own, { target: "node", nodes: [{ ...node("Account"), attributeState: { score: "partial" }, locator: { classIri: "Account", keys: { score: 2 } } }] }), [{ ...said, values: [{ score: "2" }] }]);
     assert.deepEqual(taking(own, onNode("Account")), [{ ...said, disabled: true, disabledReason: "Score is not known here." }]);
+    const masked = { ...node("Account"), attributeState: { score: "masked" as const } };
+    for (const optional of [false, true]) {
+      // Left out, it would make the query find more, and nobody would know why.
+      assert.deepEqual(taking({ ...own, inputs: [{ ...own.inputs[0]!, optional }] }, { target: "node", nodes: [masked] }), [{ ...said, disabled: true, disabledReason: "Score is hidden by policy." }]);
+    }
     assert.deepEqual(taking(own, { ...edge, attributes: { score: 3 } }), [{ ...said, values: [{ score: "3" }] }]);
     assert.deepEqual(taking({ ...own, inputs: [{ name: "least", datatype: "decimal", property: "least" }] }, onNode("Account")), []);
 

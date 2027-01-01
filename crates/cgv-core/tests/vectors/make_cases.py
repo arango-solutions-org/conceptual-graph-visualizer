@@ -647,6 +647,19 @@ resolve("a value that is not loaded outranks a missing one, on an edge as on a n
         view={"nodes": [{"id": "n1", "label": "A", "class": "Account", **UNJUDGED}, {"id": "n2", "label": "B"}],
               "edges": [{"id": "e1", "source": "n1", "target": "n2", "property": "transfersTo", **UNJUDGED}]})
 
+# A value that a policy withholds: a rule that hides what has none, and one that asks whether there is one.
+MASKED = {"attributes": {"tier": 5}, "attributeState": {"riskScore": "masked", "tier": "masked"}}
+ASKED = [{**each, "id": each["id"] + "-set", "when": {"property": "tier", "op": "notNull"}} for each in unjudged("3", "tier")]
+resolve("no rule judges a masked value, on an edge as on a node",
+        {"/ok/nodes/n1/status": "not-evaluated", "/ok/nodes/n1/hidden": False, "/ok/nodes/n1/label": "A", "/ok/nodes/n1/opacity": 1.0,
+         "/ok/edges/e1/status": "not-evaluated", "/ok/edges/e1/hidden": False,
+         "/ok/diagnostics/missingPolicyAffectedCount": 0, "/ok/diagnostics/partialAttributeNodeCount": 0},
+        spec={"specVersion": "1.0", "id": "masked", "ontologyRef": GOLDEN_SPEC["ontologyRef"], "styles": {
+            "classes": {"Account": {"labelAttribute": "tier"}},
+            "rules": unjudged("1-risk", "riskScore", missing={"policy": "hide"}) + unjudged("2-tier", "tier") + ASKED}},
+        view={"nodes": [{"id": "n1", "label": "A", "class": "Account", **MASKED}, {"id": "n2", "label": "B", "attributes": {"riskScore": 0, "tier": 0}}],
+              "edges": [{"id": "e1", "source": "n1", "target": "n2", "property": "transfersTo", **MASKED}]})
+
 # Size by degree: n1 has two edges, n2 and n3 one each, and n4 none. n2's own class size is
 # scaled like the default is, and n1 stops at `max`.
 cases.append({"name": "resolve: nodes sized by degree, in the Arango theme", "op": "resolveVisualState",
@@ -685,10 +698,10 @@ cases.append({"name": "columns: frozen positions and hover information", "op": "
                          "/ok/nodes/hoverInfo/2": [], "/ok/nodes/hoverInfo/4": []}})
 cases.append({"name": "hover information: in the order of the setting, each once, with what was not read in full marked", "op": "resolveColumns",
               "input": {"spec": {"specVersion": "1.0", "id": "hover", "label": "Hover", "ontologyRef": TAXONOMY["ref"], "styles": {"classes": {
-                            "Account": {"hoverInfoAttributes": ["z", "tags", "a", "z", "empty", "said", "unread", "missing"]}}}},
+                            "Account": {"hoverInfoAttributes": ["z", "tags", "a", "z", "empty", "said", "unread", "missing", "hidden"]}}}},
                         "view": {"nodes": [{"id": "n", "label": "N", "class": "Account",
-                                            "attributes": {"a": 1, "z": False, "tags": ["x"], "empty": None, "said": "old"},
-                                            "attributeState": {"tags": "partial", "said": "null", "unread": "partial"}}], "edges": []},
+                                            "attributes": {"a": 1, "z": False, "tags": ["x"], "empty": None, "said": "old", "hidden": "secret"},
+                                            "attributeState": {"tags": "partial", "said": "null", "unread": "partial", "hidden": "masked"}}], "edges": []},
                         "ontology": TAXONOMY},
               "expect": {"/ok/nodes/hoverInfo/0": [{"property": "z", "value": False}, {"property": "tags", "value": ["x"], "state": "partial"},
                                                    {"property": "a", "value": 1}]}})
@@ -794,6 +807,10 @@ detail("the three states stay apart, the ontology's order first",
         "/ok/citations": [], "/ok/unreadCitations": 0},
        node={"id": "a7", "label": "Account 7", "class": "Account", "attributes": {"limit": 0, "branch": None, "name": "Account 7"},
              "attributeState": {"riskScore": "partial"}})
+detail("a masked value is hidden, also if the host sends it",
+       {"/ok/properties": [{"iri": "name", "label": "Name", "known": True, "state": "masked"},
+                           {"iri": "riskScore", "label": "Risk score", "known": True, "state": "masked"}]},
+       node={"id": "a7", "label": "7", "class": "Account", "attributes": {"riskScore": 0.9}, "attributeState": {"name": "masked", "riskScore": "masked"}})
 detail("a node with nothing but an id", {"/ok/label": "a7", "/ok/classes": [], "/ok/properties": [], "/ok/ephemeral": True},
        node={"id": "a7", "label": "", "identityKind": "ephemeral"})
 detail("classes the ontology does not know, or gives no label",
@@ -1348,7 +1365,7 @@ fabric("a partial answer is drawn and says what failed",
        {"/ok/meta/partial": True, "/ok/meta/failedSources": ["arango:documents"], "/ok/nodes/3/id": account_id("A-4"), "/ok/edges": []}, "partial")
 fabric("a masked name is no name",
        {"/ok/nodes/0/label": "A-1", "/ok/nodes/0/attributes": {CONCEPT + "accountId": "A-1"},
-        "/ok/nodes/0/attributeState": {CONCEPT + "accountName": "partial", CONCEPT + "parentAccountId": "partial", CONCEPT + "region": "partial"},
+        "/ok/nodes/0/attributeState": {CONCEPT + "accountName": "masked", CONCEPT + "parentAccountId": "partial", CONCEPT + "region": "partial"},
         "/ok/report/masked": [CONCEPT + "accountName"]}, "masked_name")
 fabric("a withheld source is counted and never named",
        {**ABOUT_EDGES, "/ok/meta/withheldSources": 1, "/ok/nodes/2/id": document_id("D-1"), "/ok/nodes/2/provenance": None,
@@ -1516,6 +1533,20 @@ fabric("a key bound to another name is the key", {"/ok/nodes/0/id": account_id("
        answered(PLAIN_KEY + " BIND(?k AS ?id)", [{"id": "A-1", "n": "Aster Foods"}], "?id ?n"))
 fabric("a masked key is not read from its other name", {"/ok/nodes": [], "/ok/report/masked": [CONCEPT + "accountId"]},
        answered(PLAIN_KEY, [{"k": "[REDACTED]", "id": "A-1", "n": "Aster Foods"}], "?k (?k AS ?id) ?n"))
+NAME_STATE = "/ok/nodes/{}/attributeState/" + (CONCEPT + "accountName").replace("/", "~1")
+HIDDEN_NAME = {"/ok/nodes/0/label": "A-1", "/ok/nodes/0/attributes": {CONCEPT + "accountId": "A-1"}, NAME_STATE.format(0): "masked"}
+fabric("a masked value selected under another name is hidden all the same", HIDDEN_NAME,
+       answered(PLAIN_KEY, [{"k": "A-1", "called": "[REDACTED]"}], "?k (?n AS ?called)"))
+fabric("only the entity whose value is masked is marked",
+       {**HIDDEN_NAME, "/ok/nodes/1/label": "Birch Retail", NAME_STATE.format(1): None},
+       answered(PLAIN_KEY, [{"k": "A-1", "n": "[REDACTED]"}, {"k": "A-2", "n": "Birch Retail"}]))
+fabric("with one of two values masked, the other is not all", {NAME_STATE.format(0): "partial", "/ok/nodes/0/label": "Aster Foods"},
+       answered(PLAIN_KEY, [{"k": "A-1", "n": "[REDACTED]"}, {"k": "A-1", "n": "Aster Foods"}]))
+fabric("an OPTIONAL with a masked value did match",
+       {"/ok/edges/0": relates(CONCEPT + "documentsToAccounts", document_id("D-1"), account_id("A-1"), label="documentsToAccounts"), "/ok/edges/1": None,
+        "/ok/nodes/1/attributeState/" + CONCEPT + "title": "masked"},
+       answered("?a a c:Account ; c:accountId ?k OPTIONAL { ?d a c:Document ; c:documentId ?doc ; c:title ?t ; c:documentsToAccounts ?a }",
+                [{"k": "A-1", "doc": "D-1", "t": "[REDACTED]"}]))
 REACHED = '?b a c:Account ; cdf:shortestPath [ cdf:from "A-1" ; cdf:distance ?l ; cdf:parent ?p ]'
 IRIS = [{"b": f"https://companies.example/A-{n + 1}", "l": n, "p": f"A-{n}" if n else None} for n in range(3)]
 fabric("a path between entities whose key is not selected is left out, with the key to ask for",

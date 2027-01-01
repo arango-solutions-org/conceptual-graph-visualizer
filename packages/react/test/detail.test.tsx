@@ -65,9 +65,9 @@ test("an empty canvas shows a refusal instead of an empty success", () => {
   assert.deepEqual(text(renderToStaticMarkup(<GraphEmpty meta={undefined} refused={{ code: "ADMISSION_REFUSED", message: "Too many nodes." }} message="Nothing to draw." />)), ["Too many nodes."]);
 });
 
-test("the panel keeps a value, no value, and one not loaded apart", () => {
+test("the panel keeps a value, no value, one not loaded, and one hidden by a policy apart", () => {
   const lines = text(panel({
-    id: "a7", label: "Account 7", class: "VendorAccount", attributes: { riskScore: null, active: false, limit: 0 }, attributeState: { owner: "partial", limit: "partial" },
+    id: "a7", label: "Account 7", class: "VendorAccount", attributes: { riskScore: null, active: false, limit: 0, taxId: "123-45" }, attributeState: { owner: "partial", limit: "partial", taxId: "masked" },
   }, { children: <button type="button">Expand</button> }));
   const after = (label: string) => lines[lines.indexOf(label) + 1];
   assert.equal(lines[1], "Account 7");
@@ -75,6 +75,8 @@ test("the panel keeps a value, no value, and one not loaded apart", () => {
   assert.equal(after("owner"), "Not loaded");
   assert.equal(after("active"), "No");
   assert.equal(after("limit"), "0 (incomplete)");
+  assert.equal(after("taxId"), "Hidden by policy");
+  assert.ok(!lines.join().includes("123-45"));
   assert.ok(lines.includes("Not set"));
   assert.ok(!lines.includes("Sources"));
   assert.equal(text(panel({ id: "x", label: "X", class: "Mystery" }))[0], "Mystery (unknown class)");

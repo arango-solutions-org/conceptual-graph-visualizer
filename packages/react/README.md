@@ -266,7 +266,8 @@ const element = edge ? edgesById.get(edge) : undefined;
   and labels only. The arena does not need `provenance`: leave it out of what you `apply`, or each
   query goes in once for every element that cites it.
 - With `onSelectEdge`, a click within 6 pixels of an edge selects it. A node under the pointer comes first.
-- A property with no value reads "Not set", and one that was not fetched "Not loaded".
+- A property with no value reads "Not set", one that was not fetched "Not loaded",
+  and one that a policy withholds (`masked`) "Hidden by policy".
 - Sources come from `provenance.citations`, which the views of `graphService` have if their source says
   what it ran, as the two adapters of the backend do. The fields read are `sourceId`, `kind`, `nativeQuery`,
   `nativeLanguage`, `sparql`, `shared`, `sourceObjects`, `rowCount`, `asOf`, `copyOf` and `withheld`, in camel

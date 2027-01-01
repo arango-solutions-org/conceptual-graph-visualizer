@@ -319,6 +319,7 @@ impl Held {
             State::Null => return Err(format!("{label} is not set.")),
             // Not left out either: without it the query finds more, and nobody would know why.
             State::Partial => None,
+            State::Masked => return Err(format!("{label} is hidden by policy.")),
         };
         let Some(value) = value else { return Err(format!("{label} is not loaded.")) };
         if value.is_array() {

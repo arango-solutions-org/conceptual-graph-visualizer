@@ -111,6 +111,36 @@ fn a_delta_that_did_not_load_an_attribute_leaves_the_known_one() {
 }
 
 #[test]
+fn a_value_that_a_later_answer_withholds_is_forgotten() {
+    let handle = open();
+    let merged = |kind: &str, fields: Value| {
+        let mut part = json!({ "id": kind, "label": "A", "source": "node", "target": "node" });
+        part.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
+        let list = if kind == "node" { "upsertNodes" } else { "upsertEdges" };
+        ok(&call("applyDelta", &json!({ "handle": handle, list: [part] })));
+        let all = ok(&call("describeArena", &json!({ "handle": handle }))).clone();
+        all["nodes"][0].clone()
+    };
+    let shown = merged("node", json!({ "attributes": { "name": "Aster" } }));
+    assert_eq!(shown["attributes"], json!({ "name": "Aster" }));
+    let hidden = merged("node", json!({ "label": "A-1", "attributeState": { "name": "masked" } }));
+    assert_eq!((&hidden["attributes"], &hidden["attributeState"]), (&json!({}), &json!({ "name": "masked" })));
+    assert_eq!(hidden["label"], "A-1");
+    // Not read this time: that it is withheld is still known.
+    let hidden = merged("node", json!({ "attributeState": { "name": "partial" } }));
+    assert_eq!(hidden["attributeState"], json!({ "name": "masked" }));
+    // A host that sends both has made a mistake. The value is not kept.
+    let hidden = merged("node", json!({ "attributes": { "name": "Aster" }, "attributeState": { "name": "masked" } }));
+    assert_eq!((&hidden["attributes"], &hidden["attributeState"]), (&json!({}), &json!({ "name": "masked" })));
+    let shown = merged("node", json!({ "attributes": { "name": "Aster" } }));
+    assert_eq!(
+        (&shown["attributes"], &shown["attributeState"]),
+        (&json!({ "name": "Aster" }), &json!({ "name": "present" }))
+    );
+    close(handle);
+}
+
+#[test]
 fn a_short_colour_is_packed_like_a_long_one() {
     let handle = open();
     call("applyDelta", &json!({ "handle": handle, "upsertNodes": [{ "id": "a", "label": "A" }] }));

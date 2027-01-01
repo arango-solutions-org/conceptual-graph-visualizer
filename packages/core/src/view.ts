@@ -1,10 +1,11 @@
 /**
  * The canonical GraphView: what a host turns its own data into before anything is drawn.
  * Carries conceptual class IRIs (including multi-class LABELS instances) and explicit
- * present/null/partial attribute hydration states, with zero physical collection names or _id keys.
+ * present/null/partial/masked attribute hydration states, with zero physical collection names or _id keys.
  */
 
-export type AttributeState = "present" | "null" | "partial";
+/** `masked`: a policy withholds the value. There is one, and a host must not send it. */
+export type AttributeState = "present" | "null" | "partial" | "masked";
 
 export type NodeCheckState = "passed" | "failed" | "not-evaluated";
 

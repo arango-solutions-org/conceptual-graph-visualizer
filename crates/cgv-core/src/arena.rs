@@ -21,7 +21,7 @@ use crate::layout::{self, ForceOptions, Schedule, Working};
 use crate::ontology::Ontology;
 use crate::order::{self, Algorithm};
 use crate::project::RDF_TYPE;
-use crate::resolve::{self, Options, Point, Prepared, Spec, View};
+use crate::resolve::{self, Options, Point, Prepared, Spec, View, MASKED};
 
 pub const NODE_LIMIT: usize = 50_000;
 pub const EDGE_LIMIT: usize = 150_000;
@@ -515,6 +515,11 @@ fn merge_node(node: &mut ArenaNode, delta: &DeltaNode, name_properties: &[String
             if !supplied && !known {
                 node.attribute_state.insert(key.clone(), state.clone());
             }
+            // The newest answer says what may be seen, also of a value that an earlier one brought.
+            if state == MASKED {
+                node.attributes.remove(key);
+                node.attribute_state.insert(key.clone(), state.clone());
+            }
         }
     }
     if let Some(provenance) = &delta.provenance {
@@ -555,14 +560,17 @@ fn node_snapshot(node: &ArenaNode) -> Value {
 }
 
 fn edge_from_delta(delta: &DeltaEdge) -> ArenaEdge {
+    let attribute_state = delta.attribute_state.clone().unwrap_or_default();
+    let mut attributes = delta.attributes.clone().unwrap_or_default();
+    attributes.retain(|key, _| attribute_state.get(key).is_none_or(|state| state != MASKED));
     ArenaEdge {
         id: delta.id.clone(),
         source: delta.source.clone(),
         target: delta.target.clone(),
         label: delta.label.clone(),
         property: delta.property.clone(),
-        attributes: delta.attributes.clone().unwrap_or_default(),
-        attribute_state: delta.attribute_state.clone().unwrap_or_default(),
+        attributes,
+        attribute_state,
         synthetic: delta.synthetic,
         citations: delta.provenance.as_ref().and_then(|p| p.citations.clone()).unwrap_or_default(),
         provenance_source: delta.provenance.as_ref().and_then(|p| p.source.clone()),

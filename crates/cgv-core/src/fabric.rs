@@ -236,8 +236,27 @@ fn is_masked(value: &Value) -> bool {
     })
 }
 
-/// Gives each variable the value of those that a condition makes the same: `(?k AS ?id)` selects `?k`.
+/// Gives each variable the value of those that a condition makes the same: `(?k AS ?id)` selects `?k`. If the
+/// value of one is withheld, so is that of the others that the row does not give.
 fn copy_equal(row: &mut Row, equal: &[Equal], masked: &BTreeSet<String>) {
+    for _ in 0..equal.len() {
+        let mut changed = false;
+        for Equal { left, right, when } in equal {
+            let hides = |name: &String| row.get(name).is_some_and(project::is_withheld);
+            let other = match (hides(left), hides(right)) {
+                (true, false) => right,
+                (false, true) => left,
+                _ => continue,
+            };
+            if bound(row, other).is_none() && holds(when, row) {
+                row.insert(other.clone(), project::withheld());
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
     let mut held = Held::default();
     for _ in 0..equal.len() {
         let mut changed = false;
@@ -1047,13 +1066,13 @@ fn read(index: &OntologyIndex, catalog: &Catalog, envelope: &mut Envelope, round
     }
     let mut masked: BTreeSet<String> = BTreeSet::new();
     for row in &mut rows {
-        row.retain(|column, value| {
-            let hidden = is_masked(value);
-            if hidden && !masked.contains(column) {
+        for (column, value) in row.iter_mut().filter(|(_, value)| is_masked(value)) {
+            // Its place stays, to say that there is a value.
+            *value = project::withheld();
+            if !masked.contains(column) {
                 masked.insert(column.clone());
             }
-            !hidden
-        });
+        }
     }
 
     let mut unreadable = None;

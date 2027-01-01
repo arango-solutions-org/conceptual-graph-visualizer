@@ -481,11 +481,16 @@ pub struct ResolvedVisualState {
 // Three-valued predicates
 // ---------------------------------------------------------------------------------------
 
+/// How an attribute's state says that a policy withholds the value.
+pub(crate) const MASKED: &str = "masked";
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum State {
     Present,
     Null,
     Partial,
+    /// A policy withholds the value. There is one, and nobody here may know more.
+    Masked,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -505,6 +510,7 @@ pub(crate) fn attribute_state(
         Some("present") => return State::Present,
         Some("null") => return State::Null,
         Some("partial") => return State::Partial,
+        Some(MASKED) => return State::Masked,
         _ => {}
     }
     match attributes.and_then(|a| a.get(property)) {
@@ -542,10 +548,10 @@ fn truth(b: bool) -> Verdict {
     }
 }
 
-/// A partial value is never judged. A null is judged only by `isNull`/`notNull`, or through
+/// A partial or withheld value is never judged. A null is judged only by `isNull`/`notNull`, or through
 /// a declared `treatAs` value; otherwise the answer is unknown, never false.
 fn eval_condition(raw: Option<&Value>, state: State, condition: &Condition) -> Verdict {
-    if state == State::Partial {
+    if [State::Partial, State::Masked].contains(&state) {
         return Verdict::Unknown;
     }
     match condition.op.as_str() {
@@ -1093,6 +1099,11 @@ pub fn resolve_rows(
                 saw_partial = true;
                 continue;
             }
+            if state == State::Masked {
+                // No rule judges it: what it would say of the value is withheld too.
+                status = not_evaluated;
+                continue;
+            }
             if state == State::Null {
                 if let Some(missing) = &rule.when.missing {
                     diagnostics.missing_policy_affected_count += 1;
@@ -1160,7 +1171,7 @@ pub fn resolve_rows(
         for property in base.hover_attributes.iter().flatten() {
             let value = node.attributes.as_ref().and_then(|a| a.get(property)).filter(|value| !value.is_null());
             let state = attribute_state(node.attributes.as_ref(), node.attribute_state.as_ref(), property);
-            if let (Some(value), true) = (value, state != State::Null) {
+            if let (Some(value), true) = (value, ![State::Null, State::Masked].contains(&state)) {
                 if hover_info.iter().all(|row| row.property != *property) {
                     let state = (state == State::Partial).then_some("partial");
                     hover_info.push(HoverRow { property: property.clone(), value: value.clone(), state });
@@ -1257,6 +1268,10 @@ pub fn resolve_rows(
             if state == State::Partial {
                 saw_partial = true;
                 opacity = opacity.min(0.65);
+                continue;
+            }
+            if state == State::Masked {
+                status = not_evaluated;
                 continue;
             }
             if state == State::Null {

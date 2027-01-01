@@ -114,7 +114,7 @@ class OntologyModel(BaseModel):
     model_config = {"populate_by_name": True}
 
 
-AttributeState = Literal["present", "null", "partial"]
+AttributeState = Literal["present", "null", "partial", "masked"]
 IdentityKind = Literal["canonical", "ephemeral"]
 
 

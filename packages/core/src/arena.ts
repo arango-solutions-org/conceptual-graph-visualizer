@@ -7,7 +7,7 @@
 import { type DisplaySpec } from "./spec.js";
 import { type ResolvedColumns } from "./resolve.js";
 import { type OntologyModel } from "./ontology.js";
-import { type ProvenanceInfo } from "./view.js";
+import { type AttributeState, type ProvenanceInfo } from "./view.js";
 import { call, readArenaColumns, type ArenaColumnBuffers, type WasmBytes } from "./wasm.js";
 
 export interface ArenaNodeDelta {
@@ -16,7 +16,7 @@ export interface ArenaNodeDelta {
   class?: string;
   classes?: string[];
   attributes?: Record<string, unknown>;
-  attributeState?: Record<string, "present" | "null" | "partial">;
+  attributeState?: Record<string, AttributeState>;
   provenance?: ProvenanceInfo;
   x?: number;
   y?: number;
@@ -31,7 +31,7 @@ export interface ArenaEdgeDelta {
   label?: string;
   property?: string;
   attributes?: Record<string, unknown>;
-  attributeState?: Record<string, "present" | "null" | "partial">;
+  attributeState?: Record<string, AttributeState>;
   synthetic?: boolean;
   provenance?: ProvenanceInfo;
 }

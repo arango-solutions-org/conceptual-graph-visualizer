@@ -2886,6 +2886,45 @@ for (const which of ["worker", "allowed"]) {
   await page.close();
 }
 
+// A value that a later answer hides.
+{
+  [sources, classes, scored] = [200, [["Account", 3], ["Bank", 1]], true];
+  offered = [{ iri: "urn:riskier", turtle: JSON.stringify({ iri: "urn:riskier", label: "Riskier", sparql: "SELECT ?near WHERE { $account <near> ?near . FILTER(?near > $riskScore) }", inputs: [{ name: "account", classIri: "Account" }, { name: "riskScore", datatype: "http://www.w3.org/2001/XMLSchema#decimal", property: "riskScore" }], examples: [], offeredOn: ["Account"] }) }];
+  const { page, errors } = await open("worker", "arena.html?live");
+  page.setDefaultTimeout(8000);
+  const [menu, panel] = [page.getByRole("menu"), page.getByRole("complementary", { name: "Details" })];
+  const reach = (wanted) => page.waitForFunction((text) => window.__cgvArena?.ids().sort().join() === text && window.__cgvArena.settled, wanted, { timeout: 8000 }).then(() => true, () => false);
+  const openMenu = async (id) => {
+    const at = await page.evaluate((node) => window.__cgvArena.screen(node), id);
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await menu.waitFor();
+  };
+  const score = async () => {
+    await page.evaluate(() => window.__cgvArena.select("a1"));
+    return panel.locator("dt", { hasText: "Risk score" }).locator("xpath=following-sibling::dd[1]").innerText();
+  };
+  await openAccounts(page);
+  await reach("Bank,a1,a2,a3");
+  const before = await score();
+  await page.route("**/expand", (route) => route.fulfill({ json: {
+    nodes: [{ id: "a1", label: "Account 1", class: "Account", attributeState: { riskScore: "masked" } }, { id: "a4", label: "Account 4", class: "Account" }],
+    edges: [{ id: "t14", source: "a1", target: "a4", property: "transfersTo" }], meta: { abstractionLevel: "instance" },
+  } }));
+  await openMenu("a1");
+  await menu.getByRole("menuitem", { name: "Expand", exact: true }).click();
+  await reach("Bank,a1,a2,a3,a4");
+  const after = await score();
+  check(before === "0.5" && after === "Hidden by policy", `hidden values: the details say so, also of one that was shown before (${before}, then ${after})`);
+  await shot(page, "24-hidden-value");
+  await openMenu("a1");
+  const item = menu.getByRole("menuitem", { name: "Riskier", exact: true });
+  check((await item.getAttribute("aria-disabled")) === "true" && (await item.getAttribute("title")) === "Risk score is hidden by policy.", `hidden values: a query that needs one is switched off, and says why (${await item.getAttribute("title")})`);
+  await shot(page, "24-hidden-value-menu");
+  check(errors.length === 0, `hidden values: no page errors ${errors.join("; ")}`);
+  await page.close();
+  [scored, offered] = [false, null];
+}
+
 // Classes shown with their instances.
 {
   [sources, classes] = [200, [["Account", 3], ["Bank", 1], ["Branch", 1]]];
