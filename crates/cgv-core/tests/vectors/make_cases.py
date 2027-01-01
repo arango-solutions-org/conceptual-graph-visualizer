@@ -230,7 +230,7 @@ warns("edge rule and style on a property with a value",
       lambda s: (edge_rule("riskScore")(s), edge_style("riskScore")(s)))
 
 # The core draws these itself, so no ontology needs to declare them.
-for drawn in ("http://www.w3.org/2000/01/rdf-schema#subClassOf", "urn:cdf:fn#shortestPath"):
+for drawn in ("http://www.w3.org/2000/01/rdf-schema#subClassOf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "urn:cdf:fn#shortestPath"):
     warns(f"edge rule and style on {drawn}", lambda s: (edge_rule(drawn)(s), edge_style(drawn)(s)))
 
 warns("another seed for the palette than for the layout", lambda s: s["palette"].update(seed=7),
@@ -937,6 +937,27 @@ shown_query("one without an end is marked as far as it can be read",
             'SELECT ?a { ?a <https://example.org/p> "x', {"/ok/text": 'SELECT ?a { ?a <https://example.org/p> "x',
                                                           "/ok/parts/0": {"text": "SELECT", "kind": "keyword"}},
             shorten=True)
+
+
+
+def type_links(name, nodes, *expected):
+    of = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+    links = [{"id": f"urn:cgv:edge:{quote(of, safe='')}:{source}->{KINDS + target}", "source": source,
+              "target": KINDS + target, "property": of, "label": "Type"} for source, target in expected]
+    cases.append({"name": f"type links: {name}", "op": "typeLinks", "expect": {"/ok/edges": links}, "input": {
+        "ontology": {"ref": ICON_ONTOLOGY["ref"], "classes": [{"iri": KINDS + each, "label": each} for each in ("Account", "Savings", "Joint")],
+                     "subClassEdges": [{"subClass": KINDS + "Savings", "superClass": KINDS + "Account", "confidence": 1.0}]},
+        "nodes": nodes}})
+
+
+KINDS = "https://example.org/kinds#"
+type_links("an instance links to its class, and one that says more than one to the most specific",
+           [{"id": "a1", "class": KINDS + "Account"}, {"id": "a2", "classes": [KINDS + "Account", KINDS + "Savings"]}],
+           ("a1", "Account"), ("a2", "Savings"))
+type_links("one of several classes links to each",
+           [{"id": "a1", "classes": [KINDS + "Savings", KINDS + "Joint"]}], ("a1", "Joint"), ("a1", "Savings"))
+type_links("a class has none to itself, and nothing links to a class that the ontology lacks",
+           [{"id": KINDS + "Account", "class": KINDS + "Account"}, {"id": "x", "class": KINDS + "Else"}, {"id": "y"}])
 
 # From SPARQL rows to a graph. Account-taxonomy layouts #4 (every account in `accounts`, its kind in a field) and
 # #5 (a collection for each kind), as arango-sparql-py answers the same query on each.

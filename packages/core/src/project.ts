@@ -45,6 +45,14 @@ export function classSummary(ontology: OntologyModel, classIris?: string[], link
   return call("classSummary", { ontology, classIris, ...(linkCounts ? { linkCounts } : {}) });
 }
 
+/**
+ * An edge (`rdf:type`) from each instance among `nodes` to the node that `classSummary` has for its class, to each if
+ * it is of several. Add them to a graph with both to show what is of which class.
+ */
+export function typeLinks(ontology: OntologyModel, nodes: ReadonlyArray<Pick<GraphNode, "id" | "class" | "classes">>): GraphEdge[] {
+  return call<{ edges: GraphEdge[] }>("typeLinks", { ontology, nodes: nodes.map(({ id, class: one, classes }) => ({ id, class: one, classes })) }).edges;
+}
+
 export type SparqlTerm = { var: string } | { iri: string } | { literal: string };
 
 export interface SparqlPattern {

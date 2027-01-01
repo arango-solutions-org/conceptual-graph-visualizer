@@ -55,11 +55,12 @@ export interface LegendRows {
 }
 
 const SUB_CLASS_OF = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
+const RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 
 export function legendRows(legend: ResolvedLegend, ontology?: OntologyModel | null): LegendRows {
   const classLabels = new Map(ontology?.classes.map((c) => [c.iri, c.label]));
-  // A class summary links subclasses, and no ontology defines that relationship itself.
-  const propertyLabels = new Map([[SUB_CLASS_OF, "Subclass of"], ...(ontology?.properties.map((p) => [p.iri, p.label] as const) ?? [])]);
+  // A class summary links subclasses, and `typeLinks` instances. No ontology defines these relationships itself.
+  const propertyLabels = new Map([[SUB_CLASS_OF, "Subclass of"], [RDF_TYPE, "Type"], ...(ontology?.properties.map((p) => [p.iri, p.label] as const) ?? [])]);
   const some = <T extends { count: number; hiddenCount: number }>(entry: T): T | null =>
     entry.count + entry.hiddenCount > 0 ? entry : null;
   return {

@@ -127,6 +127,9 @@ subclass to its parent. `linkCounts` says how many links a relationship has from
 which its edge then has as `instanceCount`. A relationship that does not say which classes it connects is listed in
 `report.unplaced`.
 
+`typeLinks(ontology, nodes)` gives an edge (`rdf:type`) from each instance to the node that
+`classSummary` has for its most specific class, for a graph that shows classes and instances together.
+
 `identityKeys(ontology, classIri)` gives the class whose name goes into the ids, and the keys.
 
 ## Telling the reader

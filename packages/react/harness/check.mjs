@@ -1788,7 +1788,7 @@ for (const which of ["worker", "allowed"]) {
   const button = (name) => page.getByRole("button", { name, exact: true });
   const start = "Account,Bank,Branch,Savings,Vault";
   check(await reach(start) && (await page.locator("#status").innerText()).startsWith("5 classes, 2 edges"), "classes: the page opens on the classes and what links them");
-  check(await button("All classes").isDisabled() && (await page.getByText("Subclass of").count()) > 0, "classes: the legend names the link to a parent class");
+  check(await button("Class overview").isDisabled() && (await page.getByText("Subclass of").count()) > 0, "classes: the legend names the link to a parent class");
   await select("Account");
   check((await page.getByText("1,200", { exact: true }).count()) === 1 && (await button("Collapse").count()) === 0, "classes: the panel says how many instances there are");
   await shot(page, "9-classes");
@@ -1810,7 +1810,7 @@ for (const which of ["worker", "allowed"]) {
   check((await page.evaluate(() => window.__cgvArena.edgeList())).some(({ source, target }) => source === "a1" && target === "b1"), "classes: instances of two classes are linked");
   await button("Undo").click();
   check(await reach("Bank,Branch,Savings,Vault,a1,a2,a3"), "classes: undo puts a class back in one step");
-  await button("All classes").click();
+  await button("Class overview").click();
   check(await reach(start) && (await page.evaluate(() => window.__cgvArena.edges)) === 2 && (await page.getByText(/withheld by policy/).count()) === 0, "classes: one button goes back to all of them, and their notice");
   await button("Undo").click();
   check(await reach("Bank,Branch,Savings,Vault,a1,a2,a3"), "classes: and undo returns to the instances");
@@ -1832,7 +1832,7 @@ for (const which of ["worker", "allowed"]) {
   await page.getByText(/could not be loaded/).waitFor({ timeout: 5000 }).catch(() => {});
   check((await page.getByText("Instances of Savings could not be loaded. No answer from crm.").count()) === 1 && (await ids()).includes("Savings"), "classes: one that could not be loaded is not said to be empty");
 
-  await button("All classes").click();
+  await button("Class overview").click();
   await reach(start);
   const before = loads();
   await select("Bank");
@@ -2883,6 +2883,153 @@ for (const which of ["worker", "allowed"]) {
   check(await box.getByText("In the menu of Account nodes.", { exact: true }).waitFor().then(() => true, () => false), "own values: and it is there");
   check(errors.length === 0, `own values: no page errors ${errors.join("; ")}`);
   [offered, scored] = [null, false];
+  await page.close();
+}
+
+// Classes shown with their instances.
+{
+  [sources, classes] = [200, [["Account", 3], ["Bank", 1], ["Branch", 1]]];
+  const { page, errors } = await open("worker", "arena.html?live");
+  page.setDefaultTimeout(8000);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const menu = page.getByRole("menu");
+  const ids = () => page.evaluate(() => window.__cgvArena.ids().sort().join());
+  const reach = (wanted) => page.waitForFunction((text) => window.__cgvArena?.ids().sort().join() === text && window.__cgvArena.settled, wanted, { timeout: 8000 }).then(() => true, () => false);
+  const select = (id) => page.evaluate((node) => window.__cgvArena.select(node), id);
+  /** From each instance to its class. */
+  const typed = () => page.evaluate(() => window.__cgvArena.edgeList().filter(({ source, target }) => /^[abr]\d/.test(source) && !/^[abr]\d/.test(target)).map(({ source, target }) => `${source} ${target}`).sort().join());
+  const on = button("Show classes");
+  await reach("Account,Bank,Branch");
+  check((await on.getAttribute("aria-pressed")) === "false", "show classes: it is off at first");
+  await showAccounts(page);
+  check(await reach("Bank,Branch,a1,a2,a3") && (await typed()) === "", "show classes: off, instances take the place of their class");
+  await on.click();
+  check(await reach("Account,Bank,Branch,a1,a2,a3") && (await typed()) === "a1 Account,a2 Account,a3 Account" && (await on.getAttribute("aria-pressed")) === "true", `show classes: on, the class is back, and each instance links to it (${await typed()})`);
+  check((await page.locator("#status").innerText()).startsWith("3 classes, 3 nodes") && await page.getByRole("complementary", { name: "Details" }).getByText("Type", { exact: true }).first().isVisible(), "show classes: the legend names the links");
+  await shot(page, "23-show-classes");
+  // Has nothing new, and so adds no step to what is undone below.
+  await select("Account");
+  await button("Show instances").click();
+  await page.waitForTimeout(400);
+  await select("Bank");
+  await button("Show instances").click();
+  check(await reach("Account,Bank,Branch,a1,a2,a3,b1") && (await typed()).endsWith("b1 Bank"), `show classes: a class that is opened stays, linked to its instances (${await typed()})`);
+  await button("Undo").click();
+  check(await reach("Account,Bank,Branch,a1,a2,a3"), "show classes: one undo takes back what was opened");
+  await button("Undo").click();
+  check(await reach("Bank,Branch,a1,a2,a3") && (await typed()) === "" && (await on.getAttribute("aria-pressed")) === "false", "show classes: and one the switch itself");
+  await button("Redo").click();
+  await button("Redo").click();
+  check(await reach("Account,Bank,Branch,a1,a2,a3,b1") && (await on.getAttribute("aria-pressed")) === "true", "show classes: redo switches it on again");
+
+  const right = async (id, item) => {
+    const at = await page.evaluate((node) => window.__cgvArena.screen(node), id);
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await menu.getByRole("menuitem", { name: item, exact: true }).click();
+  };
+  // A made-up source fails the first expansion.
+  asked.push({ path: "/expand", body: {} });
+  await right("a2", "Expand");
+  await page.waitForFunction(() => window.__cgvArena.selected.length > 0 && !window.__cgvArena.selected.includes("a2") && window.__cgvArena.settled, null, { timeout: 8000 }).catch(() => {});
+  const more = (await ids()).split(",").filter((id) => /^a\d/.test(id));
+  check(more.length > 3 && more.every((id) => id.startsWith("a")) && (await typed()).split(",").filter((each) => each.endsWith(" Account")).length === more.length, `show classes: what an expansion adds is linked too (${await typed()})`);
+  await right("a2", "Collapse");
+  await page.waitForFunction((n) => window.__cgvArena.ids().length < n, (await ids()).split(",").length, { timeout: 5000 }).catch(() => {});
+  check((await ids()).includes("Account") && (await ids()).split(",").filter((id) => /^a\d/.test(id)).length < more.length, `show classes: collapse takes the neighbors, and no class (${await ids()})`);
+
+  await page.waitForFunction(() => window.__cgvArena.settled);
+  const link = await page.evaluate(() => window.__cgvArena.edgeMiddle(window.__cgvArena.edgeList().find(({ source, target }) => source === "b1" && target === "Bank").id));
+  await page.mouse.click(link.x, link.y);
+  const card = page.getByRole("region", { name: "Edge" });
+  const said = await card.innerText().catch(() => "");
+  check(/Type/.test(said) && said.includes("First Bank"), `show classes: a click on such a link says what it is (${said.replace(/\s+/g, " ")})`);
+  await shot(page, "23-type-link");
+  await on.click();
+  const left = (await ids()).split(",");
+  check(await page.waitForFunction(() => !window.__cgvArena.ids().includes("Account")).then(() => true, () => false), "show classes: off, the classes that are opened go");
+  check((await ids()).includes("Branch") && !(await ids()).split(",").includes("Bank") && (await typed()) === "", `show classes: and one that is not stays (${left.join()} to ${await ids()})`);
+  await on.click();
+  await button("Class overview").click();
+  check(await reach("Account,Bank,Branch") && (await on.getAttribute("aria-pressed")) === "true", "show classes: the overview keeps the switch");
+  await select("Bank");
+  await button("Show instances").click();
+  await reach("Account,Bank,Branch,b1");
+  await page.route("**/expand", (route) => route.fulfill({ json: { nodes: [{ id: "a1", label: "First", class: "Account" }, bank], edges: [{ id: "h1", source: "a1", target: "b1", property: "heldAt" }], meta: { abstractionLevel: "instance" } } }));
+  await right("b1", "Expand");
+  check(await reach("Account,Bank,Branch,a1,b1") && (await typed()) === "a1 Account,b1 Bank", `show classes: a node links to a class of the overview (${await typed()})`);
+  await on.click();
+  check(await reach("Account,Branch,a1,b1"), `show classes: off, a class of the overview that was not opened since stays (${await ids()})`);
+  await on.click();
+  await reach("Account,Bank,Branch,a1,b1");
+  await right("b1", "Remove from view");
+  await reach("Account,Bank,Branch,a1");
+  await on.click();
+  check(await reach("Account,Branch,a1"), `show classes: off, a class that it brought goes, also with none of its instances left (${await ids()})`);
+  await button("Class overview").click();
+  await reach("Account,Bank,Branch");
+  await showAccounts(page);
+  // The page knows a5 from before.
+  await reach("Bank,Branch,a1,a2,a3,a5");
+  await right("a1", "Expand");
+  await reach("Bank,Branch,a1,a2,a3,a5,b1");
+  await on.click();
+  await reach("Account,Bank,Branch,a1,a2,a3,a5,b1");
+  await select("Bank");
+  await button("Show instances").click();
+  await page.waitForTimeout(400);
+  await on.click();
+  check(await reach("Branch,a1,a2,a3,a5,b1"), `show classes: off, a class goes that was opened with its instances there already (${await ids()})`);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.waitForTimeout(300);
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "show classes: the toolbar fits a phone");
+  await shot(page, "23-narrow");
+  check(errors.length === 0, `show classes: no page errors ${errors.join("; ")}`);
+  await page.close();
+}
+
+// The same where classes have classes above them, and where the reader has removed some.
+{
+  [sources, classes] = [200, [["Account", 3], ["Bank", 1], ["Savings", 1]]];
+  const { page, errors } = await open("worker", "arena.html?live");
+  page.setDefaultTimeout(8000);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const ids = () => page.evaluate(() => window.__cgvArena.ids().sort().join());
+  const reach = (wanted) => page.waitForFunction((text) => window.__cgvArena?.ids().sort().join() === text && window.__cgvArena.settled, wanted, { timeout: 8000 }).then(() => true, () => false);
+  const ofA1 = () => page.evaluate(() => window.__cgvArena.edgeList().filter(({ source, target }) => source === "a1" && /^[A-Z]/.test(target)).map(({ target }) => target).sort().join());
+  const right = async (id, item) => {
+    await page.waitForFunction(() => window.__cgvArena.settled);
+    const at = await page.evaluate((node) => window.__cgvArena.screen(node), id);
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await page.getByRole("menu").getByRole("menuitem", { name: item, exact: true }).click();
+  };
+  let answer;
+  await page.route("**/expand", (route) => route.fulfill({ json: { edges: [{ id: "h1", source: "a1", target: "b1", property: "heldAt" }], meta: { abstractionLevel: "instance" }, ...answer } }));
+  await reach("Account,Bank,Savings");
+  await showAccounts(page);
+  await reach("Bank,Savings,a1,a2,a3");
+  await button("Show classes").click();
+  await reach("Account,Bank,Savings,a1,a2,a3");
+  const first = { id: "a1", label: "First", locator: { classIri: "Account", keys: { number: 1 } } };
+  answer = { nodes: [{ ...first, class: "Savings" }, bank] };
+  await right("a1", "Expand");
+  check(await reach("Account,Bank,Savings,a1,a2,a3,b1") && (await ofA1()) === "Savings", `show classes: a node links to its closest class (${await ofA1()}, ${await ids()})`);
+  // A later answer that names only a class further up, and something new.
+  answer = { nodes: [{ ...first, class: "Account" }, { id: "b2", label: "Second Bank", class: "Bank" }], edges: [{ id: "h2", source: "b1", target: "b2", property: "partOf" }] };
+  await right("b1", "Expand");
+  check(await reach("Account,Bank,Savings,a1,a2,a3,b1,b2") && (await ofA1()) === "Savings", `show classes: also after an answer that names one further up (${await ofA1()}, ${await ids()})`);
+
+  await page.locator("h1").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.waitForFunction(() => window.__cgvArena.selected.length === window.__cgvArena.nodes);
+  await right("a2", "Remove from view");
+  await reach("");
+  // That of the empty canvas, which adds the classes as it does at first.
+  await button("Class overview").last().click();
+  await reach("Account,Bank,Savings");
+  await button("Show classes").click();
+  await page.waitForTimeout(300);
+  check((await ids()) === "Account,Bank,Savings", `show classes: off, classes that the reader brought back stay (${await ids()})`);
+  check(errors.length === 0, `show classes: no page errors with classes above others ${errors.join("; ")}`);
   await page.close();
 }
 

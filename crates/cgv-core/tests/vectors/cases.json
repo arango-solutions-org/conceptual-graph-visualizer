@@ -8007,6 +8007,176 @@
   }
  },
  {
+  "name": "validate: edge rule and style on http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+  "op": "validateSpec",
+  "input": {
+   "spec": {
+    "specVersion": "1.0",
+    "id": "spec-account-risk",
+    "label": "Account Risk View",
+    "ontologyRef": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "palette": {
+     "mode": "treeColors",
+     "theme": "dark",
+     "seed": 42
+    },
+    "styles": {
+     "classes": {
+      "Account": {
+       "color": "#4e79a7",
+       "shape": "circle",
+       "icon": "user"
+      },
+      "CustomerAccount": {
+       "shape": "square",
+       "labelAttribute": "name"
+      }
+     },
+     "relationships": {
+      "transfersTo": {
+       "color": "#9aa0a6",
+       "width": 2,
+       "lineStyle": "solid"
+      },
+      "http://www.w3.org/1999/02/22-rdf-syntax-ns#type": {
+       "color": "#ff0000"
+      }
+     },
+     "rules": [
+      {
+       "id": "high-risk",
+       "label": "High Risk Account",
+       "scope": "node",
+       "class": "Account",
+       "when": {
+        "property": "riskScore",
+        "op": ">=",
+        "value": 0.8,
+        "missing": {
+         "policy": "notEvaluated"
+        }
+       },
+       "apply": {
+        "mode": "modulate",
+        "modulate": {
+         "mix": "semantic.bad",
+         "amount": 0.5
+        },
+        "borderColor": "semantic.bad"
+       }
+      },
+      {
+       "id": "r2",
+       "label": "Second",
+       "scope": "edge",
+       "apply": {
+        "color": "#ff0000"
+       },
+       "class": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+       "when": {
+        "property": "tier",
+        "op": "=",
+        "value": "gold"
+       }
+      }
+     ]
+    },
+    "layout": {
+     "algorithm": "forceAtlas2",
+     "seed": 42
+    }
+   },
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "Account",
+      "label": "Account",
+      "labelProperty": "name"
+     },
+     {
+      "iri": "CustomerAccount",
+      "label": "Customer Account"
+     },
+     {
+      "iri": "VendorAccount",
+      "label": "Vendor Account"
+     },
+     {
+      "iri": "TierOneCustomer",
+      "label": "Tier One Customer"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "CustomerAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "VendorAccount",
+      "superClass": "Account",
+      "confidence": 1.0
+     },
+     {
+      "subClass": "TierOneCustomer",
+      "superClass": "CustomerAccount",
+      "confidence": 1.0
+     }
+    ],
+    "properties": [
+     {
+      "iri": "riskScore",
+      "label": "Risk Score",
+      "kind": "datatype",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "number"
+      ],
+      "nullable": true
+     },
+     {
+      "iri": "tier",
+      "label": "Customer Tier",
+      "kind": "datatype",
+      "domain": [
+       "CustomerAccount"
+      ],
+      "range": [
+       "string"
+      ],
+      "nullable": false
+     },
+     {
+      "iri": "transfersTo",
+      "label": "Transfers To",
+      "kind": "object",
+      "domain": [
+       "Account"
+      ],
+      "range": [
+       "Account"
+      ]
+     }
+    ]
+   }
+  },
+  "expect": {
+   "/ok/valid": true,
+   "/ok/warnings/0": null
+  }
+ },
+ {
   "name": "validate: edge rule and style on urn:cdf:fn#shortestPath",
   "op": "validateSpec",
   "input": {
@@ -25682,6 +25852,182 @@
     "text": "SELECT",
     "kind": "keyword"
    }
+  }
+ },
+ {
+  "name": "type links: an instance links to its class, and one that says more than one to the most specific",
+  "op": "typeLinks",
+  "expect": {
+   "/ok/edges": [
+    {
+     "id": "urn:cgv:edge:http%3A%2F%2Fwww.w3.org%2F1999%2F02%2F22-rdf-syntax-ns%23type:a1->https://example.org/kinds#Account",
+     "source": "a1",
+     "target": "https://example.org/kinds#Account",
+     "property": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+     "label": "Type"
+    },
+    {
+     "id": "urn:cgv:edge:http%3A%2F%2Fwww.w3.org%2F1999%2F02%2F22-rdf-syntax-ns%23type:a2->https://example.org/kinds#Savings",
+     "source": "a2",
+     "target": "https://example.org/kinds#Savings",
+     "property": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+     "label": "Type"
+    }
+   ]
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/kinds#Account",
+      "label": "Account"
+     },
+     {
+      "iri": "https://example.org/kinds#Savings",
+      "label": "Savings"
+     },
+     {
+      "iri": "https://example.org/kinds#Joint",
+      "label": "Joint"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/kinds#Savings",
+      "superClass": "https://example.org/kinds#Account",
+      "confidence": 1.0
+     }
+    ]
+   },
+   "nodes": [
+    {
+     "id": "a1",
+     "class": "https://example.org/kinds#Account"
+    },
+    {
+     "id": "a2",
+     "classes": [
+      "https://example.org/kinds#Account",
+      "https://example.org/kinds#Savings"
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "type links: one of several classes links to each",
+  "op": "typeLinks",
+  "expect": {
+   "/ok/edges": [
+    {
+     "id": "urn:cgv:edge:http%3A%2F%2Fwww.w3.org%2F1999%2F02%2F22-rdf-syntax-ns%23type:a1->https://example.org/kinds#Joint",
+     "source": "a1",
+     "target": "https://example.org/kinds#Joint",
+     "property": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+     "label": "Type"
+    },
+    {
+     "id": "urn:cgv:edge:http%3A%2F%2Fwww.w3.org%2F1999%2F02%2F22-rdf-syntax-ns%23type:a1->https://example.org/kinds#Savings",
+     "source": "a1",
+     "target": "https://example.org/kinds#Savings",
+     "property": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+     "label": "Type"
+    }
+   ]
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/kinds#Account",
+      "label": "Account"
+     },
+     {
+      "iri": "https://example.org/kinds#Savings",
+      "label": "Savings"
+     },
+     {
+      "iri": "https://example.org/kinds#Joint",
+      "label": "Joint"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/kinds#Savings",
+      "superClass": "https://example.org/kinds#Account",
+      "confidence": 1.0
+     }
+    ]
+   },
+   "nodes": [
+    {
+     "id": "a1",
+     "classes": [
+      "https://example.org/kinds#Savings",
+      "https://example.org/kinds#Joint"
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "type links: a class has none to itself, and nothing links to a class that the ontology lacks",
+  "op": "typeLinks",
+  "expect": {
+   "/ok/edges": []
+  },
+  "input": {
+   "ontology": {
+    "ref": {
+     "system": "aoe",
+     "ontology_id": "account-taxonomy",
+     "version": "v1.0.0"
+    },
+    "classes": [
+     {
+      "iri": "https://example.org/kinds#Account",
+      "label": "Account"
+     },
+     {
+      "iri": "https://example.org/kinds#Savings",
+      "label": "Savings"
+     },
+     {
+      "iri": "https://example.org/kinds#Joint",
+      "label": "Joint"
+     }
+    ],
+    "subClassEdges": [
+     {
+      "subClass": "https://example.org/kinds#Savings",
+      "superClass": "https://example.org/kinds#Account",
+      "confidence": 1.0
+     }
+    ]
+   },
+   "nodes": [
+    {
+     "id": "https://example.org/kinds#Account",
+     "class": "https://example.org/kinds#Account"
+    },
+    {
+     "id": "x",
+     "class": "https://example.org/kinds#Else"
+    },
+    {
+     "id": "y"
+    }
+   ]
   }
  },
  {

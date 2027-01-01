@@ -257,12 +257,24 @@ impl<'a> OntologyIndex<'a> {
         false
     }
 
+    /// The classes that say the most of what an entity is: those that the ontology has, without any that is an
+    /// ancestor of another. Of a circle of subclasses, the first.
+    pub fn most_specific<'b>(&self, asserted: &[&'b str]) -> Vec<&'b str> {
+        let known: Vec<&str> = asserted.iter().copied().filter(|iri| self.classes.contains_key(iri)).collect();
+        let is_above = |c: &str| known.iter().any(|other| *other != c && self.is_subclass_of(other, c));
+        let found: Vec<&str> = known.iter().copied().filter(|c| !is_above(c)).collect();
+        if found.is_empty() {
+            return known.into_iter().take(1).collect();
+        }
+        found
+    }
+
     /// Picks the class an entity is styled as, and the ancestor chain its style inherits along.
     ///
     /// Tie-break: most specific (deepest), then highest confidence, then smallest IRI.
     pub fn resolve_effective_class(&self, asserted: &[&str]) -> ClassResolution {
-        let known: Vec<&str> = asserted.iter().copied().filter(|iri| self.classes.contains_key(iri)).collect();
-        if known.is_empty() {
+        let mut candidates = self.most_specific(asserted);
+        if candidates.is_empty() {
             return ClassResolution {
                 primary_class: None,
                 chain: Vec::new(),
@@ -272,12 +284,6 @@ impl<'a> OntologyIndex<'a> {
             };
         }
 
-        // Drop any asserted class that is an ancestor of another asserted class.
-        let mut candidates: Vec<&str> = known
-            .iter()
-            .copied()
-            .filter(|c| !known.iter().any(|other| other != c && self.is_subclass_of(other, c)))
-            .collect();
         let class_confidence = |iri: &str| self.class(iri).and_then(|c| c.confidence).unwrap_or(1.0);
         candidates.sort_by(|a, b| {
             self.depth(b)
@@ -287,9 +293,7 @@ impl<'a> OntologyIndex<'a> {
         });
 
         let mut ambiguous = candidates.len() > 1;
-        // `known` is non-empty, so at least one class survives unless the asserted classes form
-        // a cycle of mutual subclasses; then fall back to the first known class.
-        let primary = candidates.first().copied().unwrap_or(known[0]);
+        let primary = candidates[0];
 
         let mut chain: Vec<String> = Vec::new();
         let mut seen: BTreeSet<&str> = BTreeSet::new();

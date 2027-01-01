@@ -8,9 +8,9 @@
 import "@fontsource-variable/inter";
 import "@fontsource-variable/geist-mono";
 
-import { buildContextMenu, browserDrafts, browserQueries, browserThemes, getNodeClasses, graphService, identityKeys, isSubclassOf, layerSpecs, queryActions, resolveEffectiveClass, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type EdgeEnd, type GraphEdge, type GraphNode, type GraphViewMeta, type OntologyModel, type QueryInput, type RefusalInfo, type ListedSource, type ThemeMode, type ThemeStore } from "@cgv/core";
+import { buildContextMenu, browserDrafts, browserQueries, browserThemes, getNodeClasses, graphService, identityKeys, isSubclassOf, layerSpecs, queryActions, resolveEffectiveClass, typeLinks, type ArenaEdgeDelta, type ArenaNodeDelta, type ContextMenuItem, type EdgeEnd, type GraphDelta, type GraphEdge, type GraphNode, type GraphView, type GraphViewMeta, type OntologyModel, type QueryInput, type RefusalInfo, type ListedSource, type ThemeMode, type ThemeStore } from "@cgv/core";
 import wasmUrl from "@cgv/core/cgv_core.wasm?url";
-import { CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, MessageCircleQuestion, Minimize2, Moon, Pin, PinOff, Plus, Redo2, Scan, Search, Shapes, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
+import { CircleMinus, CirclePlus, Copy, Info, LocateFixed, Maximize2, MessageCircleQuestion, Minimize2, Moon, Network, Pin, PinOff, Plus, Redo2, Scan, Search, Shapes, SquareDashedMousePointer, Sun, Trash2, Undo2 } from "lucide-react";
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -297,10 +297,70 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
 
   const shownEdges = useMemo(() => new Set(arena.graph?.view.edges.map((edge) => edge.id) ?? []), [arena.graph]);
   const meta = arena.graph?.view.meta as PageMeta | undefined;
-  const delta = useCallback((id: string) => {
+  const nodeOf = useCallback((id: string) => {
     const whole = source.classes.get(id);
     return whole ? classDelta(whole) : nodeDelta(source.nodes.get(id)!);
   }, [source]);
+
+  /** The edges from instances to their classes that were on the page, by id. The source has none of them. */
+  const typeEdges = useRef(new Map<string, GraphEdge>());
+  const edgeOf = useCallback((id: string) => source.edges.get(id) ?? typeEdges.current.get(id), [source]);
+  /** Whether classes are shown with their instances. */
+  const withClasses = meta?.brought !== undefined;
+  /**
+   * As the arena's `apply`. If classes are shown with their instances, what is added gets its classes and the links to
+   * them. `turn` switches that on or off. `make` gets the graph's `meta` without what this keeps there, which is the
+   * classes that would not be on the page without it. If that is on, it gets those too, and can give others in `meta`.
+   */
+  const applyTyped = useCallback((make: (graph: GraphView, brought?: readonly string[]) => GraphDelta | null, turn?: boolean) => arena.apply((graph) => {
+    const { brought: before, ...meta } = (graph.meta ?? { abstractionLevel: "instance" }) as PageMeta;
+    const here = new Set(graph.nodes.map(({ id }) => id));
+    // One that the reader has removed since, and that comes back, is there for itself.
+    const was = before?.filter((iri) => here.has(iri));
+    const on = turn ?? was !== undefined;
+    const delta = make({ ...graph, meta }, on ? was ?? [] : undefined);
+    if (!on && was === undefined) return delta;
+    const known = graph.edges.filter(({ id }) => typeEdges.current.has(id)).map(({ id }) => id);
+    const gone = new Set(delta?.removeNodeIds);
+    const after = new Set([...[...here].filter((id) => !gone.has(id)), ...(delta?.upsertNodes ?? []).map(({ id }) => id)]);
+    const instances = [...after].flatMap((id) => (source.classes.has(id) ? [] : source.nodes.get(id) ?? []));
+    const { brought: held = was ?? [], ...kept } = (delta?.meta ?? meta) as PageMeta;
+    if (!on) {
+      const leave = held.filter((iri) => after.has(iri));
+      return { ...delta, removeNodeIds: [...gone, ...leave], removeEdgeIds: [...(delta?.removeEdgeIds ?? []), ...known], meta: kept };
+    }
+    const wanted = typeLinks(ontology, instances).filter(({ target }) => source.classes.has(target));
+    const members = new Map<string, string[]>();
+    for (const { source: from, target } of wanted) members.set(target, [...(members.get(target) ?? []), from]);
+    const back = [...members.keys()].filter((iri) => gone.delete(iri));
+    const fresh = [...members.keys()].filter((iri) => !after.has(iri) && !here.has(iri));
+    for (const iri of [...back, ...fresh]) after.add(iri);
+    const [brought, places] = [new Set([...held.filter((iri) => after.has(iri)), ...back, ...fresh]), canvas.current?.positions()];
+    /** Amid its instances, if they have a place. */
+    const middle = (iri: string) => {
+      const at = members.get(iri)!.flatMap((id) => places?.get(id) ?? []);
+      return at.length === 0 ? {} : { x: at.reduce((sum, { x }) => sum + x, 0) / at.length, y: at.reduce((sum, { y }) => sum + y, 0) / at.length, provisional: true };
+    };
+    const linked = new Set([...graph.edges.map(({ id }) => id), ...(delta?.upsertEdges ?? []).map(({ id }) => id)]);
+    const between = [...back, ...fresh].flatMap((iri) => source.touching.get(iri) ?? []).filter((edge) => !linked.has(edge.id) && after.has(edge.source) && after.has(edge.target));
+    for (const edge of wanted) typeEdges.current.set(edge.id, edge);
+    const ids = new Set(wanted.map(({ id }) => id));
+    const [unlinked, stale] = [wanted.filter(({ id }) => !linked.has(id)), known.filter((id) => !ids.has(id))];
+    // An undo step that undoes nothing would also cost what can be redone.
+    if (!delta && was && fresh.length + unlinked.length + stale.length === 0) return null;
+    return {
+      ...delta,
+      removeNodeIds: [...gone],
+      removeEdgeIds: [...(delta?.removeEdgeIds ?? []), ...stale],
+      upsertNodes: [...(delta?.upsertNodes ?? []), ...fresh.map((iri) => ({ ...nodeOf(iri), ...middle(iri) }))],
+      upsertEdges: [
+        ...(delta?.upsertEdges ?? []), ...[...new Set(between)].map((edge) => edgeDelta(edge, ontology)),
+        // The legend names them once. So many labels would hide the others.
+        ...unlinked.map((edge) => ({ ...edgeDelta(edge, ontology), label: "" })),
+      ],
+      meta: { ...kept, brought: [...brought] },
+    };
+  }), [source, ontology, arena.apply, nodeOf]);
 
   /**
    * Adds `ids` and every known edge between them and what is in the graph by then. `instead` are
@@ -311,10 +371,13 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     async (ids: string[], anchors: string[], said?: PageMeta, instead: string[] = []): Promise<{ isNew: boolean; fresh: string[] }> => {
       let isNew = false;
       let fresh: string[] = [];
-      const receipt = await arena.apply(({ nodes, edges, meta }) => {
+      const receipt = await applyTyped(({ nodes, edges, meta }, brought) => {
         const [present, linked] = [new Set(nodes.map((node) => node.id)), new Set(edges.map((edge) => edge.id))];
-        const gone = instead.filter((id) => present.delete(id));
-        const place = gone[0] === undefined ? undefined : canvas.current?.positions().get(gone[0]);
+        const opened = instead.filter((id) => present.has(id));
+        // A class that is shown with its instances stays among them until that is switched off.
+        const gone = brought ? [] : opened.filter((id) => present.delete(id));
+        const newly = brought ? opened.filter((id) => !brought.includes(id)) : [];
+        const place = opened[0] === undefined ? undefined : canvas.current?.positions().get(opened[0]);
         fresh = ids.filter((id) => !present.has(id) && source.nodes.has(id));
         // A node that a query found may have had no name until now.
         const labels = new Map(nodes.map((node) => [node.id, node.label]));
@@ -324,7 +387,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
           const [was, now] = [drawn.get(id), resolveEffectiveClass(ontology, getNodeClasses(source.nodes.get(id)!)).primaryClass];
           return was !== undefined && now !== null && was !== now && ontology.classes.some((each) => each.iri === now);
         };
-        const renamed = ids.filter((id) => present.has(id) && source.nodes.has(id) && (delta(id).label !== labels.get(id) || moved(id)));
+        const renamed = ids.filter((id) => present.has(id) && source.nodes.has(id) && (nodeOf(id).label !== labels.get(id) || moved(id)));
         for (const id of fresh) present.add(id);
         const links = new Map<string, GraphEdge>();
         // An answer can also link nodes that were here before it.
@@ -336,18 +399,18 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
         isNew = fresh.length > 0 || links.size > 0 || renamed.length > 0;
         const both = said ? merged(held ? meta : undefined, said) : meta;
         const news = asText(both) !== asText(meta);
-        if (fresh.length === 0 && links.size === 0 && gone.length === 0 && renamed.length === 0 && !news) return null;
+        if (fresh.length === 0 && links.size === 0 && gone.length === 0 && newly.length === 0 && renamed.length === 0 && !news) return null;
         return {
           removeNodeIds: gone,
-          upsertNodes: [...fresh.map((id, i) => ({ ...delta(id), ...(place ? { ...spread(place, i), provisional: true } : {}) })), ...renamed.map(delta)],
+          upsertNodes: [...fresh.map((id, i) => ({ ...nodeOf(id), ...(place ? { ...spread(place, i), provisional: true } : {}) })), ...renamed.map(nodeOf)],
           upsertEdges: [...links.values()].map((edge) => edgeDelta(edge, ontology)),
           anchorSeedIds: anchors.filter((id) => present.has(id)),
-          ...(news ? { meta: { ...both } } : {}),
+          ...(brought && newly.length > 0 ? { meta: { ...both, brought: [...brought, ...newly] } } : news ? { meta: { ...both } } : {}),
         };
       });
       return { isNew, fresh: receipt && !receipt.refused ? fresh : [] };
     },
-    [source, ontology, arena.apply, delta],
+    [source, ontology, applyTyped, nodeOf],
   );
 
   /** What is selected, for an answer that comes later. */
@@ -378,7 +441,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
   }, [add]);
 
   /** Back to the classes alone. Undo returns to what was there. */
-  const showClasses = useCallback(() => arena.apply(({ nodes, edges }) => {
+  const showOverview = useCallback(() => applyTyped(({ nodes, edges }, brought) => {
     const [present, linked] = [new Set(nodes.map((node) => node.id)), new Set(edges.map((edge) => edge.id))];
     const between = [...source.edges.values()].filter((edge) => source.classes.has(edge.source) && source.classes.has(edge.target));
     const gone = [...present].filter((id) => !source.classes.has(id));
@@ -386,28 +449,29 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
     if (gone.length === 0 && back.length === 0) return null;
     return {
       removeNodeIds: gone,
-      upsertNodes: back.map(delta),
+      upsertNodes: back.map(nodeOf),
       upsertEdges: between.filter((edge) => !linked.has(edge.id)).map((edge) => edgeDelta(edge, ontology)),
-      meta: { ...source.summary() },
+      // All of them belong here, also without the switch.
+      meta: { ...source.summary(), ...(brought ? { brought: [] } : {}) },
     };
-  }), [source, ontology, arena.apply, delta]);
+  }), [source, ontology, applyTyped, nodeOf]);
 
   /** The answer to a query in the place of what is shown. Undo returns to that. */
   const showAnswer = useCallback(async ({ ids, meta: said }: Found) => {
-    await arena.apply(({ nodes, edges }) => {
+    await applyTyped(({ nodes, edges }, brought) => {
       const [on, linked, wanted] = [new Set(nodes.map((node) => node.id)), new Set(edges.map((edge) => edge.id)), new Set(ids)];
       return {
         removeNodeIds: [...on].filter((id) => !wanted.has(id)),
-        upsertNodes: ids.map(delta),
+        upsertNodes: ids.map(nodeOf),
         upsertEdges: [...source.edges.values()].filter((edge) => !linked.has(edge.id) && wanted.has(edge.source) && wanted.has(edge.target)).map((edge) => edgeDelta(edge, ontology)),
-        meta: { ...said },
+        meta: { ...said, ...(brought ? { brought: [] } : {}) },
       };
     });
     setProblem(null);
     setNote("");
     setSelected(null);
     canvas.current?.fitAll();
-  }, [source, ontology, arena.apply, delta, setSelected]);
+  }, [source, ontology, applyTyped, nodeOf, setSelected]);
   const [boxOpen, setBoxOpen] = useState(false);
   const queries = useSavedQueries({ ontologyId: ontology.ref.ontology_id, store: queryStore, service: source.questions?.service ?? null, theme: themes.queries, carried: ontology.queries });
   const asking = useAsking<Found & Remark>(source.questions, queries.all, (query) => source.questions!.run(query), showAnswer);
@@ -552,7 +616,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
   }, [chosen, shown, arena.graph]);
 
   const drawnEdges = useMemo(() => new Set([...chosenEdges].filter((id) => shownEdges.has(id))), [chosenEdges, shownEdges]);
-  const edge = drawnEdges.size === 1 ? source.edges.get([...drawnEdges][0]!) : undefined;
+  const edge = drawnEdges.size === 1 ? edgeOf([...drawnEdges][0]!) : undefined;
   const editing: LegendEditing = {
     spec,
     edits: themes.edits,
@@ -561,7 +625,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
       setChosen(new Set("nodes" in found ? found.nodes : []));
       setChosenEdges(new Set("edges" in found ? found.edges : []));
     },
-    edgeOf: (id) => source.edges.get(id),
+    edgeOf,
     nodeOf: (id) => source.nodes.get(id),
     fixedRules: source.base("circular").styles.rules?.map(({ id }) => id) ?? [],
   };
@@ -588,7 +652,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
       selectedEdge: edge?.id ?? null,
       selectedEdges: drawnEdges.size,
       edgeMiddle: (id) => {
-        const [found, box] = [source.edges.get(id), document.querySelector(".canvas")?.getBoundingClientRect()];
+        const [found, box] = [edgeOf(id), document.querySelector(".canvas")?.getBoundingClientRect()];
         const [from, to] = [found && canvas.current?.nodeViewport(found.source), found && canvas.current?.nodeViewport(found.target)];
         return from && to && box ? { x: box.left + (from.x + to.x) / 2, y: box.top + (from.y + to.y) / 2 } : null;
       },
@@ -599,7 +663,7 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
   }, [arena.graph, arena.settled, arena.canUndo, arena.canRedo, arena.pinned, arena.usingWorker, arena.error, chosen, setSelected, edge, drawnEdges, source]);
 
   const menuNode = menu?.target === "node" ? source.nodes.get(menu.id) : undefined;
-  const menuEdge = menu?.target === "edge" ? source.edges.get(menu.id) : undefined;
+  const menuEdge = menu?.target === "edge" ? edgeOf(menu.id) : undefined;
   /** The menu's nodes: all that are selected, if it was opened on one of them. */
   const menuNodes = useMemo(
     () => !menuNode ? [] : chosen.has(menuNode.id) ? [...chosen].flatMap((id) => source.nodes.get(id) ?? []) : [menuNode],
@@ -791,7 +855,10 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
           <IconButton label="Fit to screen" onClick={() => canvas.current?.fitAll()}><Scan /></IconButton>
           <Select label="Layout" hideLabel value={layout} options={LAYOUTS} onChange={arrange} />
           {source.classes.size > 0 && (
-            <button type="button" className="button" disabled={single === 0 && wholes === source.classes.size} onClick={() => { setSelected(null); void showClasses(); }}><Shapes />All classes</button>
+            <button type="button" className="button" disabled={single === 0 && wholes === source.classes.size} onClick={() => { setSelected(null); void showOverview(); }}><Shapes />Class overview</button>
+          )}
+          {source.classes.size > 0 && (
+            <button type="button" className="button" aria-pressed={withClasses} onClick={() => void applyTyped(() => null, !withClasses)}><Network />Show classes</button>
           )}
           {source.questions && (
             <button type="button" className="button" aria-expanded={boxOpen} onClick={toggleAsking}><MessageCircleQuestion />Ask</button>

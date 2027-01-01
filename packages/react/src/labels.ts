@@ -138,7 +138,7 @@ const NODE_SIZE = 13;
 const EDGE_SIZE = 13;
 /** Zoomed in at least this far, edge labels are drawn without a focus. */
 const EDGE_LABEL_RATIO = 0.4;
-/** With at most this many edges on the canvas, all have their label. */
+/** With at most this many labels for edges, all are drawn. */
 const FEW_EDGES = 40;
 /** This much of a line shows on both sides of a label across it, in pixels, and its heads. */
 const LEFT_OPEN = 12;
@@ -249,7 +249,13 @@ function nodeBoxes(sigma: Sigma<NodeAttributes, EdgeAttributes>): Box[] {
   return boxes;
 }
 
-const isFew = (graph: CanvasGraph): boolean => graph.size <= FEW_EDGES;
+/** Edges without a label take no room from those that have one. */
+const isFew = (graph: CanvasGraph): boolean => {
+  if (graph.size <= FEW_EDGES) return true;
+  if (graph.size > MOST_LINES) return false;
+  let labels = 0;
+  return !graph.someEdge((_, { label, hidden }) => Boolean(label) && !hidden && ++labels > FEW_EDGES);
+};
 
 /** The lines that are drawn, unless they are too many to look out for. */
 function linesOf(sigma: Sigma<NodeAttributes, EdgeAttributes>): Segment[] {
