@@ -313,12 +313,14 @@ function Workspace({ source, wasm, theme, themes }: DemoProps & { themes: Themes
    * classes that would not be on the page without it. If that is on, it gets those too, and can give others in `meta`.
    */
   const applyTyped = useCallback((make: (graph: GraphView, brought?: readonly string[]) => GraphDelta | null, turn?: boolean) => arena.apply((graph) => {
-    const { brought: was, ...meta } = (graph.meta ?? { abstractionLevel: "instance" }) as PageMeta;
+    const { brought: before, ...meta } = (graph.meta ?? { abstractionLevel: "instance" }) as PageMeta;
+    const here = new Set(graph.nodes.map(({ id }) => id));
+    // One that the reader has removed since, and that comes back, is there for itself.
+    const was = before?.filter((iri) => here.has(iri));
     const on = turn ?? was !== undefined;
     const delta = make({ ...graph, meta }, on ? was ?? [] : undefined);
     if (!on && was === undefined) return delta;
     const known = graph.edges.filter(({ id }) => typeEdges.current.has(id)).map(({ id }) => id);
-    const here = new Set(graph.nodes.map(({ id }) => id));
     const gone = new Set(delta?.removeNodeIds);
     const after = new Set([...[...here].filter((id) => !gone.has(id)), ...(delta?.upsertNodes ?? []).map(({ id }) => id)]);
     const instances = [...after].flatMap((id) => (source.classes.has(id) ? [] : source.nodes.get(id) ?? []));

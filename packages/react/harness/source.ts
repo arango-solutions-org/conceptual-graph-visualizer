@@ -134,8 +134,12 @@ class Known {
   readonly edges = new Map<string, GraphEdge>();
   readonly touching = new Map<string, GraphEdge[]>();
 
+  constructor(private readonly ontology: OntologyModel) {}
+
+  /** An answer can have only what its query selects. What was known besides stays, as in the arena. */
   add(view: GraphView): void {
-    for (const node of view.nodes) this.nodes.set(node.id, node);
+    const names = new Set(this.ontology.classes.flatMap((each) => each.labelProperty ?? []));
+    for (const node of view.nodes) this.nodes.set(node.id, this.with(node, names));
     for (const edge of view.edges) {
       if (this.edges.has(edge.id)) continue;
       this.edges.set(edge.id, edge);
@@ -145,31 +149,28 @@ class Known {
     }
   }
 
-  /** An answer that has only what its query selects. What was known besides stays, as in the arena. */
-  addSelected(view: GraphView, ontology: OntologyModel): void {
-    const names = new Set(ontology.classes.flatMap((each) => each.labelProperty ?? []));
-    this.add({ ...view, nodes: view.nodes.map((node) => {
-      const before = this.nodes.get(node.id);
-      if (!before) return node;
-      const attributes = { ...before.attributes, ...node.attributes };
-      const states = { ...before.attributeState, ...node.attributeState };
-      const attributeState = Object.fromEntries(Object.entries(states).filter(([name, state]) => state !== "partial" || !(name in attributes)));
-      // If the query does not select the name, the label is only a stand-in for it.
-      const named = [...names].some((name) => String(before.attributes?.[name] ?? "") === before.label && !(name in (node.attributes ?? {})) && node.attributeState?.[name] === "partial");
-      // A query can ask for a class further up than the one that is known.
-      const all = [...new Set([...getNodeClasses(before), ...getNodeClasses(node)])];
-      const classes = all.filter((iri) => !all.some((other) => other !== iri && isSubclassOf(ontology, other, iri)));
-      const { class: _, classes: __, ...rest } = { ...before, ...node };
-      const closer = before.locator && node.locator && isSubclassOf(ontology, before.locator.classIri, node.locator.classIri);
-      return {
-        ...rest,
-        ...(classes.length === 1 ? { class: classes[0]! } : classes.length > 1 ? { classes } : {}),
-        ...(named ? { label: before.label } : {}),
-        ...(closer ? { locator: before.locator! } : {}),
-        attributes,
-        attributeState,
-      };
-    }) });
+  /** A node with what is known of it already. `names` are the properties that name nodes. */
+  private with(node: GraphNode, names: ReadonlySet<string>): GraphNode {
+    const before = this.nodes.get(node.id);
+    if (!before) return node;
+    const attributes = { ...before.attributes, ...node.attributes };
+    const states = { ...before.attributeState, ...node.attributeState };
+    const attributeState = Object.fromEntries(Object.entries(states).filter(([name, state]) => state !== "partial" || !(name in attributes)));
+    // If the query does not select the name, the label is only a stand-in for it.
+    const named = [...names].some((name) => String(before.attributes?.[name] ?? "") === before.label && !(name in (node.attributes ?? {})) && node.attributeState?.[name] === "partial");
+    // An answer can name a class further up than the one that is known.
+    const all = [...new Set([...getNodeClasses(before), ...getNodeClasses(node)])];
+    const classes = all.filter((iri) => !all.some((other) => other !== iri && isSubclassOf(this.ontology, other, iri)));
+    const { class: _, classes: __, ...rest } = { ...before, ...node };
+    const closer = before.locator && node.locator && isSubclassOf(this.ontology, before.locator.classIri, node.locator.classIri);
+    return {
+      ...rest,
+      ...(classes.length === 1 ? { class: classes[0]! } : classes.length > 1 ? { classes } : {}),
+      ...(named ? { label: before.label } : {}),
+      ...(closer ? { locator: before.locator! } : {}),
+      attributes,
+      attributeState,
+    };
   }
 
   around(ids: readonly string[], property?: string): string[] {
@@ -190,7 +191,7 @@ const asTheme = (label: string, spec: (layout: LayoutName) => DisplaySpec): Them
 };
 
 export function madeUp(size: number): GraphSource {
-  const known = new Known();
+  const known = new Known(accounts);
   const view = makeView(size);
   known.add(view);
   return {
@@ -290,7 +291,7 @@ const AT_ONCE = 4;
 
 export function live(service: GraphService, listed: ListedSource, ontology: OntologyModel): GraphSource {
   const { sourceId } = listed;
-  const known = new Known();
+  const known = new Known(ontology);
   const classes = new Map<string, ClassNode>();
   let summary: GraphViewMeta | undefined;
   /** The classes whose instances have been asked for, and what came. */
@@ -370,7 +371,7 @@ export function live(service: GraphService, listed: ListedSource, ontology: Onto
       const { refusal: _, admissionRefusal: __, seedless: ___, ...meta } = view.meta ?? { abstractionLevel: "instance" as const };
       return { ids: [], meta, problem: nothingFound(view.meta, report.emptyReason) };
     }
-    known.addSelected(view, ontology);
+    known.add(view);
     const name = (iri: string) => ontology.classes.find((each) => each.iri === iri)?.label ?? iri;
     const property = (iri: string) => ontology.properties.find((each) => each.iri === iri)?.label ?? iri;
     const lacking = (report.unidentified ?? []).flatMap(({ class: iri, keys }) => (iri !== null && keys.length > 0 ? [`${list.format(keys.map(property))} of ${name(iri)}`] : []));

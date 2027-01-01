@@ -2979,12 +2979,57 @@ for (const which of ["worker", "allowed"]) {
   await page.waitForTimeout(400);
   await on.click();
   check(await reach("Branch,a1,a2,a3,a5,b1"), `show classes: off, a class goes that was opened with its instances there already (${await ids()})`);
-  await page.unroute("**/expand");
   await page.setViewportSize({ width: 360, height: 740 });
   await page.waitForTimeout(300);
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "show classes: the toolbar fits a phone");
   await shot(page, "23-narrow");
   check(errors.length === 0, `show classes: no page errors ${errors.join("; ")}`);
+  await page.close();
+}
+
+// The same where classes have classes above them, and where the reader has removed some.
+{
+  [sources, classes] = [200, [["Account", 3], ["Bank", 1], ["Savings", 1]]];
+  const { page, errors } = await open("worker", "arena.html?live");
+  page.setDefaultTimeout(8000);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const ids = () => page.evaluate(() => window.__cgvArena.ids().sort().join());
+  const reach = (wanted) => page.waitForFunction((text) => window.__cgvArena?.ids().sort().join() === text && window.__cgvArena.settled, wanted, { timeout: 8000 }).then(() => true, () => false);
+  const ofA1 = () => page.evaluate(() => window.__cgvArena.edgeList().filter(({ source, target }) => source === "a1" && /^[A-Z]/.test(target)).map(({ target }) => target).sort().join());
+  const right = async (id, item) => {
+    await page.waitForFunction(() => window.__cgvArena.settled);
+    const at = await page.evaluate((node) => window.__cgvArena.screen(node), id);
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await page.getByRole("menu").getByRole("menuitem", { name: item, exact: true }).click();
+  };
+  let answer;
+  await page.route("**/expand", (route) => route.fulfill({ json: { edges: [{ id: "h1", source: "a1", target: "b1", property: "heldAt" }], meta: { abstractionLevel: "instance" }, ...answer } }));
+  await reach("Account,Bank,Savings");
+  await showAccounts(page);
+  await reach("Bank,Savings,a1,a2,a3");
+  await button("Show classes").click();
+  await reach("Account,Bank,Savings,a1,a2,a3");
+  const first = { id: "a1", label: "First", locator: { classIri: "Account", keys: { number: 1 } } };
+  answer = { nodes: [{ ...first, class: "Savings" }, bank] };
+  await right("a1", "Expand");
+  check(await reach("Account,Bank,Savings,a1,a2,a3,b1") && (await ofA1()) === "Savings", `show classes: a node links to its closest class (${await ofA1()}, ${await ids()})`);
+  // A later answer that names only a class further up, and something new.
+  answer = { nodes: [{ ...first, class: "Account" }, { id: "b2", label: "Second Bank", class: "Bank" }], edges: [{ id: "h2", source: "b1", target: "b2", property: "partOf" }] };
+  await right("b1", "Expand");
+  check(await reach("Account,Bank,Savings,a1,a2,a3,b1,b2") && (await ofA1()) === "Savings", `show classes: also after an answer that names one further up (${await ofA1()}, ${await ids()})`);
+
+  await page.locator("h1").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.waitForFunction(() => window.__cgvArena.selected.length === window.__cgvArena.nodes);
+  await right("a2", "Remove from view");
+  await reach("");
+  // That of the empty canvas, which adds the classes as it does at first.
+  await button("Class overview").last().click();
+  await reach("Account,Bank,Savings");
+  await button("Show classes").click();
+  await page.waitForTimeout(300);
+  check((await ids()) === "Account,Bank,Savings", `show classes: off, classes that the reader brought back stay (${await ids()})`);
+  check(errors.length === 0, `show classes: no page errors with classes above others ${errors.join("; ")}`);
   await page.close();
 }
 
