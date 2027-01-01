@@ -703,8 +703,43 @@ ORDER BY ?k1 ?c1 LIMIT 201"""
         if "sparql" in one
     ]
     firsts = [text.split("\n")[0] for text in texts]
-    assert {"# Follows r0 to C1.", "# Follows r1 from C1."} < set(firsts)
-    assert "# Finds instances of C2 by k2." in firsts
+    # The far end has no class in the query. The ontology has one there.
+    assert {"# Follows r0 from C0 to C1.", "# Follows r1 from C1 to C2."} < set(firsts)
+    assert "# Looks up 1 instance of C2 by k2." in firsts
+    [out] = [text for text in texts if text.startswith("# Follows r1 ")]
+    assert out.split("\n")[1:4] == [
+        "# Only for 1 instance of C1, named by Key 1.",
+        "# Reads Key 1, k2.",
+        "SELECT ?c1 ?k1 ?c2 ?k2",
+    ]
+
+
+def test_a_query_for_many_nodes_says_that_its_filter_names_them() -> None:
+    def both(text: str, names: list[str]) -> Rows:
+        """Two of the seeds are there, and one C0 leads to each."""
+        found = [(f"y{n}", f"x{n}", f"K-{n}", f"J-{n}") for n in (1, 2)]
+        if f"<{NS}r0>" in text:
+            return [dict(zip(names, row, strict=True)) for row in found]
+        near = f"a <{NS}C1>" in text
+        return [{names[0]: row[1 if near else 0], names[1]: row[2 if near else 3]} for row in found]
+
+    seeds = [EntityLocator(classIri=NS + "C1", keys={NS + "k1": f"K-{n}"}) for n in range(20)]
+    asked = backend(answering_aql(both), LINE)
+    view = asked.expand_nodes(REF, ExpandRequest(seeds=[*seeds, seeds[0]], direction="in"))
+    texts = [one["sparql"] for one in view.citations if "sparql" in one]
+    [back] = [text for text in texts if f"<{NS}r0>" in text]
+    assert back.startswith(
+        f"""# Follows r0 from C0 to C1.
+# Only for 20 instances of C1, named by k1.
+# Reads k1, k0.
+SELECT ?c0 ?c1 ?k1 ?k0
+WHERE {{
+  ?c0 a <{NS}C0> .
+  ?c0 <{NS}r0> ?c1 .
+  ?c1 <{NS}k1> ?k1 .
+  FILTER(?k1 IN ("K-0", "K-1", """
+    )
+    assert "# Looks up 20 instances of C1 by k1." in [text.split("\n")[0] for text in texts]
 
 
 def test_what_a_reader_is_shown_leaves_values_and_repeats_alone() -> None:
@@ -715,11 +750,40 @@ def test_what_a_reader_is_shown_leaves_values_and_repeats_alone() -> None:
         name = query.value(entity, NS + "2nd-name")
         query.one_of([(NS + "2nd-name", name)], [{NS + "2nd-name": 'a \\" ?q1e0} ORDER BY'}], {})
     query.linked(one, NS + "linked", other)
-    shown = query.shown(5, {})
+    shown = query.shown(5, {}, {})
     assert "SELECT ?httpServer ?httpServer2 ?value ?value2\n" in shown
     assert shown.count('?q1e0} ORDER BY"') == shown.count("?q1") == 2
     assert "}\nORDER BY ?httpServer" in shown
-    assert shown.startswith("# Follows linked from HTTPServer to HTTPServer.\n# Reads 2nd-name.\n")
+    # The same of both ends is said once.
+    assert shown.startswith(
+        "# Follows linked from HTTPServer to HTTPServer.\n"
+        "# Only for 1 instance of HTTPServer, named by 2nd-name.\n# Reads 2nd-name.\nSELECT"
+    )
+
+
+def test_an_end_that_the_ontology_leaves_open_has_no_class_for_a_reader() -> None:
+    def shown(ends: dict[str, tuple[str | None, str | None]]) -> str:
+        query = Query("q1")
+        owner, account = query.entity(), query.entity()
+        query.typed(account, NS + "Account")
+        query.linked(account, NS + "ownedBy", owner)
+        key = query.value(owner, NS + "partyId")
+        query.one_of([(NS + "partyId", key)], [{NS + "partyId": f"P-{n}"} for n in (1, 2, 2)], {})
+        return query.shown(5, {NS + "Party": "Party", NS + "ownedBy": "Owned by"}, ends)
+
+    open_ = shown({})
+    assert open_.startswith(
+        "# Follows Owned by from Account.\n# Only for 2 instances, named by partyId.\n"
+        "# Reads partyId.\nSELECT ?node ?account ?partyId\n"
+    )
+    one = shown({NS + "ownedBy": (NS + "Person", NS + "Party")})
+    # What the query says of an end stands. The ontology fills in the other.
+    assert one.startswith(
+        "# Follows Owned by from Account to Party.\n"
+        "# Only for 2 instances of Party, named by partyId.\n"
+        "# Reads partyId.\nSELECT ?party ?account ?partyId\n"
+    )
+    assert one.split("SELECT")[1] == open_.split("SELECT")[1].replace("?node", "?party")
 
 
 @pytest.mark.parametrize("cite_aql", [False, True])
