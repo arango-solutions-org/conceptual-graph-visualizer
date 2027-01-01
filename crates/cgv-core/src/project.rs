@@ -90,6 +90,9 @@ pub(crate) struct Pattern {
     /// For a relationship that a computation found: what it says of it, by property and variable.
     #[serde(skip)]
     pub carries: Vec<(String, String)>,
+    /// It holds only for a row with a value for one of these that can be read, and not one that is withheld.
+    #[serde(skip)]
+    pub readable: Option<Group>,
     /// Of several answers, the one that it is about. A host gives the place of what ran for it in the
     /// citations of the view.
     #[serde(default)]
@@ -659,6 +662,9 @@ pub fn project(input: ProjectIn, rounded: &Rounded) -> Projection {
     for row in &rows {
         let mut held = Held::default();
         for pattern in patterns.iter().filter(|pattern| held.all(&pattern.when, row)) {
+            if pattern.readable.as_ref().is_some_and(|names| names.iter().all(|name| bound(row, name).is_none())) {
+                continue;
+            }
             reader.read(pattern, row);
         }
     }

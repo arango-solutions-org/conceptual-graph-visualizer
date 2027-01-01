@@ -1557,6 +1557,9 @@ fabric("a path between entities whose key is not selected is left out, with the 
 fabric("with the key as well the path is whole",
        {"/ok/nodes/2/id": account_id("A-3"), "/ok/nodes/3": None, "/ok/edges/1/source": account_id("A-2"), "/ok/edges/2": None, "/ok/report/unbound": []},
        answered(REACHED + " . ?b c:accountId ?k", [{**row, "k": f"A-{n + 1}"} for n, row in enumerate(IRIS)], "?b ?k ?l ?p"))
+fabric("a path to an entity whose key is masked is left out, as to one without a key",
+       {"/ok/nodes/0/id": "https://companies.example/A-3", "/ok/edges/0/source": account_id("A-1"), "/ok/edges/0/target": account_id("A-2"), "/ok/edges/1": None},
+       answered(REACHED + " . ?b c:accountId ?k", [{**row, "k": "[REDACTED]" if n == 2 else f"A-{n + 1}"} for n, row in enumerate(IRIS)], "?b ?k ?l ?p"))
 fabric("an equality holds everywhere if it does so once",
        {"/ok/edges/0": link_to_account(document_id("D-1"), account_id("A-1")), "/ok/edges/1": None},
        answered(SAME + "OPTIONAL { ?a c:accountName ?n FILTER(?j = ?k) } FILTER(?j = ?k)", [{"k": "A-1", "j": "A-1", "doc": "D-1", "n": None}]))

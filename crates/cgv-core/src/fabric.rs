@@ -431,6 +431,7 @@ impl<'a> Reader<'a> {
                     kind: Some("type".to_string()),
                     when: pattern.when.clone(),
                     carries: Vec::new(),
+                    readable: None,
                     answer: None,
                 });
             }
@@ -629,6 +630,7 @@ impl<'a> Reader<'a> {
                     kind: Some(kind.to_string()),
                     when: when.clone(),
                     carries: Vec::new(),
+                    readable: None,
                     answer: None,
                 };
                 reader.patterns.push(pattern(RDF_TYPE, Term::Iri(class.clone()), "type"));
@@ -672,6 +674,7 @@ impl<'a> Reader<'a> {
                     kind: Some("property".to_string()),
                     when: step.when.clone(),
                     carries: Vec::new(),
+                    readable: None,
                     answer: None,
                 });
             }
@@ -687,17 +690,20 @@ impl<'a> Reader<'a> {
             };
             let carries = distances.as_ref().and_then(var).filter(|_| !shared);
             let carries = carries.map(|name| (distance.clone(), name.to_string()));
-            let mut when = step.when.clone();
-            if let (true, Some(b), Some([key])) = (named_by_key && end_lacks > 0, var(&step.subject), key.as_deref()) {
-                when.push(self.columns(b, key).map(|(column, _)| column.to_string()).collect());
-            }
+            let readable = match (named_by_key && end_lacks > 0, var(&step.subject), key.as_deref()) {
+                (true, Some(b), Some([key])) => {
+                    Some(self.columns(b, key).map(|(column, _)| column.to_string()).collect())
+                }
+                _ => None,
+            };
             self.patterns.push(Pattern {
                 subject: source,
                 predicate: Term::Iri(path.clone()),
                 object: step.subject.clone(),
                 kind: Some("relationship".to_string()),
-                when,
+                when: step.when.clone(),
                 carries: carries.into_iter().collect(),
+                readable,
                 answer: None,
             });
         }
@@ -837,6 +843,7 @@ impl<'a> Reader<'a> {
                             kind: Some("relationship".to_string()),
                             when: distinct(when),
                             carries: Vec::new(),
+                            readable: None,
                             answer: None,
                         });
                         related.extend([from.entity, to.entity]);
@@ -1038,6 +1045,7 @@ fn patterns(triples: Vec<sparql::Triple>, constants: &mut BTreeMap<String, Value
         kind: None,
         when: triple.when,
         carries: Vec::new(),
+        readable: None,
         answer: None,
     };
     triples.into_iter().map(pattern).collect()

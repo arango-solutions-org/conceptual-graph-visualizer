@@ -303,7 +303,9 @@ the details panel reads "Hidden by policy". No rule judges the value, not even
 one that asks whether there is one: the node is not evaluated, and not hidden
 as if it had none. An action that needs the value is disabled, with that as the
 reason. The newest answer counts: an earlier value that it masks is removed
-from the graph, also as a label, and no undo brings it back. A refused envelope, or one whose query is not a plain pattern, is a
+from the graph, also as a label, and no undo brings it back. If only some values
+of a property are masked, its state is `partial`: nobody says which, so undo can
+still return to the values of an earlier answer. A refused envelope, or one whose query is not a plain pattern, is a
 refusal and not an empty graph.
 
 `CdfFederationAdapter` asks a running fabric over HTTP: loads, the class

@@ -50,6 +50,8 @@ describe("saved queries", () => {
       // Left out, it would make the query find more, and nobody would know why.
       assert.deepEqual(taking({ ...own, inputs: [{ ...own.inputs[0]!, optional }] }, { target: "node", nodes: [masked] }), [{ ...said, disabled: true, disabledReason: "Score is hidden by policy." }]);
     }
+    // Also if an earlier answer gave it as the key.
+    assert.equal(taking(own, { target: "node", nodes: [{ ...masked, locator: { classIri: "Account", keys: { score: 2 } } }] })[0]!.disabledReason, "Score is hidden by policy.");
     assert.deepEqual(taking(own, { ...edge, attributes: { score: 3 } }), [{ ...said, values: [{ score: "3" }] }]);
     assert.deepEqual(taking({ ...own, inputs: [{ name: "least", datatype: "decimal", property: "least" }] }, onNode("Account")), []);
 
