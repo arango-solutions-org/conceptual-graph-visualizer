@@ -177,7 +177,7 @@ export interface ResolvedEdgeVisual {
  * What the picture means: the classes, relationships and rules that are on screen. A class or
  * relationship is listed with the look it has before any rule runs. A renderer shows this; it
  * never works it out from the nodes. `count` is how many are shown, `hiddenCount` how many a
- * rule hid.
+ * rule hid. For a class, neither counts the node that stands for the class itself.
  */
 export interface ResolvedLegend {
   /** By class IRI, in code-point order. */
@@ -192,6 +192,8 @@ export interface ResolvedLegend {
     confidence: number;
     count: number;
     hiddenCount: number;
+    /** Set if the node that stands for the class itself is there, as in a class summary. */
+    classNode?: "shown" | "hidden";
   }>;
   /** Nodes that assert only classes the ontology does not have, and the IRIs they assert. */
   unknownClass: { color: string; count: number; hiddenCount: number; classes: string[] };

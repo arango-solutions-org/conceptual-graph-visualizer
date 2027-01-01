@@ -17,8 +17,11 @@ export interface LegendClassRow {
   /** The class, or a subclass link above it, is a proposal and not yet settled. */
   proposed: boolean;
   confidence: number;
+  /** Its instances. Not the node that stands for the class itself. */
   count: number;
   hiddenCount: number;
+  /** Whether that node is shown. Null if it is not in the graph. */
+  classNode: "shown" | "hidden" | null;
 }
 
 export interface LegendRelationshipRow {
@@ -76,6 +79,7 @@ export function legendRows(legend: ResolvedLegend, ontology?: OntologyModel | nu
       confidence: c.confidence,
       count: c.count,
       hiddenCount: c.hiddenCount,
+      classNode: c.classNode ?? null,
     })),
     unknownClass: some(legend.unknownClass),
     noClass: some(legend.noClass),
@@ -101,8 +105,9 @@ export function legendRows(legend: ResolvedLegend, ontology?: OntologyModel | nu
   };
 }
 
-/** "12", or "12 (3 hidden)" when a rule hid some. */
-export function countText(row: { count: number; hiddenCount: number }): string {
+/** "12", or "12 (3 hidden)" when a rule hid some. Nothing for a class that is there itself, and without instances, unless a rule hides it. */
+export function countText(row: { count: number; hiddenCount: number; classNode?: "shown" | "hidden" | null }): string {
+  if (row.classNode && row.count + row.hiddenCount === 0) return row.classNode === "hidden" ? "Hidden" : "";
   return row.hiddenCount > 0 ? `${row.count} (${row.hiddenCount} hidden)` : String(row.count);
 }
 
@@ -114,7 +119,7 @@ export function edgesDrawnAs({ view, order, columns }: ResolvedGraph, property: 
   });
 }
 
-/** The ids of the nodes that are drawn as a class, without those that a rule hides. */
+/** The ids of the nodes that are drawn as a class, without those that a rule hides and the one that stands for the class. */
 export function nodesDrawnAs({ view, order, columns }: ResolvedGraph, iri: string): string[] {
-  return order.nodeOrder.flatMap((at, i) => (columns.strings[columns.nodes.resolvedClass[i]!] === iri && !columns.nodes.hidden[i] ? [view.nodes[at]!.id] : []));
+  return order.nodeOrder.flatMap((at, i) => (columns.strings[columns.nodes.resolvedClass[i]!] === iri && !columns.nodes.hidden[i] && view.nodes[at]!.id !== iri ? [view.nodes[at]!.id] : []));
 }

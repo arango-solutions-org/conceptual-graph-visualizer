@@ -593,6 +593,21 @@ resolve("legend counts hidden nodes and edges, unclassed nodes, edges without a 
                         {"id": "e2", "source": "n1", "target": "n2", "property": "transfersTo", "attributes": {"amount": 10}},
                         {"id": "e3", "source": "n3", "target": "n4"}]})
 
+resolve("legend does not count the node of a class among its instances, shown or hidden",
+        {"/ok/legend/classes/0/class": "Account", "/ok/legend/classes/0/count": 0,
+         "/ok/legend/classes/0/hiddenCount": 0, "/ok/legend/classes/0/classNode": "shown",
+         "/ok/legend/classes/1/class": "CustomerAccount", "/ok/legend/classes/1/count": 1,
+         "/ok/legend/classes/1/hiddenCount": 1, "/ok/legend/classes/1/classNode": "hidden",
+         "/ok/legend/classes/2/class": "VendorAccount", "/ok/legend/classes/2/count": 1,
+         "/ok/legend/classes/2/classNode": None},
+        spec=LEGEND_SPEC,
+        view={"nodes": [{"id": "Account", "label": "Account", "class": "Account", "attributes": {"riskScore": 0}},
+                        {"id": "CustomerAccount", "label": "Customer account", "class": "CustomerAccount"},
+                        {"id": "n1", "label": "Scored", "class": "CustomerAccount", "attributes": {"riskScore": 0.9}},
+                        {"id": "n2", "label": "Unscored", "class": "CustomerAccount", "attributes": {}},
+                        {"id": "n3", "label": "Vendor", "class": "VendorAccount", "attributes": {"riskScore": 0.1}}],
+              "edges": []})
+
 # What a rule may do to a colour, and to a missing value, it does to an edge as to a node.
 resolve("an edge rule mixes colours and marks what it could not judge",
         {"/ok/edges/big/color": "#808000", "/ok/edges/big/status": "evaluated",

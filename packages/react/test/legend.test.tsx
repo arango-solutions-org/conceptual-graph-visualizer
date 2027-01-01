@@ -93,6 +93,17 @@ test("what is drawn as a class or a relationship leaves out what a rule hides", 
   assert.equal(edgesDrawnAs(bare, "transfersTo", (id) => resolved.view.edges.find((edge) => edge.id === id)).length, 1);
 });
 
+test("the node of a class is none of its instances", () => {
+  const view = { nodes: [{ id: "VendorAccount", label: "Vendor account", class: "VendorAccount" }], edges: [] };
+  const alone = resolve({ ...conformance, view });
+  const among = resolve({ ...conformance, view: { ...view, nodes: [...view.nodes, { id: "v1", label: "First", class: "VendorAccount" }] } });
+  for (const { session } of [alone, among]) session.close();
+  const row = ({ resolved }: typeof alone) => legendRows(resolved.columns.legend).classes[0]!;
+  assert.deepEqual([countText(row(alone)), countText(row(among))], ["", "1"]);
+  assert.equal(countText({ count: 0, hiddenCount: 0, classNode: "hidden" }), "Hidden");
+  assert.deepEqual(nodesDrawnAs(among.resolved, "VendorAccount"), ["v1"]);
+});
+
 test("a row can be opened only where the legend can be changed", () => {
   const { resolved, session } = resolve(conformance);
   session.close();

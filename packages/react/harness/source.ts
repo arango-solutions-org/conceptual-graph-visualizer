@@ -234,7 +234,7 @@ const ANSWERED = 500;
 const PATIENCE = 60_000;
 
 const RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
-const SUB_CLASS_OF = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
+export const SUB_CLASS_OF = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
 /** Set on the nodes that stand for a class, so that the style can tell them from instances. */
 export const WHOLE_CLASS = "wholeClass";
 
